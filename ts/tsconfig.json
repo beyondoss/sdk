@@ -2,8 +2,9 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
+    "allowImportingTsExtensions": true,
     "paths": { "@beyond.dev/sdk": ["./src/index.ts"] }
   },
-  "include": ["src", "examples"],
+  "include": ["src", "examples", "e2e"],
   "exclude": ["type-tests"]
 }
