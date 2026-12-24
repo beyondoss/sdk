@@ -92,14 +92,16 @@ e2e(
   },
 );
 
-e2e("output past 8 MiB is dropped and shown as a gap", async (t) => {
+e2e("output before the last 8 MiB is dropped and shown as a gap", async (t) => {
   const sandbox = await t.sandbox();
   const size = 10 * 1024 * 1024;
   const job = await sandbox.jobs.start("head", ["-c", `${size}`, "/dev/zero"]);
   await job.wait();
   const info = await job.info();
   assert.equal(info.outputEnd, size);
-  assert.ok(info.outputStart >= size - 8 * 1024 * 1024);
+  // At least the last 8 MiB is kept, and not everything.
+  assert.ok(info.outputStart > 0);
+  assert.ok(info.outputStart <= size - 8 * 1024 * 1024);
   let got = 0;
   let dropped = 0;
   let first: number | undefined;
