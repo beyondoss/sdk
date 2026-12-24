@@ -201,7 +201,8 @@ caller's, and removes the job only afterwards. Output that cannot be read leaves
 `outputTail` unset.
 
 **Logs.** `sandbox.logs()` and `logFields` and `countLogs` ask the sandbox
-(`core/logs.ts`), for every scope unless `allScopes: false`. The engine reconnects
+(`core/logs.ts`), for every scope unless `allScopes: false`. A read that ends
+without a line sets `hint`: logs hold job output only. The engine reconnects
 a follow from its last cursor, and the cursor passes through untouched. An entry
 of a type the engine does not know comes through as `unknown`, in its place.
 `storedLogs` and `beyond.logs` ask the API (`core/stored-logs.ts`), which keeps
@@ -248,7 +249,8 @@ The edge asks for 5 s after its own 503, but a new or resumed sandbox's route is
 there within a second or so, and the first command is waiting for it.
 
 **Commands** (`core/exec.ts`). `exec` is one request. `killed` is the engine's
-`background`, empty when an older sandbox reports none. With `env`, the first such command of a sandbox
+`background`, empty when an older sandbox reports none; when it isn't, the
+result has a `hint` to use a job. With `env`, the first such command of a sandbox
 also asks once whether the sandbox takes it.
 
 **Files** (`core/files.ts`) are the engine's calls, with options checked, our
@@ -259,7 +261,8 @@ when told to: 1 GB takes a median 572 ms with it and 15 ms without. The paths
 that `list` and `search` answer are joined to the path asked for, so `read` takes
 them as they are. A search of one file answers that path itself; a folder can
 hold an entry of its own name, so a match equal to the path asked costs one
-`stat`. `readStream` reads the first chunk before it resolves, so a missing file
+`stat`. The sandbox doesn't say what it left out, so `skippedIgnored` is the
+ignore rule the call asked for. `readStream` reads the first chunk before it resolves, so a missing file
 is thrown by the call.
 
 `write` of a stream is passed through chunk for chunk, never held. The stream's

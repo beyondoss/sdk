@@ -14,6 +14,9 @@ import type { Guest } from "./guest.js";
 import { callKeys, checkCommand, checkOptions, type Keys } from "./options.js";
 import { duration } from "./time.js";
 
+const KILLED_HINT =
+  "What the command left running was stopped when it ended. To keep a program running, start it with sandbox.jobs.start().";
+
 type StreamOptions = Omit<ExecOptions, "check" | "stdin">;
 
 const streamKeys: Keys<StreamOptions> = {
@@ -112,14 +115,17 @@ export async function exec(
     signal?.throwIfAborted();
     throw commandError(error, guest, command);
   }
+  // An older sandbox reports none.
+  const killed = (ran.background ?? [])
+    .map(({ argv0, pid }) => ({ argv0, pid }));
   const result: ExecResult = {
     exitCode: ran.exitCode,
     stdout: ran.stdoutText,
     stderr: ran.stderrText,
     stdoutBytes: ran.stdout,
     stderrBytes: ran.stderr,
-    // An older sandbox reports none.
-    killed: (ran.background ?? []).map(({ argv0, pid }) => ({ argv0, pid })),
+    killed,
+    ...(killed.length === 0 ? {} : { hint: KILLED_HINT }),
   };
   if (ran.timedOut === true && timeoutMs !== undefined) {
     throw timedOut(command, timeoutMs, result);

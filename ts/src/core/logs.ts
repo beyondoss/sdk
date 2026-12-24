@@ -44,6 +44,9 @@ export const countKeys: Keys<LogCountOptions> = {
   cursor: true,
 };
 
+const NO_LINES_HINT =
+  "Logs hold the output of jobs, not of exec or shell commands. Run the program with sandbox.jobs.start() to see its output here.";
+
 /** `bad_input` unless both ends of a count are dates. */
 export function checkRange({ start, end }: LogCountOptions): void {
   for (const [name, value] of [["start", start], ["end", end]] as const) {
@@ -63,7 +66,19 @@ export function liveLogs(guest: Guest, options: LogsOptions = {}): Logs {
     ...options,
     allScopes: options.allScopes ?? true,
   });
+  let hint: string | undefined;
+  async function* entries() {
+    let lines = false;
+    for await (const entry of translated(source, guest, options.signal)) {
+      lines ||= entry.type === "line";
+      yield entry;
+    }
+    hint = lines ? undefined : NO_LINES_HINT;
+  }
   return {
+    get hint() {
+      return hint;
+    },
     get cursor() {
       return source.cursor;
     },
@@ -76,7 +91,7 @@ export function liveLogs(guest: Guest, options: LogsOptions = {}): Logs {
     get skippedLongLines() {
       return source.skippedLongLines;
     },
-    [Symbol.asyncIterator]: () => translated(source, guest, options.signal),
+    [Symbol.asyncIterator]: entries,
   };
 }
 

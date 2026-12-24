@@ -375,6 +375,7 @@ export function filesOf(guest: Guest): Files {
       );
       return {
         ...listing,
+        skippedIgnored: query.ignore === true,
         entries: listing.entries.map((entry) => ({
           ...entry,
           path: under(path, entry.path),
@@ -401,6 +402,7 @@ export function filesOf(guest: Guest): Files {
       );
       return {
         ...result,
+        skippedIgnored: query.ignore !== false,
         matches: await searched(guest, query.path, result.matches, signal),
       };
     },

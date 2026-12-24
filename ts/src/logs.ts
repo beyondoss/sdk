@@ -31,6 +31,8 @@ export interface Logs extends AsyncIterable<LogEntry> {
   readonly truncated: boolean;
   /** Lines over 1 MiB that a `query` left out, unsearched. */
   readonly skippedLongLines: number;
+  /** Set once a read has ended without a single line: where else to look. */
+  readonly hint: string | undefined;
 }
 
 /**

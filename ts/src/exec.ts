@@ -64,4 +64,6 @@ export interface ExecResult {
    * running. To keep one, start it with `sandbox.jobs.start`.
    */
   readonly killed: readonly KilledProcess[];
+  /** Set when `killed` is not empty: what to do instead. */
+  readonly hint?: string;
 }

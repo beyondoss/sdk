@@ -110,6 +110,8 @@ export type FileListing = Truncation & {
   readonly entries: readonly FileEntry[];
   /** Files and folders that could not be read, so may be missing. */
   readonly skippedUnreadable: number;
+  /** What `.gitignore` names, and `.git`, was left out: you asked for `ignore`. */
+  readonly skippedIgnored: boolean;
 };
 
 /**
@@ -161,6 +163,11 @@ export type SearchFilesResult = Truncation & {
   readonly matches: readonly SearchLine[];
   /** Files and folders that could not be read, so were not searched. */
   readonly skippedUnreadable: number;
+  /**
+   * What `.gitignore` names, and `.git`, was not searched. Pass `ignore: false`
+   * to search it.
+   */
+  readonly skippedIgnored: boolean;
 };
 
 /**
