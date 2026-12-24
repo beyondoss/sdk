@@ -1,6 +1,5 @@
 // The parts of the approved shape that are not built. Each one says so.
 import type { Files } from "../files.js";
-import type { Jobs } from "../jobs.js";
 import type { SandboxConnections } from "../network.js";
 import { notBuilt } from "./fail.js";
 
@@ -10,22 +9,6 @@ export const connections: SandboxConnections = {
   list: missing("sandbox.connections.list()"),
   link: missing("sandbox.connections.link()"),
   unlink: missing("sandbox.connections.unlink()"),
-};
-
-export const jobs: Jobs = {
-  get transport(): never {
-    return notBuilt("sandbox.jobs");
-  },
-  get name(): never {
-    return notBuilt("sandbox.jobs");
-  },
-  start: missing("sandbox.jobs.start()"),
-  get: missing("sandbox.jobs.get()"),
-  list: missing("sandbox.jobs.list()"),
-  resume: missing("sandbox.jobs.resume()"),
-  wipe: missing("sandbox.jobs.wipe()"),
-  removeEnded: missing("sandbox.jobs.removeEnded()"),
-  scope: missing("sandbox.jobs.scope()"),
 };
 
 export const files: Files = {

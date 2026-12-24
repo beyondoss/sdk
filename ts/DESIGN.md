@@ -37,7 +37,7 @@ beyond.api = every other operation          Snapshot, Template, Build = same pat
 Every failure the SDK throws is a `BeyondError` with `code`, `hint` and `retryable`, whether
 it came from the API, a job, a terminal, logs or files.
 
-- The engine is gaining `code`, `hint` and `retryable` on each of its errors.
+- Each engine error has `code`, `hint` and `retryable`.
 - The SDK wraps what `jobs`, `stream` and `logs()` return, including their async iterators, and
   turns each engine error into a `BeyondError` with the same three, the code's fields, the HTTP
   status, and the engine error as `cause`. The engine's classes are not exported.
@@ -64,7 +64,10 @@ key-shaped setting is still refused.
 
 ## Gaps (nothing invented to cover them)
 
-- **Engine release:** `job.waitForOutput` (typed here in our shape), file delete and etag, job `name` and `retainBytes`, log counts and fields, `code`/`hint`/`retryable` on its errors, one default job scope (`"default"` here, `""` in its REST API), `timed_out` in the one-shot exec reply (a program can exit 124 by itself), no default 120 s limit, redirect refusal.
+- **Engine release:** the package in `ts/package.json` is not yet the one this code is written
+  against. Its one-shot exec result has no `background`, so the SDK reads `killed` from the reply.
+  A log entry of a type it does not know ends a follow. Its `stdin.writeAt` over 128 KiB fails with
+  a message that does not say why.
 - **Engine:** `JobEnd` is `{exitCode | null, signal | null}`, not a union, so a job's end does not narrow. Fix it there.
 - **API:** resume does not say whether memory survived. An activity record can be empty, so its times are `null`. Stored logs don't say the plan lacks export. `env-events` can't filter by sandbox. A refused group delete is a plain `conflict` without names. A missing permission is not named. Tags have no concurrency guard.
 - **Builds:** `note`, live output and branch listing wait for main. Deleting a template is not settled.

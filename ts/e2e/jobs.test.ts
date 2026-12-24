@@ -1,0 +1,425 @@
+import { isBeyondError, type Job, type Sandbox } from "@beyond.dev/sdk";
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
+import { inspect } from "node:util";
+import {
+  changed,
+  cut,
+  e2e,
+  eventually,
+  isMint,
+  lost,
+  recording,
+  type Sent,
+  severable,
+  type TestContext,
+} from "./kit/index.ts";
+
+/** A sandbox made through a client whose answers `after` can change. */
+async function watched(
+  t: TestContext,
+  after?: (sent: Sent, response: Response) => Response | Promise<Response>,
+) {
+  const traffic = recording(after);
+  const sandbox = await t.client({ fetch: traffic.fetch }).sandboxes.create(
+    t.owned,
+  );
+  return { sandbox, sent: traffic.sent };
+}
+
+const isOutput = (sent: Sent) =>
+  sent.method === "GET" && /\/v1\/jobs\/[^/]+\/output$/.test(sent.url.pathname);
+
+const posts = (sent: readonly Sent[], path: RegExp) =>
+  sent.filter((s) => s.method === "POST" && path.test(s.url.pathname));
+
+async function textOf(job: Job): Promise<string> {
+  let text = "";
+  for await (const chunk of job.output({ from: 0, encoding: "utf8" })) {
+    assert.equal(chunk.dropped, 0);
+    text += chunk.data;
+  }
+  return text;
+}
+
+const read = async (sandbox: Sandbox, path: string) =>
+  (await sandbox.shell(`cat ${path} 2>/dev/null || true`)).stdout;
+
+const counted = (n: number) =>
+  Array.from({ length: n }, (_, i) => `${i + 1}\n`).join("");
+
+e2e("jobs started by another client are found, scope by scope", async (t) => {
+  const sandbox = await t.sandbox();
+  const theirs = await t.client().sandboxes.connect(sandbox.id);
+  await theirs.jobs.start("sleep", ["30"], { id: "theirs" });
+  await theirs.jobs.scope("elsewhere").start("sleep", ["30"], { id: "other" });
+  assert.deepEqual((await sandbox.jobs.list()).map((j) => j.id), ["theirs"]);
+  const elsewhere = sandbox.jobs.scope("elsewhere");
+  assert.deepEqual((await elsewhere.list()).map((j) => j.id), ["other"]);
+  assert.equal((await sandbox.jobs.get("theirs")).id, "theirs");
+  await assert.rejects(
+    sandbox.jobs.get("other"),
+    (e) => isBeyondError(e, "job_not_found") && e.jobId === "other",
+  );
+  await assert.rejects(
+    sandbox.jobs.start("sleep", ["1"], { id: "theirs" }),
+    (e) => isBeyondError(e, "job_exists"),
+  );
+});
+
+e2e(
+  "a held job ends with its connection, and keeping it stops that",
+  async (t) => {
+    const held: (() => void)[] = [];
+    const { sandbox } = await watched(t, (sent, response) => {
+      if (sent.method !== "POST" || !sent.url.pathname.endsWith("/v1/jobs")) {
+        return response;
+      }
+      const one = severable(response);
+      held.push(one.sever);
+      return one.response;
+    });
+    const dropped = await sandbox.jobs.start("sleep", ["60"], { hold: true });
+    const kept = await sandbox.jobs.start("sleep", ["60"], { hold: true });
+    await kept.keep();
+    for (const sever of held) sever();
+    await eventually(async () => {
+      assert.equal((await dropped.info()).state, "ended");
+    });
+    assert.equal((await kept.info()).state, "running");
+  },
+);
+
+e2e("output past 8 MiB is dropped and shown as a gap", async (t) => {
+  const sandbox = await t.sandbox();
+  const size = 10 * 1024 * 1024;
+  const job = await sandbox.jobs.start("head", ["-c", `${size}`, "/dev/zero"]);
+  await job.wait();
+  const info = await job.info();
+  assert.equal(info.outputEnd, size);
+  assert.ok(info.outputStart >= size - 8 * 1024 * 1024);
+  let got = 0;
+  let dropped = 0;
+  let first: number | undefined;
+  for await (const chunk of job.output({ from: 0 })) {
+    first ??= chunk.offset;
+    got += chunk.data.length;
+    dropped += chunk.dropped;
+  }
+  assert.equal(dropped, info.outputStart);
+  assert.equal(first, info.outputStart);
+  assert.equal(got + dropped, size);
+  await assert.rejects(async () => {
+    for await (const _ of job.output({ from: 0, gaps: "error" })) continue;
+  }, (e) => isBeyondError(e, "output_lost") && e.bytes === info.outputStart);
+});
+
+e2e(
+  "output cut mid-stream is neither lost nor repeated",
+  async (t) => {
+    let cuts = 0;
+    const { sandbox, sent } = await watched(t, (s, response) => {
+      if (!isOutput(s) || cuts >= 3) return response;
+      cuts++;
+      return cut(response, 2000);
+    });
+    const job = await sandbox.jobs.start("sh", [
+      "-c",
+      "for i in $(seq 1 2000); do echo $i; [ $((i % 100)) = 0 ] && sleep 0.1; done",
+    ]);
+    assert.equal(await textOf(job), counted(2000));
+    assert.ok(sent.filter(isOutput).length > 3);
+  },
+);
+
+e2e("a job ID used again never gives a follower the other job", async (t) => {
+  const sandbox = await t.sandbox();
+  const moved = new AbortController();
+  const replaced = once(moved.signal, "abort");
+  let asked = 0;
+  // The follower's stream breaks, and its real next request waits for the ID to move.
+  const traffic = recording(async (sent, response) => {
+    if (!isOutput(sent) || ++asked > 1) return response;
+    return cut(response, 100);
+  });
+  const follower = await t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.pathname.endsWith("/output") && asked > 0) await replaced;
+      return await traffic.fetch(input, init);
+    },
+  }).sandboxes.connect(sandbox.id);
+  await sandbox.jobs.start("sh", ["-c", "echo first; sleep 30"], { id: "one" });
+  const first = await follower.jobs.get("one");
+  let seen = "";
+  const following = assert.rejects(async () => {
+    for await (const chunk of first.output({ encoding: "utf8" })) {
+      seen += chunk.data;
+    }
+  }, (e) => isBeyondError(e, "job_not_found"));
+  await eventually(async () => assert.equal(asked, 1));
+  await sandbox.jobs.get("one").then((job) => job.kill({ remove: true }));
+  await sandbox.jobs.start("echo", ["second"], { id: "one" });
+  moved.abort();
+  await following;
+  assert.ok(!seen.includes("second"), seen);
+});
+
+e2e("characters cut between two chunks arrive whole", async (t) => {
+  const sandbox = await t.sandbox();
+  // One 4-byte character, a byte at a time.
+  const job = await sandbox.jobs.start("sh", [
+    "-c",
+    "for b in '\\360' '\\237' '\\230' '\\200'; do printf \"$b\"; sleep 0.3; done",
+  ]);
+  const chunks: string[] = [];
+  for await (const chunk of job.output({ encoding: "utf8" })) {
+    if (chunk.data !== "") chunks.push(chunk.data);
+  }
+  assert.deepEqual(chunks, ["\u{1f600}"]);
+});
+
+e2e(
+  "more than 128 KiB of input sent across a cut is read once",
+  async (t) => {
+    let writes = 0;
+    const { sandbox, sent } = await watched(
+      t,
+      (s, response) =>
+        s.url.pathname.endsWith("/stdin") && ++writes === 2
+          ? lost(response)
+          : response,
+    );
+    const input = randomBytes(400_000);
+    const job = await sandbox.jobs.start("sha256sum", [], { stdin: true });
+    await job.stdin.write(input);
+    await job.stdin.end();
+    const { stdout } = await job.collect();
+    const hash = createHash("sha256").update(input).digest("hex");
+    assert.equal(Buffer.from(stdout).toString(), `${hash}  -\n`);
+    assert.ok(posts(sent, /\/stdin$/).length > 3);
+  },
+);
+
+e2e(
+  "a command that leaves a child writing has exited and then ended",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const job = await sandbox.jobs.start("sh", [
+      "-c",
+      "(sleep 4; echo late) & exit 7",
+    ]);
+    await eventually(async () => {
+      assert.equal((await job.info()).state, "exited");
+    }, { every: 200 });
+    const end = await job.wait();
+    assert.deepEqual([end.type, end.exitCode], ["exited", 7]);
+    assert.equal(await textOf(job), "late\n");
+    assert.equal((await job.info()).state, "ended");
+  },
+);
+
+e2e(
+  "the callback arrives when a job ends, and its token is in no error or listing",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const receiver = [
+      "import http.server",
+      "class H(http.server.BaseHTTPRequestHandler):",
+      "  def do_POST(s):",
+      "    body = s.rfile.read(int(s.headers.get('content-length', 0)))",
+      "    open('/tmp/called', 'ab').write(s.headers.get('authorization', '').encode() + b' ' + body + b'\\n')",
+      "    s.send_response(204); s.end_headers()",
+      "http.server.HTTPServer(('127.0.0.1', 9000), H).serve_forever()",
+    ].join("\n");
+    await sandbox.jobs.start("python3", ["-c", receiver]);
+    const job = await sandbox.jobs.start("sleep", ["4"]);
+    const token = `tok-${randomBytes(12).toString("hex")}`;
+    await sleep(500);
+    await job.keep({ notify: { url: "http://127.0.0.1:9000/", token } });
+    await job.wait();
+    await eventually(async () => {
+      assert.ok((await read(sandbox, "/tmp/called")).includes(token));
+    });
+    assert.ok(
+      !inspect(await sandbox.jobs.list(), { depth: 9 }).includes(token),
+    );
+    await assert.rejects(
+      job.keep({ notify: { url: "http://example.com/", token } }),
+      (error) => {
+        assert.ok(isBeyondError(error), String(error));
+        assert.ok(!inspect(error, { depth: 10 }).includes(token));
+        return true;
+      },
+    );
+  },
+);
+
+e2e(
+  "a terminal takes typing and a new size, and is the same one after reconnecting",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const term = await sandbox.jobs.start("sh", [], {
+      pty: { cols: 80, rows: 24 },
+    });
+    await term.stdin.write("stty size\n");
+    await term.waitForOutput("24 80", { timeoutMs: 20_000 });
+    await term.resize(120, 40);
+    await term.stdin.write("stty size; X=kept\n");
+    await term.waitForOutput("40 120", { timeoutMs: 20_000 });
+    for await (const chunk of term.output({ encoding: "utf8" })) {
+      assert.equal(chunk.stream, "pty");
+      if (chunk.data.includes("40 120")) break;
+    }
+    const again = await sandbox.jobs.resume(term.cursor);
+    await again.stdin.write("echo still-$X\n");
+    await again.waitForOutput("still-kept", { timeoutMs: 20_000 });
+    await again.stdin.write("\x04");
+    assert.equal((await again.wait({ timeoutMs: 20_000 })).exitCode, 0);
+  },
+);
+
+e2e(
+  "waitForOutput finds text across chunks on either stream, and says why it could not",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const job = await sandbox.jobs.start("sh", [
+      "-c",
+      "printf rea; sleep 1; printf 'dy\\n'; printf 'warn 4' >&2; sleep 1; printf '2 ms\\n' >&2; sleep 30",
+    ]);
+    await job.waitForOutput("ready", { timeoutMs: 20_000 });
+    await job.waitForOutput(/warn (\d+) ms\n/, { timeoutMs: 20_000 });
+    await assert.rejects(
+      job.waitForOutput("never", { timeoutMs: 1000 }),
+      (e) => isBeyondError(e, "wait_timeout") && e.waitedMs >= 1000,
+    );
+    await assert.rejects(
+      job.wait({ timeoutMs: 1000 }),
+      (e) => isBeyondError(e, "wait_timeout"),
+    );
+    const stop = new AbortController();
+    const reason = new Error("enough");
+    setTimeout(() => stop.abort(reason), 500);
+    await assert.rejects(
+      job.waitForOutput("never", { signal: stop.signal }),
+      (e) => e === reason,
+    );
+    assert.equal((await job.info()).state, "running");
+    const ends = await sandbox.jobs.start("sh", ["-c", "echo no luck; exit 2"]);
+    await assert.rejects(ends.waitForOutput("never"), (e) => {
+      assert.ok(isBeyondError(e, "ended_before_output"), String(e));
+      assert.deepEqual(
+        [e.exitCode, e.signal, e.outputTail],
+        [2, null, "no luck\n"],
+      );
+      return true;
+    });
+  },
+);
+
+e2e(
+  "a signal whose reply is cut is outcome_unknown and was sent once",
+  async (t) => {
+    const { sandbox, sent } = await watched(
+      t,
+      (s, response) =>
+        s.url.pathname.endsWith("/signal") ? lost(response) : response,
+    );
+    const job = await sandbox.jobs.start("sh", [
+      "-c",
+      "trap 'echo got >> /tmp/got' USR1; touch /tmp/up; while true; do sleep 0.2; done",
+    ]);
+    await eventually(async () => {
+      await sandbox.exec("test", ["-e", "/tmp/up"], { check: true });
+    });
+    await assert.rejects(
+      job.signal("SIGUSR1"),
+      (e) => isBeyondError(e, "outcome_unknown"),
+    );
+    await sleep(1000);
+    assert.equal(await read(sandbox, "/tmp/got"), "got\n");
+    assert.equal(posts(sent, /\/signal$/).length, 1);
+  },
+);
+
+e2e(
+  "a stop whose reply is cut is outcome_unknown and was sent once",
+  async (t) => {
+    const { sandbox, sent } = await watched(
+      t,
+      (s, response) =>
+        s.url.pathname.endsWith("/stop") ? lost(response) : response,
+    );
+    const job = await sandbox.jobs.start("sh", [
+      "-c",
+      "trap 'echo term >> /tmp/got; exit 0' TERM; touch /tmp/up; while true; do sleep 0.1; done",
+    ]);
+    await eventually(async () => {
+      await sandbox.exec("test", ["-e", "/tmp/up"], { check: true });
+    });
+    await assert.rejects(
+      job.kill({ graceMs: 5000 }),
+      (e) => isBeyondError(e, "outcome_unknown"),
+    );
+    await job.wait({ timeoutMs: 20_000 });
+    assert.equal(await read(sandbox, "/tmp/got"), "term\n");
+    assert.equal(posts(sent, /\/stop$/).length, 1);
+  },
+);
+
+e2e("a job start whose reply is cut gives the one job", async (t) => {
+  let starts = 0;
+  const { sandbox, sent } = await watched(
+    t,
+    (s, response) =>
+      s.method === "POST" && s.url.pathname.endsWith("/v1/jobs")
+        && ++starts === 1
+        ? lost(response)
+        : response,
+  );
+  const job = await sandbox.jobs.start("sh", ["-c", "echo ran >> /tmp/runs"]);
+  await job.wait();
+  assert.equal(posts(sent, /\/v1\/jobs$/).length, 2);
+  assert.equal(await read(sandbox, "/tmp/runs"), "ran\n");
+  assert.deepEqual((await sandbox.jobs.list()).map((j) => j.id), [job.id]);
+});
+
+e2e(
+  "a follow of a sandbox that is paused says so and stops",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const job = await sandbox.jobs.start("sh", ["-c", "echo up; sleep 120"]);
+    let seen = "";
+    const following = assert.rejects(async () => {
+      for await (const chunk of job.output({ encoding: "utf8" })) {
+        seen += chunk.data;
+      }
+    }, (e) => isBeyondError(e, "paused"));
+    await eventually(async () => assert.equal(seen, "up\n"));
+    await sandbox.pause();
+    await following;
+    assert.equal((await sandbox.refresh()).status, "paused");
+  },
+);
+
+e2e(
+  "a token renewed during a long follow does not interrupt it",
+  async (t) => {
+    let mints = 0;
+    const { sandbox, sent } = await watched(t, async (s, response) => {
+      if (!isMint(s) || ++mints > 1) return response;
+      return await changed(response, () => ({
+        expires_at: new Date(Date.now() + 122_000).toISOString(),
+      }));
+    });
+    const job = await sandbox.jobs.start("sh", [
+      "-c",
+      "for i in $(seq 1 12); do echo $i; sleep 1; done",
+    ]);
+    assert.equal(await textOf(job), counted(12));
+    assert.equal(sent.filter(isMint).length, 2);
+    assert.equal(sent.filter(isOutput).length, 1);
+  },
+);

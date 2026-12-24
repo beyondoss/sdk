@@ -56,9 +56,9 @@ exec, shell, stream, engine ─> @beyond.dev/execd ─> Guest ─> the sandbox
 
 Built: the client, errors, retries, paging, `beyond.api`, sandbox create,
 connect, list, lifecycle, update, URLs, tokens and SSH certificates, fork,
-snapshots, limits, metrics and events, variables and secrets, and commands.
-Everything else in the public shape throws `not_implemented`: files, jobs, logs,
-terminals, connections, builds and templates.
+snapshots, limits, metrics and events, variables and secrets, commands, jobs and
+terminals. Everything else in the public shape throws `not_implemented`: files,
+logs, connections, builds and templates.
 
 **One door** (`core/http.ts`). Every API request passes it. The key goes to the
 `baseUrl` host only, over HTTPS (plain HTTP for this machine only), and a
@@ -125,6 +125,12 @@ address answers: until then it replies 503 and runs nothing.
   `sandboxIds`, or `idempotencyKey` and `sandboxName`.
 - A fork's own snapshot is the platform's: it deletes it once the last child is
   gone.
+
+**Jobs** (`core/jobs.ts`) are the engine's, one scope at a time (`"default"`).
+The engine follows output, reconnects, matches `waitForOutput` and places stdin.
+The SDK adds three things: `BeyondError` on every call and iterator, stdin of any
+size sent as 128 KiB writes in order, and `outcome_unknown` when the reply to a
+signal or a stop is lost, which is never sent again.
 
 **Command tokens** (`core/access.ts`). Create asks for a 10 minute token while
 it waits: one attempt, given up after 5 s or when the sandbox is deleted, so that

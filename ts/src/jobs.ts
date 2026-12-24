@@ -7,13 +7,11 @@
  *
  * Limits: 8 MiB of output per job, ended output kept up to 24 hours, and the
  * job list is lost when the sandbox restarts. A job that is running or
- * listening keeps the sandbox awake, and billed.
+ * listening keeps the sandbox awake, and billed. `stdin.write` takes input of
+ * any size; one `stdin.writeAt` takes at most 128 KiB.
  *
  * `jobs.list()` shows one scope (`"default"`). Jobs started by another client
  * may be in another: `sandbox.jobs.scope(name)`.
- *
- * Not in the engine yet: `waitForOutput`, and a job's `name` and `retainBytes`
- * (the API has those two).
  */
 import type {
   Job as EngineJob,
@@ -65,7 +63,8 @@ export interface Job extends Omit<EngineJob, never> {
    * Resolve once the job has printed `text` (stdout or stderr). It reads from
    * the oldest output still kept, so a line printed before the call counts.
    * If the job ends first, throws `ended_before_output` with the exit code and
-   * the end of the output. It never stops the job.
+   * the end of the output. It never stops the job. A string is found whatever
+   * its length; a `RegExp` match is found up to 16,384 UTF-16 units long.
    *
    * @example
    * await server.waitForOutput(/ready in \d+ ms/);

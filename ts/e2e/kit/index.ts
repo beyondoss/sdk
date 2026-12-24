@@ -17,6 +17,7 @@ export {
   lost,
   recording,
   type Sent,
+  severable,
   text,
   toSandbox,
 } from "./sandbox-traffic.ts";

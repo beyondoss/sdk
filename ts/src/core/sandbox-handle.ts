@@ -32,6 +32,7 @@ import { failWith, notBuilt } from "./fail.js";
 import { forkSandbox } from "./fork.js";
 import { Guest } from "./guest.js";
 import { sandboxEvents, sandboxMetrics } from "./history.js";
+import { jobsOf } from "./jobs.js";
 import { defined, oneOf } from "./json.js";
 import {
   callKeys,
@@ -43,7 +44,7 @@ import {
 import { redact } from "./redacted.js";
 import { sandboxState, wireOutbound } from "./sandbox-state.js";
 import { takeSnapshot } from "./snapshot-handle.js";
-import { connections, files, jobs } from "./unbuilt.js";
+import { connections, files } from "./unbuilt.js";
 import {
   type Keyed,
   type Known,
@@ -147,6 +148,7 @@ export class SandboxHandle implements Sandbox {
   /** A list leaves out the URLs and the traffic token. */
   #listed: boolean;
   #engine: Engine | undefined;
+  #jobs: Jobs | undefined;
 
   constructor(core: Core, wire: WireSandbox, listed = false) {
     this.#core = core;
@@ -664,7 +666,7 @@ export class SandboxHandle implements Sandbox {
   }
 
   get jobs(): Jobs {
-    return jobs;
+    return this.#jobs ??= jobsOf(this.#guest);
   }
 
   get files(): Files {

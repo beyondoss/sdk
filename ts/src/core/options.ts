@@ -56,3 +56,21 @@ const outboundKeys: Keys<Outbound> = { mode: true, allow: true };
 export function checkOutbound(outbound: unknown): void {
   checkOptions("outbound", outbound, outboundKeys);
 }
+
+/** A program and its arguments, as strings: none of them is parsed. */
+export function checkCommand(command: unknown, args: unknown): void {
+  if (typeof command !== "string" || command === "") {
+    throw new BeyondError(
+      "bad_input",
+      "command must be the program to run, as a non-empty string.",
+    );
+  }
+  if (
+    !Array.isArray(args) || !args.every((arg) => typeof arg === "string")
+  ) {
+    throw new BeyondError(
+      "bad_input",
+      "args must be a list of strings, one for each argument.",
+    );
+  }
+}

@@ -13,7 +13,7 @@ import { doorError, fromEngine } from "./engine-errors.js";
 import { failWith } from "./fail.js";
 import type { Guest } from "./guest.js";
 import { record } from "./json.js";
-import { callKeys, checkOptions, type Keys } from "./options.js";
+import { callKeys, checkCommand, checkOptions, type Keys } from "./options.js";
 import { duration } from "./time.js";
 
 type StreamOptions = Omit<ExecOptions, "check" | "stdin">;
@@ -33,16 +33,6 @@ const execKeys: Keys<ExecOptions> = {
 
 function bad(message: string): never {
   throw new BeyondError("bad_input", message);
-}
-
-/** A program and its arguments, as strings: none of them is parsed. */
-function checkCommand(command: unknown, args: unknown): void {
-  if (typeof command !== "string" || command === "") {
-    bad("command must be the program to run, as a non-empty string.");
-  }
-  if (
-    !Array.isArray(args) || !args.every((arg) => typeof arg === "string")
-  ) bad("args must be a list of strings, one for each argument.");
 }
 
 function checkSettings(options: StreamOptions): void {

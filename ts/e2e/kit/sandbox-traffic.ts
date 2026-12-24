@@ -64,13 +64,6 @@ function assertAnswered(response: Response): void {
   }
 }
 
-function bytesOf(
-  response: Response,
-): ReadableStreamDefaultReader<Uint8Array> | undefined {
-  const body: ReadableStream<Uint8Array> | null = response.body;
-  return body?.getReader();
-}
-
 /** The answer is real and cut after `bytes` of its body. */
 export function cut(response: Response, bytes: number): Response {
   assertAnswered(response);
@@ -137,3 +130,51 @@ export const text = (answer: unknown, name: string): string => {
   const value = field(answer, name);
   return typeof value === "string" ? value : "";
 };
+
+/** The answer is real, and its connection drops when `sever` is called. */
+export function severable(
+  response: Response,
+): { readonly response: Response; readonly sever: () => void } {
+  assertAnswered(response);
+  const reader = bytesOf(response);
+  const { promise: severed, reject } = deferred();
+  return {
+    response: new Response(
+      new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          try {
+            const next = await Promise.race([reader?.read(), severed]);
+            if (next?.value === undefined) controller.close();
+            else controller.enqueue(next.value);
+          } catch (error) {
+            await reader?.cancel().catch(() => {});
+            controller.error(error);
+          }
+        },
+        async cancel() {
+          await reader?.cancel();
+        },
+      }),
+      response,
+    ),
+    sever: () => reject(new TypeError("terminated")),
+  };
+}
+
+function ignore() {}
+
+function bytesOf(
+  response: Response,
+): ReadableStreamDefaultReader<Uint8Array> | undefined {
+  const body: ReadableStream<Uint8Array> | null = response.body;
+  return body?.getReader();
+}
+
+function deferred() {
+  let reject: (reason: Error) => void = ignore;
+  const promise = new Promise<never>((_, no) => {
+    reject = no;
+  });
+  promise.catch(ignore);
+  return { promise, reject };
+}
