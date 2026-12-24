@@ -1666,6 +1666,10 @@
       "Signal": {
         "additionalProperties": false,
         "properties": {
+          "mark": {
+            "description": "The incarnation the request means (the `mark` a start answered). Another incarnation's mark is `409 mark_mismatch`; nothing is signalled.",
+            "type": "string"
+          },
           "signal": {
             "enum": [
               "SIGHUP",
@@ -4245,7 +4249,7 @@
                 }
               }
             },
-            "description": "Nothing was signalled: the job has ended, or its process is not spawned yet (a start in flight; retry after `Retry-After`). Error codes: `job_ended`, `job_starting`.",
+            "description": "Nothing was signalled: the job has ended, or its process is not spawned yet (a start in flight; retry after `Retry-After`), or `mark` names another incarnation. Error codes: `job_ended`, `job_starting`, `mark_mismatch`.",
             "headers": {
               "Retry-After": {
                 "description": "With `job_starting` only (the process is about to exist): seconds to wait before retrying. `job_ended` has none: a retry cannot succeed.",
@@ -4258,7 +4262,8 @@
             },
             "x-error-codes": [
               "job_ended",
-              "job_starting"
+              "job_starting",
+              "mark_mismatch"
             ]
           },
           "413": {
@@ -4348,6 +4353,9 @@
               "minimum": 0,
               "type": "integer"
             }
+          },
+          {
+            "$ref": "#/components/parameters/mark"
           }
         ],
         "requestBody": {
@@ -4421,12 +4429,13 @@
                 }
               }
             },
-            "description": "The write cannot land. Error codes: `no_stdin`, `stdin_closed`, `gap`, `terminal_hung_up`.",
+            "description": "The write cannot land. Error codes: `no_stdin`, `stdin_closed`, `gap`, `terminal_hung_up`, `mark_mismatch`.",
             "x-error-codes": [
               "no_stdin",
               "stdin_closed",
               "gap",
-              "terminal_hung_up"
+              "terminal_hung_up",
+              "mark_mismatch"
             ]
           },
           "413": {

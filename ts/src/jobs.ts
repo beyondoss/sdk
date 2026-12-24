@@ -98,7 +98,10 @@ export type Collected<T = Uint8Array> =
 interface AnyJob extends Omit<EngineJob, "collect" | "wait" | "position"> {
   /** The job's end. `check: true` makes a failure throw. */
   wait(options?: JobWaitOptions): ReturnType<EngineJob["wait"]>;
-  /** `output()` to the end plus `wait()`, in one result. */
+  /**
+   * `output()` to the end plus `wait()`, in one result. More than `maxBytes`
+   * (default 16 MiB) throws `output_too_large` and leaves the job as it is.
+   */
   collect(
     options: CollectOptions & { encoding: "utf8" },
   ): Promise<Collected<string>>;

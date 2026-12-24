@@ -17,7 +17,7 @@ import {
   TimeoutError,
   TransportError,
 } from "@beyond.dev/execd";
-import { BeyondError } from "../errors.js";
+import { BeyondError, isBeyondError } from "../errors.js";
 import type {
   Collected,
   CollectOptions,
@@ -75,11 +75,24 @@ const collectKeys: Keys<CollectOptions> = {
   encoding: true,
   check: true,
   from: true,
+  maxBytes: true,
   remove: true,
   heartbeatSeconds: true,
   onReconnecting: true,
   signal: true,
 };
+
+/** The engine's own default, for text too. */
+const COLLECT_BYTES = 16 * 1024 * 1024;
+
+function tooMuchOutput(jobId: string, maxBytes: number, cause?: unknown) {
+  return failWith(
+    "output_too_large",
+    `Job ${jobId} wrote more than the ${maxBytes} bytes collect() holds. The job is untouched. Raise maxBytes, or read it in pieces with output({ from: 0 }).`,
+    { jobId },
+    { cause },
+  );
+}
 
 const killKeys: Keys<KillOptions> = { graceMs: true, remove: true };
 
@@ -268,6 +281,16 @@ abstract class JobHandle implements Omit<PipedJob, "terminal"> {
     checkOptions("collect()", options, collectKeys);
     const { encoding, check, ...rest } = options;
     checkFlag("check", check);
+    const { maxBytes } = options;
+    if (
+      maxBytes !== undefined
+      && !(Number.isSafeInteger(maxBytes) && maxBytes > 0)
+    ) {
+      throw new BeyondError(
+        "bad_input",
+        "maxBytes must be a whole number above 0.",
+      );
+    }
     if (encoding !== undefined && encoding !== "utf8") {
       throw new BeyondError("bad_input", `encoding must be "utf8".`);
     }
@@ -283,7 +306,11 @@ abstract class JobHandle implements Omit<PipedJob, "terminal"> {
       this.#guest,
       rest.signal,
       () => this.#job.collect(rest),
-    );
+    ).catch((error: unknown) => {
+      throw isBeyondError(error, "too_large")
+        ? tooMuchOutput(this.id, maxBytes ?? COLLECT_BYTES, error.cause)
+        : error;
+    });
     if (check === true && failed(bytes.end)) {
       throw jobFailure(this.id, bytes.end, tailOf(bytes.output));
     }
@@ -297,13 +324,16 @@ abstract class JobHandle implements Omit<PipedJob, "terminal"> {
   async #collectText(
     options: Omit<CollectOptions, "encoding" | "check">,
   ): Promise<Collected<string>> {
-    const { remove, from, ...ending } = options;
+    const { remove, from, maxBytes = COLLECT_BYTES, ...ending } = options;
     const reading = from === undefined ? ending : { ...ending, from };
     let output = "";
     let stdout = "";
     let stderr = "";
     let dropped = 0;
+    let bytes = 0;
     for await (const chunk of this.output({ ...reading, encoding: "utf8" })) {
+      bytes += Buffer.byteLength(chunk.data);
+      if (bytes > maxBytes) throw tooMuchOutput(this.id, maxBytes);
       output += chunk.data;
       if (chunk.stream === "stderr") stderr += chunk.data;
       else stdout += chunk.data;

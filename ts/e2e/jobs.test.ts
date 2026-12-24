@@ -458,6 +458,42 @@ e2e(
   },
 );
 
+e2e("collect stops at its limit and leaves the job as it is", async (t) => {
+  const sandbox = await t.sandbox();
+  const job = await sandbox.jobs.start("sh", ["-c", "yes | head -c 5000"]);
+  for (const encoding of ["utf8", undefined] as const) {
+    const again = await sandbox.jobs.get(job.id);
+    await assert.rejects(
+      encoding === undefined
+        ? again.collect({ maxBytes: 4999, remove: true })
+        : again.collect({ maxBytes: 4999, remove: true, encoding }),
+      (error) =>
+        isBeyondError(error, "output_too_large") && error.jobId === job.id,
+    );
+  }
+  const { stdout } = await job.collect({ maxBytes: 5000, from: 0 });
+  assert.equal(stdout.length, 5000);
+});
+
+e2e(
+  "a handle never signals or writes to another job under its ID",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const start = () =>
+      sandbox.jobs.start("cat", [], { id: "reused", stdin: true });
+    const old = await start();
+    await old.kill({ remove: true });
+    const now = await start();
+    assert.ok(old.stdin && now.stdin);
+    await assert.rejects(old.signal("SIGKILL"), isBeyondError);
+    await assert.rejects(old.stdin.write("not yours"), isBeyondError);
+    await now.stdin.write("mine");
+    await now.stdin.end();
+    const { end, stdout } = await now.collect({ encoding: "utf8" });
+    assert.deepEqual([end.exitCode, stdout], [0, "mine"]);
+  },
+);
+
 /** What `check` throws for a job that exits 3 after printing "broke". */
 const exited3 = (jobId: string) => (error: unknown) => {
   assert.ok(isBeyondError(error, "command_failed"), String(error));

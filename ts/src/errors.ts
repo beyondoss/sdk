@@ -175,6 +175,8 @@ interface RichDetails {
     readonly expectedTenantId: string | undefined;
     readonly offeredTenantId: string;
   };
+  /** `jobId` is set by a job's `collect`. The command ran, or still runs. */
+  output_too_large: { readonly jobId?: string };
   job_not_found: { readonly jobId: string };
   job_exists: { readonly jobId: string };
   job_running: { readonly jobId: string };

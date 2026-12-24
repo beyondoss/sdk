@@ -778,12 +778,12 @@
       ]
     },
     "POST /v1/jobs/{id}/stdin": {
-      "in": "path:id query:scope query:at query:eof query:timeout_ms body",
+      "in": "path:id query:scope query:at query:eof query:timeout_ms query:mark body",
       "out": "written closed"
     },
     "POST /v1/jobs/{id}/signal": {
       "in": [
-        "path:id query:scope",
+        "path:id query:scope mark",
         "signal=SIGHUP|SIGINT|SIGQUIT|SIGUSR1|SIGUSR2|SIGTERM|SIGKILL"
       ],
       "out": ""
