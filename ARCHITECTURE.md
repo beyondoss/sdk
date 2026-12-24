@@ -240,6 +240,10 @@ chosen before the request. The door says whether it left. If not, nothing is
 sent. If so, it is heard out, the job is stopped by its ID, and the abort is
 thrown; anything short of that is `outcome_unknown` with `jobId`.
 
+**While waiting.** A read that gets no answer (a lost connection, 429 or 5xx)
+says nothing about the sandbox, so `settle` (`core/wait.ts`) reads on, and gives
+up only when none was answered for a minute.
+
 **When the answer is lost.** A create, fork, snapshot or restart that fails
 without saying nothing was done carries `idempotencyKey` (create also
 `sandboxName`); calling again on the same client with it repeats the request. If

@@ -125,7 +125,7 @@ export function label(s: SandboxState): string {
     case "starting":
     case "active":
     case "degraded":
-    case "sleeping":
+    case "inactive":
     case "paused":
     case "failed":
     case "stopping":

@@ -234,7 +234,7 @@ e2e(
       await listed({
         status: [
           "starting",
-          "sleeping",
+          "inactive",
           "degraded",
           "failed",
           "stopping",

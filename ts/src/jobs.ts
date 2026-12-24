@@ -165,8 +165,9 @@ export interface Jobs
    * Start a job. Aborting `signal` leaves nothing running: a request already
    * sent is heard out, the job is stopped by its ID, and then the signal's
    * reason is thrown. If the stop cannot be confirmed within 10 s, this throws
-   * `outcome_unknown` with `jobId`. With your own `idempotencyKey`, the job it
-   * answers with is stopped, also one an earlier call started.
+   * `outcome_unknown` with `jobId`. With your own `idempotencyKey` nothing is
+   * stopped, because an earlier call may have started the job: start again with
+   * the same key to get it.
    */
   start(
     command: string,

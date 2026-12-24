@@ -527,6 +527,27 @@ e2e("aborting a start leaves nothing running", async (t) => {
   assert.deepEqual(jobs.map((job) => job.state), ["ended"]);
 });
 
+e2e("aborting a start under your own key never stops the job", async (t) => {
+  let stop: AbortController | undefined;
+  const { sandbox } = await watched(t, (sent, response) => {
+    if (sent.method === "POST" && sent.url.pathname.endsWith("/v1/jobs")) {
+      stop?.abort();
+    }
+    return response;
+  });
+  const idempotencyKey = crypto.randomUUID();
+  const first = await sandbox.jobs.start("sleep", ["60"], { idempotencyKey });
+  stop = new AbortController();
+  await assert.rejects(
+    sandbox.jobs.start("sleep", ["60"], {
+      idempotencyKey,
+      signal: stop.signal,
+    }),
+    { name: "AbortError" },
+  );
+  assert.equal((await first.info()).state, "running");
+});
+
 e2e("an abort whose stop is not confirmed names the job", async (t) => {
   const stop = new AbortController();
   const { sandbox, sent } = await watched(t, (asked, response) => {

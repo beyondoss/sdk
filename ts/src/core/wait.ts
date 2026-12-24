@@ -199,9 +199,13 @@ export async function poll<T>(
   }
 }
 
+/** How long a wait goes on while no read is answered: longer than an API restart. */
+const OUTAGE_MS = 60_000;
+
 /**
  * Reads until `pending` is false. The server holds each read while it can, and
- * when it has too many waits open the reads carry on without that.
+ * when it has too many waits open the reads carry on without that. A read that
+ * gets no answer does not end the wait, until none has for `OUTAGE_MS`.
  */
 export async function settle(
   signal: AbortSignal,
@@ -209,15 +213,19 @@ export async function settle(
   read: (hold: boolean) => Promise<unknown>,
 ): Promise<void> {
   let hold = true;
+  let silentSince: number | undefined;
   await poll(signal, async () => {
     if (pending()) {
+      const asked = performance.now();
       try {
         await read(hold);
+        silentSince = undefined;
       } catch (error) {
+        signal.throwIfAborted();
+        silentSince ??= asked;
         if (
-          !hold
-          || !(isBeyondError(error, "rate")
-            || isBeyondError(error, "unavailable"))
+          !unanswered(error) || error.code === "protocol"
+          || performance.now() - silentSince > OUTAGE_MS
         ) throw error;
         hold = false;
       }

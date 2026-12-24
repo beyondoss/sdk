@@ -482,7 +482,7 @@ async function startOrStop(
 ): Promise<EngineJob> {
   signal.throwIfAborted();
   const id = options.id ?? newJobId();
-  const idempotencyKey = options.idempotencyKey ?? crypto.randomUUID();
+  const idempotencyKey = crypto.randomUUID();
   const watch = guest.watch(idempotencyKey);
   const give = new AbortController();
   const unknown = (cause: unknown) =>
@@ -578,7 +578,8 @@ export function jobsOf(guest: Guest, scope?: string): Jobs {
     const { signal } = options;
     const send = (given: JobStartOptions | PtyStartOptions) =>
       jobs.start(command, [...args], given);
-    const started = signal === undefined
+    // The job of a caller's own key may be one an earlier call started.
+    const started = signal === undefined || options.idempotencyKey !== undefined
       ? await engine(guest, signal, () => send(options))
       : await startOrStop(guest, signal, options, send);
     return handleFor(guest, started);

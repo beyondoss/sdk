@@ -198,8 +198,8 @@ interface SandboxFacts {
  * The sandbox as last read.
  *
  * `active` includes a sandbox put to sleep for being idle: the API does not tell
- * the two apart, and the next command wakes it. `sleeping` is not that. It is
- * the API's `inactive`: none of the sandbox's virtual machines is up.
+ * the two apart, and the next command wakes it. `inactive` is not
+ * that: none of the sandbox's virtual machines is up.
  *
  * `paused` never wakes until `resume()`.
  *
@@ -215,7 +215,7 @@ export type SandboxState =
         | "starting"
         | "active"
         | "degraded"
-        | "sleeping"
+        | "inactive"
         | "paused"
         | "stopping"
         | "draining"
@@ -231,7 +231,7 @@ export type SandboxState =
  * A sandbox's status. `unknown` is one newer than this SDK.
  *
  * @example
- * const statuses: SandboxStatus[] = ["active", "sleeping"];
+ * const statuses: SandboxStatus[] = ["active", "inactive"];
  */
 export type SandboxStatus = SandboxState["status"];
 

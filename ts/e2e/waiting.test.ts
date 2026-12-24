@@ -129,3 +129,24 @@ e2e("connect waits while a sandbox starts", async (t) => {
   assert.equal(sandbox.state.status, "active");
   assert.ok(urls.some((url) => url.endsWith(`${data.id}?wait=active`)));
 });
+
+e2e("a create outlives an API that is away for a few seconds", async (t) => {
+  let since: number | undefined;
+  let refused = 0;
+  const beyond = t.client({
+    fetch: async (input, init) => {
+      const asked = new Request(input, init);
+      const reads = asked.method === "GET"
+        && /^\/v1\/sandboxes\/[^/]+$/.test(new URL(asked.url).pathname);
+      if (reads) since ??= Date.now();
+      if (!reads || Date.now() - (since ?? 0) > 5000) {
+        return await fetch(input, init);
+      }
+      refused++;
+      return new Response("<html>bad gateway</html>", { status: 502 });
+    },
+  });
+  const sandbox = await beyond.sandboxes.create(t.owned);
+  assert.equal(sandbox.state.status, "active");
+  assert.ok(refused > 3, `${refused} reads refused`);
+});

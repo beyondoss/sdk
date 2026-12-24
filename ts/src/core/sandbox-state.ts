@@ -10,6 +10,7 @@ import type { WireSandbox } from "./wire.js";
 
 const statuses = [
   "active",
+  "inactive",
   "degraded",
   "paused",
   "stopping",
@@ -35,7 +36,6 @@ export function operationOf(value: string): LifecycleOperation {
 /** The API's name for a status we list by. */
 export function wireStatus(status: Exclude<SandboxStatus, "unknown">) {
   if (status === "starting") return "created";
-  if (status === "sleeping") return "inactive";
   return status;
 }
 
@@ -114,7 +114,6 @@ export function sandboxState(wire: WireSandbox): SandboxState {
     };
   }
   if (apiStatus === "created") return { ...facts, status: "starting" };
-  if (apiStatus === "inactive") return { ...facts, status: "sleeping" };
   const status = oneOf(statuses, apiStatus);
   return status === "unknown"
     ? { ...facts, status, apiStatus }
