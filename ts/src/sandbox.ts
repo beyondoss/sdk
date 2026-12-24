@@ -1,14 +1,40 @@
-import type { Sandbox as Engine, Frame } from "@beyond.dev/execd";
-import type { CallOptions, Labels, PageOptions, Paginated, Redacted, WaitingOptions } from "./common.js";
+import type { Frame, Sandbox as Engine } from "@beyond.dev/execd";
+import type {
+  CallOptions,
+  Labels,
+  PageOptions,
+  Paginated,
+  Redacted,
+  WaitingOptions,
+} from "./common.js";
 import type { EnvVars, SandboxEnv } from "./env.js";
 import type { ExecOptions, ExecResult } from "./exec.js";
 import type { Files, Transfer, UploadOptions } from "./files.js";
 import type { ForkOptions, Forks } from "./forks.js";
 import type { Jobs } from "./jobs.js";
-import type { LogCountOptions, LogCounts, LogField, Logs, LogsOptions, StoredLogFilter, StoredLogRow } from "./logs.js";
-import type { Outbound, OutboundState, PreviewLink, PreviewOptions, SandboxConnections } from "./network.js";
+import type {
+  LogCountOptions,
+  LogCounts,
+  LogField,
+  Logs,
+  LogsOptions,
+  StoredLogFilter,
+  StoredLogRow,
+} from "./logs.js";
+import type {
+  Outbound,
+  OutboundState,
+  PreviewLink,
+  PreviewOptions,
+  SandboxConnections,
+} from "./network.js";
 import type { ReadySnapshot, SnapshotOptions } from "./snapshots.js";
-import type { Metrics, MetricsOptions, StatusEvent, StatusEventsOptions } from "./usage.js";
+import type {
+  Metrics,
+  MetricsOptions,
+  StatusEvent,
+  StatusEventsOptions,
+} from "./usage.js";
 
 /**
  * A GitHub repository cloned before `create` returns.
@@ -97,7 +123,15 @@ export interface ListSandboxesFilter extends PageOptions {
  * @example
  * if (sandbox.state.pendingAction === "pause") await sandbox.refresh();
  */
-export type LifecycleOperation = "pause" | "resume" | "restart" | "resize" | "delete" | "stop" | "outbound_push" | "unknown";
+export type LifecycleOperation =
+  | "pause"
+  | "resume"
+  | "restart"
+  | "resize"
+  | "delete"
+  | "stop"
+  | "outbound_push"
+  | "unknown";
 
 /**
  * A change the API accepted and the sandbox then refused or never did.
@@ -128,7 +162,10 @@ interface SandboxFacts {
   readonly region: string | undefined;
   readonly repo: (RepoSpec & { readonly connectionId: string }) | undefined;
   /** `restored: "filesystem"` means memory was not brought back. */
-  readonly source: { readonly snapshotId: string; readonly restored: "memory" | "filesystem" | undefined } | undefined;
+  readonly source: {
+    readonly snapshotId: string;
+    readonly restored: "memory" | "filesystem" | undefined;
+  } | undefined;
   /** Changes on every update. Pass to `update` as `ifVersion`. */
   readonly version: number;
   /** A size change waits for a restart. */
@@ -151,7 +188,18 @@ interface SandboxFacts {
 export type SandboxState =
   & SandboxFacts
   & (
-    | { readonly status: "starting" | "active" | "degraded" | "sleeping" | "paused" | "stopping" | "draining" | "deleting" | "deleted" }
+    | {
+      readonly status:
+        | "starting"
+        | "active"
+        | "degraded"
+        | "sleeping"
+        | "paused"
+        | "stopping"
+        | "draining"
+        | "deleting"
+        | "deleted";
+    }
     | { readonly status: "failed"; readonly errorMessage: string }
     /** A status newer than this SDK. */
     | { readonly status: "unknown"; readonly apiStatus: string }
@@ -261,7 +309,11 @@ export interface Sandbox {
    * @example
    * await sandbox.exec("ls", ["-la", userPath]);
    */
-  exec(command: string, args?: readonly string[], options?: ExecOptions): Promise<ExecResult>;
+  exec(
+    command: string,
+    args?: readonly string[],
+    options?: ExecOptions,
+  ): Promise<ExecResult>;
   /**
    * Run a shell line (`sh -c`). Never build it from untrusted text.
    *
@@ -277,13 +329,21 @@ export interface Sandbox {
    *   if (frame.type === "stdout") process.stdout.write(frame.data);
    * }
    */
-  stream(command: string, args?: readonly string[], options?: Omit<ExecOptions, "check" | "stdin">): AsyncIterable<Frame>;
+  stream(
+    command: string,
+    args?: readonly string[],
+    options?: Omit<ExecOptions, "check" | "stdin">,
+  ): AsyncIterable<Frame>;
 
   /** Background jobs, including terminals. See {@link Jobs}. */
   readonly jobs: Jobs;
   readonly files: Files;
   /** Copy local files or folders in. A failed upload can leave part of them. */
-  upload(sources: string | string[], remoteDir: string, options?: UploadOptions): Promise<Transfer>;
+  upload(
+    sources: string | string[],
+    remoteDir: string,
+    options?: UploadOptions,
+  ): Promise<Transfer>;
   /** Copy a folder out. Archive entries that would escape `localDir` are refused. */
   download(remotePath: string, localDir: string): Promise<Transfer>;
 
@@ -318,7 +378,10 @@ export interface Sandbox {
   readonly trafficAccessToken: Redacted | null;
 
   /** Refused, timed out and unfinished changes throw different codes. */
-  update(changes: SandboxChanges, options?: UpdateOptions): Promise<SandboxState>;
+  update(
+    changes: SandboxChanges,
+    options?: UpdateOptions,
+  ): Promise<SandboxState>;
   /**
    * Stop compute, keep memory and disk. Returns once paused. Only `resume()`
    * brings it back.
@@ -345,7 +408,8 @@ export interface Sandbox {
 
   /**
    * The sandbox engine underneath (`@beyond.dev/execd`), already authorised.
-   * Your own helpers can use `engine.transport` just as ours do.
+   * Your own helpers can use `engine.transport` just as ours do. This is the
+   * raw engine: what it throws is its own `SandboxError`, not `BeyondError`.
    *
    * @example
    * const caps = await sandbox.engine.capabilities();
@@ -353,10 +417,17 @@ export interface Sandbox {
   readonly engine: Engine;
 
   /** A command token for another program. Default and most: 24 hours. */
-  execToken(options?: CallOptions & { expiresAt?: Date | undefined }): Promise<ExecToken>;
+  execToken(
+    options?: CallOptions & { expiresAt?: Date | undefined },
+  ): Promise<ExecToken>;
   /** Cancel every command token. Takes a moment; preview links are not cancelled. */
   revokeExecTokens(options?: CallOptions): Promise<void>;
-  sshCertificate(options: CallOptions & { publicKey: string; ttlSeconds?: number | undefined }): Promise<SshCertificate>;
+  sshCertificate(
+    options: CallOptions & {
+      publicKey: string;
+      ttlSeconds?: number | undefined;
+    },
+  ): Promise<SshCertificate>;
 }
 
 /**

@@ -7,7 +7,9 @@ const generated = `print(sum(range(10)))`;
 await using sandbox = await Sandbox.create({ outbound: { mode: "deny_all" } });
 
 await sandbox.files.write("/tmp/main.py", generated);
-const result = await sandbox.exec("python3", ["/tmp/main.py"], { timeoutMs: 30_000 });
+const result = await sandbox.exec("python3", ["/tmp/main.py"], {
+  timeoutMs: 30_000,
+});
 
 console.log(result.exitCode); // 0, and a failing program would not throw
 console.log(result.stdout); // "45\n"

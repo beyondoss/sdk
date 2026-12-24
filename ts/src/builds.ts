@@ -3,7 +3,12 @@
  * this file can be implemented or called yet. Names and fields follow the
  * approved contract and may change until it merges.
  */
-import type { CallOptions, PageOptions, Paginated, WaitingOptions } from "./common.js";
+import type {
+  CallOptions,
+  PageOptions,
+  Paginated,
+  WaitingOptions,
+} from "./common.js";
 
 /**
  * The code a build checks out.
@@ -61,7 +66,11 @@ export type BuildErrorCode =
 export type BuildState =
   | { readonly status: "building" | "capturing" }
   | { readonly status: "ready"; readonly snapshotId: string }
-  | { readonly status: "failed"; readonly errorCode: BuildErrorCode; readonly exitCode: number | undefined }
+  | {
+    readonly status: "failed";
+    readonly errorCode: BuildErrorCode;
+    readonly exitCode: number | undefined;
+  }
   | { readonly status: "unknown"; readonly apiStatus: string };
 
 /**
@@ -72,7 +81,12 @@ export type BuildState =
  */
 export type BuildOutput =
   | { readonly visible: false }
-  | { readonly visible: true; readonly setup: string | undefined; readonly text: string; readonly truncated: boolean };
+  | {
+    readonly visible: true;
+    readonly setup: string | undefined;
+    readonly text: string;
+    readonly truncated: boolean;
+  };
 
 /**
  * One numbered build of a template. Failed builds are removed after 30 days.

@@ -1,4 +1,9 @@
-import type { CallOptions, PageOptions, Paginated, WaitingOptions } from "./common.js";
+import type {
+  CallOptions,
+  PageOptions,
+  Paginated,
+  WaitingOptions,
+} from "./common.js";
 
 /**
  * Start a program and wait until it answers, before capturing.
@@ -47,7 +52,11 @@ export type SnapshotOptions =
  */
 export type SnapshotState =
   | { readonly status: "creating" }
-  | { readonly status: "ready"; readonly sizeBytes: number; readonly storedAt: Date | undefined }
+  | {
+    readonly status: "ready";
+    readonly sizeBytes: number;
+    readonly storedAt: Date | undefined;
+  }
   | { readonly status: "failed"; readonly errorMessage: string }
   | { readonly status: "unknown"; readonly apiStatus: string };
 
@@ -84,7 +93,10 @@ export interface Snapshot {
   /** Replace the whole list. */
   setTags(tags: readonly string[], options?: CallOptions): Promise<void>;
   /** Name it as a version of a template. */
-  setTemplate(template: string, options?: CallOptions & { tags?: readonly string[] | undefined }): Promise<void>;
+  setTemplate(
+    template: string,
+    options?: CallOptions & { tags?: readonly string[] | undefined },
+  ): Promise<void>;
   /** Refused while sandboxes use it (`snapshot_in_use`) or it is tagged (`snapshot_tagged`). */
   delete(options?: CallOptions): Promise<void>;
 }

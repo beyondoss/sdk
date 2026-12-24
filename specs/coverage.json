@@ -1,0 +1,729 @@
+{
+  "sharedInputs": "header:x-tenant-id",
+  "errors": [
+    "cause cause.next_generation cause.sandboxes cause.tags code",
+    "code=bad_input|conflict|forbidden|internal|not_found|not_implemented|outside_retention|rate|timeout|unauthenticated|unauthorized|unavailable",
+    "error.applied error.code error.message error.not_applied",
+    "error.survivors.id error.survivors.pids error.written",
+    "header:Retry-After limit=max_live_sandboxes max message name used"
+  ],
+  "shapes": {
+    "Sandbox": [
+      "action_timed_out app_id created_at error_message exec_url expires_at",
+      "http_ports id idle_ttl_seconds labels.* last_failure.at",
+      "last_failure.message",
+      "last_failure.operation=pause|resume|restart|resize|delete|stop|outbound_push",
+      "memory_mb name outbound.allow outbound.brokered.connection_id",
+      "outbound.brokered.hosts outbound.brokered.name",
+      "outbound.brokered.source=secret|connection",
+      "outbound.mode=allow_all|deny_all|allow_list outbound.pending",
+      "outbound.wake_pending pending_action=pause|resume|restart|resize",
+      "port_urls.* preview_url private_networking public_traffic region",
+      "repo.connection_id repo.path repo.ref repo.url resources_pending",
+      "source.restored=filesystem|memory source.snapshot_id",
+      "status=created|active|degraded|inactive|failed|paused|stopping|draining|deleting|deleted",
+      "tenant_id traffic_access_token vcpus version"
+    ],
+    "Snapshot": [
+      "app_id created_at error_message id memory.restorable memory_mb",
+      "mode=filesystem|memory released_sandboxes restore=filesystem|memory",
+      "sandbox_id size_bytes status=creating|ready|failed stored_at",
+      "tags.assigned_at tags.name template vcpus"
+    ],
+    "EnvState": [
+      "vars.*.allowed_hosts vars.*.from vars.*.generation vars.*.in_url",
+      "vars.*.refs vars.*.revoked vars.*.secret vars.*.updated_at",
+      "warnings.code warnings.key warnings.message"
+    ],
+    "EnvGroup": [
+      "app_id id name vars.*.allowed_hosts vars.*.from vars.*.generation",
+      "vars.*.in_url vars.*.refs vars.*.revoked vars.*.secret",
+      "vars.*.updated_at"
+    ],
+    "Flag": "bypass_cost default name ok remaining used value",
+    "Job": [
+      "id name run command args label mark state=running|exited|ended code",
+      "signal started ended fenced kept kind num outputStart outputEnd saved",
+      "notify_lost seen pty.cols pty.rows pty.open notify.url"
+    ],
+    "Frame": [
+      "exit_code stdout stderr background.pid background.argv0 shell_exit",
+      "signal timed_out ended error started name run mark fenced stdin",
+      "pty.cols pty.rows key saved attached.mark attached.from gap"
+    ]
+  },
+  "platform": {
+    "GET /v1/agent-sessions": "api",
+    "POST /v1/agent-sessions": "api",
+    "POST /v1/agent-sessions/connect": "api",
+    "GET /v1/agent-sessions/connections/{connection_id}/tools": "api",
+    "POST /v1/agent-sessions/connections/{connection_id}/tools/accept": "api",
+    "GET /v1/agent-sessions/search": "api",
+    "POST /v1/agent-sessions/tokens": "api",
+    "DELETE /v1/agent-sessions/{session_id}": "api",
+    "GET /v1/agent-sessions/{session_id}": "api",
+    "POST /v1/agent-sessions/{session_id}/abort": "api",
+    "GET /v1/agent-sessions/{session_id}/env": "api",
+    "DELETE /v1/agent-sessions/{session_id}/env/{key}": "api",
+    "PUT /v1/agent-sessions/{session_id}/env/{key}": "api",
+    "GET /v1/agent-sessions/{session_id}/events": "api",
+    "POST /v1/agent-sessions/{session_id}/grant": "api",
+    "GET /v1/agent-sessions/{session_id}/messages": "api",
+    "POST /v1/agent-sessions/{session_id}/messages": "api",
+    "GET /v1/agents": "api",
+    "PUT /v1/agents/{name}": "api",
+    "POST /v1/agents/{name}/rollback": "api",
+    "GET /v1/agents/{name}/versions": "api",
+    "GET /v1/api-keys": "api",
+    "POST /v1/api-keys": "api",
+    "GET /v1/api-keys/current": "api",
+    "DELETE /v1/api-keys/{api_key_id}": "api",
+    "GET /v1/api-keys/{api_key_id}": "api",
+    "GET /v1/apps": "api",
+    "POST /v1/apps": "api",
+    "DELETE /v1/apps/{app_id}": "api",
+    "GET /v1/apps/{app_id}": "api",
+    "PUT /v1/apps/{app_id}": "api",
+    "GET /v1/apps/{app_id}/env-groups": {
+      "name": "ListEnvGroups",
+      "in": "path:app_id",
+      "out": "app_id id name"
+    },
+    "DELETE /v1/apps/{app_id}/env-groups/{name}": {
+      "name": "DeleteEnvGroup",
+      "in": "path:app_id path:name",
+      "out": ""
+    },
+    "GET /v1/apps/{app_id}/env-groups/{name}": {
+      "name": "GetEnvGroup",
+      "in": "path:app_id path:name",
+      "out": "@EnvGroup"
+    },
+    "PATCH /v1/apps/{app_id}/env-groups/{name}": {
+      "name": "UpdateEnvGroup",
+      "in": [
+        "path:app_id path:name vars.*.allowed_hosts vars.*.from",
+        "vars.*.generation vars.*.in_url vars.*.key_id vars.*.refs",
+        "vars.*.sealed.ct vars.*.sealed.enc vars.*.sealed.kid vars.*.sealed.v=1",
+        "vars.*.secret"
+      ],
+      "out": "@EnvGroup"
+    },
+    "PUT /v1/apps/{app_id}/env-groups/{name}": {
+      "name": "PutEnvGroup",
+      "in": [
+        "path:app_id path:name vars.*.allowed_hosts vars.*.from",
+        "vars.*.generation vars.*.in_url vars.*.key_id vars.*.refs",
+        "vars.*.sealed.ct vars.*.sealed.enc vars.*.sealed.kid vars.*.sealed.v=1",
+        "vars.*.secret"
+      ],
+      "out": "@EnvGroup"
+    },
+    "DELETE /v1/apps/{app_id}/env-groups/{name}/{key}": {
+      "name": "DeleteEnvGroupValue",
+      "in": "path:app_id path:name path:key",
+      "out": ""
+    },
+    "PUT /v1/apps/{app_id}/env-groups/{name}/{key}": {
+      "name": "SetEnvGroupValue",
+      "in": [
+        "path:app_id path:name path:key value.allowed_hosts value.from",
+        "value.generation value.in_url value.key_id value.refs value.sealed.ct",
+        "value.sealed.enc value.sealed.kid value.sealed.v=1 value.secret"
+      ],
+      "out": ""
+    },
+    "GET /v1/apps/{app_id}/members": "api",
+    "POST /v1/apps/{app_id}/members": "api",
+    "DELETE /v1/apps/{app_id}/members/{member_id}": "api",
+    "GET /v1/apps/{app_id}/members/{member_id}": "api",
+    "PUT /v1/apps/{app_id}/members/{member_id}": "api",
+    "GET /v1/automations": "api",
+    "POST /v1/automations": "api",
+    "DELETE /v1/automations/{automation_id}": "api",
+    "GET /v1/automations/{automation_id}": "api",
+    "PATCH /v1/automations/{automation_id}": "api",
+    "GET /v1/automations/{automation_id}/runs": "api",
+    "POST /v1/automations/{automation_id}/test": "api",
+    "GET /v1/channels": "api",
+    "POST /v1/channels": "api",
+    "DELETE /v1/channels/{channel_id}": "api",
+    "GET /v1/channels/{channel_id}": "api",
+    "PATCH /v1/channels/{channel_id}": "api",
+    "GET /v1/connections": "api",
+    "DELETE /v1/connections/{connection_id}": "api",
+    "GET /v1/connections/{connection_id}": "api",
+    "DELETE /v1/connections/{connection_id}/apps/{app_id}": "api",
+    "POST /v1/connections/{connection_id}/apps/{app_id}": "api",
+    "DELETE /v1/connections/{connection_id}/sandboxes/{sandbox_id}": {
+      "name": "UnlinkConnection",
+      "in": "path:connection_id path:sandbox_id",
+      "out": ""
+    },
+    "POST /v1/connections/{connection_id}/sandboxes/{sandbox_id}": {
+      "name": "LinkConnection",
+      "in": "path:connection_id path:sandbox_id",
+      "out": ""
+    },
+    "GET /v1/connectors": "api",
+    "POST /v1/connectors": "api",
+    "GET /v1/connectors/{slug}/versions": "api",
+    "DELETE /v1/connectors/{slug}/versions/{hash}": "api",
+    "GET /v1/deployments": "api",
+    "POST /v1/deployments": "api",
+    "DELETE /v1/deployments/{deployment_id}": "api",
+    "GET /v1/deployments/{deployment_id}": "api",
+    "GET /v1/domains": "api",
+    "POST /v1/domains": "api",
+    "DELETE /v1/domains/{domain_id}": "api",
+    "GET /v1/domains/{domain_id}": "api",
+    "DELETE /v1/domains/{domain_id}/attach": "api",
+    "POST /v1/domains/{domain_id}/attach": "api",
+    "POST /v1/domains/{domain_id}/verify": "api",
+    "GET /v1/env-events": {
+      "name": "ListEnvEvents",
+      "in": [
+        "query:service_id query:session_id query:group_id",
+        "query:action=set|rotate|delete|refused|used query:after query:limit"
+      ],
+      "out": [
+        "data.action=set|rotate|delete|refused|used data.actor_id",
+        "data.allowed_hosts data.at data.count data.first_at data.generation",
+        "data.group_id data.host data.id data.key data.last_at",
+        "data.reason=host_not_allowed|unknown_secret|generation_rollback|authority_mismatch|private_address|scope_mismatch|expired",
+        "data.secret data.service_id data.session_id has_more next_page"
+      ]
+    },
+    "GET /v1/events": "api",
+    "GET /v1/events/{event_id}": "api",
+    "GET /v1/flags": {
+      "name": "ListLimits",
+      "in": "",
+      "out": [
+        "defaults.chat_support defaults.log_integrations defaults.max_apps",
+        "defaults.max_live_sandboxes defaults.max_sandbox_memory_mb",
+        "defaults.max_sandbox_vcpus defaults.max_snapshot_gib",
+        "defaults.max_snapshots defaults.max_team_member_invites",
+        "defaults.max_team_members defaults.notification_integrations",
+        "defaults.notification_webhooks defaults.sandbox_creates_per_minute",
+        "defaults.snapshot_creates_per_minute flags.chat_support",
+        "flags.log_integrations flags.max_apps flags.max_live_sandboxes",
+        "flags.max_sandbox_memory_mb flags.max_sandbox_vcpus",
+        "flags.max_snapshot_gib flags.max_snapshots",
+        "flags.max_team_member_invites flags.max_team_members",
+        "flags.notification_integrations flags.notification_webhooks",
+        "flags.sandbox_creates_per_minute flags.snapshot_creates_per_minute",
+        "tenant_id used.max_live_sandboxes used.max_snapshot_gib",
+        "used.max_snapshots used.sandbox_creates_per_minute",
+        "used.snapshot_creates_per_minute"
+      ]
+    },
+    "GET /v1/flags/{flag}": {
+      "name": "GetLimit",
+      "in": "path:flag=max_apps|max_team_members|max_team_member_invites|notification_integrations|notification_webhooks|log_integrations|chat_support|max_live_sandboxes|sandbox_creates_per_minute|max_sandbox_vcpus|max_sandbox_memory_mb|max_snapshots|max_snapshot_gib|snapshot_creates_per_minute",
+      "out": "@Flag"
+    },
+    "POST /v1/flags/{flag}/increase": {
+      "name": "RaiseLimit",
+      "in": "path:flag idempotency_key",
+      "out": "@Flag"
+    },
+    "GET /v1/instance-events": {
+      "name": "ListInstanceEvents",
+      "in": [
+        "query:service_id query:sandbox_id query:start query:end",
+        "query:include_previous query:after query:limit"
+      ],
+      "out": [
+        "data.id data.instance_id data.source=runtime",
+        "data.status=creating|starting|running|degraded|draining|paused|sleeping|stopped|stopping|restarting|failed|destroying|deleted",
+        "data.timestamp",
+        "data.type=create|delete|sleep|stop|restart|start|wake|state_changed",
+        "has_more next_page"
+      ]
+    },
+    "GET /v1/integrations": "api",
+    "GET /v1/integrations/identities": "api",
+    "DELETE /v1/integrations/identities/{connection_id}/{external_user_id}": "api",
+    "GET /v1/integrations/{connector}/callback": "api",
+    "POST /v1/integrations/{connector}/identity": "api",
+    "GET /v1/integrations/{connector}/identity/callback": "api",
+    "POST /v1/integrations/{connector}/install": "api",
+    "GET /v1/logs": {
+      "name": "SearchStoredLogs",
+      "in": [
+        "query:app_id query:service_id query:sources query:execution_id",
+        "query:start query:end query:query query:sandbox_id query:after",
+        "query:limit query:sort_by=timestamp|-timestamp|+timestamp"
+      ],
+      "out": [
+        "clamped data.execution_id data.fields data.id",
+        "data.level=trace|debug|info|warn|error|fatal data.message",
+        "data.service_id data.stream=|stdout|stderr data.target data.timestamp",
+        "has_more next_page retention"
+      ]
+    },
+    "POST /v1/logs/aggregations": {
+      "name": "AggregateStoredLogs",
+      "in": [
+        "app_id breakdowns calculations.field",
+        "calculations.op=count|count_distinct|sum|avg|max|min|p50|p75|p90|p95|p99|p999",
+        "end granularity query sandbox_id service_id start target"
+      ],
+      "out": [
+        "granularity period_end period_start series.calculation.field",
+        "series.calculation.op=count|count_distinct|sum|avg|max|min|p50|p75|p90|p95|p99|p999",
+        "series.group.* series.total series.values timestamps"
+      ]
+    },
+    "DELETE /v1/mcp/rules": "api",
+    "GET /v1/mcp/rules": "api",
+    "PUT /v1/mcp/rules": "api",
+    "GET /v1/mcp/servers": "api",
+    "GET /v1/member-invites": "api",
+    "POST /v1/member-invites": "api",
+    "DELETE /v1/member-invites/{member_invite_id}": "api",
+    "GET /v1/member-invites/{member_invite_id}": "api",
+    "PUT /v1/member-invites/{member_invite_id}": "api",
+    "POST /v1/member-invites/{member_invite_id}/resend": "api",
+    "GET /v1/members": "api",
+    "DELETE /v1/members/{member_id}": "api",
+    "GET /v1/members/{member_id}": "api",
+    "PUT /v1/members/{member_id}": "api",
+    "GET /v1/metrics": {
+      "name": "GetMetrics",
+      "in": [
+        "query:app_id query:service_id query:start query:end query:granularity",
+        "query:names query:group_by=service query:sandbox_id"
+      ],
+      "out": [
+        "clamped granularity metrics.aggregation=sum|max|quantile|avg|last",
+        "metrics.name metrics.per_service.service_id metrics.per_service.total",
+        "metrics.per_service.values metrics.total",
+        "metrics.unit=count|bytes|microseconds|hours|gb_hours|ratio|seconds",
+        "metrics.values period_end period_start retention timestamps"
+      ]
+    },
+    "GET /v1/node-key": {
+      "name": "GetNodeKey",
+      "skip": {
+        "query:for_new_session": "For agent sessions, which are reached through beyond.api."
+      },
+      "in": "query:session",
+      "out": "holder=node|front key_id public_key tenant_id"
+    },
+    "GET /v1/sandboxes": {
+      "name": "ListSandboxes",
+      "in": [
+        "query:label query:app_id query:snapshot_id query:name",
+        "query:status=created|active|degraded|inactive|failed|paused|stopping|draining|deleting|deleted",
+        "query:after query:limit",
+        "query:sort_by=created_at|-created_at|+created_at"
+      ],
+      "out": [
+        "data.action_timed_out data.app_id data.created_at data.error_message",
+        "data.expires_at data.http_ports data.id data.idle_ttl_seconds",
+        "data.labels.* data.last_failure.at data.last_failure.message",
+        "data.last_failure.operation=pause|resume|restart|resize|delete|stop|outbound_push",
+        "data.memory_mb data.name data.outbound.allow",
+        "data.outbound.brokered.connection_id data.outbound.brokered.hosts",
+        "data.outbound.brokered.name",
+        "data.outbound.brokered.source=secret|connection",
+        "data.outbound.mode=allow_all|deny_all|allow_list data.outbound.pending",
+        "data.outbound.wake_pending",
+        "data.pending_action=pause|resume|restart|resize",
+        "data.private_networking data.public_traffic data.region",
+        "data.repo.connection_id data.repo.path data.repo.ref data.repo.url",
+        "data.resources_pending data.source.restored=filesystem|memory",
+        "data.source.snapshot_id",
+        "data.status=created|active|degraded|inactive|failed|paused|stopping|draining|deleting|deleted",
+        "data.tenant_id data.vcpus data.version has_more next_page"
+      ]
+    },
+    "POST /v1/sandboxes": {
+      "name": "CreateSandbox",
+      "in": [
+        "header:Idempotency-Key app_id env_vars.*.allowed_hosts env_vars.*.from",
+        "env_vars.*.generation env_vars.*.in_url env_vars.*.key_id",
+        "env_vars.*.refs env_vars.*.sealed.ct env_vars.*.sealed.enc",
+        "env_vars.*.sealed.kid env_vars.*.sealed.v=1 env_vars.*.secret",
+        "http_ports idle_ttl_seconds labels.* memory_mb name outbound.allow",
+        "outbound.mode=allow_all|deny_all|allow_list private_networking",
+        "public_traffic repo.connection_id repo.path repo.ref repo.url",
+        "snapshot_id template ttl_seconds vcpus"
+      ],
+      "out": "@Sandbox"
+    },
+    "DELETE /v1/sandboxes/{sandbox_id}": {
+      "name": "DeleteSandbox",
+      "in": "path:sandbox_id header:If-Match",
+      "out": ""
+    },
+    "GET /v1/sandboxes/{sandbox_id}": {
+      "name": "GetSandbox",
+      "in": "query:wait=active path:sandbox_id",
+      "out": "@Sandbox"
+    },
+    "PATCH /v1/sandboxes/{sandbox_id}": {
+      "name": "UpdateSandbox",
+      "in": [
+        "path:sandbox_id header:If-Match http_ports idle_ttl_seconds labels",
+        "memory_mb outbound.allow outbound.mode=allow_all|deny_all|allow_list",
+        "public_traffic ttl_seconds vcpus"
+      ],
+      "out": "@Sandbox"
+    },
+    "GET /v1/sandboxes/{sandbox_id}/activity": {
+      "name": "GetSandboxActivity",
+      "in": "path:sandbox_id",
+      "out": [
+        "eligible_at freshness_seconds idle_ttl_seconds last_active_at",
+        "observed_at stale_after_seconds state=active|idle|unknown"
+      ]
+    },
+    "GET /v1/sandboxes/{sandbox_id}/env": {
+      "name": "ListEnv",
+      "in": "path:sandbox_id",
+      "out": "@EnvState"
+    },
+    "PATCH /v1/sandboxes/{sandbox_id}/env": {
+      "name": "UpdateEnv",
+      "in": [
+        "path:sandbox_id vars.*.allowed_hosts vars.*.from vars.*.generation",
+        "vars.*.in_url vars.*.key_id vars.*.refs vars.*.sealed.ct",
+        "vars.*.sealed.enc vars.*.sealed.kid vars.*.sealed.v=1 vars.*.secret"
+      ],
+      "out": "@EnvState"
+    },
+    "DELETE /v1/sandboxes/{sandbox_id}/env/{key}": {
+      "name": "DeleteEnv",
+      "in": "path:sandbox_id path:key",
+      "out": ""
+    },
+    "PUT /v1/sandboxes/{sandbox_id}/env/{key}": {
+      "name": "SetEnv",
+      "in": [
+        "path:sandbox_id path:key value.allowed_hosts value.from",
+        "value.generation value.in_url value.key_id value.refs value.sealed.ct",
+        "value.sealed.enc value.sealed.kid value.sealed.v=1 value.secret"
+      ],
+      "out": "@EnvState"
+    },
+    "POST /v1/sandboxes/{sandbox_id}/exec-token": {
+      "name": "CreateExecToken",
+      "in": "path:sandbox_id expires_at",
+      "out": "exec_url expires_at token"
+    },
+    "DELETE /v1/sandboxes/{sandbox_id}/exec-tokens": {
+      "name": "RevokeExecTokens",
+      "in": "path:sandbox_id",
+      "out": ""
+    },
+    "POST /v1/sandboxes/{sandbox_id}/fork": {
+      "name": "ForkSandbox",
+      "in": [
+        "path:sandbox_id header:Idempotency-Key count env_vars.*.allowed_hosts",
+        "env_vars.*.from env_vars.*.generation env_vars.*.in_url",
+        "env_vars.*.key_id env_vars.*.refs env_vars.*.sealed.ct",
+        "env_vars.*.sealed.enc env_vars.*.sealed.kid env_vars.*.sealed.v=1",
+        "env_vars.*.secret idle_ttl_seconds labels memory_mb",
+        "mode=filesystem|memory ttl_seconds vcpus"
+      ],
+      "out": "sandboxes.@Sandbox snapshot_id"
+    },
+    "POST /v1/sandboxes/{sandbox_id}/pause": {
+      "name": "PauseSandbox",
+      "in": "path:sandbox_id header:If-Match",
+      "out": [
+        "action_timed_out app_id created_at error_message expires_at http_ports",
+        "id idle_ttl_seconds labels.* last_failure.at last_failure.message",
+        "last_failure.operation=pause|resume|restart|resize|delete|stop|outbound_push",
+        "memory_mb name outbound.allow outbound.brokered.connection_id",
+        "outbound.brokered.hosts outbound.brokered.name",
+        "outbound.brokered.source=secret|connection",
+        "outbound.mode=allow_all|deny_all|allow_list outbound.pending",
+        "outbound.wake_pending pending_action=pause|resume|restart|resize",
+        "private_networking public_traffic region repo.connection_id repo.path",
+        "repo.ref repo.url resources_pending source.restored=filesystem|memory",
+        "source.snapshot_id",
+        "status=created|active|degraded|inactive|failed|paused|stopping|draining|deleting|deleted",
+        "tenant_id vcpus version"
+      ]
+    },
+    "POST /v1/sandboxes/{sandbox_id}/preview-token": {
+      "name": "CreatePreviewToken",
+      "in": "query:ttl_seconds query:port path:sandbox_id",
+      "out": "expires_at url"
+    },
+    "POST /v1/sandboxes/{sandbox_id}/restart": {
+      "name": "RestartSandbox",
+      "in": "path:sandbox_id header:Idempotency-Key header:If-Match",
+      "out": [
+        "action_timed_out app_id created_at error_message expires_at http_ports",
+        "id idle_ttl_seconds labels.* last_failure.at last_failure.message",
+        "last_failure.operation=pause|resume|restart|resize|delete|stop|outbound_push",
+        "memory_mb name outbound.allow outbound.brokered.connection_id",
+        "outbound.brokered.hosts outbound.brokered.name",
+        "outbound.brokered.source=secret|connection",
+        "outbound.mode=allow_all|deny_all|allow_list outbound.pending",
+        "outbound.wake_pending pending_action=pause|resume|restart|resize",
+        "private_networking public_traffic region repo.connection_id repo.path",
+        "repo.ref repo.url resources_pending source.restored=filesystem|memory",
+        "source.snapshot_id",
+        "status=created|active|degraded|inactive|failed|paused|stopping|draining|deleting|deleted",
+        "tenant_id vcpus version"
+      ]
+    },
+    "POST /v1/sandboxes/{sandbox_id}/resume": {
+      "name": "ResumeSandbox",
+      "in": "path:sandbox_id header:If-Match",
+      "out": [
+        "action_timed_out app_id created_at error_message expires_at http_ports",
+        "id idle_ttl_seconds labels.* last_failure.at last_failure.message",
+        "last_failure.operation=pause|resume|restart|resize|delete|stop|outbound_push",
+        "memory_mb name outbound.allow outbound.brokered.connection_id",
+        "outbound.brokered.hosts outbound.brokered.name",
+        "outbound.brokered.source=secret|connection",
+        "outbound.mode=allow_all|deny_all|allow_list outbound.pending",
+        "outbound.wake_pending pending_action=pause|resume|restart|resize",
+        "private_networking public_traffic region repo.connection_id repo.path",
+        "repo.ref repo.url resources_pending source.restored=filesystem|memory",
+        "source.snapshot_id",
+        "status=created|active|degraded|inactive|failed|paused|stopping|draining|deleting|deleted",
+        "tenant_id vcpus version"
+      ]
+    },
+    "POST /v1/sandboxes/{sandbox_id}/ssh-cert": {
+      "name": "CreateSshCert",
+      "in": "path:sandbox_id public_key ttl_seconds",
+      "out": "certificate principal valid_until"
+    },
+    "GET /v1/services": "api",
+    "POST /v1/services": "api",
+    "DELETE /v1/services/{service_id}": "api",
+    "GET /v1/services/{service_id}": "api",
+    "GET /v1/services/{service_id}/discovery": "api",
+    "GET /v1/services/{service_id}/env": "api",
+    "PATCH /v1/services/{service_id}/env": "api",
+    "PUT /v1/services/{service_id}/env": "api",
+    "DELETE /v1/services/{service_id}/env/{key}": "api",
+    "PUT /v1/services/{service_id}/env/{key}": "api",
+    "GET /v1/services/{service_id}/lifecycle": "api",
+    "POST /v1/services/{service_id}/restart": "api",
+    "PATCH /v1/services/{service_id}/revision": "api",
+    "GET /v1/services/{service_id}/revisions": "api",
+    "POST /v1/services/{service_id}/ssh-cert": "api",
+    "POST /v1/services/{service_id}/start": "api",
+    "POST /v1/services/{service_id}/stop": "api",
+    "GET /v1/snapshots": {
+      "name": "ListSnapshots",
+      "in": [
+        "query:sandbox_id query:template query:tag",
+        "query:status=creating|ready|failed query:after query:limit",
+        "query:sort_by=created_at|-created_at|+created_at"
+      ],
+      "out": "data.@Snapshot has_more next_page"
+    },
+    "POST /v1/snapshots": {
+      "name": "CreateSnapshot",
+      "in": [
+        "header:Idempotency-Key mode=filesystem|memory sandbox_id",
+        "startup.command startup.ready_command startup.timeout_seconds tags",
+        "template"
+      ],
+      "out": "@Snapshot"
+    },
+    "DELETE /v1/snapshots/{snapshot_id}": {
+      "name": "DeleteSnapshot",
+      "in": "path:snapshot_id",
+      "out": ""
+    },
+    "GET /v1/snapshots/{snapshot_id}": {
+      "name": "GetSnapshot",
+      "in": "query:wait=ready path:snapshot_id",
+      "out": "@Snapshot"
+    },
+    "PATCH /v1/snapshots/{snapshot_id}": {
+      "name": "UpdateSnapshot",
+      "in": "path:snapshot_id tags template",
+      "out": "@Snapshot"
+    },
+    "GET /v1/tenants": "api",
+    "GET /v1/tenants/{tenant_id}": "api",
+    "PUT /v1/tenants/{tenant_id}": "api",
+    "GET /v1/tenants/{tenant_id}/members": "api",
+    "GET /v1/ws": "api"
+  },
+  "guest": {
+    "POST /v1/exec": {
+      "in": [
+        "header:Keepalive-Ping-Interval command args cwd env.* timeout_ms stdin",
+        "stream"
+      ],
+      "out": "@Frame"
+    },
+    "POST /v1/jobs": {
+      "in": [
+        "query:scope header:Idempotency-Key header:Keepalive-Ping-Interval id",
+        "command args cwd env.* name label retain_bytes stdin_open pty.cols",
+        "pty.rows hold"
+      ],
+      "out": "@Frame"
+    },
+    "GET /v1/jobs": {
+      "in": "query:scope",
+      "out": "jobs.@Job more"
+    },
+    "DELETE /v1/jobs": {
+      "in": "query:scope query:grace_ms",
+      "out": "survivors.id survivors.pids"
+    },
+    "GET /v1/jobs/{id}": {
+      "in": "path:id query:scope",
+      "out": "@Job"
+    },
+    "PATCH /v1/jobs/{id}": {
+      "in": [
+        "path:id query:scope kept seen num kind notify.url notify.token",
+        "pty.cols pty.rows mark"
+      ],
+      "out": "@Job"
+    },
+    "DELETE /v1/jobs/{id}": {
+      "in": "path:id query:scope query:grace_ms query:mark",
+      "out": ""
+    },
+    "GET /v1/jobs/{id}/output": {
+      "in": [
+        "path:id query:scope query:offset query:max query:follow query:output",
+        "query:mark header:Keepalive-Ping-Interval"
+      ],
+      "out": [
+        "state=running|exited|ended code offset end data stderr_ranges pty.open",
+        "@Frame"
+      ]
+    },
+    "POST /v1/jobs/{id}/stdin": {
+      "in": "path:id query:scope query:at query:eof query:timeout_ms body",
+      "out": "written closed"
+    },
+    "POST /v1/jobs/{id}/signal": {
+      "in": [
+        "path:id query:scope",
+        "signal=SIGHUP|SIGINT|SIGQUIT|SIGUSR1|SIGUSR2|SIGTERM|SIGKILL"
+      ],
+      "out": ""
+    },
+    "POST /v1/jobs/{id}/stop": {
+      "in": "path:id query:scope grace_ms mark",
+      "out": "survivors.id survivors.pids"
+    },
+    "GET /v1/logs": {
+      "in": [
+        "query:scope query:all_scopes query:job query:run",
+        "query:stream=stdout|stderr|both query:query query:context query:since",
+        "query:until query:before query:follow query:cursor query:tail",
+        "query:limit query:follow_ms header:Keepalive-Ping-Interval"
+      ],
+      "out": [
+        "entries.type=line|started|exited|gap entries.t entries.job entries.run",
+        "entries.stream=stdout|stderr entries.offset entries.line",
+        "entries.partial entries.level entries.message entries.match",
+        "entries.context_cut entries.scope entries.code entries.signal",
+        "entries.bytes cursor more skipped_long_lines before",
+        "type=line|started|exited|gap t job run stream=stdout|stderr offset",
+        "line partial level message match context_cut scope code signal bytes",
+        "end body error code=search_busy|read_failed"
+      ]
+    },
+    "GET /v1/logs/fields": {
+      "in": [
+        "query:scope query:all_scopes query:job query:run",
+        "query:stream=stdout|stderr|both query:since query:until query:query",
+        "query:cursor"
+      ],
+      "out": [
+        "fields.name fields.type=string|number|boolean|mixed fields.count",
+        "fields.values.value fields.values.count fields.capped capped",
+        "skipped_long_lines unread_long_lines reaches_from more cursor",
+        "counted_until"
+      ]
+    },
+    "POST /v1/logs/aggregations": {
+      "in": [
+        "query:scope query:all_scopes start end granularity query",
+        "calculations.op=count|count_distinct|sum|avg|max|min|p50|p75|p90|p95|p99|p999",
+        "calculations.field breakdowns cursor"
+      ],
+      "out": [
+        "period_start period_end granularity timestamps",
+        "series.calculation.op=count|count_distinct|sum|avg|max|min|p50|p75|p90|p95|p99|p999",
+        "series.calculation.field series.group.* series.values series.total",
+        "skipped_long_lines unread_long_lines reaches_from capped.lines_dropped",
+        "capped.entries capped.values more cursor counted_until"
+      ]
+    },
+    "GET /v1/files": {
+      "in": "query:path header:Range",
+      "out": [
+        "body header:ETag header:Accept-Ranges header:Content-Length",
+        "header:Content-Range"
+      ]
+    },
+    "PUT /v1/files": {
+      "in": "query:path header:If-Match header:If-None-Match=* body",
+      "out": [
+        "path kind=file|directory|other size mtime mode writable etag symlink",
+        "header:ETag"
+      ]
+    },
+    "DELETE /v1/files": {
+      "in": "query:path query:recursive",
+      "out": ""
+    },
+    "GET /v1/files/stat": {
+      "in": "query:path",
+      "out": [
+        "path kind=file|directory|other size mtime mode writable etag symlink",
+        "header:ETag"
+      ]
+    },
+    "GET /v1/files/list": {
+      "in": "query:path query:glob query:depth query:limit",
+      "out": [
+        "entries.path entries.kind=file|directory|other entries.size",
+        "entries.symlink truncated truncated_by=limit|scan"
+      ]
+    },
+    "GET /v1/files/search": {
+      "in": [
+        "query:path query:q query:literal query:ignore_case query:glob",
+        "query:before query:after query:limit"
+      ],
+      "out": [
+        "matches.path matches.line matches.text matches.is_match truncated",
+        "truncated_by=limit|scan"
+      ]
+    },
+    "GET /v1/files/archive": {
+      "in": "query:path",
+      "out": "body"
+    },
+    "PUT /v1/files/archive": {
+      "in": "query:path body",
+      "out": ""
+    },
+    "POST /": {
+      "leftOut": "The engine's own channel. It does the same work as the operations listed."
+    },
+    "GET /openapi.json": {
+      "leftOut": "The spec itself. Used to generate the types."
+    },
+    "GET /livez": {
+      "leftOut": "Beyond's health check."
+    },
+    "GET /healthz": {
+      "leftOut": "Beyond's health check."
+    }
+  }
+}

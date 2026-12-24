@@ -1,14 +1,34 @@
 import type { CallOptions, Paginated } from "./common.js";
 
+import type { LogEntry } from "@beyond.dev/execd";
+
 export type {
   LogEntry,
   LogExited,
   LogGap,
   LogLine,
-  Logs,
   LogsOptions,
   LogStarted,
 } from "@beyond.dev/execd";
+
+/**
+ * One read of the live logs, iterated once. Leaving the loop closes it.
+ *
+ * @example
+ * const logs = sandbox.logs({ since: "10m" });
+ * for await (const entry of logs) console.log(entry.type, entry.job);
+ * await save(logs.cursor);
+ */
+export interface Logs extends AsyncIterable<LogEntry> {
+  /** Pass back as `cursor`, with the same filters, to go on. */
+  readonly cursor: string | undefined;
+  /** Where the page before this one begins: pass back as `before`. */
+  readonly before: string | undefined;
+  /** A `tail` that holds fewer lines than asked, because of the size cap. */
+  readonly truncated: boolean;
+  /** Lines over 1 MiB that a `query` left out, unsearched. */
+  readonly skippedLongLines: number;
+}
 
 /**
  * A calculation over matching lines. Every `op` but `count` needs a `field`.
@@ -19,7 +39,18 @@ export type {
 export type LogCalculation =
   | { op: "count"; field?: never }
   | {
-    op: "count_distinct" | "sum" | "avg" | "min" | "max" | "p50" | "p75" | "p90" | "p95" | "p99" | "p999";
+    op:
+      | "count_distinct"
+      | "sum"
+      | "avg"
+      | "min"
+      | "max"
+      | "p50"
+      | "p75"
+      | "p90"
+      | "p95"
+      | "p99"
+      | "p999";
     field: string;
   };
 
@@ -114,7 +145,15 @@ export interface StoredLogFilter extends CallOptions {
 export interface StoredLogRow {
   readonly timestamp: Date;
   readonly message: string;
-  readonly level: "" | "trace" | "debug" | "info" | "warn" | "error" | "fatal" | "unknown";
+  readonly level:
+    | ""
+    | "trace"
+    | "debug"
+    | "info"
+    | "warn"
+    | "error"
+    | "fatal"
+    | "unknown";
   readonly stream: "" | "stdout" | "stderr" | "unknown";
   readonly target: string;
   readonly serviceId: string;
@@ -140,6 +179,9 @@ export type LogSubject =
  * for await (const row of beyond.logs.search({ appId })) console.log(row.message);
  */
 export interface StoredLogs {
-  search(subject: LogSubject, filter?: StoredLogFilter): Paginated<StoredLogRow>;
+  search(
+    subject: LogSubject,
+    filter?: StoredLogFilter,
+  ): Paginated<StoredLogRow>;
   count(subject: LogSubject, options: LogCountOptions): Promise<LogCounts>;
 }

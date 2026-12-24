@@ -22,11 +22,13 @@ export interface ClientOptions {
   /** The workspace, when your key can use more than one. */
   tenantId?: string | undefined;
   /**
-   * The ID of the encryption key you expect. Secrets are encrypted to no other.
-   * Default `BEYOND_NODE_KEY_ID`. Without it, the key seen first is remembered
-   * on this machine; where nothing is saved, as in CI, that protects nothing.
+   * The whole public key you expect secrets to be encrypted to, base64, as
+   * `GET /v1/node-key` returns it in `public_key`. No other key is used.
+   * Default `BEYOND_NODE_KEY`. Without it, the whole key seen first is
+   * remembered on this machine; where nothing is saved, as in CI, that
+   * protects nothing.
    */
-  nodeKeyId?: string | undefined;
+  nodeKey?: string | undefined;
   /** Accept a key that differs from the remembered one. */
   acceptNewNodeKey?: boolean | undefined;
   /** Retries of requests that are safe to repeat. Default 2. Commands are never retried. */
@@ -35,8 +37,18 @@ export interface ClientOptions {
   requestTimeoutMs?: number | undefined;
   fetch?: typeof fetch | undefined;
   /** See each request and answer. Credentials are not shown. */
-  onRequest?: ((request: { readonly method: string; readonly url: string }) => void) | undefined;
-  onResponse?: ((response: { readonly method: string; readonly url: string; readonly status: number }) => void) | undefined;
+  onRequest?:
+    | ((request: { readonly method: string; readonly url: string }) => void)
+    | undefined;
+  onResponse?:
+    | ((
+      response: {
+        readonly method: string;
+        readonly url: string;
+        readonly status: number;
+      },
+    ) => void)
+    | undefined;
 }
 
 /**

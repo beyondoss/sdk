@@ -153,7 +153,10 @@ export interface Files {
   /** The file's exact bytes. */
   readBytes(path: string, options?: ReadFileOptions): Promise<Uint8Array>;
   /** The file as a stream, for files too big to hold. */
-  readStream(path: string, options?: ReadFileOptions): Promise<ReadableStream<Uint8Array>>;
+  readStream(
+    path: string,
+    options?: ReadFileOptions,
+  ): Promise<ReadableStream<Uint8Array>>;
   write(
     path: string,
     data: string | Uint8Array | ReadableStream<Uint8Array>,
@@ -163,7 +166,13 @@ export interface Files {
   stat(path: string, options?: CallOptions): Promise<FileStat | null>;
   list(path: string, options?: ListFilesOptions): Promise<FileListing>;
   /** Search inside files. */
-  search(query: string, options: SearchFilesOptions): Promise<SearchFilesResult>;
+  search(
+    query: string,
+    options: SearchFilesOptions,
+  ): Promise<SearchFilesResult>;
   /** A missing path is not an error. A folder that isn't empty needs `recursive`. */
-  delete(path: string, options?: CallOptions & { recursive?: boolean | undefined }): Promise<void>;
+  delete(
+    path: string,
+    options?: CallOptions & { recursive?: boolean | undefined },
+  ): Promise<void>;
 }

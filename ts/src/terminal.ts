@@ -8,4 +8,5 @@
  * await term.stdin.write("ls\n");
  * await term.resize(120, 40);
  */
-export type { PtyJob, PtySize, PtyStartOptions } from "@beyond.dev/execd";
+export type { PtySize, PtyStartOptions } from "@beyond.dev/execd";
+export type { PtyJob } from "./jobs.js";

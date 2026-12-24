@@ -30,7 +30,9 @@ export interface Templates {
   /** Build and wait. A failed build throws with the exit code and the end of the output. */
   build(name: string, options: BuildOptions): Promise<ReadyBuild>;
   get(id: string, options?: CallOptions): Promise<Template>;
-  list(filter?: PageOptions & { appId?: string | undefined }): Paginated<Template>;
+  list(
+    filter?: PageOptions & { appId?: string | undefined },
+  ): Paginated<Template>;
 }
 
 /** See {@link Template}. Deleting a whole template is not settled, so it is not here. */

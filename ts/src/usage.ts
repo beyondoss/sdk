@@ -1,4 +1,4 @@
-import type { CallOptions, Paginated, PageOptions } from "./common.js";
+import type { CallOptions, PageOptions, Paginated } from "./common.js";
 
 /**
  * The sandbox metrics the API documents.
@@ -48,7 +48,15 @@ export interface Metric {
   /** `unknown` metrics keep the API's name in `apiName`. */
   readonly name: MetricName | "unknown";
   readonly apiName: string;
-  readonly unit: "count" | "bytes" | "microseconds" | "hours" | "gb_hours" | "ratio" | "seconds" | "unknown";
+  readonly unit:
+    | "count"
+    | "bytes"
+    | "microseconds"
+    | "hours"
+    | "gb_hours"
+    | "ratio"
+    | "seconds"
+    | "unknown";
   readonly values: readonly number[];
   readonly total?: number;
 }
@@ -86,7 +94,16 @@ export interface StatusEventsOptions extends PageOptions {
 export interface StatusEvent {
   readonly id: string;
   readonly at: Date;
-  readonly type: "create" | "delete" | "sleep" | "stop" | "restart" | "start" | "wake" | "state_changed" | "unknown";
+  readonly type:
+    | "create"
+    | "delete"
+    | "sleep"
+    | "stop"
+    | "restart"
+    | "start"
+    | "wake"
+    | "state_changed"
+    | "unknown";
   /** The runtime's own word for the state, as the API spells it. */
   readonly status?: string;
 }
@@ -140,7 +157,10 @@ export interface Limits {
   list(options?: CallOptions): Promise<readonly Limit[]>;
   get(name: LimitName, options?: CallOptions): Promise<Limit>;
   /** Raise by one. Uses credits first, then charges the payment method. */
-  increase(name: LimitName, options: CallOptions & { idempotencyKey: string }): Promise<Limit>;
+  increase(
+    name: LimitName,
+    options: CallOptions & { idempotencyKey: string },
+  ): Promise<Limit>;
 }
 
 /**

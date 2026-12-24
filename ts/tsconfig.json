@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": { "@beyond.dev/sdk": ["./src/index.ts"] }
+  },
+  "include": ["src", "examples"],
+  "exclude": ["type-tests"]
+}

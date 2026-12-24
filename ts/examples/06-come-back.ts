@@ -1,19 +1,25 @@
 // Come back later.
 import { Sandbox } from "@beyond.dev/sdk";
 
-// Today: start something and remember the ID.
-const first = await Sandbox.create({ labels: { task: "import" }, ttlSeconds: 86_400 });
-const job = await first.jobs.start("./import.sh", [], { id: "import" });
-console.log(first.id, job.id);
+// Today: start something and keep the ID.
+const first = await Sandbox.create({
+  labels: { task: "import" },
+  ttlSeconds: 86_400,
+});
+await first.jobs.start("sh", ["-c", "sleep 5; echo imported 1200 rows"], {
+  id: "import",
+});
 
-// Tomorrow, in another process: find it and pick the job up.
-for await (const sandbox of Sandbox.list({ labels: { task: "import" } })) {
-  const running = await sandbox.jobs.get("import");
-  const { stdout, end } = await running.collect();
-  console.log(sandbox.name, end.exitCode, new TextDecoder().decode(stdout));
-  await sandbox.delete();
+// Later, in another process: the ID is enough. A handle you connect to is
+// never deleted for you.
+const sandbox = await Sandbox.connect(first.id);
+const job = await sandbox.jobs.get("import");
+const { stdout, end } = await job.collect(); // waits if it is still running
+console.log(end.status, new TextDecoder().decode(stdout));
+
+// Lost the ID? Find it by label.
+for await (const found of Sandbox.list({ labels: { task: "import" } })) {
+  console.log(found.id, found.state.status, found.expiresAt);
 }
 
-// Or go straight to one you know. A handle you connect to is never auto-deleted.
-const same = await Sandbox.connect(first.id);
-console.log(same.state.status, same.expiresAt);
+await sandbox.delete();

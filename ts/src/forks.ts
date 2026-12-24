@@ -32,7 +32,11 @@ export type ForkOptions =
   }
   & (
     | { mode?: "memory" | undefined; vcpus?: never; memoryMb?: never }
-    | { mode: "filesystem"; vcpus?: number | undefined; memoryMb?: number | undefined }
+    | {
+      mode: "filesystem";
+      vcpus?: number | undefined;
+      memoryMb?: number | undefined;
+    }
   );
 
 /**
@@ -43,4 +47,6 @@ export type ForkOptions =
  * @example
  * const [copy] = await sandbox.fork();
  */
-export type Forks = readonly [OwnedSandbox, ...OwnedSandbox[]] & AsyncDisposable;
+export type Forks =
+  & readonly [OwnedSandbox, ...OwnedSandbox[]]
+  & AsyncDisposable;

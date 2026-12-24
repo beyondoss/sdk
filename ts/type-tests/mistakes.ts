@@ -1,7 +1,13 @@
 // Every mistake here must fail to compile, once, for the reason its `expect`
 // line gives. `check.ts` compares them. Each block is checked on its own, so a
 // mistake that starts compiling, or fails for another reason, is reported.
-import { beyond, type EnvVar, isBeyondError, Sandbox, type SandboxState } from "@beyond.dev/sdk";
+import {
+  beyond,
+  type EnvVar,
+  isBeyondError,
+  Sandbox,
+  type SandboxState,
+} from "@beyond.dev/sdk";
 
 declare const sandbox: Sandbox;
 declare const state: SandboxState;
@@ -17,7 +23,11 @@ export const a2: EnvVar = { value: key, allowedHosts: ["a.example"] };
 // expect: TS2322 Source has 0 element(s) but target requires 1
 export const b: EnvVar = { value: key, allowedHosts: [] };
 // The fix compiles:
-export const b2: EnvVar = { value: key, secret: true, allowedHosts: ["a.example"] };
+export const b2: EnvVar = {
+  value: key,
+  secret: true,
+  allowedHosts: ["a.example"],
+};
 
 // mistake: secret-marked-without-hosts
 // expect: TS2322 Property 'allowedHosts' is missing
@@ -25,7 +35,11 @@ export const a3: EnvVar = { value: key, secret: true };
 
 // mistake: hosts-on-a-setting
 // expect: TS2322 Type 'string[]' is not assignable to type 'readonly [string, ...string[]]'
-export const c: EnvVar = { value: "8080", secret: false, allowedHosts: ["a.example"] };
+export const c: EnvVar = {
+  value: "8080",
+  secret: false,
+  allowedHosts: ["a.example"],
+};
 // The fix compiles:
 export const c2: EnvVar = { value: "8080", secret: false };
 
@@ -33,7 +47,9 @@ export const c2: EnvVar = { value: "8080", secret: false };
 // expect: TS2322 Type 'string' is not assignable to type 'EnvVar'
 export const d = Sandbox.create({ envVars: { PORT: "8080" } });
 // The fix compiles:
-export const d2 = Sandbox.create({ envVars: { PORT: { value: "8080", secret: false } } });
+export const d2 = Sandbox.create({
+  envVars: { PORT: { value: "8080", secret: false } },
+});
 
 // mistake: from-with-other-fields
 // expect: TS2322 is not assignable to type 'undefined'
@@ -120,7 +136,10 @@ export const o2 = sandbox.snapshot({ template: "web", tags: ["prod"] });
 
 // mistake: repository-with-a-snapshot
 // expect: TS2322 Type '{ url: string; }' is not assignable to type 'undefined'
-export const p = Sandbox.create({ snapshotId: "s", repo: { url: "https://github.com/a/b" } });
+export const p = Sandbox.create({
+  snapshotId: "s",
+  repo: { url: "https://github.com/a/b" },
+});
 // The fix compiles:
 export const p2 = Sandbox.create({ repo: { url: "https://github.com/a/b" } });
 
@@ -128,6 +147,8 @@ export const p2 = Sandbox.create({ repo: { url: "https://github.com/a/b" } });
 // expect: TS2554 Expected 2 arguments, but got 1
 export const q = beyond.limits.increase("max_live_sandboxes");
 // The fix compiles:
-export const q2 = beyond.limits.increase("max_live_sandboxes", { idempotencyKey: "a" });
+export const q2 = beyond.limits.increase("max_live_sandboxes", {
+  idempotencyKey: "a",
+});
 
 // end

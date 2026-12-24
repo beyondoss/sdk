@@ -1,17 +1,21 @@
-// Give someone a terminal.
+// Give someone a terminal. Run this from one.
 import { Sandbox } from "@beyond.dev/sdk";
+
+const { stdin, stdout } = process;
+if (!stdin.isTTY) throw new Error("run this in a terminal");
 
 await using sandbox = await Sandbox.create();
 
-const size = () => ({ cols: process.stdout.columns, rows: process.stdout.rows });
+const size = () => ({ cols: stdout.columns, rows: stdout.rows });
 const term = await sandbox.jobs.start("bash", [], { pty: size() });
 
-process.stdin.setRawMode(true);
-process.stdin.on("data", (keys) => void term.stdin.write(keys));
-process.stdout.on("resize", () => void term.resize(size().cols, size().rows));
+stdin.setRawMode(true);
+stdin.on("data", (keys) => void term.stdin.write(keys));
+stdout.on("resize", () => void term.resize(size().cols, size().rows));
 
-// If the viewer drops, sandbox.jobs.resume(term.cursor) returns to the same screen.
-for await (const chunk of term.output()) process.stdout.write(chunk.data);
+// Ends when the shell does: type `exit`. If the viewer drops instead,
+// sandbox.jobs.resume(term.cursor) returns to the same screen.
+for await (const chunk of term.output()) stdout.write(chunk.data);
 
-process.stdin.setRawMode(false);
-process.stdin.pause();
+stdin.setRawMode(false);
+stdin.pause();

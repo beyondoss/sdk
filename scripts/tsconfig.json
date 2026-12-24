@@ -1,0 +1,9 @@
+{
+  "extends": "../ts/tsconfig.base.json",
+  "compilerOptions": {
+    "typeRoots": ["../ts/node_modules/@types"],
+    "types": ["node"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["*.mts"]
+}

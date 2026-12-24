@@ -2,7 +2,7 @@
 import { Sandbox } from "@beyond.dev/sdk";
 
 await using sandbox = await Sandbox.create({
-  outbound: { mode: "allow_list", allow: ["203.0.113.0/24"] }, // addresses, not names
+  outbound: { mode: "allow_list", allow: ["1.1.1.1/32"] }, // addresses, not names
   privateNetworking: false, // none of your other sandboxes
   publicTraffic: false, // nobody gets in without a token
   vcpus: 2,
@@ -10,10 +10,12 @@ await using sandbox = await Sandbox.create({
   ttlSeconds: 900,
 });
 
-// Tighten it once the dependencies are in.
-await sandbox.exec("./fetch-dependencies.sh", [], { check: true });
-await sandbox.update({ outbound: { mode: "deny_all" } });
+const reach = (url: string) =>
+  sandbox.exec("curl", ["-s", "--max-time", "5", url]);
 
-// What can it reach with your credentials?
-const { outbound } = await sandbox.refresh();
-for (const { name, hosts } of outbound?.brokered ?? []) console.log(name, hosts);
+console.log((await reach("https://1.1.1.1")).exitCode); // 0
+console.log((await reach("https://8.8.8.8")).exitCode); // not 0
+
+// Tighten it once the work that needs the network is done.
+await sandbox.update({ outbound: { mode: "deny_all" } });
+console.log((await reach("https://1.1.1.1")).exitCode); // not 0

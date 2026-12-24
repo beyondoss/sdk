@@ -1,9 +1,12 @@
-import type { paths } from "./generated/platform.js";
 import type { CallOptions } from "./common.js";
+import type { paths } from "./generated/platform.js";
 
 type Method = "get" | "put" | "post" | "delete" | "patch";
 
-type Operation<P extends keyof paths, M extends Method> = Exclude<paths[P][M], undefined>;
+type Operation<P extends keyof paths, M extends Method> = Exclude<
+  paths[P][M],
+  undefined
+>;
 
 /**
  * The paths that have this method.
@@ -17,26 +20,31 @@ export type PathsWith<M extends Method> = {
 
 // Keeps only the parameter groups the operation has, each as optional as the spec says.
 type Params<O> = O extends { parameters: infer P } ? {
-    [K in keyof P as [Exclude<P[K], undefined>] extends [never] ? never : K]: P[K];
+    [K in keyof P as [Exclude<P[K], undefined>] extends [never] ? never : K]:
+      P[K];
   }
-  : Record<never, never>;
+  : object;
 
-type Body<O> = O extends { requestBody: { content: { "application/json": infer B } } } ? { body: B }
-  : O extends { requestBody?: { content: { "application/json": infer B } } } ? { body?: B }
+type Body<O> = O extends
+  { requestBody: { content: { "application/json": infer B } } } ? { body: B }
+  : O extends { requestBody?: { content: { "application/json": infer B } } }
+    ? { body?: B }
   : { body?: never };
 
-type Input<O> = Record<never, never> extends Params<O> ? Body<O> & CallOptions & { params?: Params<O> }
+type Input<O> = Partial<Params<O>> extends Params<O>
+  ? Body<O> & CallOptions & { params?: Params<O> }
   : Body<O> & CallOptions & { params: Params<O> };
 
 type Success<R> = {
-  [S in keyof R]: S extends 200 | 201 | 202 ? R[S] extends { content: { "application/json": infer B } } ? B : undefined
+  [S in keyof R]: S extends 200 | 201 | 202
+    ? R[S] extends { content: { "application/json": infer B } } ? B : undefined
     : S extends 204 ? undefined
     : never;
 }[keyof R];
 
 type Output<O> = O extends { responses: infer R } ? Success<R> : never;
 
-type Args<I> = Record<never, never> extends I ? [init?: I] : [init: I];
+type Args<I> = Partial<I> extends I ? [init?: I] : [init: I];
 
 type Call<M extends Method> = <P extends PathsWith<M>>(
   path: P,

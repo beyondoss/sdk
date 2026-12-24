@@ -1,4 +1,4 @@
-import type { CallOptions, Paginated, PageOptions } from "./common.js";
+import type { CallOptions, PageOptions, Paginated } from "./common.js";
 
 /**
  * A plain setting: the program reads the value. A change applies at the next
@@ -90,7 +90,11 @@ interface StoredVar {
  * if (entry.secret) console.log(entry.allowedHosts);
  */
 export type EnvEntry =
-  | (StoredVar & { readonly secret: true; readonly allowedHosts: readonly string[]; readonly inUrl: boolean })
+  | (StoredVar & {
+    readonly secret: true;
+    readonly allowedHosts: readonly string[];
+    readonly inUrl: boolean;
+  })
   | (StoredVar & { readonly secret: false });
 
 /**
@@ -100,8 +104,17 @@ export type EnvEntry =
  * for (const warning of change.warnings) console.warn(warning.message);
  */
 export type EnvWarning =
-  | { readonly code: "in_url_enabled" | "allowed_hosts_widened"; readonly key: string; readonly message: string }
-  | { readonly code: "unknown"; readonly apiCode: string; readonly key: string; readonly message: string };
+  | {
+    readonly code: "in_url_enabled" | "allowed_hosts_widened";
+    readonly key: string;
+    readonly message: string;
+  }
+  | {
+    readonly code: "unknown";
+    readonly apiCode: string;
+    readonly key: string;
+    readonly message: string;
+  };
 
 /**
  * When a change reaches the program.
@@ -138,7 +151,11 @@ export interface EnvList {
  */
 export interface SandboxEnv {
   list(options?: CallOptions): Promise<EnvList>;
-  set(name: string, variable: EnvVar, options?: CallOptions): Promise<EnvChange>;
+  set(
+    name: string,
+    variable: EnvVar,
+    options?: CallOptions,
+  ): Promise<EnvChange>;
   /** All or none. */
   setAll(vars: EnvVars, options?: CallOptions): Promise<EnvChange>;
   /** A missing name is not an error. */
@@ -175,14 +192,38 @@ export interface EnvGroup extends EnvGroupSummary {
  * await beyond.envGroups.replace(appId, "ai", { OPENAI_KEY: { value: key, allowedHosts: ["api.openai.com"] } });
  */
 export interface EnvGroups {
-  list(appId: string, options?: CallOptions): Promise<readonly EnvGroupSummary[]>;
+  list(
+    appId: string,
+    options?: CallOptions,
+  ): Promise<readonly EnvGroupSummary[]>;
   get(appId: string, name: string, options?: CallOptions): Promise<EnvGroup>;
   /** Create, or replace every variable: names you leave out are removed. */
-  replace(appId: string, name: string, vars: EnvVars, options?: CallOptions): Promise<EnvGroup>;
+  replace(
+    appId: string,
+    name: string,
+    vars: EnvVars,
+    options?: CallOptions,
+  ): Promise<EnvGroup>;
   /** Change these variables and keep the rest. */
-  update(appId: string, name: string, vars: EnvVars, options?: CallOptions): Promise<EnvGroup>;
-  set(appId: string, name: string, key: string, variable: EnvVar, options?: CallOptions): Promise<void>;
-  unset(appId: string, name: string, key: string, options?: CallOptions): Promise<void>;
+  update(
+    appId: string,
+    name: string,
+    vars: EnvVars,
+    options?: CallOptions,
+  ): Promise<EnvGroup>;
+  set(
+    appId: string,
+    name: string,
+    key: string,
+    variable: EnvVar,
+    options?: CallOptions,
+  ): Promise<void>;
+  unset(
+    appId: string,
+    name: string,
+    key: string,
+    options?: CallOptions,
+  ): Promise<void>;
   delete(appId: string, name: string, options?: CallOptions): Promise<void>;
 }
 
@@ -224,6 +265,8 @@ export interface EnvEvent {
 export interface EnvEvents {
   list(
     subject: EnvEventSubject,
-    filter?: PageOptions & { action?: Exclude<EnvEvent["action"], "unknown"> | undefined },
+    filter?: PageOptions & {
+      action?: Exclude<EnvEvent["action"], "unknown"> | undefined;
+    },
   ): Paginated<EnvEvent>;
 }
