@@ -123,9 +123,9 @@ const client: readonly (readonly [
     (b) => call(b.envGroups, "replace", missing, "g", {}, { x: 1 }),
   ],
   [
-    "envGroups.update",
+    "envGroups.setAll",
     "x",
-    (b) => call(b.envGroups, "update", missing, "g", {}, { x: 1 }),
+    (b) => call(b.envGroups, "setAll", missing, "g", {}, { x: 1 }),
   ],
   [
     "envGroups.set",

@@ -46,7 +46,7 @@ e2e(
     const group = name("edit");
     const key = made();
     await beyond.envGroups.replace(appId, group, { A: secret(key) });
-    await beyond.envGroups.update(appId, group, {
+    await beyond.envGroups.setAll(appId, group, {
       B: { value: "b", secret: false },
     });
     await beyond.envGroups.set(appId, group, "A", secret());

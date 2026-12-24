@@ -209,7 +209,7 @@ export interface EnvGroups {
     options?: CallOptions,
   ): Promise<EnvGroup>;
   /** Change these variables and keep the rest. */
-  update(
+  setAll(
     appId: string,
     name: string,
     vars: EnvVars,

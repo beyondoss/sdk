@@ -115,13 +115,13 @@ export function envGroups(core: Core): EnvGroups {
         ),
       );
     },
-    update: async (
+    setAll: async (
       appId: string,
       name: string,
       vars: EnvVars,
       options: CallOptions = {},
     ) => {
-      checkOptions("envGroups.update()", options, callKeys);
+      checkOptions("envGroups.setAll()", options, callKeys);
       return group(
         await write(
           core,

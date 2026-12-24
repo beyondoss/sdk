@@ -89,7 +89,7 @@ code on create, fork and group writes, where the API puts it at the start of the
 | POST, GET /snapshots; GET, PATCH, DELETE /snapshots/{id}                | `S.snapshot`, `Snapshot.list`, `get`, `addTag`/`removeTag`/`setTags`/`setTemplate`, `delete`                 |
 | GET /node-key                                                           | None: fetched by the SDK; `ClientOptions.nodeKey`                                                            |
 | GET, PATCH {b}/env; PUT, DELETE {b}/env/{key}                           | `S.env.list`, `setAll`, `set`, `delete`                                                                      |
-| GET, PUT, PATCH, DELETE /apps/{app}/env-groups[/{name}[/{key}]]         | `beyond.envGroups.list`, `get`, `replace`, `update`, `delete`, `set`, `unset`                                |
+| GET, PUT, PATCH, DELETE /apps/{app}/env-groups[/{name}[/{key}]]         | `beyond.envGroups.list`, `get`, `replace`, `setAll`, `delete`, `set`, `unset`                                |
 | POST, DELETE /connections/{id}/sandboxes/{sandbox}                      | `S.connections.link`, `unlink`                                                                               |
 | GET /logs; POST /logs/aggregations (platform)                           | `S.storedLogs`, `beyond.logs.search`, `count`                                                                |
 | GET /metrics, /env-events, /instance-events                             | `S.metrics`, `beyond.envEvents.list`, `S.events`                                                             |
