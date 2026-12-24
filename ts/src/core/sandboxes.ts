@@ -20,7 +20,7 @@ import {
   withCurrentKey,
 } from "./env-seal.js";
 import { failWith, hinted } from "./fail.js";
-import { defined } from "./json.js";
+import { defined, record, text } from "./json.js";
 import { readableName } from "./name.js";
 import {
   checkOptions,
@@ -129,7 +129,7 @@ function noSource(
   { template, snapshotId }: CreateSandboxOptions,
 ): unknown {
   if (!isBeyondError(error, "not_found")) return error;
-  if (error.message.startsWith("No volume")) {
+  if (text(record(error.cause)["volume_id"]) !== undefined) {
     return hinted(
       error,
       "Find the volume with Volume.list({ appId }), or mount by name, which makes it.",
