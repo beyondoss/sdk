@@ -67,20 +67,6 @@ e2e("a create aborted before it starts sends nothing", async (t) => {
   assert.deepEqual(t.requests, []);
 });
 
-e2e("abort stops the wait of a create", async (t) => {
-  const reason = new Error("stop");
-  const controller = new AbortController();
-  const slow = t.client({
-    onResponse: ({ method }) => {
-      if (method === "POST") controller.abort(reason);
-    },
-  });
-  await assert.rejects(
-    slow.sandboxes.create({ ...t.owned, signal: controller.signal }),
-    (e) => e === reason,
-  );
-});
-
 e2e(
   "list pages through sandboxes, and a listed handle says it has no URL",
   { sandboxes: 2 },

@@ -2,6 +2,7 @@
 import { isBeyondError } from "../errors.js";
 import type { ForkOptions, Forks } from "../forks.js";
 import type { OwnedSandbox } from "../sandbox.js";
+import { Cancel } from "./cancel.js";
 import type { Core } from "./core.js";
 import { planVars } from "./env-rules.js";
 import {
@@ -101,7 +102,8 @@ export async function forkSandbox(
   };
   const what = `fork of sandbox ${sandboxId}`;
   const known: Known = { sandboxIds: [] };
-  return await withDeadline(options, what, known, async (signal) => {
+  const cancel = new Cancel("fork", options.signal);
+  return await withDeadline(options, what, known, async (signal, request) => {
     // A child's variable replaces the source's, one generation on.
     let generationOf = firstGeneration;
     if (plan !== undefined) {
@@ -116,10 +118,11 @@ export async function forkSandbox(
       const envVars = plan === undefined
         ? undefined
         : await sealOnce(core, key, plan, generationOf, signal);
+      options.signal?.throwIfAborted();
       return await sendKeyed(
         known,
         keyed,
-        signal,
+        request,
         () =>
           core.api.POST("/v1/sandboxes/{sandbox_id}/fork", {
             params: {
@@ -127,9 +130,10 @@ export async function forkSandbox(
               header: { "Idempotency-Key": key },
             },
             body: defined({ ...body, env_vars: envVars }),
-            signal,
+            signal: request,
           }),
         wire.fork,
+        cancel,
       );
     });
     known.sandboxIds = made.sandboxes.map((child) => child.id);
@@ -138,6 +142,7 @@ export async function forkSandbox(
     const children = made.sandboxes.map((child) =>
       new OwnedSandboxHandle(core, child)
     );
+    cancel.made = children;
     const results = await Promise.allSettled(
       // No advice to keep a child: a failed fork deletes them.
       children.map((child) => child.started(signal, true, "")),
@@ -188,5 +193,5 @@ export async function forkSandbox(
         if (refused !== undefined) throw refused.error;
       },
     });
-  });
+  }, cancel);
 }

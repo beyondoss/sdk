@@ -50,7 +50,8 @@ it came from the API, a job, a terminal, logs or files.
   made still exists.
 - An option the SDK does not know is `bad_input`, also from JavaScript, before anything is sent.
 - `sandbox.engine` is the exception, on purpose: it is the raw engine and throws the engine's errors.
-- Aborting your own `signal` throws the signal's reason.
+- Aborting your own `signal` throws the signal's reason. In `create` and `fork` it also deletes
+  what the call made, first; a timeout (`waitTimeoutMs`) keeps it and names it.
 
 The engine owns retry and reconnect. The wrapper only translates.
 

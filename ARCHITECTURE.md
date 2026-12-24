@@ -99,6 +99,27 @@ limit that is not above 0 is `bad_input` before anything is sent. A refusal is `
 `action_timed_out`. A sandbox can be `active` a moment before its command
 address answers: until then it replies 503 and runs nothing.
 
+**Cancelling** (`core/cancel.ts`). When the caller's `signal` aborts `create` or
+`fork`, what the call made is deleted before the reason is thrown. A
+`waitTimeoutMs` that runs out keeps it.
+
+| The abort lands                | What happens                                     |
+| ------------------------------ | ------------------------------------------------ |
+| before the request is sent     | nothing is sent                                  |
+| while the request is in flight | it is not cut off: its answer is read, then used |
+| and the answer is lost         | asked again with the same key and bytes          |
+| after the answer               | the sandbox, or every child, is deleted          |
+
+- Asking again can make the sandbox for the first time. It is then deleted. So is
+  one made by a retry of a request the API had refused.
+- The promise rejects when the deletes are accepted, or 10 s after the abort,
+  when every request of the cleanup is cut off. Nothing runs after it.
+- The reason is the caller's object and is left alone. A delete that failed, or
+  an answer that never came, is a `BeyondCleanupWarning` process warning with
+  `sandboxIds`, or `idempotencyKey` and `sandboxName`.
+- A fork's own snapshot is the platform's: it deletes it once the last child is
+  gone.
+
 **Command tokens** (`core/access.ts`). Create asks for a 10 minute token while
 it waits: one attempt, given up after 5 s or when the sandbox is deleted, so that
 it does not hold a finished program open. A token in use is renewed 2 minutes before it ends, one request at a

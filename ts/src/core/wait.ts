@@ -1,6 +1,7 @@
 // Waiting for the API to reach a state, without hammering it.
 import type { WaitingOptions } from "../common.js";
 import { BeyondError, isBeyondError } from "../errors.js";
+import type { Cancel } from "./cancel.js";
 import { failWith } from "./fail.js";
 import { mayHaveReached } from "./http.js";
 import { after, duration, sleep } from "./time.js";
@@ -31,6 +32,7 @@ export interface Keyed {
 /**
  * Sends a request that carries an idempotency key, and reads its answer. When
  * it fails without saying that nothing was done, `known` keeps how to repeat it.
+ * With `cancel`, a cancelled call keeps asking for a lost answer.
  */
 export async function sendKeyed<T>(
   known: Known,
@@ -38,10 +40,11 @@ export async function sendKeyed<T>(
   signal: AbortSignal,
   send: () => Promise<unknown>,
   read: (answer: unknown) => T,
+  cancel?: Cancel,
 ): Promise<T> {
   let answered = false;
   try {
-    const answer = await send();
+    const answer = await (cancel === undefined ? send() : cancel.answer(send));
     answered = true;
     return read(answer);
   } catch (error) {
@@ -116,12 +119,17 @@ function saying(
  * Runs `work` under the caller's signal and `waitTimeoutMs`. Running out throws
  * `wait_timeout`; the work on the server carries on. `work` adds to `known`
  * whatever it learns of.
+ *
+ * With `cancel`, for a call that makes something, the caller's abort deletes
+ * what it made before the signal's reason is thrown. `request` is then the
+ * signal for the request that makes it, which the abort does not cut off.
  */
 export async function withDeadline<T>(
   options: WaitingOptions,
   what: string,
   known: Known,
-  work: (signal: AbortSignal) => Promise<T>,
+  work: (signal: AbortSignal, request: AbortSignal) => Promise<T>,
+  cancel?: Cancel,
 ): Promise<T> {
   const limit = duration(
     "waitTimeoutMs",
@@ -129,18 +137,28 @@ export async function withDeadline<T>(
   );
   const deadline = new AbortController();
   const started = Date.now();
-  const cancel = after(limit, () => deadline.abort());
+  const stopClock = after(limit, () => deadline.abort());
   try {
-    return await work(
-      options.signal === undefined
-        ? deadline.signal
-        : AbortSignal.any([options.signal, deadline.signal]),
+    // Cancelled before anything began: nothing is sent.
+    if (cancel !== undefined) options.signal?.throwIfAborted();
+    const signal = options.signal === undefined
+      ? deadline.signal
+      : AbortSignal.any([options.signal, deadline.signal]);
+    const result = await work(
+      signal,
+      cancel?.request(deadline.signal) ?? signal,
     );
+    // Cancelled too late to stop the work, but not too late to undo it.
+    if (cancel !== undefined) options.signal?.throwIfAborted();
+    return result;
   } catch (error) {
     // It already says what is left, and neither a late deadline nor an abort
     // may take that from the caller.
     if (isBeyondError(error, "fork_failed")) throw error;
-    options.signal?.throwIfAborted();
+    if (options.signal?.aborted === true) {
+      await cancel?.cleanUp(known);
+      options.signal.throwIfAborted();
+    }
     const { lost } = known;
     if (!deadline.signal.aborted) {
       if (lost !== undefined && error instanceof BeyondError) {
@@ -164,7 +182,8 @@ export async function withDeadline<T>(
       ? gaveUp
       : Object.assign(gaveUp, repeating(lost));
   } finally {
-    cancel();
+    stopClock();
+    cancel?.close();
   }
 }
 

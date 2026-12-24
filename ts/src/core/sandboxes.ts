@@ -8,6 +8,7 @@ import type {
   Sandbox,
   Sandboxes,
 } from "../sandbox.js";
+import { Cancel } from "./cancel.js";
 import type { Core } from "./core.js";
 import { planVars } from "./env-rules.js";
 import {
@@ -124,11 +125,12 @@ async function create(
   };
   // Until the API answers, only the name is known.
   const known: Known = { sandboxIds: [] };
+  const cancel = new Cancel("create", options.signal);
   return await withDeadline(
     options,
     `start of sandbox ${name}`,
     known,
-    async (signal) => {
+    async (signal, request) => {
       if (plan !== undefined) {
         await refuseSecretRefs(core, plan, {
           appId: options.appId,
@@ -139,22 +141,26 @@ async function create(
         const envVars = plan === undefined
           ? undefined
           : await sealOnce(core, key, plan, firstGeneration, signal);
+        options.signal?.throwIfAborted();
         return await sendKeyed(
           known,
           keyed,
-          signal,
+          request,
           () =>
             core.api.POST("/v1/sandboxes", {
               params: { header: { "Idempotency-Key": key } },
               body: bodyOf(options, name, envVars),
-              signal,
+              signal: request,
             }),
           wire.sandbox,
+          cancel,
         );
       });
       known.sandboxIds = [made.id];
       known.made = true;
       const sandbox = new OwnedSandboxHandle(core, made);
+      cancel.made = [sandbox];
+      options.signal?.throwIfAborted();
       // The first command then has its token already.
       sandbox.execAccess.prefetch();
       try {
@@ -165,6 +171,7 @@ async function create(
       }
       return sandbox;
     },
+    cancel,
   );
 }
 

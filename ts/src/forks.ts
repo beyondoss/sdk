@@ -10,6 +10,8 @@ import type { OwnedSandbox } from "./sandbox.js";
  * connections drop. `filesystem`: files only, children boot, size can change,
  * data volumes are not copied.
  *
+ * Aborting `signal` deletes the children the call made (`sandbox.fork`).
+ *
  * Children keep the source's variables; a key given in `envVars` replaces
  * that one. They do not keep connections, and each gets its own 20 minutes
  * unless you set `ttlSeconds`.

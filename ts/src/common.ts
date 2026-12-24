@@ -13,7 +13,8 @@ export interface Redacted {
 
 /**
  * Options of every call. Aborting stops waiting; it does not undo work the
- * server already accepted.
+ * server already accepted, except in `create` and `fork`, which delete what
+ * they made.
  *
  * @example
  * await sandbox.refresh({ signal: AbortSignal.timeout(5_000) });

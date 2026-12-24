@@ -96,6 +96,16 @@ try {
 }
 ```
 
+Aborting your own `signal` throws its reason. In `create` and `fork` it first
+deletes what the call made, within 10 seconds, so await the call before your
+program exits. If that fails, you get a process warning named
+`BeyondCleanupWarning`. Running out of `waitTimeoutMs` deletes nothing.
+
+```ts
+const signal = AbortSignal.timeout(30_000);
+await using sandbox = await Sandbox.create({ signal });
+```
+
 If the answer to a create, fork, snapshot or restart never comes, the error
 carries `idempotencyKey`. Make the same call again on the same client with that
 key and you get what was made, not a second one.

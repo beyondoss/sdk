@@ -432,7 +432,18 @@ export interface Sandbox {
   delete(options?: CallOptions): Promise<void>;
   activity(options?: CallOptions): Promise<Activity>;
 
-  /** See {@link ForkOptions}. */
+  /**
+   * See {@link ForkOptions}.
+   *
+   * Aborting your own `signal` deletes every child this call made, then throws
+   * the signal's reason, waiting and warning as `create` does (see
+   * {@link Sandboxes.create}). The platform deletes the fork's own snapshot
+   * once its last child is gone. Running out of `waitTimeoutMs` keeps the
+   * children and names them.
+   *
+   * @example
+   * await using copies = await sandbox.fork({ signal: AbortSignal.timeout(30_000) });
+   */
   fork(options?: ForkOptions): Promise<Forks>;
   /** Returns once the snapshot is ready. */
   snapshot(options?: SnapshotOptions): Promise<ReadySnapshot>;
@@ -479,6 +490,15 @@ export interface Sandboxes {
   /**
    * Returns once the sandbox is `active`. A failed start throws
    * `start_failed` with the reason. No arguments needed.
+   *
+   * Aborting your own `signal` (an `AbortSignal.timeout` too) deletes the
+   * sandbox this call made, then throws the signal's reason. A request already
+   * on its way is heard out first, and asked for again by its idempotency key
+   * if the answer is lost. The promise rejects once the deletion is accepted,
+   * or 10 seconds after the abort at the latest; await it before exiting. What
+   * could not be deleted, or is still unknown by then, is reported as a process
+   * warning named `BeyondCleanupWarning`. Running out of `waitTimeoutMs` is
+   * not a cancel: the sandbox is kept and the error names it.
    *
    * @example
    * await using sandbox = await Sandbox.create();
