@@ -496,7 +496,16 @@ export interface Sandbox {
   readonly env: SandboxEnv;
   readonly connections: SandboxConnections;
 
-  /** A port's URL, or `null` if it isn't published. Private ports need `trafficAccessToken`. */
+  /**
+   * A port's URL, or `null` if it isn't published. Private ports need `trafficAccessToken`.
+   *
+   * @example
+   * const response = await fetch(sandbox.url(3000)!, {
+   *   headers: {
+   *     "Beyond-Traffic-Access-Token": sandbox.trafficAccessToken!.reveal(),
+   *   },
+   * });
+   */
   url(port?: number): string | null;
   previewUrl(options?: PreviewOptions): Promise<PreviewLink>;
   /**
@@ -568,7 +577,12 @@ export interface Sandbox {
   execToken(
     options?: CallOptions & { expiresAt?: Date | undefined },
   ): Promise<ExecToken>;
-  /** Cancel every command token. Takes a moment; preview links are not cancelled. */
+  /**
+   * Cancel every command token. Takes a moment; preview links are not cancelled.
+   *
+   * @example
+   * await sandbox.revokeExecTokens();
+   */
   revokeExecTokens(options?: CallOptions): Promise<void>;
   sshCertificate(
     options: CallOptions & {

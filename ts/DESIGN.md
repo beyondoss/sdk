@@ -35,6 +35,8 @@ beyond.api = every other operation          Snapshot, Volume, Template, Build = 
 | Unknown values are `status: "unknown"` plus `apiStatus`                      | A `string & {}` member would stop unions narrowing                                                    |
 | `beyond.api` keeps the API's `snake_case`, not camelCase                     | A blind converter renames your own keys, such as variable and label names                             |
 | `beyond.limits.increase` requires your `idempotencyKey`                      | It spends money                                                                                       |
+| Agent tools answer a failure and never throw it, in `snake_case`             | A model reads them, and they are the MCP server's names                                               |
+| `agentTools` with `folder` has no `exec`                                     | A limit a command walks around is not a limit                                                         |
 
 ## One way to handle errors
 

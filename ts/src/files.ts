@@ -198,7 +198,14 @@ export interface Files {
   read(path: string, options?: ReadFileOptions): Promise<string>;
   /** The file's exact bytes. */
   readBytes(path: string, options?: ReadFileOptions): Promise<Uint8Array>;
-  /** The file as a stream, for files too big to hold. Cancel it to stop. */
+  /**
+   * The file as a stream, for files too big to hold. Cancel it to stop.
+   *
+   * @example
+   * for await (const chunk of await sandbox.files.readStream("big.bin")) {
+   *   process.stdout.write(chunk);
+   * }
+   */
   readStream(
     path: string,
     options?: ReadFileOptions,

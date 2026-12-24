@@ -167,6 +167,12 @@ export interface Build {
   readonly completedAt: Date | undefined;
   readonly state: BuildState;
   readonly output: BuildOutput;
+  /**
+   * Read the build again.
+   *
+   * @example
+   * console.log((await build.refresh()).status);
+   */
   refresh(options?: CallOptions): Promise<BuildState>;
   /**
    * Wait until ready. A failed build throws `build_failed` with the exit code
@@ -180,6 +186,9 @@ export interface Build {
    * sandbox, whose ID is the build's. Once the builder is gone it goes on from
    * the stored copy, which holds the last 64 KiB with secrets masked. Where the
    * two cannot be joined exactly, a line starting `[beyond:` says so.
+   *
+   * @example
+   * for await (const text of build.follow()) process.stdout.write(text);
    */
   follow(options?: CallOptions): AsyncIterable<string>;
   /**
@@ -193,6 +202,9 @@ export interface Build {
    * Stops a running build, or deletes a finished one with its snapshot. Refused
    * while it is being saved (`snapshot_not_ready`), used by a sandbox
    * (`snapshot_in_use`) or tagged (`snapshot_tagged`). One already gone is fine.
+   *
+   * @example
+   * await build.delete();
    */
   delete(options?: CallOptions): Promise<void>;
 }

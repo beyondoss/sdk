@@ -35,6 +35,7 @@ error. Without it, a sandbox lasts 20 minutes, or as long as you say with
 - [Build a template from a repository or setup commands](#build-a-template-from-code)
 - [Come back later](#come-back-later) · [Stop paying](#stop-paying-while-idle)
 - [Limits, time, network](#set-limits)
+- [Give a model a sandbox](#give-a-model-a-sandbox)
 - [Errors](#handle-errors) · [Cancel](#cancel)
 - [Any other API call](#call-any-other-api-operation)
 - [What it costs](#what-it-costs) · [Node versions](#node-versions)
@@ -362,6 +363,25 @@ returned `appliesAtRestart` lists them. Values can't be read back. In CI or a
 read-only container, set `BEYOND_NODE_KEY` and `tenantId`
 ([`ClientOptions.nodeKey`](https://github.com/beyondoss/sdk/blob/main/ts/src/client.ts)).
 
+## Give a model a sandbox
+
+```ts
+import { Sandbox } from "@beyond.dev/sdk";
+import { agentTools } from "@beyond.dev/sdk/tools";
+
+await using sandbox = await Sandbox.create();
+const tools = agentTools(sandbox);
+// exec, read_file, write_file, edit_file, list_dir, search: each has a name,
+// a description, a JSON schema and run(input).
+console.log(await tools.exec.run({ command: "python3 --version" }));
+```
+
+A model's mistake comes back as `{ error }` for it to correct, output is bounded,
+and `readOnly`, `folder` and `timeoutMs` limit what it can do. See the
+[guide](https://github.com/beyondoss/sdk/blob/main/ts/GUIDE.md#give-a-model-a-sandbox),
+which also covers MCP agents, and
+[what is protected and what is not](https://github.com/beyondoss/sdk/blob/main/ts/SECURITY-LIMITS.md).
+
 ## Build a template from code
 
 A build runs a repository, setup commands or both in a builder sandbox (billed
@@ -610,3 +630,4 @@ try {
 ## More
 
 [Examples](https://github.com/beyondoss/sdk/tree/main/ts/examples), one per job.
+For an agent writing code: `GUIDE.md` and `llms.txt` are in the package.

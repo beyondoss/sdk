@@ -93,6 +93,12 @@ export interface Snapshot {
   readonly buildId: string | undefined;
   readonly buildNumber: number | undefined;
   readonly tags: readonly string[];
+  /**
+   * Read the snapshot again.
+   *
+   * @example
+   * console.log((await snapshot.refresh()).status);
+   */
   refresh(options?: CallOptions): Promise<SnapshotState>;
   /**
    * Add or move one tag, keeping this snapshot's others. The write is guarded
@@ -100,15 +106,36 @@ export interface Snapshot {
    * five tries throws `version_conflict` with nothing changed.
    */
   addTag(tag: string, options?: CallOptions): Promise<void>;
+  /**
+   * Take one tag off.
+   *
+   * @example
+   * await snapshot.removeTag("old");
+   */
   removeTag(tag: string, options?: CallOptions): Promise<void>;
-  /** Replace the whole list. */
+  /**
+   * Replace the whole list.
+   *
+   * @example
+   * await snapshot.setTags(["prod", "v2"]);
+   */
   setTags(tags: readonly string[], options?: CallOptions): Promise<void>;
-  /** Name it as a version of a template. */
+  /**
+   * Name it as a version of a template.
+   *
+   * @example
+   * await snapshot.setTemplate("checkout-api", { tags: ["prod"] });
+   */
   setTemplate(
     template: string,
     options?: CallOptions & { tags?: readonly string[] | undefined },
   ): Promise<void>;
-  /** Refused while sandboxes use it (`snapshot_in_use`) or it is tagged (`snapshot_tagged`). */
+  /**
+   * Refused while sandboxes use it (`snapshot_in_use`) or it is tagged (`snapshot_tagged`).
+   *
+   * @example
+   * await snapshot.delete();
+   */
   delete(options?: CallOptions): Promise<void>;
 }
 

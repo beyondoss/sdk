@@ -121,7 +121,17 @@ export interface Connections {
  * await sandbox.connections.link(connectionId);
  */
 export interface SandboxConnections {
+  /**
+   * The connections linked to this sandbox.
+   *
+   * @example
+   * for await (const each of sandbox.connections.list()) console.log(each.id);
+   */
   list(options?: CallOptions): Paginated<Connection>;
   link(connectionId: string, options?: CallOptions): Promise<void>;
+  /**
+   * @example
+   * await sandbox.connections.unlink(connectionId);
+   */
   unlink(connectionId: string, options?: CallOptions): Promise<void>;
 }

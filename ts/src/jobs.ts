@@ -193,7 +193,19 @@ export interface Jobs
     options?: JobStartOptions | PtyStartOptions,
   ): Promise<Job>;
   get(id: string): Promise<Job>;
-  /** The job and position a `job.cursor` named. */
+  /**
+   * The job and position a `job.cursor` named.
+   *
+   * @example
+   * const resumed = await sandbox.jobs.resume(job.cursor);
+   * for await (const chunk of resumed.output()) process.stdout.write(chunk.data);
+   */
   resume(cursor: string): Promise<Job>;
+  /**
+   * The jobs of another scope, apart from the default one.
+   *
+   * @example
+   * await sandbox.jobs.scope("ci").start("make", ["test"]);
+   */
   scope(name: string): Jobs;
 }

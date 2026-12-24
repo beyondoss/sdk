@@ -3,8 +3,11 @@
   "compilerOptions": {
     "types": ["node"],
     "allowImportingTsExtensions": true,
-    "paths": { "@beyond.dev/sdk": ["./src/index.ts"] }
+    "paths": {
+      "@beyond.dev/sdk": ["./src/index.ts"],
+      "@beyond.dev/sdk/tools": ["./src/tools.ts"]
+    }
   },
   "include": ["src", "examples", "e2e"],
-  "exclude": ["type-tests"]
+  "exclude": ["type-tests", "examples/agents"]
 }

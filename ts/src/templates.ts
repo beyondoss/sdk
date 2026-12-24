@@ -143,6 +143,9 @@ export interface Templates {
    * Every build, tag and snapshot of it, all or nothing; no sandbox is ever
    * deleted. Refused while a build is unfinished (`build_in_progress`) or a
    * sandbox made from one exists (`snapshot_in_use`). One already gone is fine.
+   *
+   * @example
+   * await Template.delete(templateId);
    */
   delete(id: string, options?: CallOptions): Promise<void>;
 }

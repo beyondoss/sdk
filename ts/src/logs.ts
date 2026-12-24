@@ -202,6 +202,16 @@ export interface StoredLogs {
     subject: LogSubject,
     filter?: StoredLogFilter,
   ): Paginated<StoredLogRow, StoredLogPage>;
+  /**
+   * Counts over the stored logs.
+   *
+   * @example
+   * await beyond.logs.count({ sandboxId }, {
+   *   start,
+   *   end,
+   *   calculations: [{ op: "count" }],
+   * });
+   */
   count(
     subject: LogSubject,
     options: LogCountOptions & { cursor?: never },

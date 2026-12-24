@@ -322,6 +322,20 @@ without saying nothing was done carries `idempotencyKey` (create also
 the failure comes after the answer, the error carries `sandboxIds` and
 `snapshotId` and says how to reach them, as `wait_timeout` does.
 
+**Agent tools** (`tools.ts`, `core/agent-tools.ts`), at
+`@beyond.dev/sdk/tools`, an entry point of its own. `exec`, `read_file`,
+`write_file`, `edit_file`, `list_dir` and `search` have the names, inputs and
+answers of the sandbox's MCP server (ai repo, `sandbox-mcp`), for a model called
+from this process, where that server would need a binary, a root token in its
+environment and could not be limited. Not every input of the server is offered,
+and one not offered is refused by name. `core/agent-fields.ts` holds each
+input's schema, type and check in one record, tied to the public type by the
+compiler. A failure is an answer (`{ error: { kind, detail } }`); only the
+caller's own `signal` and a fault of the SDK throw. Every answer is bounded.
+`folder` refuses paths outside it and any symbolic link below it, checked with
+one `stat` per part, and drops `exec`. It is not a wall against a program in the
+sandbox that makes a link between the check and the use.
+
 **Secrets in print.** Tokens are `Redacted` values and clients keep the key in
 private fields.
 
@@ -400,7 +414,19 @@ A full run fails when an operation the SDK sends was never called: each one
 
 `check:ts` also compiles every `@example` of the public types
 (`scripts/examples-check.mts`), with the names an example takes from around it
-declared once.
+declared once, and every `ts` block of `ts/GUIDE.md`.
+`ts/examples/agents/` uses agent libraries, so it is a private package with its
+own lockfile: the SDK's own install does not carry them. `check:examples` builds
+the SDK, installs that package and checks the examples against the build. Their
+declarations do not pass our settings, so its `tsconfig.json` skips them.
+
+## Docs for agents
+
+`ts/GUIDE.md`, `ts/SECURITY-LIMITS.md` and `ts/llms.txt` ship in the package.
+`llms.txt` is generated (`ts/tools/generate/docs.mts`) from the public types and
+the compiled examples. The generator resolves every call in every example, and
+fails when a public method is called by none, so a new method needs an
+`@example`. `check:ts` fails on a stale file.
 
 ## Checks
 
@@ -425,13 +451,18 @@ At run time:
 Our own `@beyond.dev/*` packages are exempt from the three day age rule.
 For development:
 
-| Package              | Where               | Why                                                             |
-| -------------------- | ------------------- | --------------------------------------------------------------- |
-| `typescript` 7       | `ts`                | The compiler our users run.                                     |
-| `tsdown`             | `ts`                | Builds the ESM output and type declarations.                    |
-| `oxlint`             | `ts`                | Linter that can refuse `any` and type assertions.               |
-| `oxlint-tsgolint`    | `ts`                | Lets it see types, to catch `any` that leaks in from a library. |
-| `@types/node` 22     | `ts`, generator     | Types for the oldest Node we support.                           |
-| `@types/tr46`        | `ts`                | `tr46` ships no types.                                          |
-| `openapi-typescript` | `ts/tools/generate` | Turns an OpenAPI document into types.                           |
-| `typescript` 5       | `ts/tools/generate` | The generator does not run on 7, so it has its own lockfile.    |
+| Package                                          | Where                | Why                                                             |
+| ------------------------------------------------ | -------------------- | --------------------------------------------------------------- |
+| `typescript` 7                                   | `ts`                 | The compiler our users run.                                     |
+| `tsdown`                                         | `ts`                 | Builds the ESM output and type declarations.                    |
+| `oxlint`                                         | `ts`                 | Linter that can refuse `any` and type assertions.               |
+| `oxlint-tsgolint`                                | `ts`                 | Lets it see types, to catch `any` that leaks in from a library. |
+| `@types/node` 22                                 | `ts`, generator      | Types for the oldest Node we support.                           |
+| `@types/tr46`                                    | `ts`                 | `tr46` ships no types.                                          |
+| `ai`                                             | `ts/examples/agents` | Compiles its agent example.                                     |
+| `@anthropic-ai/claude-agent-sdk`                 | `ts/examples/agents` | Compiles its agent example.                                     |
+| `@anthropic-ai/sdk`, `@modelcontextprotocol/sdk` | `ts/examples/agents` | Peers of the line above, which its types need.                  |
+| `langchain`, `@langchain/core`                   | `ts/examples/agents` | Compiles its agent example.                                     |
+| `zod`                                            | `ts/examples/agents` | That library takes tools as zod schemas.                        |
+| `openapi-typescript`                             | `ts/tools/generate`  | Turns an OpenAPI document into types.                           |
+| `typescript` 5                                   | `ts/tools/generate`  | The generators need its API, which 7 lacks, so own lockfile.    |

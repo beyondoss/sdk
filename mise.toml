@@ -11,6 +11,11 @@ description = "Generate ts/src/generated from specs/"
 depends = ["install:ts"]
 run = "node ts/tools/generate/generate.mts"
 
+[tasks."generate:docs"]
+description = "Generate ts/llms.txt from the public types and examples"
+depends = ["install:ts"]
+run = "node ts/tools/generate/docs.mts"
+
 [tasks."build:ts"]
 description = "Build @beyond.dev/sdk into ts/dist"
 depends = ["install:ts"]
@@ -23,7 +28,7 @@ depends = ["build:ts"]
 run = "node scripts/pack.mts"
 
 [tasks."check:ts"]
-description = "Types, TSDoc examples, mistakes that must not compile, lint, ignore comments, generated code and spec coverage"
+description = "Types, documented examples, llms.txt, mistakes that must not compile, lint, ignore comments, generated code and spec coverage"
 depends = ["install:ts"]
 run = [
   "ts/node_modules/.bin/tsc -p ts",
@@ -31,10 +36,20 @@ run = [
   "node scripts/examples-check.mts",
   "ts/node_modules/.bin/tsc -p scripts",
   "ts/tools/generate/node_modules/.bin/tsc -p ts/tools/generate",
-  "OXLINT_TSGOLINT_PATH=ts/node_modules/.bin/tsgolint ts/node_modules/.bin/oxlint --deny-warnings ts scripts",
+  "OXLINT_TSGOLINT_PATH=ts/node_modules/.bin/tsgolint ts/node_modules/.bin/oxlint --deny-warnings --ignore-pattern 'ts/examples/agents/**' ts scripts",
   "node scripts/ignore-comments.mts",
   "node ts/tools/generate/generate.mts --check",
   "node scripts/coverage.mts",
+  "node ts/tools/generate/docs.mts --check",
+]
+
+[tasks."check:examples"]
+description = "Types and lint of the agent library examples, which have their own dependencies"
+depends = ["build:ts"]
+run = [
+  "npm ci --prefix ts/examples/agents",
+  "ts/node_modules/.bin/tsc -p ts/examples/agents",
+  "OXLINT_TSGOLINT_PATH=ts/node_modules/.bin/tsgolint ts/node_modules/.bin/oxlint --deny-warnings ts/examples/agents",
 ]
 
 [tasks."check:fmt"]

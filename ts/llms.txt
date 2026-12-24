@@ -1,0 +1,1914 @@
+# @beyond.dev/sdk
+
+> Start a Linux sandbox from TypeScript: run code in it, fork it, save it, and give a model tools that work in it. Server-side Node 22.14 or later.
+
+Generated from the package's types and examples. Do not edit.
+
+- Read GUIDE.md first: the handful of calls most programs need, and the rules that catch people out.
+- SECURITY-LIMITS.md: what a secret is protected from, and what it is not.
+- dist/index.d.mts and dist/tools.d.mts: every type, with its documentation.
+- Entry points: `@beyond.dev/sdk`, and `@beyond.dev/sdk/tools` for tools a model can call.
+- Every failure is a `BeyondError` with `code`, `hint` and `retryable`. A command that exits non-zero is a result, not an error.
+
+# Every method
+
+## AgentTool
+
+### AgentTool.run
+
+```ts
+
+run(input: Input, options?: CallOptions): Promise<Output | ToolFailure>;
+
+```
+
+Example:
+
+```ts
+
+await agentTools(sandbox).search.run({ pattern: "TODO", path: "/workspace" });
+
+```
+
+## Build
+
+### Build.delete
+
+Stops a running build, or deletes a finished one with its snapshot.
+
+```ts
+
+delete(options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await build.delete();
+
+```
+
+### Build.follow
+
+The output of the build's commands as it is produced, read from the builder sandbox, whose ID is the build's.
+
+```ts
+
+follow(options?: CallOptions): AsyncIterable<string>;
+
+```
+
+Example:
+
+```ts
+
+for await (const text of build.follow()) process.stdout.write(text);
+
+```
+
+### Build.refresh
+
+Read the build again.
+
+```ts
+
+refresh(options?: CallOptions): Promise<BuildState>;
+
+```
+
+Example:
+
+```ts
+
+console.log((await build.refresh()).status);
+
+```
+
+### Build.retry
+
+The same inputs and the same commit, as a new build under a new key.
+
+```ts
+
+retry( options?: CallOptions & { idempotencyKey?: string | undefined }, ): Promise<Build>;
+
+```
+
+Example:
+
+```ts
+
+const build = await Build.get(id);
+if (build.state.status === "failed") await build.retry();
+
+```
+
+### Build.wait
+
+Wait until ready.
+
+```ts
+
+wait(options?: BuildWaitOptions): Promise<ReadyBuild>;
+
+```
+
+Example:
+
+```ts
+
+await build.wait({ onOutput: (text) => process.stdout.write(text) });
+
+```
+
+## Builds
+
+### Builds.get
+
+```ts
+
+get(id: string, options?: CallOptions): Promise<Build>;
+
+```
+
+Example:
+
+```ts
+
+const build = await Build.get(id);
+if (build.state.status === "failed") await build.retry();
+
+```
+
+### Builds.list
+
+Highest number first.
+
+```ts
+
+list(templateId: string, filter?: ListBuildsFilter): Paginated<Build>;
+
+```
+
+Example:
+
+```ts
+
+Build.list(templateId, { search: "#3" });
+
+```
+
+### Builds.start
+
+Returns as soon as the build exists; `onOutput` belongs to `wait()` and `Template.build`.
+
+```ts
+
+start( template: string, options: BuildOptions & { onOutput?: never }, ): Promise<Build>;
+
+```
+
+Example:
+
+```ts
+
+const build = await Build.start("checkout-api", { setup: "npm ci" });
+
+```
+
+## Connections
+
+### Connections.get
+
+```ts
+
+get(id: string, options?: CallOptions): Promise<Connection>;
+
+```
+
+Example:
+
+```ts
+
+const connection = await beyond.connections.get(id);
+
+```
+
+### Connections.list
+
+```ts
+
+list( filter?: CallOptions & { sandboxId?: string | undefined }, ): Paginated<Connection>;
+
+```
+
+Example:
+
+```ts
+
+for await (const c of beyond.connections.list()) console.log(c.displayName, c.status);
+
+```
+
+### Connections.setWebhookSecret
+
+Save the secret a provider signs its webhooks with, for a connection whose install returned an endpoint URL and no secret.
+
+```ts
+
+setWebhookSecret( id: string, secret: string, options?: CallOptions, ): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await beyond.connections.setWebhookSecret(id, process.env["WEBHOOK_SECRET"] ?? "");
+
+```
+
+## EnvEvents
+
+### EnvEvents.list
+
+```ts
+
+list( subject: EnvEventSubject, filter?: PageOptions & { action?: Exclude<EnvEvent["action"], "unknown"> | undefined; }, ): Paginated<EnvEvent>;
+
+```
+
+Example:
+
+```ts
+
+for await (const e of beyond.envEvents.list({ groupId })) console.log(e.action, e.key);
+
+```
+
+## EnvGroups
+
+### EnvGroups.delete
+
+Delete the group.
+
+```ts
+
+delete(name: string, options?: EnvGroupOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await beyond.envGroups.delete("ai");
+
+```
+
+### EnvGroups.get
+
+```ts
+
+get(name: string, options?: EnvGroupOptions): Promise<EnvGroup>;
+
+```
+
+Example:
+
+```ts
+
+await beyond.envGroups.get("ai", { appId });
+
+```
+
+### EnvGroups.list
+
+```ts
+
+list(options?: EnvGroupOptions): Promise<readonly EnvGroupSummary[]>;
+
+```
+
+Example:
+
+```ts
+
+const groups = await beyond.envGroups.list();
+
+```
+
+### EnvGroups.replace
+
+Create, or replace every variable: names you leave out are removed.
+
+```ts
+
+replace( name: string, vars: EnvVars, options?: EnvGroupOptions, ): Promise<EnvGroup>;
+
+```
+
+Example:
+
+```ts
+
+await beyond.envGroups.replace("ai", { OPENAI_KEY: { value: key, allowedHosts: ["api.openai.com"] } });
+
+```
+
+### EnvGroups.set
+
+Change one variable.
+
+```ts
+
+set( name: string, key: string, variable: EnvVar, options?: EnvGroupOptions, ): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await beyond.envGroups.set("ai", "OPENAI_KEY", {
+  value: key,
+  allowedHosts: ["api.openai.com"],
+});
+
+```
+
+### EnvGroups.setAll
+
+Change these variables and keep the rest.
+
+```ts
+
+setAll( name: string, vars: EnvVars, options?: EnvGroupOptions, ): Promise<EnvGroup>;
+
+```
+
+Example:
+
+```ts
+
+await beyond.envGroups.setAll("ai", { PORT: { value: "1", secret: false } });
+
+```
+
+### EnvGroups.unset
+
+Remove one variable.
+
+```ts
+
+unset(name: string, key: string, options?: EnvGroupOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await beyond.envGroups.unset("ai", "OPENAI_KEY");
+
+```
+
+## Files
+
+### Files.delete
+
+A missing path is not an error.
+
+```ts
+
+delete( path: string, options?: CallOptions & { recursive?: boolean | undefined }, ): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+// Read, write, search and copy files.
+import { Sandbox } from "@beyond.dev/sdk";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// A folder on your machine to copy in.
+const local = await mkdtemp(join(tmpdir(), "site-"));
+await writeFile(join(local, "index.html"), "<h1>TODO: a title</h1>\n");
+
+await using sandbox = await Sandbox.create();
+const { files } = sandbox;
+
+// Missing folders are created.
+await files.write("/workspace/app/config.json", JSON.stringify({ port: 3000 }));
+const text = await files.read("/workspace/app/config.json"); // string
+const bytes = await files.readBytes("/workspace/app/config.json"); // Uint8Array
+console.log(text, bytes.length);
+
+// Don't overwrite a change someone made since you looked.
+const seen = await files.stat("/workspace/app/config.json", { etag: true });
+if (seen !== null) {
+  await files.write("/workspace/app/config.json", "{}", {
+    ifUnchanged: seen.etag,
+  });
+}
+
+// Whole folders, in and out.
+await sandbox.upload(local, "/workspace/site");
+
+const found = await files.search("TODO", { path: "/workspace", literal: true });
+// Each path can be passed straight back to `files.read`.
+for (const match of found.matches) {
+  console.log(`${match.path}:${match.line} ${match.text}`);
+}
+if (found.truncated) console.log(`cut off by the ${found.truncatedBy} limit`);
+
+const listing = await files.list("/workspace", { depth: 2 });
+console.log(listing.entries.map((entry) => entry.path));
+
+await sandbox.shell("mkdir dist && cp index.html dist/", {
+  cwd: "/workspace/site",
+  check: true,
+});
+await sandbox.download("/workspace/site/dist", join(local, "dist"));
+await files.delete("/workspace/site", { recursive: true });
+
+```
+
+### Files.list
+
+A folder's entries.
+
+```ts
+
+list(path: string, options?: ListFilesOptions): Promise<FileListing>;
+
+```
+
+Example:
+
+```ts
+
+const { entries } = await sandbox.files.list(".");
+
+```
+
+### Files.read
+
+The file as UTF-8 text.
+
+```ts
+
+read(path: string, options?: ReadFileOptions): Promise<string>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.files.write("/workspace/notes/a.txt", "hello");
+const text = await sandbox.files.read("/workspace/notes/a.txt");
+
+```
+
+### Files.readBytes
+
+The file's exact bytes.
+
+```ts
+
+readBytes(path: string, options?: ReadFileOptions): Promise<Uint8Array>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.files.readBytes("big.bin", { offset: 0, length: 1024 });
+
+```
+
+### Files.readStream
+
+The file as a stream, for files too big to hold.
+
+```ts
+
+readStream( path: string, options?: ReadFileOptions, ): Promise<ReadableStream<Uint8Array>>;
+
+```
+
+Example:
+
+```ts
+
+for await (const chunk of await sandbox.files.readStream("big.bin")) {
+  process.stdout.write(chunk);
+}
+
+```
+
+### Files.search
+
+Search inside files.
+
+```ts
+
+search( query: string, options: SearchFilesOptions, ): Promise<SearchFilesResult>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.files.search("TODO", { path: "src", literal: true });
+
+```
+
+### Files.stat
+
+`null` when the path does not exist.
+
+```ts
+
+stat( path: string, options: CallOptions & { etag: true }, ): Promise<TaggedFileStat | null>;
+
+stat( path: string, options?: CallOptions & { etag?: boolean | undefined }, ): Promise<FileStat | null>;
+
+```
+
+Example:
+
+```ts
+
+const stat = await sandbox.files.stat("a.txt");
+
+```
+
+### Files.write
+
+Replace the file's whole content.
+
+```ts
+
+write( path: string, data: string | Uint8Array | ReadableStream<Uint8Array>, options?: WriteFileOptions, ): Promise<TaggedFileStat>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.files.write("/workspace/notes/a.txt", "hello");
+const text = await sandbox.files.read("/workspace/notes/a.txt");
+
+```
+
+## Jobs
+
+### Jobs.get
+
+```ts
+
+get(id: string): Promise<Job>;
+
+```
+
+Example:
+
+```ts
+
+const job = await sandbox.jobs.get("shell");
+if (job.terminal) await job.resize(120, 40);
+
+```
+
+### Jobs.resume
+
+The job and position a `job.cursor` named.
+
+```ts
+
+resume(cursor: string): Promise<Job>;
+
+```
+
+Example:
+
+```ts
+
+const resumed = await sandbox.jobs.resume(job.cursor);
+for await (const chunk of resumed.output()) process.stdout.write(chunk.data);
+
+```
+
+### Jobs.scope
+
+The jobs of another scope, apart from the default one.
+
+```ts
+
+scope(name: string): Jobs;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.jobs.scope("ci").start("make", ["test"]);
+
+```
+
+### Jobs.start
+
+Start a job.
+
+```ts
+
+start<Options extends PtyStartOptions>( command: string, args: readonly string[], options: & Options & Record<Exclude<keyof Options, keyof PtyStartOptions>, never>, ): Promise<PtyJob>;
+
+start( command: string, args?: readonly string[], options?: JobStartOptions & { pty?: never }, ): Promise<PipedJob>;
+
+start( command: string, args?: readonly string[], options?: JobStartOptions | PtyStartOptions, ): Promise<Job>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.jobs.scope("ci").start("make", ["test"]);
+
+```
+
+## Limits
+
+### Limits.get
+
+```ts
+
+get(name: LimitName, options?: CallOptions): Promise<Limit>;
+
+```
+
+Example:
+
+```ts
+
+const { value, used } = await beyond.limits.get("max_snapshots");
+
+```
+
+### Limits.increase
+
+Raise by one.
+
+```ts
+
+increase( name: LimitName, options: CallOptions & { idempotencyKey: string }, ): Promise<Limit>;
+
+```
+
+Example:
+
+```ts
+
+await beyond.limits.increase("max_live_sandboxes", { idempotencyKey: "raise-2026-12-a" });
+
+```
+
+### Limits.list
+
+```ts
+
+list(options?: CallOptions): Promise<readonly Limit[]>;
+
+```
+
+Example:
+
+```ts
+
+await beyond.limits.list();
+
+```
+
+## Paginated
+
+### Paginated.page
+
+```ts
+
+page(options?: PageOptions): Promise<P>;
+
+```
+
+Example:
+
+```ts
+
+await Sandbox.list().page({ limit: 20 });
+
+```
+
+## Redacted
+
+### Redacted.reveal
+
+The plain value.
+
+```ts
+
+reveal(): string;
+
+```
+
+Example:
+
+```ts
+
+const { token } = await sandbox.execToken();
+const header = `Bearer ${token.reveal()}`;
+
+```
+
+## Sandbox
+
+### Sandbox.activity
+
+```ts
+
+activity(options?: CallOptions): Promise<Activity>;
+
+```
+
+Example:
+
+```ts
+
+const { state, lastActiveAt } = await sandbox.activity();
+
+```
+
+### Sandbox.countLogs
+
+Counts over the same live logs.
+
+```ts
+
+countLogs(options: LogCountOptions): Promise<LogCounts>;
+
+```
+
+Example:
+
+```ts
+
+const counts = await sandbox.countLogs(options);
+
+```
+
+### Sandbox.delete
+
+Returns once accepted; cleanup follows.
+
+```ts
+
+delete(options?: UpdateOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+for await (const s of Sandbox.list({ labels: { run: "nightly" } })) await s.delete();
+
+```
+
+### Sandbox.download
+
+Copy one file, or a folder's contents, out of the sandbox, as `cp` would.
+
+```ts
+
+download( remotePath: string, local: string, options?: CallOptions, ): Promise<Transfer>;
+
+```
+
+Example:
+
+```ts
+
+// Read, write, search and copy files.
+import { Sandbox } from "@beyond.dev/sdk";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// A folder on your machine to copy in.
+const local = await mkdtemp(join(tmpdir(), "site-"));
+await writeFile(join(local, "index.html"), "<h1>TODO: a title</h1>\n");
+
+await using sandbox = await Sandbox.create();
+const { files } = sandbox;
+
+// Missing folders are created.
+await files.write("/workspace/app/config.json", JSON.stringify({ port: 3000 }));
+const text = await files.read("/workspace/app/config.json"); // string
+const bytes = await files.readBytes("/workspace/app/config.json"); // Uint8Array
+console.log(text, bytes.length);
+
+// Don't overwrite a change someone made since you looked.
+const seen = await files.stat("/workspace/app/config.json", { etag: true });
+if (seen !== null) {
+  await files.write("/workspace/app/config.json", "{}", {
+    ifUnchanged: seen.etag,
+  });
+}
+
+// Whole folders, in and out.
+await sandbox.upload(local, "/workspace/site");
+
+const found = await files.search("TODO", { path: "/workspace", literal: true });
+// Each path can be passed straight back to `files.read`.
+for (const match of found.matches) {
+  console.log(`${match.path}:${match.line} ${match.text}`);
+}
+if (found.truncated) console.log(`cut off by the ${found.truncatedBy} limit`);
+
+const listing = await files.list("/workspace", { depth: 2 });
+console.log(listing.entries.map((entry) => entry.path));
+
+await sandbox.shell("mkdir dist && cp index.html dist/", {
+  cwd: "/workspace/site",
+  check: true,
+});
+await sandbox.download("/workspace/site/dist", join(local, "dist"));
+await files.delete("/workspace/site", { recursive: true });
+
+```
+
+### Sandbox.events
+
+```ts
+
+events(options: StatusEventsOptions): Paginated<StatusEvent>;
+
+```
+
+Example:
+
+```ts
+
+sandbox.events({ start: yesterday, end: new Date() });
+
+```
+
+### Sandbox.exec
+
+Run a program with arguments; nothing is parsed by a shell, so untrusted text is safe as an argument.
+
+```ts
+
+exec( command: string, args?: readonly string[], options?: ExecOptions, ): Promise<ExecResult>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.exec("ls", ["-la", userPath]);
+
+```
+
+### Sandbox.execToken
+
+A command token for another program.
+
+```ts
+
+execToken( options?: CallOptions & { expiresAt?: Date | undefined }, ): Promise<ExecToken>;
+
+```
+
+Example:
+
+```ts
+
+const { token, execUrl } = await sandbox.execToken();
+
+```
+
+### Sandbox.fork
+
+See {@link ForkOptions}.
+
+```ts
+
+fork(options?: ForkOptions): Promise<Forks>;
+
+```
+
+Example:
+
+```ts
+
+await using copies = await sandbox.fork({ signal: AbortSignal.timeout(30_000) });
+
+```
+
+### Sandbox.logFields
+
+The fields your JSON log lines carry, over all the logs kept.
+
+```ts
+
+logFields(options?: CallOptions): Promise<readonly LogField[]>;
+
+```
+
+Example:
+
+```ts
+
+const fields = await sandbox.logFields();
+
+```
+
+### Sandbox.logs
+
+Output of background jobs, in every scope (the engine alone reads one).
+
+```ts
+
+logs(options?: LogsOptions): Logs;
+
+```
+
+Example:
+
+```ts
+
+for await (const e of sandbox.logs({ since: "10m" })) if (e.type === "line") console.log(e.line);
+
+```
+
+### Sandbox.metrics
+
+```ts
+
+metrics(options: MetricsOptions): Promise<Metrics>;
+
+```
+
+Example:
+
+```ts
+
+const { timestamps, metrics } = await sandbox.metrics(options);
+
+```
+
+### Sandbox.pause
+
+Stop compute, keep memory and disk.
+
+```ts
+
+pause(options?: LifecycleOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.pause();
+
+```
+
+### Sandbox.previewUrl
+
+```ts
+
+previewUrl(options?: PreviewOptions): Promise<PreviewLink>;
+
+```
+
+Example:
+
+```ts
+
+const { url } = await sandbox.previewUrl({ port: 3000 });
+
+```
+
+### Sandbox.refresh
+
+```ts
+
+refresh(options?: CallOptions): Promise<SandboxState>;
+
+```
+
+Example:
+
+```ts
+
+if (sandbox.state.outbound?.pending) await sandbox.refresh();
+
+```
+
+### Sandbox.restart
+
+Running programs are stopped.
+
+```ts
+
+restart(options?: RestartOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.restart({ idempotencyKey: "deploy-42" });
+
+```
+
+### Sandbox.resume
+
+Returns once `active`.
+
+```ts
+
+resume(options?: LifecycleOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.resume({ waitTimeoutMs: 60_000 });
+
+```
+
+### Sandbox.revokeExecTokens
+
+Cancel every command token.
+
+```ts
+
+revokeExecTokens(options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.revokeExecTokens();
+
+```
+
+### Sandbox.shell
+
+Run a shell line (`sh -c`).
+
+```ts
+
+shell(script: string, options?: ExecOptions): Promise<ExecResult>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.shell("ls | wc -l");
+
+```
+
+### Sandbox.snapshot
+
+Returns once the snapshot is ready.
+
+```ts
+
+snapshot(options?: SnapshotOptions): Promise<ReadySnapshot>;
+
+```
+
+Example:
+
+```ts
+
+const saved: ReadySnapshot = await sandbox.snapshot();
+
+```
+
+### Sandbox.sshCertificate
+
+```ts
+
+sshCertificate( options: CallOptions & { publicKey: string; ttlSeconds?: number | undefined; }, ): Promise<SshCertificate>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.sshCertificate({ publicKey });
+
+```
+
+### Sandbox.storedLogs
+
+What Beyond keeps of this sandbox's logs.
+
+```ts
+
+storedLogs( filter?: StoredLogFilter, ): Paginated<StoredLogRow, StoredLogPage>;
+
+```
+
+Example:
+
+```ts
+
+const { items, retention, clamped } = await sandbox.storedLogs().page();
+
+```
+
+### Sandbox.stream
+
+A command's output as it arrives.
+
+```ts
+
+stream( command: string, args?: readonly string[], options?: Omit<ExecOptions, "check" | "stdin">, ): AsyncIterable<Frame>;
+
+```
+
+Example:
+
+```ts
+
+for await (const frame of sandbox.stream("make")) {
+  if (frame.type === "stdout") process.stdout.write(frame.data);
+}
+
+```
+
+### Sandbox.update
+
+Refused, timed out and unfinished changes throw different codes.
+
+```ts
+
+update( changes: SandboxChanges, options?: UpdateOptions, ): Promise<SandboxState>;
+
+```
+
+Example:
+
+```ts
+
+const { needsRestart } = await sandbox.update({ memoryMb: 4096 });
+
+```
+
+### Sandbox.upload
+
+Copy a local file, a folder's contents, or a list of files and folders, into `remoteDir`.
+
+```ts
+
+upload( sources: string | readonly string[], remoteDir: string, options?: CallOptions, ): Promise<Transfer>;
+
+```
+
+Example:
+
+```ts
+
+// Read, write, search and copy files.
+import { Sandbox } from "@beyond.dev/sdk";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// A folder on your machine to copy in.
+const local = await mkdtemp(join(tmpdir(), "site-"));
+await writeFile(join(local, "index.html"), "<h1>TODO: a title</h1>\n");
+
+await using sandbox = await Sandbox.create();
+const { files } = sandbox;
+
+// Missing folders are created.
+await files.write("/workspace/app/config.json", JSON.stringify({ port: 3000 }));
+const text = await files.read("/workspace/app/config.json"); // string
+const bytes = await files.readBytes("/workspace/app/config.json"); // Uint8Array
+console.log(text, bytes.length);
+
+// Don't overwrite a change someone made since you looked.
+const seen = await files.stat("/workspace/app/config.json", { etag: true });
+if (seen !== null) {
+  await files.write("/workspace/app/config.json", "{}", {
+    ifUnchanged: seen.etag,
+  });
+}
+
+// Whole folders, in and out.
+await sandbox.upload(local, "/workspace/site");
+
+const found = await files.search("TODO", { path: "/workspace", literal: true });
+// Each path can be passed straight back to `files.read`.
+for (const match of found.matches) {
+  console.log(`${match.path}:${match.line} ${match.text}`);
+}
+if (found.truncated) console.log(`cut off by the ${found.truncatedBy} limit`);
+
+const listing = await files.list("/workspace", { depth: 2 });
+console.log(listing.entries.map((entry) => entry.path));
+
+await sandbox.shell("mkdir dist && cp index.html dist/", {
+  cwd: "/workspace/site",
+  check: true,
+});
+await sandbox.download("/workspace/site/dist", join(local, "dist"));
+await files.delete("/workspace/site", { recursive: true });
+
+```
+
+### Sandbox.url
+
+A port's URL, or `null` if it isn't published.
+
+```ts
+
+url(port?: number): string | null;
+
+```
+
+Example:
+
+```ts
+
+const response = await fetch(sandbox.url(3000)!, {
+  headers: {
+    "Beyond-Traffic-Access-Token": sandbox.trafficAccessToken!.reveal(),
+  },
+});
+
+```
+
+## SandboxConnections
+
+### SandboxConnections.link
+
+```ts
+
+link(connectionId: string, options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.connections.link(connectionId);
+
+```
+
+### SandboxConnections.list
+
+The connections linked to this sandbox.
+
+```ts
+
+list(options?: CallOptions): Paginated<Connection>;
+
+```
+
+Example:
+
+```ts
+
+for await (const each of sandbox.connections.list()) console.log(each.id);
+
+```
+
+### SandboxConnections.unlink
+
+```ts
+
+unlink(connectionId: string, options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.connections.unlink(connectionId);
+
+```
+
+## SandboxEnv
+
+### SandboxEnv.delete
+
+A missing name is not an error.
+
+```ts
+
+delete(name: string, options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.env.delete("STRIPE_KEY");
+
+```
+
+### SandboxEnv.list
+
+```ts
+
+list(options?: CallOptions): Promise<EnvList>;
+
+```
+
+Example:
+
+```ts
+
+const { vars } = await sandbox.env.list();
+
+```
+
+### SandboxEnv.set
+
+```ts
+
+set( name: string, variable: EnvVar, options?: CallOptions, ): Promise<EnvChange>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.env.set("STRIPE_KEY", { value: newKey, allowedHosts: ["api.stripe.com"] });
+
+```
+
+### SandboxEnv.setAll
+
+All or none.
+
+```ts
+
+setAll(vars: EnvVars, options?: CallOptions): Promise<EnvChange>;
+
+```
+
+Example:
+
+```ts
+
+await sandbox.env.setAll({ PORT: { value: "8080", secret: false } });
+
+```
+
+## Sandboxes
+
+### Sandboxes.connect
+
+A sandbox by ID.
+
+```ts
+
+connect(id: string, options?: WaitingOptions): Promise<Sandbox>;
+
+```
+
+Example:
+
+```ts
+
+const sandbox = await Sandbox.connect(id);
+
+```
+
+### Sandboxes.create
+
+Returns once the sandbox is `active`.
+
+```ts
+
+create(options?: CreateSandboxOptions): Promise<OwnedSandbox>;
+
+```
+
+Example:
+
+```ts
+
+await using sandbox = await Sandbox.create();
+
+```
+
+### Sandboxes.list
+
+```ts
+
+list(filter?: ListSandboxesFilter): Paginated<Sandbox>;
+
+```
+
+Example:
+
+```ts
+
+for await (const s of Sandbox.list({ labels: { run: "nightly" } })) await s.delete();
+
+```
+
+## Snapshot
+
+### Snapshot.addTag
+
+Add or move one tag, keeping this snapshot's others.
+
+```ts
+
+addTag(tag: string, options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+const snapshot = await Snapshot.get(id);
+await snapshot.addTag("prod");
+
+```
+
+### Snapshot.delete
+
+Refused while sandboxes use it (`snapshot_in_use`) or it is tagged (`snapshot_tagged`).
+
+```ts
+
+delete(options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await snapshot.delete();
+
+```
+
+### Snapshot.refresh
+
+Read the snapshot again.
+
+```ts
+
+refresh(options?: CallOptions): Promise<SnapshotState>;
+
+```
+
+Example:
+
+```ts
+
+console.log((await snapshot.refresh()).status);
+
+```
+
+### Snapshot.removeTag
+
+Take one tag off.
+
+```ts
+
+removeTag(tag: string, options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await snapshot.removeTag("old");
+
+```
+
+### Snapshot.setTags
+
+Replace the whole list.
+
+```ts
+
+setTags(tags: readonly string[], options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await snapshot.setTags(["prod", "v2"]);
+
+```
+
+### Snapshot.setTemplate
+
+Name it as a version of a template.
+
+```ts
+
+setTemplate( template: string, options?: CallOptions & { tags?: readonly string[] | undefined }, ): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await snapshot.setTemplate("checkout-api", { tags: ["prod"] });
+
+```
+
+## Snapshots
+
+### Snapshots.get
+
+```ts
+
+get(id: string, options?: WaitingOptions): Promise<Snapshot>;
+
+```
+
+Example:
+
+```ts
+
+const snapshot = await Snapshot.get(id);
+await snapshot.addTag("prod");
+
+```
+
+### Snapshots.list
+
+```ts
+
+list(filter?: ListSnapshotsFilter): Paginated<Snapshot>;
+
+```
+
+Example:
+
+```ts
+
+Snapshot.list({ template: "web", tag: "prod" });
+
+```
+
+## StoredLogs
+
+### StoredLogs.count
+
+Counts over the stored logs.
+
+```ts
+
+count( subject: LogSubject, options: LogCountOptions & { cursor?: never }, ): Promise<LogCounts>;
+
+```
+
+Example:
+
+```ts
+
+await beyond.logs.count({ sandboxId }, {
+  start,
+  end,
+  calculations: [{ op: "count" }],
+});
+
+```
+
+### StoredLogs.search
+
+```ts
+
+search( subject: LogSubject, filter?: StoredLogFilter, ): Paginated<StoredLogRow, StoredLogPage>;
+
+```
+
+Example:
+
+```ts
+
+for await (const row of beyond.logs.search({ appId })) console.log(row.message);
+
+```
+
+## Template
+
+### Template.update
+
+Turn Auto-rebuild on or off.
+
+```ts
+
+update(changes: TemplateChanges, options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+const template = await Template.get(templateId);
+await template.update({ autoRebuild: true });
+
+```
+
+## Templates
+
+### Templates.build
+
+`Build.start` then `wait`.
+
+```ts
+
+build(name: string, options: BuildOptions): Promise<ReadyBuild>;
+
+```
+
+Example:
+
+```ts
+
+await Template.build("checkout-api", { repo: { url, ref: "main" }, setup: "npm ci" });
+
+```
+
+### Templates.delete
+
+Every build, tag and snapshot of it, all or nothing; no sandbox is ever deleted.
+
+```ts
+
+delete(id: string, options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await Template.delete(templateId);
+
+```
+
+### Templates.get
+
+```ts
+
+get(id: string, options?: CallOptions): Promise<Template>;
+
+```
+
+Example:
+
+```ts
+
+const template = await Template.get(templateId);
+await template.update({ autoRebuild: true });
+
+```
+
+### Templates.list
+
+```ts
+
+list(filter?: ListTemplatesFilter): Paginated<Template>;
+
+```
+
+Example:
+
+```ts
+
+Template.list({ search: "checkout" });
+
+```
+
+## Volume
+
+### Volume.delete
+
+Delete it and its files for good.
+
+```ts
+
+delete(options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await volume.delete();
+
+```
+
+### Volume.update
+
+Name or rename it, mounted or not: the ID and files stay.
+
+```ts
+
+update(changes: VolumeChanges, options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await volume.update({ name: "fix-login" });
+
+```
+
+## Volumes
+
+### Volumes.create
+
+The app's volume of this name, made if there is none, so it is safe to repeat.
+
+```ts
+
+create(options: CreateVolumeOptions): Promise<Volume>;
+
+```
+
+Example:
+
+```ts
+
+await Volume.create({ name: "workspace" });
+
+```
+
+### Volumes.delete
+
+As `volume.delete()`, without reading it first: safe to repeat.
+
+```ts
+
+delete(id: string, options?: CallOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await Volume.delete(id);
+
+```
+
+### Volumes.get
+
+```ts
+
+get(id: string, options?: CallOptions): Promise<Volume>;
+
+```
+
+Example:
+
+```ts
+
+// Keep files between sandboxes.
+import { Sandbox, Volume } from "@beyond.dev/sdk";
+
+const name = `demo-${Date.now()}`; // yours would be fixed, like "workspace"
+const volumes = [{ name, path: "/workspace" }]; // made if there is none
+
+{
+  await using first = await Sandbox.create({ volumes });
+  await first.files.write("/workspace/notes", "remember me");
+} // the sandbox is deleted here; the volume stays
+
+// Accepted at once: it starts when the first has let go.
+await using second = await Sandbox.create({ volumes });
+console.log(await second.files.read("/workspace/notes")); // remember me
+
+// A fork gets its own copy, deleted with the fork unless you name it.
+{
+  await using copies = await second.fork();
+  const copy = copies[0].state.volumes?.[0];
+  if (copy !== undefined) {
+    const kept = await Volume.get(copy.volumeId);
+    await kept.update({ name: `${name}-kept` });
+  }
+}
+
+// Storage is billed until you delete it.
+for await (const volume of Volume.list()) {
+  console.log(volume.name, volume.sizeBytes, volume.inUse);
+}
+
+```
+
+### Volumes.list
+
+```ts
+
+list(filter?: ListVolumesFilter): Paginated<Volume>;
+
+```
+
+Example:
+
+```ts
+
+Volume.list({ name: "workspace" });
+
+```
+
+## agentTools
+
+### agentTools
+
+The tools for one sandbox: `exec`, `read_file`, `write_file`, `edit_file`, `list_dir` and `search`, named and shaped as Beyond's sandbox MCP server has them.
+
+```ts
+
+function agentTools( sandbox: Sandbox, options: AgentToolsOptions & { readOnly: true }, ): ReadOnlyAgentTools;
+
+function agentTools( sandbox: Sandbox, options: AgentToolsOptions & { folder: string; readOnly?: false | undefined }, ): FolderAgentTools;
+
+function agentTools( sandbox: Sandbox, options?: AgentToolsOptions & { folder?: undefined; readOnly?: false | undefined; }, ): AgentTools;
+
+function agentTools( sandbox: Sandbox, options: AgentToolsOptions, ): ReadOnlyAgentTools & Partial<AgentTools>;
+
+```
+
+Example:
+
+```ts
+
+const tools: AgentTools = agentTools(sandbox);
+
+```
+
+## isBeyondError
+
+### isBeyondError
+
+```ts
+
+function isBeyondError(error: unknown): error is AnyBeyondError;
+
+function isBeyondError<C extends ErrorCode>( error: unknown, code: C, ): error is ErrorOf<C>;
+
+```
+
+Example:
+
+```ts
+
+if (isBeyondError(error)) console.error(error.code, error.hint);
+
+```

@@ -14,10 +14,18 @@
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs",
       "default": "./dist/index.mjs"
+    },
+    "./tools": {
+      "types": "./dist/tools.d.mts",
+      "import": "./dist/tools.mjs",
+      "default": "./dist/tools.mjs"
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "GUIDE.md",
+    "SECURITY-LIMITS.md",
+    "llms.txt"
   ],
   "dependencies": {
     "@beyond.dev/execd": "0.3.1",

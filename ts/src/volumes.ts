@@ -48,6 +48,9 @@ export interface Volume {
    * Delete it and its files for good. Copies of it stay. Deleting a gone volume
    * is not an error. While a sandbox has it, also one being deleted, it throws
    * `volume_in_use`.
+   *
+   * @example
+   * await volume.delete();
    */
   delete(options?: CallOptions): Promise<void>;
 }
@@ -106,7 +109,12 @@ export interface Volumes {
   create(options: CreateVolumeOptions): Promise<Volume>;
   get(id: string, options?: CallOptions): Promise<Volume>;
   list(filter?: ListVolumesFilter): Paginated<Volume>;
-  /** As `volume.delete()`, without reading it first: safe to repeat. */
+  /**
+   * As `volume.delete()`, without reading it first: safe to repeat.
+   *
+   * @example
+   * await Volume.delete(id);
+   */
   delete(id: string, options?: CallOptions): Promise<void>;
 }
 

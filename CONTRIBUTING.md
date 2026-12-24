@@ -24,6 +24,7 @@ before you open a pull request and say that you did.
 mise run check:ts    # types, lint, ignore comments, generated code, spec coverage
 mise run check:fmt   # formatting (mise run format fixes it)
 mise run check:npm   # npm security rules
+mise run check:examples  # the agent library examples; installs their libraries
 ```
 
 ## Running tests
@@ -96,6 +97,12 @@ variable `CI` is `on`.
 | `check.yml`      | On a pull request, and before a release      | The checks above. No key.                                                        |
 | `e2e.yml`        | When someone starts it, and before a release | Every end-to-end test. Never on a pull request.                                  |
 | `release-ts.yml` | On a tag `ts/vX.Y.Z` that is on `main`       | Both of these, then the package is staged on npm, where a maintainer approves it |
+
+## Public methods
+
+Every public method needs an `@example` that compiles and calls it. After you add
+or change one, run `mise run generate:docs`: `check:ts` fails on a method no
+example calls and on a stale `ts/llms.txt`.
 
 ## API changes
 

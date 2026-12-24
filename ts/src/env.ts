@@ -161,9 +161,19 @@ export interface SandboxEnv {
     variable: EnvVar,
     options?: CallOptions,
   ): Promise<EnvChange>;
-  /** All or none. */
+  /**
+   * All or none.
+   *
+   * @example
+   * await sandbox.env.setAll({ PORT: { value: "8080", secret: false } });
+   */
   setAll(vars: EnvVars, options?: CallOptions): Promise<EnvChange>;
-  /** A missing name is not an error. */
+  /**
+   * A missing name is not an error.
+   *
+   * @example
+   * await sandbox.env.delete("STRIPE_KEY");
+   */
   delete(name: string, options?: CallOptions): Promise<void>;
 }
 
@@ -216,19 +226,45 @@ export interface EnvGroups {
     vars: EnvVars,
     options?: EnvGroupOptions,
   ): Promise<EnvGroup>;
-  /** Change these variables and keep the rest. */
+  /**
+   * Change these variables and keep the rest.
+   *
+   * @example
+   * await beyond.envGroups.setAll("ai", { PORT: { value: "1", secret: false } });
+   */
   setAll(
     name: string,
     vars: EnvVars,
     options?: EnvGroupOptions,
   ): Promise<EnvGroup>;
+  /**
+   * Change one variable.
+   *
+   * @example
+   * await beyond.envGroups.set("ai", "OPENAI_KEY", {
+   *   value: key,
+   *   allowedHosts: ["api.openai.com"],
+   * });
+   */
   set(
     name: string,
     key: string,
     variable: EnvVar,
     options?: EnvGroupOptions,
   ): Promise<void>;
+  /**
+   * Remove one variable.
+   *
+   * @example
+   * await beyond.envGroups.unset("ai", "OPENAI_KEY");
+   */
   unset(name: string, key: string, options?: EnvGroupOptions): Promise<void>;
+  /**
+   * Delete the group. Refused while a sandbox uses it.
+   *
+   * @example
+   * await beyond.envGroups.delete("ai");
+   */
   delete(name: string, options?: EnvGroupOptions): Promise<void>;
 }
 

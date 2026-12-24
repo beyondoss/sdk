@@ -1,0 +1,15 @@
+// The agent libraries are installed here and nowhere else, so the SDK's own
+// install stays small. Their declarations do not pass these settings, so they
+// are not checked. These examples still are, against the built package.
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "skipLibCheck": true,
+    "paths": {
+      "@beyond.dev/sdk": ["../../dist/index.d.mts"],
+      "@beyond.dev/sdk/tools": ["../../dist/tools.d.mts"]
+    }
+  },
+  "include": ["."],
+  "exclude": ["node_modules"]
+}
