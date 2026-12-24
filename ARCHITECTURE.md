@@ -94,8 +94,8 @@ connection for a host the sandbox already has is `host_conflict`.
 | GET, PUT, DELETE                                                            | when the reply was lost or was 429 or 5xx |
 | POST create, fork, restart, snapshot (they carry an `Idempotency-Key`)      | the same, with the same bytes             |
 | POST exec-token, preview-token, ssh-cert, limit increase                    | the same                                  |
-| any other POST, and PATCH                                                   | no                                        |
 | POST link a connection to a sandbox (linking twice links once)              | the same                                  |
+| any other POST, and PATCH                                                   | no                                        |
 | anything the API refused before acting (rate, overloaded, node_unavailable) | yes                                       |
 
 A `PATCH` answered `node_unavailable` is the exception: a new size was already

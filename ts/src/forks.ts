@@ -13,8 +13,8 @@ import type { OwnedSandbox } from "./sandbox.js";
  * Aborting `signal` deletes the children the call made (`sandbox.fork`).
  *
  * Children keep the source's variables; a key given in `envVars` replaces
- * that one. They do not keep connections, and each gets its own 20 minutes
- * unless you set `ttlSeconds`.
+ * that one. Of its linked accounts they keep only the one its repository is
+ * read through. Each gets its own 20 minutes unless you set `ttlSeconds`.
  *
  * @example
  * await using attempts = await sandbox.fork({ count: 3 });

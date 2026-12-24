@@ -66,8 +66,8 @@ export interface PreviewOptions extends CallOptions {
 }
 
 /**
- * A linked account, such as GitHub. A fork or a start from a snapshot does not
- * keep it.
+ * A linked account, such as GitHub. A fork keeps only the one its repository is
+ * read through, and a start from a snapshot keeps none. Link the others again.
  *
  * @example
  * for await (const c of beyond.connections.list()) console.log(c.displayName, c.status);
