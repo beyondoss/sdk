@@ -40,6 +40,7 @@ function naming(error: BeyondError, known: Known): BeyondError {
       status: error.status,
       cause: error.cause,
     }),
+    error, // The fields of its code, such as a limit's.
     { sandboxIds: known.sandboxIds, snapshotId: known.snapshotId },
   );
 }

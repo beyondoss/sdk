@@ -113,17 +113,22 @@ export class Ledger {
       try {
         response = await send(input, init);
       } catch (error) {
-        if (call.path.endsWith("/v1/snapshots") && call.method === "POST") {
-          this.#lostSnapshot = true;
-        }
+        this.#maybeLost(call);
         throw error;
       }
+      if (response.status >= 500) this.#maybeLost(call);
       if (response.status < 300 || response.status >= 400) {
         this.answered.push(`${call.method} ${call.path}`);
       }
       await this.#after(call, response);
       return response;
     };
+  }
+
+  #maybeLost({ method, path }: Call): void {
+    if (method === "POST" && path.endsWith("/v1/snapshots")) {
+      this.#lostSnapshot = true;
+    }
   }
 
   #refuse(why: string): never {
@@ -198,7 +203,10 @@ export class Ledger {
       && claim !== undefined
     ) {
       if (!response.ok) {
-        if (claim.ids.length === 0) this.#claims.delete(key);
+        // A refusal made nothing. A 5xx may have: it stays, to be looked for.
+        if (claim.ids.length === 0 && response.status < 500) {
+          this.#claims.delete(key);
+        }
         return;
       }
       const wire: unknown = await response.clone().json();
