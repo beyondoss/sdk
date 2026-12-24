@@ -8,6 +8,7 @@ import {
   holdReply,
   inside,
   isMint,
+  output,
   recording,
   type Sent,
   toSandbox,
@@ -270,4 +271,27 @@ e2e("onRequest and onResponse see a sandbox's own requests", async (t) => {
   assert.ok(asked.includes(new URL("v1/exec", execUrl).href));
   // A 503 is a sandbox not reachable yet, which is waited out.
   assert.deepEqual(answered.filter((s) => s !== 503), [200]);
+});
+
+e2e("a command aborted while it waits for a token never runs", async (t) => {
+  const stop = new AbortController();
+  const reason = new Error("enough");
+  let armed = false;
+  const sandbox = await t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (armed && url.pathname.endsWith("/exec-token")) stop.abort(reason);
+      return await fetch(input, init);
+    },
+  }).sandboxes.create(t.owned);
+  await sandbox.revokeExecTokens();
+  armed = true;
+  await assert.rejects(
+    sandbox.shell("touch /root/ran", { signal: stop.signal }),
+    (e) => e === reason,
+  );
+  armed = false;
+  // Longer than a token takes, so that a command sent late has run.
+  await sandbox.shell("sleep 5");
+  assert.equal(await output(sandbox, "ls /root/ran || echo no"), "no");
 });

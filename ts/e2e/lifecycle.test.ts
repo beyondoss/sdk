@@ -396,3 +396,13 @@ e2e("a change that was saved and not applied says what", async (t) => {
       isBeyondError(e, "change_not_applied") && e.saved.join() === "memoryMb",
   );
 });
+
+e2e("a sandbox status newer than this SDK is unknown, and said", async (t) => {
+  const made = await t.sandbox();
+  const newer = await t.client({
+    fetch: async (input, init) =>
+      await changed(await fetch(input, init), () => ({ status: "sprouting" })),
+  }).sandboxes.connect(made.id);
+  assert.ok(newer.state.status === "unknown");
+  assert.equal(newer.state.apiStatus, "sprouting");
+});

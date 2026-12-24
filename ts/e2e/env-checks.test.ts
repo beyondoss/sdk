@@ -53,6 +53,11 @@ for (
       `{"value":"${value}","allowedHosts":["10.0.0.1"]}`,
     ],
     [
+      "a host with an xn-- label that is none",
+      "invalid_host",
+      `{"value":"${value}","allowedHosts":["xn--a.example"]}`,
+    ],
+    [
       "from with other fields",
       "from_with_fields",
       `{"from":"groups.a.B","value":"${value}"}`,
