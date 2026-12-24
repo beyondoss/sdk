@@ -232,6 +232,16 @@ e2e("a deleted name can be set again", async (t) => {
   assert.equal(stored?.revoked, false);
 });
 
+e2e("a deleted name every object has can be set again", async (t) => {
+  const sandbox = await t.sandbox();
+  for (const name of ["constructor", "toString"]) {
+    await sandbox.env.set(name, secret());
+    await sandbox.env.delete(name);
+    const change = await sandbox.env.set(name, secret());
+    assert.deepEqual(change.appliesAtRestart, [name]);
+  }
+});
+
 e2e("a secret cannot quietly become a setting", async (t) => {
   const sandbox = await t.sandbox({ envVars: { TOKEN: secret() } });
   await assert.rejects(
