@@ -86,6 +86,17 @@ account and what happened. A maintainer reviews the code before it runs with a
 Beyond key. Never run unreviewed code with a secret, including through
 `pull_request_target`.
 
+## CI and releases
+
+The workflows are in `.github/workflows`. Every job is skipped until the repository
+variable `CI` is `on`.
+
+| Workflow         | Runs                                         | What                                                                             |
+| ---------------- | -------------------------------------------- | -------------------------------------------------------------------------------- |
+| `check.yml`      | On a pull request, and before a release      | The checks above. No key.                                                        |
+| `e2e.yml`        | When someone starts it, and before a release | Every end-to-end test. Never on a pull request.                                  |
+| `release-ts.yml` | On a tag `ts/vX.Y.Z` that is on `main`       | Both of these, then the package is staged on npm, where a maintainer approves it |
+
 ## API changes
 
 `specs/platform.json` and `specs/guest.json` are copies of Beyond's public
