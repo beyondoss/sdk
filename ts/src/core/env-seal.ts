@@ -93,14 +93,20 @@ export async function sealOnce(
     ]),
   ])).digest("hex");
   const before = core.sealed.get(idempotencyKey);
-  if (before?.digest === digest) return before.vars;
-  const vars = await sealPlan(core, plan, generationOf, signal);
+  if (before?.digest === digest) return await before.vars;
+  // Kept before it settles, so two calls at once send the same bytes too.
+  const vars = sealPlan(core, plan, generationOf, signal);
   core.sealed.set(idempotencyKey, { digest, vars });
   if (core.sealed.size > remembered) {
     const [oldest] = core.sealed.keys();
     if (oldest !== undefined) core.sealed.delete(oldest);
   }
-  return vars;
+  try {
+    return await vars;
+  } catch (error) {
+    core.sealed.delete(idempotencyKey);
+    throw error;
+  }
 }
 
 /**

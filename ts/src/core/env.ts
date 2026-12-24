@@ -43,14 +43,22 @@ export async function listEnv(
   };
 }
 
-/** Which keys of an accepted write reach the program when. */
-function changeOf(plan: Plan, answer: unknown): EnvChange {
+/**
+ * Which keys of an accepted write reach the program when. Only a secret it
+ * already had keeps its placeholder, so only that applies to a running program:
+ * a new name, or a setting, is read at the next start.
+ */
+function changeOf(plan: Plan, before: EnvList, answer: unknown): EnvChange {
   const wire = record(answer);
-  const vars = varsOf(wire["vars"]);
+  const after = varsOf(wire["vars"]);
+  const live = (name: string) => {
+    const old = before.vars[name];
+    return old?.secret === true && !old.revoked && after[name]?.secret === true;
+  };
   const names = [...plan.keys()];
   return {
-    appliesNow: names.filter((name) => vars[name]?.secret === true),
-    appliesAtRestart: names.filter((name) => vars[name]?.secret !== true),
+    appliesNow: names.filter(live),
+    appliesAtRestart: names.filter((name) => !live(name)),
     warnings: warningsOf(wire["warnings"]),
   };
 }
@@ -96,7 +104,8 @@ async function write(
   };
 
   try {
-    return changeOf(plan, await withCurrentKey(core, () => send(undefined)));
+    const answer = await withCurrentKey(core, () => send(undefined));
+    return changeOf(plan, current, answer);
   } catch (error) {
     if (!isBeyondError(error, "generation_conflict") || single === undefined) {
       throw error;
@@ -115,7 +124,7 @@ async function write(
     ) throw conflict();
     current = await listEnv(core, owner.id, signal);
     if (current.vars[single] !== undefined) throw conflict();
-    return changeOf(plan, await send(error.nextGeneration));
+    return changeOf(plan, current, await send(error.nextGeneration));
   }
 }
 

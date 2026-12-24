@@ -40,7 +40,8 @@ export interface SecretVar {
 }
 
 /**
- * A shared group's variable, taken whole.
+ * A shared group's variable, taken whole. `create` needs `appId` with it: the
+ * group is looked up in that project.
  *
  * @example
  * const key: SharedVar = { from: "groups.ai.OPENAI_KEY" };
@@ -123,9 +124,12 @@ export type EnvWarning =
  * if (change.appliesAtRestart.length > 0) await sandbox.restart();
  */
 export interface EnvChange {
-  /** Keys a running program picks up on its next request (within 10 s; a sleeping or paused sandbox, after it wakes). */
+  /**
+   * Secrets the program already had: it uses the new value on its next request
+   * (within 10 s; a sleeping or paused sandbox, after it wakes).
+   */
   readonly appliesNow: readonly string[];
-  /** Keys (settings) that wait for a restart. */
+  /** Keys that wait for a restart: settings, and names that are new. */
   readonly appliesAtRestart: readonly string[];
   readonly warnings: readonly EnvWarning[];
 }

@@ -9,5 +9,5 @@ export interface Core {
   readonly http: Http;
   readonly keys: NodeKeys;
   /** Sealed variables by idempotency key (see `sealOnce`). */
-  readonly sealed: Map<string, { digest: string; vars: WireVars }>;
+  readonly sealed: Map<string, { digest: string; vars: Promise<WireVars> }>;
 }
