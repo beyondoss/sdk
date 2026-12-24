@@ -13,9 +13,11 @@ export {
 export {
   changed,
   cut,
+  cutUpload,
   isMint,
   lost,
   recording,
+  renamedMember,
   type Sent,
   severable,
   text,

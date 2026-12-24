@@ -19,18 +19,19 @@ beyond.api = every other operation          Snapshot, Template, Build = same pat
 
 ## Choices that break a convention
 
-| Choice                                                                       | Why                                                                                               |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Only `create` and `fork` give a handle that works with `await using`         | Leaving a scope must never delete a sandbox you only connected to                                 |
-| `connect(id)` never wakes or resumes, unlike some SDKs                       | Resuming starts billing                                                                           |
-| `waitTimeoutMs`, not `timeoutMs`, on lifecycle calls                         | Elsewhere `timeoutMs` on create means lifetime. Here that fails to compile                        |
-| `timeoutMs` on a command throws, though exit codes don't                     | The limit is yours, so hitting it is not the program's result                                     |
-| `files.read` gives text, `readBytes` bytes (the engine's `read` gives bytes) | Matches `stdout` and `stdoutBytes`                                                                |
-| `exec` reports `killed`, the API says `background`                           | The processes are dead by the time you read it                                                    |
-| One `BeyondError` with a `code`, not a class per error                       | `isBeyondError(e, code)` narrows to that code's fields. Codes are the API's and the sandbox's own |
-| Unknown values are `status: "unknown"` plus `apiStatus`                      | A `string & {}` member would stop unions narrowing                                                |
-| `beyond.api` keeps the API's `snake_case`, not camelCase                     | A blind converter renames your own keys, such as variable and label names                         |
-| `beyond.limits.increase` requires your `idempotencyKey`                      | It spends money                                                                                   |
+| Choice                                                                       | Why                                                                                                   |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Only `create` and `fork` give a handle that works with `await using`         | Leaving a scope must never delete a sandbox you only connected to                                     |
+| `connect(id)` never wakes or resumes, unlike some SDKs                       | Resuming starts billing                                                                               |
+| `waitTimeoutMs`, not `timeoutMs`, on lifecycle calls                         | Elsewhere `timeoutMs` on create means lifetime. Here that fails to compile                            |
+| `timeoutMs` on a command throws, though exit codes don't                     | The limit is yours, so hitting it is not the program's result                                         |
+| `files.read` gives text, `readBytes` bytes (the engine's `read` gives bytes) | Matches `stdout` and `stdoutBytes`                                                                    |
+| `files.list` shows everything, `files.search` skips ignored files            | A folder listing with files missing is wrong; a search of `node_modules` is noise. Both take `ignore` |
+| `exec` reports `killed`, the API says `background`                           | The processes are dead by the time you read it                                                        |
+| One `BeyondError` with a `code`, not a class per error                       | `isBeyondError(e, code)` narrows to that code's fields. Codes are the API's and the sandbox's own     |
+| Unknown values are `status: "unknown"` plus `apiStatus`                      | A `string & {}` member would stop unions narrowing                                                    |
+| `beyond.api` keeps the API's `snake_case`, not camelCase                     | A blind converter renames your own keys, such as variable and label names                             |
+| `beyond.limits.increase` requires your `idempotencyKey`                      | It spends money                                                                                       |
 
 ## One way to handle errors
 
@@ -68,6 +69,10 @@ key-shaped setting is still refused.
   against. Its one-shot exec result has no `background`, so the SDK reads `killed` from the reply.
   A log entry of a type it does not know ends a follow. Its `stdin.writeAt` over 128 KiB fails with
   a message that does not say why.
+- **Engine, files:** it cannot write from a stream without holding it (`Files.write` and
+  `FileRoutes.write` take bytes), so `files.write` throws `not_implemented` for a
+  `ReadableStream`. An upload whose connection drops can throw its own `TypeError` instead of a
+  transport error. Its file calls take no `signal`.
 - **Engine:** `JobEnd` is `{exitCode | null, signal | null}`, not a union, so a job's end does not narrow. Fix it there.
 - **API:** resume does not say whether memory survived. An activity record can be empty, so its times are `null`. Stored logs don't say the plan lacks export. `env-events` can't filter by sandbox. A refused group delete is a plain `conflict` without names. A missing permission is not named. Tags have no concurrency guard.
 - **Builds:** `note`, live output and branch listing wait for main. Deleting a template is not settled.

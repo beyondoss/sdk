@@ -17,6 +17,10 @@ const RETRY_FOR_MS = 30_000;
 const LONGEST_PAUSE_MS = 1000;
 /** While it keeps answering 503, how often to ask the API why. */
 const ASK_EVERY_MS = 5000;
+/** Marks the code of an answer the door made up. */
+const MADE_HERE = "door:";
+/** A cheap request that changes nothing: a folder is not hashed. */
+const PROBE = "v1/files/stat?path=%2F";
 
 export interface Owner {
   readonly reach: ReachOf;
@@ -44,12 +48,18 @@ export class Guest {
     return this.#transport ??= this.open();
   }
 
-  /** A transport of its own, whose answers `seen` also gets. */
-  open(seen?: (response: Response) => void): HttpTransport {
+  /**
+   * A transport of its own, whose answers `seen` also gets, and whose requests
+   * `signal` also aborts: the engine's file calls take no signal.
+   */
+  open(
+    seen?: (response: Response) => void,
+    signal?: AbortSignal,
+  ): HttpTransport {
     return new HttpTransport({
       url: PLACEHOLDER,
       fetch: async (input, init) => {
-        const response = await this.#send(input, init);
+        const response = await this.#send(input, aborting(init, signal));
         seen?.(response);
         return response;
       },
@@ -58,18 +68,22 @@ export class Guest {
 
   /** The error behind the last answer this door made up, by its code. */
   refused(code: string): BeyondError | undefined {
-    return this.#refused?.code === code ? this.#refused : undefined;
+    const error = this.#refused;
+    return error !== undefined && code === MADE_HERE + error.code
+      ? error
+      : undefined;
   }
 
   /**
    * An answer for a request that must not be tried again. The engine reads a
    * thrown error as a cut connection and asks again for ever; a 403 ends it.
+   * The code is marked: the engine reads a bare `not_found` as a missing file.
    */
   #refuse(error: BeyondError): Response {
     this.#refused = error;
     return new Response(
       JSON.stringify({
-        error: { code: error.code, message: error.message },
+        error: { code: MADE_HERE + error.code, message: error.message },
       }),
       { status: 403, headers: { "content-type": "application/json" } },
     );
@@ -119,6 +133,19 @@ export class Guest {
     const { body } = init;
     const replayable = body === undefined || body === null
       || typeof body === "string" || body instanceof Uint8Array;
+    if (!replayable) {
+      // It can be sent once, so what can be waited out is waited out first,
+      // with a request that can be repeated. It also says if this is paused.
+      const probe = await this.#send(new URL(PROBE, PLACEHOLDER), {
+        method: "GET",
+        ...(signal === undefined ? {} : { signal }),
+      });
+      if ([401, 403, 503].includes(probe.status)) {
+        if (body instanceof ReadableStream) await body.cancel();
+        return probe;
+      }
+      await probe.body?.cancel();
+    }
     const started = Date.now();
     let reminted = false;
     let retoken = false;
@@ -173,6 +200,18 @@ export class Guest {
       await response.body?.cancel();
     }
   }
+}
+
+function aborting(
+  init: RequestInit | undefined,
+  signal: AbortSignal | undefined,
+): RequestInit | undefined {
+  if (signal === undefined) return init;
+  const own = init?.signal;
+  return {
+    ...init,
+    signal: own ? AbortSignal.any([own, signal]) : signal,
+  };
 }
 
 async function isConflict(response: Response): Promise<boolean> {

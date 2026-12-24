@@ -365,13 +365,21 @@ export interface Sandbox {
   /** Background jobs, including terminals. See {@link Jobs}. */
   readonly jobs: Jobs;
   readonly files: Files;
-  /** Copy local files or folders in. A failed upload can leave part of them. */
+  /**
+   * Copy a local folder's contents, or a list of files and folders, into
+   * `remoteDir`. Files of the same name are replaced; the rest stay. It is all
+   * or nothing, unless the error says the upload was being applied.
+   */
   upload(
     sources: string | readonly string[],
     remoteDir: string,
     options?: CallOptions,
   ): Promise<Transfer>;
-  /** Copy a folder out. Archive entries that would escape `localDir` are refused. */
+  /**
+   * Copy a folder's contents, or one file, out into `localDir`. Archive entries
+   * that would escape `localDir` are refused. A copy that fails throws; what had
+   * arrived by then stays in `localDir`.
+   */
   download(
     remotePath: string,
     localDir: string,

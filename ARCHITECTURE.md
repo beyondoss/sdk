@@ -50,15 +50,16 @@ SandboxHandle ── lifecycle, fork, history ────┼─> api-client ─
                                               │   (spec types)   (one door)
 ExecAccess ── command token of one sandbox ───┘
 
-exec, shell, stream, engine ─> @beyond.dev/execd ─> Guest ─> the sandbox
-                               (the protocol)       (one door)
+exec, shell, stream, files,  ─> @beyond.dev/execd ─> Guest ─> the sandbox
+upload, download, engine        (the protocol)       (one door)
 ```
 
 Built: the client, errors, retries, paging, `beyond.api`, sandbox create,
 connect, list, lifecycle, update, URLs, tokens and SSH certificates, fork,
 snapshots, limits, metrics and events, variables and secrets, commands, jobs,
-terminals and logs. Everything else in the public shape throws `not_implemented`:
-files, connections, builds and templates.
+terminals and logs, files, upload and download. Everything else in the public
+shape throws `not_implemented`: connections, builds, templates, and
+`files.write` given a stream.
 
 **One door** (`core/http.ts`). Every API request passes it. The key goes to the
 `baseUrl` host only, over HTTPS (plain HTTP for this machine only), and a
@@ -165,6 +166,11 @@ nothing ran:
 | 503 or 409 from a paused sandbox | `paused`; nothing resumes it                       |
 | any other, or no answer          | handed to the engine, never sent again by the door |
 
+A streamed body (`upload`) can be sent only once, so the door first asks the
+sandbox for `stat /`, which goes through the table above, and sends the body
+when that answers. A refusal the door makes up is marked in its code, so that
+the engine does not read a deleted sandbox's `not_found` as a missing file.
+
 The edge asks for 5 s after its own 503, but a new or resumed sandbox's route is
 there within a second or so, and the first command is waiting for it.
 
@@ -173,6 +179,20 @@ copy of the same reply, since the engine does not report it. Only a 4xx, 429, 50
 or a connection that was never made means the command did not run; any other
 failure is `outcome_unknown`. With `env`, the first such command of a sandbox
 also asks once whether the sandbox takes it.
+
+**Files** (`core/files.ts`) are the engine's calls, with options checked, our
+names and `BeyondError`. There is no transport, retry or archive code of the
+SDK's own. The engine's file calls take no signal, so the door adds the
+caller's to each request. `stat` always asks for an `etag`, which hashes the
+file. `readStream` reads the first chunk before it resolves, so a missing file
+is thrown by the call.
+
+| Lost answer of                    | Error             | Doing it again                        |
+| --------------------------------- | ----------------- | ------------------------------------- |
+| a write with a guard              | `outcome_unknown` | would be refused by its own change    |
+| a write without one               | the engine's      | ends the same way: the file replaced  |
+| `delete`                          | the engine's      | ends the same way: missing is success |
+| `upload`, which is all or nothing | the engine's      | ends the same way                     |
 
 **Errors** (`core/engine-errors.ts`). The one place an engine error becomes a
 `BeyondError`, iterators included.
@@ -269,7 +289,7 @@ At run time:
 
 | Package                  | Why                                                                      |
 | ------------------------ | ------------------------------------------------------------------------ |
-| `@beyond.dev/execd`      | The protocol inside a sandbox: commands, jobs and logs.                  |
+| `@beyond.dev/execd`      | The protocol inside a sandbox: commands, files, jobs and logs.           |
 | `@hpke/core`             | HPKE (RFC 9180) with X25519 and HKDF on WebCrypto.                       |
 | `@hpke/chacha20poly1305` | The cipher, which WebCrypto on Node 22 does not have.                    |
 | `tr46`                   | Judges `xn--` host names the same way on every runtime, as the API does. |

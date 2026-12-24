@@ -71,7 +71,8 @@ export interface FileEntry {
 }
 
 /**
- * Options of `list`. Ignored files (`.gitignore`) and `.git` are skipped.
+ * Options of `list`. Everything in the folder is listed, ignored files and
+ * `.git` too.
  *
  * @example
  * await sandbox.files.list("src", { glob: "*.ts", depth: 3 });
@@ -81,6 +82,8 @@ export interface ListFilesOptions extends CallOptions {
   depth?: number | undefined;
   /** 1 to 10,000. Default 1,000. */
   limit?: number | undefined;
+  /** `true` leaves out what `.gitignore` names, and `.git`. Default `false`. */
+  ignore?: boolean | undefined;
 }
 
 /**
@@ -111,6 +114,8 @@ export interface SearchFilesOptions extends CallOptions {
   after?: number | undefined;
   /** Default 100. */
   limit?: number | undefined;
+  /** `false` searches what `.gitignore` names, and `.git`, too. Default `true`. */
+  ignore?: boolean | undefined;
 }
 
 /**
@@ -134,36 +139,54 @@ export interface SearchLine {
  */
 export type SearchFilesResult = Truncation & {
   readonly matches: readonly SearchLine[];
+  /** Files and folders that could not be read, so were not searched. */
+  readonly skippedUnreadable: number;
 };
 
 /**
- * The sandbox's file API, not `engine.files` (which runs shell commands, and
- * whose `read` gives bytes). `delete` and `etag` need an engine release.
- * Writes are atomic and create missing folders, but are
- * not flushed to storage: a server failure can lose a write that was answered.
- * Paths show up in logs, so keep secrets out of them.
+ * The sandbox's files. A relative path starts at the sandbox's working folder.
+ * Writes are atomic and create missing folders, but are not flushed to storage:
+ * a server failure can lose a write that was answered. Paths show up in logs,
+ * so keep secrets out of them.
+ *
+ * A `write` or `delete` whose answer never came throws `transport` or
+ * `timeout`. Without a guard, doing it again ends the same way, so just call it
+ * again. A guarded `write` throws `outcome_unknown` instead: a second try would
+ * be refused by the change the first one made, so `stat` or `read` first.
  *
  * @example
  * await sandbox.files.write("/workspace/notes/a.txt", "hello");
  * const text = await sandbox.files.read("/workspace/notes/a.txt");
  */
 export interface Files {
-  /** The file as UTF-8 text. A missing file throws `not_found`, never returns "". */
+  /**
+   * The file as UTF-8 text. A missing file throws `not_found`, never returns "".
+   * Bytes that are not UTF-8 are replaced: use `readBytes` for those.
+   */
   read(path: string, options?: ReadFileOptions): Promise<string>;
   /** The file's exact bytes. */
   readBytes(path: string, options?: ReadFileOptions): Promise<Uint8Array>;
-  /** The file as a stream, for files too big to hold. */
+  /** The file as a stream, for files too big to hold. Cancel it to stop. */
   readStream(
     path: string,
     options?: ReadFileOptions,
   ): Promise<ReadableStream<Uint8Array>>;
+  /**
+   * Replace the file's whole content. A `ReadableStream` throws
+   * `not_implemented` for now: this version would have to hold all of it. Use
+   * `sandbox.upload` for a large file.
+   */
   write(
     path: string,
     data: string | Uint8Array | ReadableStream<Uint8Array>,
     options?: WriteFileOptions,
   ): Promise<FileStat>;
-  /** `null` when the path does not exist. */
+  /**
+   * `null` when the path does not exist. The `etag` is a hash of the whole
+   * file, so this takes as long as the file is big: about 600 ms for 1 GB.
+   */
   stat(path: string, options?: CallOptions): Promise<FileStat | null>;
+  /** A folder's entries. */
   list(path: string, options?: ListFilesOptions): Promise<FileListing>;
   /** Search inside files. */
   search(

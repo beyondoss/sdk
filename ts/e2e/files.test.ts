@@ -1,0 +1,481 @@
+import { isBeyondError, type Sandbox } from "@beyond.dev/sdk";
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  readlink,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  cut,
+  cutUpload,
+  e2e,
+  eventually,
+  inside,
+  lost,
+  output,
+  recording,
+  renamedMember,
+  type TestContext,
+  toSandbox,
+} from "./kit/index.ts";
+
+const digest = (bytes: Uint8Array | string) =>
+  createHash("sha256").update(bytes).digest("hex");
+
+const quoted = (path: string) => `'${path.replaceAll("'", `'\\''`)}'`;
+
+const digestInside = async (sandbox: Sandbox, path: string) =>
+  (await output(sandbox, `sha256sum < ${quoted(path)}`)).split(" ")[0];
+
+/** A folder on this machine, removed with the test. */
+async function local(t: TestContext): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "beyond-e2e-"));
+  t.defer(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const is = (code: Parameters<typeof isBeyondError>[1]) => (error: unknown) => {
+  assert.ok(isBeyondError(error, code), `not ${code}: ${String(error)}`);
+  return true;
+};
+
+async function collect(stream: ReadableStream<Uint8Array>): Promise<Buffer> {
+  return Buffer.from(await new Response(stream).arrayBuffer());
+}
+
+e2e("files arrive exactly, both ways", async (t) => {
+  const sandbox = await t.sandbox();
+  const { files } = sandbox;
+  const contents: [string, Uint8Array | string][] = [
+    ["text", "\uFEFFhéllo, 世界\r\nno newline at the end"],
+    ["binary", new Uint8Array([0, 255, 254, 195, 40, 10, 0, 128])],
+    ["empty", new Uint8Array()],
+    ["large", new Uint8Array(randomBytes(6 * 1024 * 1024))],
+  ];
+  for (const [name, content] of contents) {
+    const path = `/tmp/exact/${name}`;
+    const bytes = Buffer.from(content);
+    const stat = await files.write(path, content);
+    assert.equal(stat.size, bytes.length);
+    assert.equal(await digestInside(sandbox, path), digest(bytes), name);
+    assert.equal(digest(await files.readBytes(path)), digest(bytes), name);
+    assert.equal(
+      digest(await collect(await files.readStream(path))),
+      digest(bytes),
+      name,
+    );
+  }
+  assert.equal(await files.read("/tmp/exact/text"), contents[0]?.[1]);
+  // Made inside, read from outside, and a part of it.
+  await inside(sandbox, "printf '\\377\\000abcdef' > /tmp/exact/made");
+  assert.deepEqual(
+    [...await files.readBytes("/tmp/exact/made")],
+    [255, 0, 97, 98, 99, 100, 101, 102],
+  );
+  const part = { offset: 2, length: 3 };
+  assert.equal(await files.read("/tmp/exact/made", part), "abc");
+  assert.equal(
+    (await collect(await files.readStream("/tmp/exact/made", part))).toString(),
+    "abc",
+  );
+  assert.equal(await files.read("/tmp/exact/made", { offset: 100 }), "");
+  for (
+    const missing of [
+      () => files.read("/tmp/exact/none"),
+      () => files.readBytes("/tmp/exact/made/below"),
+      () => files.readStream("/tmp/exact/none"),
+    ]
+  ) await assert.rejects(missing(), is("not_found"));
+  await assert.rejects(files.read("/tmp/exact"), is("is_directory"));
+});
+
+e2e("a hostile path names exactly that file", async (t) => {
+  const sandbox = await t.sandbox();
+  const { files } = sandbox;
+  const names = [
+    "with space",
+    "'quoted' \"twice\"",
+    "-rf",
+    "two\nlines",
+    "$(touch pwned) ; `id` *",
+  ];
+  for (const name of names) {
+    const path = `/tmp/hostile/${name}`;
+    await files.write(path, name);
+    assert.equal(await output(sandbox, `cat ${quoted(path)}`), name);
+    assert.equal(await files.read(path), name);
+    assert.equal((await files.stat(path))?.path.endsWith(name), true);
+  }
+  const listed = await files.list("/tmp/hostile");
+  assert.deepEqual(
+    listed.entries.map((e) => e.path).toSorted(),
+    names.toSorted(),
+  );
+  const found = await files.search("lines", { path: "/tmp/hostile" });
+  assert.deepEqual(found.matches.map((m) => m.path), ["two\nlines"]);
+  for (const name of names) await files.delete(`/tmp/hostile/${name}`);
+  assert.equal(await output(sandbox, "ls -A /tmp/hostile | wc -l"), "0");
+  assert.equal((await inside(sandbox, "test -e pwned")).exitCode, 1);
+});
+
+e2e("a write never overwrites someone else's change", async (t) => {
+  const sandbox = await t.sandbox();
+  const { files } = sandbox;
+  const path = "/tmp/safe/deep/config";
+  assert.equal(await files.stat(path), null);
+  const first = await files.write(path, "one", { createOnly: true });
+  assert.equal(first.kind, "file");
+  assert.equal(await output(sandbox, `cat ${path}`), "one");
+  await assert.rejects(
+    files.write(path, "clobber", { createOnly: true }),
+    is("precondition_failed"),
+  );
+  const seen = await files.stat(path);
+  assert.ok(seen !== null && seen.etag !== "");
+  assert.equal(seen.etag, first.etag);
+  assert.ok(Math.abs(seen.modifiedAt.getTime() - Date.now()) < 5 * 60_000);
+  const second = await files.write(path, "two", { ifUnchanged: seen.etag });
+  assert.notEqual(second.etag, seen.etag);
+  await inside(sandbox, `echo theirs > ${path}`);
+  await assert.rejects(
+    files.write(path, "mine", { ifUnchanged: second.etag }),
+    is("precondition_failed"),
+  );
+  assert.equal(await output(sandbox, `cat ${path}`), "theirs");
+  assert.equal(await files.stat(`${path}/below`), null);
+});
+
+e2e("a write whose answer is lost says what can be known", async (t) => {
+  const sandbox = await t.sandbox();
+  let lose = 0;
+  const traffic = recording((sent, response) => {
+    if (sent.method !== "PUT" || lose === 0 || !response.ok) return response;
+    lose--;
+    return lost(response);
+  });
+  const through = await t.client({ fetch: traffic.fetch }).sandboxes.connect(
+    sandbox.id,
+  );
+  // A new sandbox's address can answer 503 for a moment.
+  await inside(sandbox, "true");
+  lose = 1;
+  await assert.rejects(
+    through.files.write("/tmp/lost", "guarded", { createOnly: true }),
+    is("outcome_unknown"),
+  );
+  assert.equal(await output(sandbox, "cat /tmp/lost"), "guarded");
+  lose = 1;
+  await assert.rejects(
+    through.files.write("/tmp/lost", "plain"),
+    is("transport"),
+  );
+  // Sent once, and doing it again ends the same way.
+  assert.equal(traffic.sent.filter((s) => s.method === "PUT").length, 2);
+  await through.files.write("/tmp/lost", "plain");
+  assert.equal(await output(sandbox, "cat /tmp/lost"), "plain");
+});
+
+e2e("delete removes what it is told to, and no more", async (t) => {
+  const sandbox = await t.sandbox();
+  const { files } = sandbox;
+  await files.write("/tmp/del/dir/file", "x");
+  await files.write("/tmp/del/target", "kept");
+  await inside(sandbox, "ln -s target /tmp/del/link");
+  await files.delete("/tmp/del/none");
+  await files.delete("/tmp/del/target/below");
+  await files.delete("/tmp/del/link");
+  assert.equal(await output(sandbox, "cat /tmp/del/target"), "kept");
+  await assert.rejects(
+    files.delete("/tmp/del/dir"),
+    is("directory_not_empty"),
+  );
+  await assert.rejects(files.delete("/tmp/del/target/"), is("not_a_directory"));
+  await files.delete("/tmp/del/dir", { recursive: true });
+  assert.equal(await output(sandbox, "ls -A /tmp/del"), "target");
+});
+
+e2e("a long list or search says it was cut", async (t) => {
+  const sandbox = await t.sandbox();
+  const { files } = sandbox;
+  await inside(
+    sandbox,
+    "mkdir -p /tmp/cut && cd /tmp/cut && git init -q && echo hidden > .gitignore"
+      + " && for n in 1 2 3 4; do echo needle > f$n; done && echo needle > hidden",
+  );
+  const all = await files.list("/tmp/cut");
+  assert.equal(all.truncated, false);
+  const names = all.entries.map((e) => e.path);
+  for (const name of [".git", ".gitignore", "f1", "hidden"]) {
+    assert.ok(names.includes(name), `${name} is not in ${names.join()}`);
+  }
+  const short = await files.list("/tmp/cut", { limit: 2 });
+  assert.equal(short.entries.length, 2);
+  assert.ok(short.truncated && short.truncatedBy === "limit");
+  const some = await files.list("/tmp/cut", { ignore: true });
+  assert.deepEqual(
+    some.entries.map((e) => e.path),
+    [".gitignore", "f1", "f2", "f3", "f4"],
+  );
+  const found = await files.search("needle", { path: "/tmp/cut" });
+  assert.equal(found.truncated, false);
+  assert.equal(found.skippedUnreadable, 0);
+  assert.deepEqual(found.matches.map((m) => m.path), ["f1", "f2", "f3", "f4"]);
+  const first = await files.search("NEEDLE", {
+    path: "/tmp/cut",
+    ignoreCase: true,
+    limit: 1,
+  });
+  assert.ok(first.truncated && first.truncatedBy === "limit");
+  assert.equal(first.matches.length, 1);
+  const every = await files.search("needle", {
+    path: "/tmp/cut",
+    ignore: false,
+    literal: true,
+  });
+  assert.ok(every.matches.some((m) => m.path === "hidden"));
+});
+
+e2e("a search counts what it could not read", async (t) => {
+  const sandbox = await t.sandbox();
+  // Some kernel settings can only be written, even by root.
+  const found = await sandbox.files.search("needle", { path: "/proc/sys/vm" });
+  assert.ok(found.skippedUnreadable > 0, `${found.skippedUnreadable}`);
+});
+
+/** A folder here with a nest, a link, modes and an empty folder. */
+async function tree(t: TestContext): Promise<string> {
+  const dir = await local(t);
+  await mkdir(join(dir, "nest/deeper"), { recursive: true });
+  await mkdir(join(dir, "empty"));
+  await chmod(join(dir, "empty"), 0o755);
+  await writeFile(join(dir, "nest/deeper/-a b'c\n"), "odd");
+  await writeFile(join(dir, "run.sh"), "#!/bin/sh\necho ran\n");
+  await chmod(join(dir, "run.sh"), 0o755);
+  await writeFile(join(dir, "private"), randomBytes(2 * 1024 * 1024));
+  await chmod(join(dir, "private"), 0o600);
+  await symlink("nest/deeper", join(dir, "link"));
+  return dir;
+}
+
+e2e("a whole folder goes up and comes back as it was", async (t) => {
+  const sandbox = await t.sandbox();
+  const from = await tree(t);
+  const sent = await sandbox.upload(from, "/tmp/up/new");
+  assert.equal(sent.links, 1);
+  assert.equal(sent.files, 3);
+  assert.equal(await output(sandbox, "/tmp/up/new/run.sh"), "ran");
+  assert.equal(
+    await output(
+      sandbox,
+      "cd /tmp/up/new && stat -c '%a %F %n' run.sh private empty"
+        + " && readlink link && cat link/-a*",
+    ),
+    "755 regular file run.sh\n600 regular file private\n"
+      + "755 directory empty\nnest/deeper\nodd",
+  );
+  const to = await local(t);
+  const got = await sandbox.download("/tmp/up/new", to);
+  assert.deepEqual(got, sent);
+  assert.equal(await readlink(join(to, "link")), "nest/deeper");
+  assert.deepEqual(await readdir(join(to, "empty")), []);
+  assert.equal(await readFile(join(to, "link/-a b'c\n"), "utf8"), "odd");
+  for (const name of ["run.sh", "private"]) {
+    const [a, b] = [join(from, name), join(to, name)];
+    assert.equal(digest(await readFile(b)), digest(await readFile(a)), name);
+    assert.equal((await lstat(b)).mode & 0o777, (await lstat(a)).mode & 0o777);
+  }
+  // A list of paths lands under their names, and one file comes out alone.
+  await sandbox.upload([join(from, "run.sh"), join(from, "nest")], "/tmp/up/l");
+  assert.equal(await output(sandbox, "ls /tmp/up/l"), "nest\nrun.sh");
+  const one = await local(t);
+  await sandbox.download("/tmp/up/new/run.sh", one);
+  assert.deepEqual(await readdir(one), ["run.sh"]);
+  // A file where a folder is changes nothing.
+  const clash = await local(t);
+  await writeFile(join(clash, "added"), "x");
+  await writeFile(join(clash, "nest"), "x");
+  await assert.rejects(
+    sandbox.upload(clash, "/tmp/up/new"),
+    is("archive_conflict"),
+  );
+  assert.equal(
+    (await inside(sandbox, "test -e /tmp/up/new/added")).exitCode,
+    1,
+  );
+});
+
+e2e("a copy cut half way is an error in both directions", async (t) => {
+  const sandbox = await t.sandbox();
+  const from = await tree(t);
+  await writeFile(join(from, "zz-large"), randomBytes(8 * 1024 * 1024));
+  const sending = await t.client({ fetch: cutUpload(3 * 1024 * 1024) })
+    .sandboxes.connect(sandbox.id);
+  await assert.rejects(sending.upload(from, "/tmp/cut-up"), is("transport"));
+  await eventually(async () => {
+    assert.equal(
+      await output(sandbox, "find /tmp/cut-up -type f 2>/dev/null | wc -l"),
+      "0",
+    );
+  });
+  await sandbox.upload(from, "/tmp/cut-down");
+  const traffic = recording((sent, response) =>
+    sent.url.pathname.endsWith("/files/archive")
+      ? cut(response, 3 * 1024 * 1024)
+      : response
+  );
+  const receiving = await t.client({ fetch: traffic.fetch }).sandboxes.connect(
+    sandbox.id,
+  );
+  const to = await local(t);
+  await assert.rejects(
+    receiving.download("/tmp/cut-down", to),
+    is("transport"),
+  );
+  await assert.rejects(
+    receiving.files.readBytes("/tmp/cut-down/zz-large").then(() => {
+      throw new Error("the whole file arrived");
+    }),
+  );
+});
+
+e2e("a read cut half way is an error, not a short file", async (t) => {
+  const sandbox = await t.sandbox();
+  await inside(sandbox, "head -c 4000000 /dev/urandom > /tmp/big");
+  const traffic = recording((sent, response) =>
+    sent.method === "GET" && sent.url.pathname === "/v1/files"
+      ? cut(response, 1_000_000)
+      : response
+  );
+  const through = await t.client({ fetch: traffic.fetch }).sandboxes.connect(
+    sandbox.id,
+  );
+  await assert.rejects(through.files.readBytes("/tmp/big"), is("transport"));
+  const stream = await through.files.readStream("/tmp/big");
+  await assert.rejects(collect(stream), is("transport"));
+});
+
+e2e("a download writes nothing outside its folder", async (t) => {
+  const sandbox = await t.sandbox();
+  await inside(
+    sandbox,
+    "mkdir -p /tmp/out/sub && echo a > /tmp/out/victim-name"
+      + " && echo b > /tmp/out/sub/file",
+  );
+  const base = await local(t);
+  const outside = join(base, "outside");
+  const to = join(base, "to");
+  await mkdir(outside);
+  await mkdir(to);
+  const traffic = recording((sent, response) =>
+    sent.url.pathname.endsWith("/files/archive")
+      ? renamedMember(response, "./victim-name", "../escaped")
+      : response
+  );
+  const through = await t.client({ fetch: traffic.fetch }).sandboxes.connect(
+    sandbox.id,
+  );
+  await assert.rejects(
+    through.download("/tmp/out", to),
+    (e) => isBeyondError(e) && e.message.includes("unsafe archive member"),
+  );
+  assert.deepEqual((await readdir(base)).toSorted(), ["outside", "to"]);
+  // A link already there is replaced, never written through.
+  await rm(join(to, "sub"), { recursive: true, force: true });
+  await symlink(outside, join(to, "sub"));
+  await sandbox.download("/tmp/out", to);
+  assert.deepEqual(await readdir(outside), []);
+  assert.ok((await lstat(join(to, "sub"))).isDirectory());
+});
+
+e2e("files throw paused on a paused sandbox, and leave it so", async (t) => {
+  const sandbox = await t.sandbox();
+  const { files } = sandbox;
+  await files.write("/tmp/kept", "kept");
+  const from = await local(t);
+  await writeFile(join(from, "a"), "a");
+  await sandbox.pause();
+  for (
+    const call of [
+      () => sandbox.upload(from, "/tmp/up"),
+      () => files.read("/tmp/kept"),
+      () => files.readStream("/tmp/kept"),
+      () => files.write("/tmp/kept", "new"),
+      () => files.stat("/tmp/kept"),
+      () => files.list("/tmp"),
+      () => files.search("kept", { path: "/tmp" }),
+      () => files.delete("/tmp/kept"),
+      () => sandbox.download("/tmp", from),
+    ]
+  ) await assert.rejects(call(), is("paused"), String(call));
+  await sandbox.refresh();
+  assert.equal(sandbox.state.status, "paused");
+});
+
+e2e("a deleted sandbox has no missing files, only an error", async (t) => {
+  const sandbox = await t.sandbox();
+  await sandbox.files.write("/tmp/a", "a");
+  const other = await t.beyond.sandboxes.connect(sandbox.id);
+  await other.delete();
+  // With the token it still holds. The edge answers for itself at first, then
+  // says to wait, and the API is asked why: that answer has a request ID.
+  const answers: unknown[] = [];
+  await eventually(async () => {
+    const answer: unknown = await sandbox.files.stat("/tmp/a").catch(
+      (error: unknown) => error,
+    );
+    answers.push(answer);
+    assert.ok(isBeyondError(answer, "not_found") && answer.requestId);
+  }, { within: 60_000, every: 1000 });
+  assert.ok(!answers.includes(null), "a file of a deleted sandbox was missing");
+  await assert.rejects(sandbox.files.delete("/tmp/a"), is("not_found"));
+});
+
+e2e("a mistake sends nothing, and an abort throws its reason", async (t) => {
+  const traffic = recording();
+  const sandbox = await t.client({ fetch: traffic.fetch }).sandboxes.create(
+    t.owned,
+  );
+  const { files } = sandbox;
+  const sentTo = () =>
+    traffic.sent.filter((s) => toSandbox(s, sandbox.id)).length;
+  const before = sentTo();
+  const reason = new Error("stop");
+  const signal = AbortSignal.abort(reason);
+  for (
+    const call of [
+      () => files.read(""),
+      () => files.readBytes("/tmp/a", { offset: -1 }),
+      () => files.list("/tmp", { limit: 1.5 }),
+      () => sandbox.upload([""], "/tmp"),
+    ]
+  ) await assert.rejects(call(), is("bad_input"), String(call));
+  await assert.rejects(
+    files.write("/tmp/a", new ReadableStream<Uint8Array>()),
+    is("not_implemented"),
+  );
+  await assert.rejects(files.read("/tmp/a", { signal }), (e) => e === reason);
+  await assert.rejects(
+    sandbox.download("/tmp", "/nowhere", { signal }),
+    (e) => e === reason,
+  );
+  assert.equal(sentTo(), before);
+  await files.write("/tmp/a", randomBytes(8 * 1024 * 1024));
+  const stop = new AbortController();
+  const stream = await files.readStream("/tmp/a", { signal: stop.signal });
+  const reader = stream.getReader();
+  await reader.read();
+  stop.abort(reason);
+  await assert.rejects(async () => {
+    while (!(await reader.read()).done);
+  }, (e) => e === reason);
+});

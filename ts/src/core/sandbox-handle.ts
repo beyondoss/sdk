@@ -9,7 +9,7 @@ import type {
 import type { SandboxEnv } from "../env.js";
 import { BeyondError, isBeyondError } from "../errors.js";
 import type { Engine, ExecOptions, ExecResult, Frame } from "../exec.js";
-import type { Files } from "../files.js";
+import type { Files, Transfer } from "../files.js";
 import type { ForkOptions, Forks } from "../forks.js";
 import type { Jobs } from "../jobs.js";
 import type {
@@ -41,7 +41,8 @@ import { ExecAccess, mintToken, type Reach } from "./access.js";
 import type { Core } from "./core.js";
 import { sandboxEnv } from "./env.js";
 import { exec, shell, stream } from "./exec.js";
-import { failWith, notBuilt } from "./fail.js";
+import { failWith } from "./fail.js";
+import { download, filesOf, upload } from "./files.js";
 import { forkSandbox } from "./fork.js";
 import { Guest } from "./guest.js";
 import { sandboxEvents, sandboxMetrics } from "./history.js";
@@ -59,7 +60,7 @@ import { redact } from "./redacted.js";
 import { sandboxState, wireOutbound } from "./sandbox-state.js";
 import { takeSnapshot } from "./snapshot-handle.js";
 import { storedLogs } from "./stored-logs.js";
-import { connections, files } from "./unbuilt.js";
+import { connections } from "./unbuilt.js";
 import {
   type Keyed,
   type Known,
@@ -164,6 +165,7 @@ export class SandboxHandle implements Sandbox {
   #listed: boolean;
   #engine: Engine | undefined;
   #jobs: Jobs | undefined;
+  #files: Files | undefined;
 
   constructor(core: Core, wire: WireSandbox, listed = false) {
     this.#core = core;
@@ -685,7 +687,7 @@ export class SandboxHandle implements Sandbox {
   }
 
   get files(): Files {
-    return files;
+    return this.#files ??= filesOf(this.#guest);
   }
 
   get engine(): Engine {
@@ -712,12 +714,20 @@ export class SandboxHandle implements Sandbox {
     return stream(this.#guest, command, args, options);
   }
 
-  async upload(): Promise<never> {
-    return notBuilt("sandbox.upload()");
+  upload(
+    sources: string | readonly string[],
+    remoteDir: string,
+    options?: CallOptions,
+  ): Promise<Transfer> {
+    return upload(this.#guest, sources, remoteDir, options);
   }
 
-  async download(): Promise<never> {
-    return notBuilt("sandbox.download()");
+  download(
+    remotePath: string,
+    localDir: string,
+    options?: CallOptions,
+  ): Promise<Transfer> {
+    return download(this.#guest, remotePath, localDir, options);
   }
 
   logs(options?: LogsOptions): Logs {
