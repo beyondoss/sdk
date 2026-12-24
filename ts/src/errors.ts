@@ -51,6 +51,10 @@ type PlainCode =
   | "snapshot_rate"
   | "template_required"
   | "template_fixed"
+  // Builds
+  | "repo_not_found"
+  | "repo_connection_inactive"
+  | "setup_invalid"
   // Variables and secrets
   | "env_name_reserved"
   | "env_too_large"

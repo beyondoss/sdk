@@ -345,7 +345,11 @@ e2e(
       t.beyond.builds.start(name, {
         repo: { url: "https://github.com/beyondoss/usid", ref: "main" },
       }),
-      (e) => isBeyondError(e, "not_found") || isBeyondError(e, "bad_input"),
+      (e) => isBeyondError(e, "repo_not_found"),
+    );
+    await assert.rejects(
+      t.beyond.builds.start(name, { setup: "a\0b" }),
+      (e) => isBeyondError(e, "setup_invalid"),
     );
     assert.deepEqual(
       await all(t.beyond.templates.list({ search: name })),

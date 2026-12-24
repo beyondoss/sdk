@@ -68,6 +68,8 @@ const listKeys: Keys<ListBuildsFilter> = { ...pageKeys, search: true };
 const sources = ["repo", "setup", "sandbox"] as const;
 const errorCodes = [
   "builder_failed",
+  "sandbox_limit",
+  "builder_refused",
   "checkout_failed",
   "setup_failed",
   "setup_timeout",

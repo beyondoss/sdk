@@ -89,6 +89,10 @@ export const hints: Readonly<Record<ErrorCode, string>> = {
   snapshot_rate: "Wait a moment before taking more snapshots.",
   template_required: "Give the snapshot a template before tagging it.",
   template_fixed: "A snapshot keeps its first template. Take a new snapshot.",
+  repo_not_found:
+    "Check the URL, and that a connection in the dashboard can read it.",
+  repo_connection_inactive: "Reconnect it in the dashboard, or pass another.",
+  setup_invalid: "Pass setup commands of at most 16 KiB, without a NUL.",
   env_name_reserved: other,
   env_too_large: other,
   refs_invalid: other,

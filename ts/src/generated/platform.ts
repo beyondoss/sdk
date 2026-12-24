@@ -1791,7 +1791,7 @@ export interface paths {
     put?: never;
     /**
      * Fork a sandbox
-     * @description Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the default) each child resumes where the source was: its files and its running processes. With `filesystem` each child boots from the source's files only. The source keeps its ID and keeps running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the first time a node forks from a given base, and its open connections drop. Runs asynchronously: returns 202 Accepted with the children `created` (their IDs are valid at once; get each to see it `active`) and the `snapshot_id` of the copy the fork made. That snapshot is billed and counted like any, is not in the snapshot list, and is deleted when its last child is. Children are in the source's app, with its shape, `http_ports`, `public_traffic`, private networking, labels, `repo` and environment variables, the last copied as the sealed values they are (`labels` is a merge patch over the source's, `env_vars` is merged over its own by key); a child of a sandbox created with `repo` has the same access to that repository while the source has it, and is not cloned again; each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds` are not inherited. One request admits all of its children or none: over a limit is refused and nothing is made. If the copy cannot be made, every child is released and reads as a deleted sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to retrieve the remaining children of that fork. A retry includes each child's reported restore mode in `source.restored` once known. After the last child is deleted a matching retry returns 404 `not_found` while the capture is pending or its snapshot still holds the key. A failed capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing a free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409 `resources_pending` while the sandbox has a changed size that has not booted, and 409 `has_volumes` while it has data volumes attached: use `mode: filesystem`, which never pauses the source. A filesystem capture includes only the root disk. Each child starts without the source's attached volumes.
+     * @description Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the default) each child resumes where the source was: its files and its running processes. With `filesystem` each child boots from the source's files only. The source keeps its ID and keeps running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the first time a node forks from a given base, and its open connections drop. Runs asynchronously: returns 202 Accepted with the children `created` (their IDs are valid at once; get each to see it `active`) and the `snapshot_id` of the copy the fork made. That snapshot is billed and counted like any, is not in the snapshot list, and is deleted when its last child is. Children are in the source's app, with its shape, `http_ports`, `public_traffic`, private networking, labels, `repo` and environment variables, the last copied as the sealed values they are (`labels` is a merge patch over the source's, `env_vars` is merged over its own by key); a child of a sandbox created with `repo` has the same access to that repository while the source has it, and is not cloned again; each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds` are not inherited. One request admits all of its children or none: over a limit is refused and nothing is made. If the copy cannot be made, every child is released and reads as a deleted sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to retrieve the remaining children of that fork. A retry includes each child's reported restore mode in `source.restored` once known. After the last child is deleted a matching retry returns 404 `not_found` while the capture is pending or its snapshot still holds the key. A failed capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing a free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409 `resources_pending` while the sandbox has a changed size that has not booted: restart it first, or use `mode: filesystem`, which never pauses the source. Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant.
      */
     post: operations["Sandboxes/Fork"];
     delete?: never;
@@ -2175,7 +2175,7 @@ export interface paths {
     put?: never;
     /**
      * Snapshot a sandbox
-     * @description Capture a sandbox's disk, whatever state it is running or sleeping in. Runs asynchronously: returns 202 Accepted with the snapshot `creating`; get it to see it `ready`. The guest syncs first (this wakes a sleeping sandbox), so the snapshot holds what the sandbox had written, as a disk does after a sync. A memory capture with attached data volumes returns 409 `has_volumes`. A filesystem capture includes only the root disk. Each child starts without the source's attached volumes. A paused sandbox is 409 `paused`: resume it, snapshot it, pause it again. Repeat a request with the same `Idempotency-Key` and you get the first snapshot back, never a second.
+     * @description Capture a sandbox's disk, whatever state it is running or sleeping in. Runs asynchronously: returns 202 Accepted with the snapshot `creating`; get it to see it `ready`. The guest syncs first (this wakes a sleeping sandbox), so the snapshot holds what the sandbox had written, as a disk does after a sync. Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant. A paused sandbox is 409 `paused`: resume it, snapshot it, pause it again. Repeat a request with the same `Idempotency-Key` and you get the first snapshot back, never a second.
      */
     post: operations["Snapshots/Create"];
     delete?: never;
@@ -3072,6 +3072,8 @@ export interface components {
        */
       error_code?:
         | "builder_failed"
+        | "sandbox_limit"
+        | "builder_refused"
         | "checkout_failed"
         | "setup_failed"
         | "setup_timeout"
@@ -20151,7 +20153,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description conflict, not_supported, paused, not_ready, idempotency_conflict, resources_pending, has_volumes */
+      /** @description conflict, not_supported, paused, not_ready, idempotency_conflict, resources_pending */
       409: {
         headers: {
           [name: string]: unknown;
@@ -23071,7 +23073,7 @@ export interface operations {
       content: {
         "application/json": {
           /**
-           * @description What to capture. `memory` (the default) keeps the sandbox's running processes as well as its files: a sandbox created from it resumes where the source was. `filesystem` keeps the files only. A memory snapshot is refused while the sandbox has a changed size that has not booted (409 `resources_pending`: restart it first) and while it has data volumes attached (409 `has_volumes`: use `mode: filesystem`). A filesystem capture includes only the root disk. Each child starts without the source's attached volumes. In memory mode, the source pauses briefly during capture and keeps running afterwards.
+           * @description What to capture. `memory` (the default) keeps the sandbox's running processes as well as its files: a sandbox created from it resumes where the source was. `filesystem` keeps the files only. A memory snapshot is refused while the sandbox has a changed size that has not booted (409 `resources_pending`: restart it first). Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant. In memory mode, the source pauses briefly during capture and keeps running afterwards.
            * @default memory
            * @enum {string}
            */
@@ -23134,7 +23136,7 @@ export interface operations {
           "application/json": components["schemas"]["SnapshotFailure"];
         };
       };
-      /** @description paused, not_ready, not_supported, resources_pending, has_volumes, idempotency_conflict, conflict */
+      /** @description paused, not_ready, not_supported, resources_pending, idempotency_conflict, conflict */
       409: {
         headers: {
           [name: string]: unknown;

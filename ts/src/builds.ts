@@ -79,6 +79,8 @@ export type BuildOptions =
  */
 export type BuildErrorCode =
   | "builder_failed"
+  | "sandbox_limit"
+  | "builder_refused"
   | "checkout_failed"
   | "setup_failed"
   | "setup_timeout"

@@ -52,7 +52,7 @@
     ],
     "Build": [
       "app_id completed_at created_at error_message exit_code id",
-      "error_code=builder_failed|checkout_failed|setup_failed|setup_timeout|capture_failed",
+      "error_code=builder_failed|sandbox_limit|builder_refused|checkout_failed|setup_failed|setup_timeout|capture_failed",
       "note number output output_truncated",
       "repo.commit_title repo.connection_id repo.ref repo.sha repo.url",
       "sandbox_id setup snapshot_id source=repo|setup|sandbox",
