@@ -7,21 +7,9 @@ import {
   inside,
   loseFirstReply,
   proxy,
-  recording,
-  severable,
 } from "./kit/index.ts";
 
 /** A builder counts as a sandbox of its test: declare one per running build. */
-const ticks = (n: number) =>
-  `i=0; while [ $i -lt ${n} ]; do i=$((i+1)); echo tick-$i; sleep 2; done`;
-
-/** The ticks that were printed by themselves, not the traced commands. */
-const ticked = (output: string) =>
-  output.split("\n").filter((line) => /^tick-\d+$/.test(line));
-
-const count = (n: number) =>
-  Array.from({ length: n }, (_, i) => `tick-${i + 1}`);
-
 async function textOf(output: AsyncIterable<string>): Promise<string> {
   let text = "";
   for await (const chunk of output) text += chunk;
@@ -97,49 +85,6 @@ e2e(
 );
 
 e2e(
-  "output appears while the build runs, and a dropped connection loses nothing",
-  { sandboxes: 1 },
-  async (t) => {
-    let sever: (() => void) | undefined;
-    let streams = 0;
-    const traffic = recording((sent, response) => {
-      if (!sent.url.pathname.endsWith("/v1/jobs/setup/output")) {
-        return response;
-      }
-      if (streams++ > 0) return response;
-      const one = severable(response);
-      sever = one.sever;
-      return one.response;
-    });
-    const beyond = t.client({ fetch: traffic.fetch });
-    const build = await beyond.builds.start(t.name("followed"), {
-      setup: ticks(15),
-    });
-    let text = "";
-    let early: string | undefined;
-    for await (const chunk of build.follow()) {
-      text += chunk;
-      if (early === undefined && text.includes("tick-2\n")) {
-        early = (await t.beyond.builds.get(build.id)).state.status;
-        sever?.();
-      }
-    }
-    assert.equal(early, "building");
-    assert.ok(streams > 1, `${streams} streams`);
-    assert.deepEqual(ticked(text), count(15));
-    assert.ok(!text.includes("[beyond:"));
-
-    // The builder is gone by now: the same output, from the stored copy.
-    const ready = await build.wait();
-    assert.ok(ready.output.visible);
-    await eventually(() =>
-      assert.rejects(t.beyond.sandboxes.connect(build.id))
-    );
-    assert.deepEqual(ticked(await textOf(ready.follow())), count(15));
-  },
-);
-
-e2e(
   "a failed build throws with the exit code and the end of its output",
   { sandboxes: 1 },
   async (t) => {
@@ -156,7 +101,6 @@ e2e(
         && (e.outputTail ?? "").includes("before-it-broke")
         && e.message.includes("3"),
     );
-    assert.equal(ticked(heard).length, 0);
     assert.match(heard, /^before-it-broke$/m);
   },
 );

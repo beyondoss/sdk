@@ -70,7 +70,7 @@ key-shaped setting is still refused.
 
 - **Engine, files:** its file calls take no `signal`.
 - **API:** resume does not say whether memory survived. An activity record can be empty, so its times are `null`. Stored logs don't say the plan lacks export. `env-events` can't filter by sandbox. A refused group delete is a plain `conflict` without names. A missing permission is not named.
-- **Builds:** branch listing has no route. A build's absent `output` does not say whether there is none or you may not see it. A build has no cursor or end offset for its stored output, so a cut copy is joined to live output by matching text.
+- **Builds:** no output while a build runs: the API starts job `setup` in scope `""`, which the engine refuses. Branch listing has no route. A build's absent `output` does not say whether there is none or you may not see it. A build has no cursor or end offset for its stored output, so a cut copy is joined to live output by matching text.
 
 ## Decided
 
