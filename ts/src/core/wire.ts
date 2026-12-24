@@ -355,6 +355,26 @@ export const storedLogRow: Check<WireStoredLogRow> = object<WireStoredLogRow>({
   fields: optional(str),
 });
 
+export const storedLogPage: Check<
+  Envelope & {
+    data: WireStoredLogRow[];
+    retention: string;
+    clamped: boolean;
+  }
+> = object<
+  Envelope & {
+    data: WireStoredLogRow[];
+    retention: string;
+    clamped: boolean;
+  }
+>({
+  data: list(storedLogRow),
+  has_more: bool,
+  next_page: optional(str),
+  retention: time,
+  clamped: bool,
+});
+
 type Aggregation = Loose<
   Pick<api.AggregateStoredLogsResponse, "timestamps" | "series">
 >;

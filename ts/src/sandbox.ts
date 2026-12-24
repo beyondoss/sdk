@@ -20,6 +20,7 @@ import type {
   Logs,
   LogsOptions,
   StoredLogFilter,
+  StoredLogPage,
   StoredLogRow,
 } from "./logs.js";
 import type {
@@ -427,7 +428,9 @@ export interface Sandbox {
   /** The fields your JSON log lines carry, over all the logs kept. */
   logFields(options?: CallOptions): Promise<readonly LogField[]>;
   /** What Beyond keeps of this sandbox's logs. See `StoredLogFilter`. */
-  storedLogs(filter?: StoredLogFilter): Paginated<StoredLogRow>;
+  storedLogs(
+    filter?: StoredLogFilter,
+  ): Paginated<StoredLogRow, StoredLogPage>;
   metrics(options: MetricsOptions): Promise<Metrics>;
   events(options: StatusEventsOptions): Paginated<StatusEvent>;
 

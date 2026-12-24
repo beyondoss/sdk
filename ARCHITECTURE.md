@@ -193,7 +193,9 @@ caller's, and removes the job only afterwards. Output that cannot be read leaves
 a follow from its last cursor, and the cursor passes through untouched. An entry
 of a type the engine does not know comes through as `unknown`, in its place.
 `storedLogs` and `beyond.logs` ask the API (`core/stored-logs.ts`), which keeps
-job output only for plans with log export and does not say which plan it is.
+job output only for plans with log export and does not say which plan it is. Its
+pages run newest first but each is oldest first inside, so the SDK turns each
+around when the order is newest. A page also carries `retention` and `clamped`.
 
 **Command tokens** (`core/access.ts`). Create asks for a 10 minute token while
 it waits: one attempt, given up after 5 s or when the sandbox is deleted, so that

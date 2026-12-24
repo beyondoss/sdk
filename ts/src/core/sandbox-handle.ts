@@ -14,6 +14,7 @@ import type {
   Logs,
   LogsOptions,
   StoredLogFilter,
+  StoredLogPage,
   StoredLogRow,
 } from "../logs.js";
 import type { PreviewLink, PreviewOptions } from "../network.js";
@@ -802,7 +803,9 @@ export class SandboxHandle implements Sandbox {
     return logFields(this.#guest, options);
   }
 
-  storedLogs(filter?: StoredLogFilter): Paginated<StoredLogRow> {
+  storedLogs(
+    filter?: StoredLogFilter,
+  ): Paginated<StoredLogRow, StoredLogPage> {
     return storedLogs(this.#core).search({ sandboxId: this.id }, filter);
   }
 }

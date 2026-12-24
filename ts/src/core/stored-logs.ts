@@ -6,6 +6,7 @@ import type {
   LogCounts,
   LogSubject,
   StoredLogFilter,
+  StoredLogPage,
   StoredLogRow,
   StoredLogs,
 } from "../logs.js";
@@ -60,7 +61,7 @@ export function storedLogs(core: Core): StoredLogs {
       if (order !== undefined && order !== "newest" && order !== "oldest") {
         throw new BeyondError("bad_input", "order is newest or oldest.");
       }
-      return paginated<StoredLogRow>(
+      return paginated<StoredLogRow, StoredLogPage>(
         { signal: filter.signal },
         async ({ after, limit, signal }) => {
           const answer = await core.api.GET("/v1/logs", {
@@ -81,10 +82,15 @@ export function storedLogs(core: Core): StoredLogs {
             },
             signal,
           });
-          const wire = answers.page(answers.storedLogRow)(answer);
+          const wire = answers.storedLogPage(answer);
+          const items = wire.data.map(row);
+          // Every page comes oldest first, and the pages newest first.
+          if (order !== "oldest") items.reverse();
           return {
-            items: wire.data.map(row),
+            items,
             next: wire.has_more ? wire.next_page : undefined,
+            retention: new Date(wire.retention),
+            clamped: wire.clamped,
           };
         },
       );
