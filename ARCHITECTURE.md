@@ -36,11 +36,62 @@ have its method or its end-to-end test yet.
 
 ## Public shape
 
-`ts/src/` is the public API, one file per area, types only so far; `ts/DESIGN.md`
-says how it fits together. `ts/examples/` is compiled with the package.
+`ts/src/` is the public API, one file per area; `ts/DESIGN.md` says how it fits
+together. What runs it is in `ts/src/core/`. `ts/examples/` is compiled with the package.
 `ts/type-tests/mistakes.ts` holds code that must not compile:
 `scripts/type-mistakes.mts` fails unless each block is refused for the reason it
 names.
+
+## How the TypeScript client works
+
+```
+Beyond ── sandboxes, snapshots, limits, api ──┐
+SandboxHandle ── lifecycle, fork, history ────┼─> api-client ─> Http ─> Beyond API
+                                              │   (spec types)   (one door)
+ExecAccess ── command token of one sandbox ───┘
+```
+
+Built: the client, errors, retries, paging, `beyond.api`, sandbox create,
+connect, list, lifecycle, update, URLs, tokens and SSH certificates, fork,
+snapshots, limits, metrics and events. Everything else in the public shape
+throws `not_implemented`: variables and secrets, commands, files, jobs, logs,
+terminals, connections, builds and templates.
+
+**One door** (`core/http.ts`). Every API request passes it. The key goes to the
+`baseUrl` host only, over HTTPS (plain HTTP for this machine only), and a
+redirect is an error. Each request has a time limit, 60 s by default, plus the
+25 s the API may hold a `wait=` request.
+
+**Retries** (2 by default, honoring `Retry-After` up to 60 s):
+
+| Request                                                                     | Sent again                                |
+| --------------------------------------------------------------------------- | ----------------------------------------- |
+| GET, PUT, DELETE                                                            | when the reply was lost or was 429 or 5xx |
+| POST create, fork, restart, snapshot (they carry an `Idempotency-Key`)      | the same, with the same bytes             |
+| POST exec-token, preview-token, ssh-cert, limit increase                    | the same                                  |
+| any other POST, and PATCH                                                   | no                                        |
+| anything the API refused before acting (rate, overloaded, node_unavailable) | yes                                       |
+
+A generated sandbox name is derived from the idempotency key, so running a
+program again with its own key sends the same request.
+
+**Waiting.** Create, connect, snapshot and fork use the API's `wait=`; pause,
+resume, restart and update poll, from 200 ms up to 2 s. Every wait has a limit,
+10 minutes unless `waitTimeoutMs` says otherwise, and then throws
+`wait_timeout`. A refusal is `action_refused` and a missed confirmation is
+`action_timed_out`. A sandbox can be `active` a moment before its command
+address answers: until then it replies 503 and runs nothing.
+
+**Command tokens** (`core/access.ts`). Create asks for a 10 minute token while
+it waits. A token in use is renewed 2 minutes before it ends, one request at a
+time, by a timer that never keeps the program alive. It is sent only to an
+address whose first label is the sandbox's ID and command port, over HTTPS.
+
+**Secrets in print.** Tokens are `Redacted` values and clients keep the key in
+private fields.
+
+A handle from `list` has no URLs or traffic token, because the API's list leaves
+them out; reading one throws until `refresh()`.
 
 ## Checks
 
@@ -53,7 +104,14 @@ publish date of each locked version.
 
 ## Dependencies
 
-The package has no runtime dependencies. For development:
+At run time:
+
+| Package             | Why                                                                  |
+| ------------------- | -------------------------------------------------------------------- |
+| `@beyond.dev/execd` | The engine inside a sandbox: its types now, commands and files next. |
+
+Our own `@beyond.dev/*` packages are exempt from the three day age rule.
+For development:
 
 | Package              | Where               | Why                                                             |
 | -------------------- | ------------------- | --------------------------------------------------------------- |

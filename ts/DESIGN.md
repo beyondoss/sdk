@@ -1,6 +1,7 @@
 # TypeScript public shape
 
-Types only. Nothing here runs yet. Start with `examples/`.
+Start with `examples/`. `ARCHITECTURE.md` says which parts run; the rest throw
+`not_implemented`.
 
 ```
 Sandbox.create / connect / list      = beyond.sandboxes      (new Beyond() for other settings)
