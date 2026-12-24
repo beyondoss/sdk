@@ -1,45 +1,30 @@
 # @beyond.dev/sdk
 
-Run code in Beyond sandboxes from TypeScript or JavaScript: isolated Linux
-machines you can fork, snapshot and pause.
+**Give every idea, and every agent, its own sandbox.**
+
+A sandbox is a Linux machine your code starts, uses and throws away. Run code in
+it, fork it while it's running, save it, and start the next one from there.
 
 ```sh
 npm install @beyond.dev/sdk
-export BEYOND_API_KEY=… # your Beyond API key
+export BEYOND_API_KEY=… # beyond.dev, under Settings → API keys
 ```
 
-Node 22.14 or later, on a server: it refuses to run in a web page.
-
-Save as `main.mjs` and run `node main.mjs`:
-
 ```ts
+// main.mts, then: node main.mts
 import { Sandbox } from "@beyond.dev/sdk";
 
 await using sandbox = await Sandbox.create();
+
 const { stdout } = await sandbox.exec("python3", ["-c", "print(6 * 7)"]);
 console.log(stdout); // 42
 ```
 
-`await using` deletes the sandbox when the block (here, the file) ends, even
-after an error. It needs Node 24 or later, or TypeScript or a bundler to compile
-it. In plain JavaScript on Node 22, write:
+`await using` deletes the sandbox when your code is done with it, even after an
+error. Without it, a sandbox lasts 20 minutes, or as long as you say with
+`ttlSeconds`.
 
-```js
-import { Sandbox } from "@beyond.dev/sdk";
-
-const sandbox = await Sandbox.create();
-try {
-  const { stdout } = await sandbox.exec("python3", ["-c", "print(6 * 7)"]);
-  console.log(stdout); // 42
-} finally {
-  await sandbox.delete();
-}
-```
-
-**Cost and cleanup.** A sandbox bills while it runs, for what it uses. It is
-deleted 20 minutes after creation, even if busy, unless you set `ttlSeconds`
-(`null`: never). Snapshots and builds are kept, and billed, until you delete
-them.
+**What do you want to do?**
 
 - [Run code](#run-code-and-get-its-output)
 - [Files](#work-with-files)
@@ -51,6 +36,7 @@ them.
 - [Limits, time, network](#set-limits)
 - [Errors](#handle-errors) · [Cancel](#cancel)
 - [Any other API call](#call-any-other-api-operation)
+- [What it costs](#what-it-costs) · [Node versions](#node-versions)
 
 ## Run code and get its output
 
@@ -229,7 +215,6 @@ const named = await base.snapshot({ template: name, tags: ["prod"] });
   console.log(await copy.files.read("/workspace/state"));
 }
 
-// Both are kept, and billed, until you delete them.
 console.log(saved.id, named.templateId);
 ```
 
@@ -304,7 +289,6 @@ const built = await Template.build(`tools-${Date.now()}`, {
 await using sandbox = await Sandbox.create({ snapshotId: built.snapshotId });
 console.log(await sandbox.files.read("/etc/marker"));
 
-// Kept, and billed, until `Template.delete(built.templateId)`.
 console.log(built.templateId);
 ```
 
@@ -490,8 +474,27 @@ await client.sandboxes.list().page({ limit: 1 });
 read from `BEYOND_API_KEY`, `BEYOND_BASE_URL` and `BEYOND_NODE_KEY`. Pass
 `tenantId` if your key can use more than one workspace.
 
+## What it costs
+
+A sandbox bills for what it uses while it runs. A paused one bills only for what
+it stores. Snapshots and templates bill for storage until you delete them.
+
+## Node versions
+
+Node 22.14 or later, on a server. `await using` needs Node 24, or a compiler. In
+plain JavaScript on Node 22, write:
+
+```js
+import { Sandbox } from "@beyond.dev/sdk";
+
+const sandbox = await Sandbox.create();
+try {
+  await sandbox.exec("python3", ["-c", "print(6 * 7)"]);
+} finally {
+  await sandbox.delete();
+}
+```
+
 ## More
 
 [Examples](https://github.com/beyondoss/sdk/tree/main/ts/examples), one per job.
-
-Not built yet: `repos.branches` throws `not_implemented`.
