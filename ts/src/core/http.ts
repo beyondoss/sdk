@@ -2,6 +2,7 @@
 import type { ClientOptions } from "../client.js";
 import { BeyondError } from "../errors.js";
 import { apiError } from "./api-error.js";
+import { parseExact } from "./json.js";
 import { sleep } from "./time.js";
 
 export interface HttpRequest {
@@ -12,6 +13,13 @@ export interface HttpRequest {
   /** Already serialised, so that a retry sends the same bytes. */
   readonly body?: string | undefined;
   readonly signal?: AbortSignal | undefined;
+  /** Keep every digit of a `generation` in the answer (see `parseExact`). */
+  readonly exact?: boolean | undefined;
+  /**
+   * A repeat would be refused although the first try worked (a write guarded by
+   * a generation), so a lost answer is reported, not retried.
+   */
+  readonly once?: boolean | undefined;
 }
 
 /** One attempt that failed, with what the retry rule needs to know. */
@@ -123,6 +131,16 @@ export class Http {
     this.#onResponse = options.onResponse;
   }
 
+  /** The API's address, without a trailing slash. */
+  get address(): string {
+    return this.#base.href.replace(/\/$/, "");
+  }
+
+  /** The workspace the caller chose, if any. */
+  get tenantId(): string | undefined {
+    return this.#tenantId;
+  }
+
   /** The parsed body of a 2xx answer, or a thrown BeyondError. */
   async send(request: HttpRequest): Promise<unknown> {
     const url = this.#url(request);
@@ -135,7 +153,7 @@ export class Http {
       headers.set("content-type", "application/json");
     }
     const keyed = headers.has("idempotency-key");
-    const safe = safeToRepeat(request, keyed);
+    const safe = request.once !== true && safeToRepeat(request, keyed);
     /** An earlier attempt may have reached the API. */
     let unanswered = false;
 
@@ -162,7 +180,7 @@ export class Http {
   }
 
   #url(request: HttpRequest): URL {
-    const base = this.#base.href.replace(/\/$/, "");
+    const base = this.address;
     const url = new URL(base + request.path);
     if (!request.path.startsWith("/") || url.origin !== this.#base.origin) {
       throw new BeyondError("bad_input", "That path leaves the API's host.");
@@ -226,7 +244,8 @@ export class Http {
     }
     let parsed: unknown;
     try {
-      parsed = body === "" ? undefined : JSON.parse(body);
+      const parse = request.exact === true ? parseExact : JSON.parse;
+      parsed = body === "" ? undefined : parse(body);
     } catch (cause) {
       if (response.ok) {
         throw new BeyondError(

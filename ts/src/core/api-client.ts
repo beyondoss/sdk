@@ -2,7 +2,7 @@
 import type { ApiClient } from "../api.js";
 import { BeyondError } from "../errors.js";
 import type { Http } from "./http.js";
-import { record } from "./json.js";
+import { encodeJson, record } from "./json.js";
 
 interface Init {
   readonly params?: {
@@ -14,7 +14,7 @@ interface Init {
   readonly signal?: AbortSignal | undefined;
 }
 
-function fillPath(template: string, values: unknown): string {
+export function fillPath(template: string, values: unknown): string {
   const path = record(values);
   return template.replace(/\{(\w+)\}/g, (_, name: string) => {
     const given = path[name];
@@ -60,7 +60,7 @@ function method(http: Http, verb: string) {
       path: fillPath(path, init.params?.path),
       query: queryOf(init.params?.query),
       headers: headersOf(init.params?.header),
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      body: init.body === undefined ? undefined : encodeJson(init.body),
       signal: init.signal,
     });
 }

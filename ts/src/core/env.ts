@@ -1,0 +1,141 @@
+// A sandbox's variables.
+import type { CallOptions } from "../common.js";
+import type {
+  EnvChange,
+  EnvList,
+  EnvVar,
+  EnvVars,
+  SandboxEnv,
+} from "../env.js";
+import { isBeyondError } from "../errors.js";
+import { fillPath } from "./api-client.js";
+import type { Core } from "./core.js";
+import { varsOf, warningsOf } from "./env-meta.js";
+import { checkName, type Plan, planVars } from "./env-rules.js";
+import { refuseSecretRefs, sealPlan, withCurrentKey } from "./env-seal.js";
+import { failWith } from "./fail.js";
+import { encodeJson, record } from "./json.js";
+
+/** The sandbox the variables belong to. */
+export interface EnvOwner {
+  readonly id: string;
+  readonly appId: string;
+}
+
+export async function listEnv(
+  core: Core,
+  sandboxId: string,
+  signal: AbortSignal | undefined,
+): Promise<EnvList> {
+  const wire = record(
+    await core.http.send({
+      method: "GET",
+      path: fillPath("/v1/sandboxes/{sandbox_id}/env", {
+        sandbox_id: sandboxId,
+      }),
+      signal,
+      exact: true,
+    }),
+  );
+  return {
+    vars: varsOf(wire["vars"]),
+    warnings: warningsOf(wire["warnings"]),
+  };
+}
+
+/** Which keys of an accepted write reach the program when. */
+function changeOf(plan: Plan, answer: unknown): EnvChange {
+  const wire = record(answer);
+  const vars = varsOf(wire["vars"]);
+  const names = [...plan.keys()];
+  return {
+    appliesNow: names.filter((name) => vars[name]?.secret === true),
+    appliesAtRestart: names.filter((name) => vars[name]?.secret !== true),
+    warnings: warningsOf(wire["warnings"]),
+  };
+}
+
+/** One write of `plan`, each sealed one past what is stored. */
+async function write(
+  core: Core,
+  owner: EnvOwner,
+  plan: Plan,
+  single: string | undefined,
+  signal: AbortSignal | undefined,
+): Promise<EnvChange> {
+  const path = fillPath("/v1/sandboxes/{sandbox_id}/env", {
+    sandbox_id: owner.id,
+  });
+  let current = await listEnv(core, owner.id, signal);
+  await refuseSecretRefs(core, plan, {
+    appId: owner.appId,
+    secretNamed: (name) => {
+      const entry = current.vars[name];
+      return entry?.secret === true && !entry.revoked;
+    },
+  }, signal);
+
+  const send = async (next: bigint | undefined): Promise<unknown> => {
+    const vars = await sealPlan(
+      core,
+      plan,
+      (name) => next ?? (current.vars[name]?.generation ?? 0n) + 1n,
+      signal,
+    );
+    return await core.http.send({
+      method: single === undefined ? "PATCH" : "PUT",
+      path: single === undefined
+        ? path
+        : `${path}/${encodeURIComponent(single)}`,
+      body: encodeJson(
+        single === undefined ? { vars } : { value: vars[single] },
+      ),
+      signal,
+      once: true,
+    });
+  };
+
+  try {
+    return changeOf(plan, await withCurrentKey(core, () => send(undefined)));
+  } catch (error) {
+    if (!isBeyondError(error, "generation_conflict") || single === undefined) {
+      throw error;
+    }
+    const conflict = () =>
+      failWith(
+        "generation_conflict",
+        error.message,
+        { key: single, nextGeneration: error.nextGeneration },
+        { status: 409, cause: error.cause },
+      );
+    // A deleted name is not listed, yet keeps its generation: the API says
+    // which comes next. A name that is listed now was written by someone else.
+    if (
+      error.nextGeneration === undefined || current.vars[single] !== undefined
+    ) throw conflict();
+    current = await listEnv(core, owner.id, signal);
+    if (current.vars[single] !== undefined) throw conflict();
+    return changeOf(plan, await send(error.nextGeneration));
+  }
+}
+
+export function sandboxEnv(core: Core, owner: EnvOwner): SandboxEnv {
+  return Object.freeze({
+    list: (options: CallOptions = {}) =>
+      listEnv(core, owner.id, options.signal),
+    set: async (name: string, variable: EnvVar, options: CallOptions = {}) => {
+      checkName(name);
+      const plan = planVars(Object.fromEntries([[name, variable]]));
+      return await write(core, owner, plan, name, options.signal);
+    },
+    setAll: async (vars: EnvVars, options: CallOptions = {}) =>
+      await write(core, owner, planVars(vars), undefined, options.signal),
+    delete: async (name: string, options: CallOptions = {}) => {
+      checkName(name);
+      await core.api.DELETE("/v1/sandboxes/{sandbox_id}/env/{key}", {
+        params: { path: { sandbox_id: owner.id, key: name } },
+        signal: options.signal,
+      });
+    },
+  });
+}

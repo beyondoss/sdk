@@ -1,18 +1,10 @@
 // The parts of the approved shape that are not built. Each one says so.
-import type { SandboxEnv } from "../env.js";
 import type { Files } from "../files.js";
 import type { Jobs } from "../jobs.js";
 import type { SandboxConnections } from "../network.js";
 import { notBuilt } from "./fail.js";
 
 const missing = (what: string) => (): never => notBuilt(what);
-
-export const env: SandboxEnv = {
-  list: missing("sandbox.env.list()"),
-  set: missing("sandbox.env.set()"),
-  setAll: missing("sandbox.env.setAll()"),
-  delete: missing("sandbox.env.delete()"),
-};
 
 export const connections: SandboxConnections = {
   list: missing("sandbox.connections.list()"),

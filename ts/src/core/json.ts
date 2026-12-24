@@ -37,3 +37,50 @@ export function oneOf<const K extends string>(
 ): K | "unknown" {
   return known.find((word) => word === value) ?? "unknown";
 }
+
+const exactGenerations = new WeakMap<object, bigint>();
+
+/**
+ * A wire entry whose `generation` is sent exactly, also above 2^53, where a
+ * number would round it. Send this very object: a copy loses it.
+ */
+export function withGeneration<T extends object>(
+  entry: T,
+  generation: bigint,
+): T & { generation: number } {
+  const whole = { ...entry, generation: Number(generation) };
+  exactGenerations.set(whole, generation);
+  return whole;
+}
+
+/** `JSON.stringify`, with the generations above written out in full. */
+export function encodeJson(value: unknown): string {
+  // Cannot occur in a caller's data, so only our own marks are unquoted.
+  const mark = crypto.randomUUID();
+  const json = JSON.stringify(
+    value,
+    function(this: object, key: string, child: unknown) {
+      const exact = key === "generation"
+        ? exactGenerations.get(this)
+        : undefined;
+      return exact === undefined ? child : `${mark}${exact}`;
+    },
+  );
+  return json.replaceAll(new RegExp(`"${mark}(\\d+)"`, "g"), "$1");
+}
+
+/**
+ * `JSON.parse`, except that a `generation` too long to be an exact number comes
+ * back as its digits, in a string.
+ */
+export function parseExact(json: string): unknown {
+  // Matching every string first keeps the rewrite out of strings.
+  const token = /"(?:\\.|[^"\\])*"(?:(\s*:\s*)(\d{16,}))?/g;
+  return JSON.parse(json.replace(
+    token,
+    (all: string, colon: string | undefined, digits: string | undefined) =>
+      colon === undefined || !all.startsWith("\"generation\"")
+        ? all
+        : `"generation"${colon}"${digits}"`,
+  ));
+}

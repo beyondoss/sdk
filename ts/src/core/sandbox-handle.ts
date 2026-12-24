@@ -23,6 +23,7 @@ import type { ReadySnapshot, SnapshotOptions } from "../snapshots.js";
 import type { Metrics, MetricsOptions, StatusEventsOptions } from "../usage.js";
 import { ExecAccess, mintToken } from "./access.js";
 import type { Core } from "./core.js";
+import { sandboxEnv } from "./env.js";
 import { failWith, notBuilt } from "./fail.js";
 import { forkSandbox } from "./fork.js";
 import { sandboxEvents, sandboxMetrics } from "./history.js";
@@ -30,7 +31,7 @@ import { defined, oneOf } from "./json.js";
 import { redact } from "./redacted.js";
 import { sandboxState, type WireSandbox } from "./sandbox-state.js";
 import { takeSnapshot } from "./snapshot-handle.js";
-import { connections, env, files, jobs } from "./unbuilt.js";
+import { connections, files, jobs } from "./unbuilt.js";
 import { poll, withDeadline } from "./wait.js";
 
 type Transition = "pause" | "resume" | "restart";
@@ -501,7 +502,7 @@ export class SandboxHandle implements Sandbox {
   }
 
   fork(options: ForkOptions = {}): Promise<Forks> {
-    return forkSandbox(this.#core, this.id, options);
+    return forkSandbox(this.#core, this.id, this.#state.appId, options);
   }
 
   snapshot(options: SnapshotOptions = {}): Promise<ReadySnapshot> {
@@ -517,7 +518,7 @@ export class SandboxHandle implements Sandbox {
   }
 
   get env(): SandboxEnv {
-    return env;
+    return sandboxEnv(this.#core, { id: this.id, appId: this.#state.appId });
   }
 
   get connections(): SandboxConnections {

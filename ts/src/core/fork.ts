@@ -3,7 +3,15 @@ import { isBeyondError } from "../errors.js";
 import type { ForkOptions, Forks } from "../forks.js";
 import type { OwnedSandbox } from "../sandbox.js";
 import type { Core } from "./core.js";
-import { failWith, notBuilt } from "./fail.js";
+import { planVars } from "./env-rules.js";
+import {
+  firstGeneration,
+  refuseSecretRefs,
+  sealOnce,
+  withCurrentKey,
+} from "./env-seal.js";
+import { listEnv } from "./env.js";
+import { failWith } from "./fail.js";
 import { defined } from "./json.js";
 import { OwnedSandboxHandle } from "./sandbox-handle.js";
 import { withDeadline } from "./wait.js";
@@ -43,10 +51,13 @@ async function reasonOf(
 export async function forkSandbox(
   core: Core,
   sandboxId: string,
+  appId: string,
   options: ForkOptions,
 ): Promise<Forks> {
-  // Seam: variables are encrypted here, once, so a retry sends the same bytes.
-  if (options.envVars !== undefined) notBuilt("envVars on fork");
+  // Checked before anything is sent; sealed once, so a retry repeats the bytes.
+  const plan = options.envVars === undefined
+    ? undefined
+    : planVars(options.envVars);
   const key = options.idempotencyKey ?? crypto.randomUUID();
   const body = defined({
     count: options.count,
@@ -59,13 +70,28 @@ export async function forkSandbox(
   });
   const what = `fork of sandbox ${sandboxId}`;
   return await withDeadline(options, what, async (signal) => {
-    const wire = await core.api.POST("/v1/sandboxes/{sandbox_id}/fork", {
-      params: {
-        path: { sandbox_id: sandboxId },
-        header: { "Idempotency-Key": key },
-      },
-      body,
-      signal,
+    // A child's variable replaces the source's, one generation on.
+    let generationOf = firstGeneration;
+    if (plan !== undefined) {
+      const source = await listEnv(core, sandboxId, signal);
+      await refuseSecretRefs(core, plan, {
+        appId,
+        secretNamed: (name) => source.vars[name]?.secret === true,
+      }, signal);
+      generationOf = (name) => (source.vars[name]?.generation ?? 0n) + 1n;
+    }
+    const wire = await withCurrentKey(core, async () => {
+      const envVars = plan === undefined
+        ? undefined
+        : await sealOnce(core, key, plan, generationOf, signal);
+      return await core.api.POST("/v1/sandboxes/{sandbox_id}/fork", {
+        params: {
+          path: { sandbox_id: sandboxId },
+          header: { "Idempotency-Key": key },
+        },
+        body: defined({ ...body, env_vars: envVars }),
+        signal,
+      });
     });
     const children = wire.sandboxes.map((child) =>
       new OwnedSandboxHandle(core, child)

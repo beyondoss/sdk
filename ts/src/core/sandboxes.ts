@@ -8,7 +8,14 @@ import type {
   Sandboxes,
 } from "../sandbox.js";
 import type { Core } from "./core.js";
-import { notBuilt } from "./fail.js";
+import { planVars } from "./env-rules.js";
+import {
+  firstGeneration,
+  refuseSecretRefs,
+  sealOnce,
+  type WireVars,
+  withCurrentKey,
+} from "./env-seal.js";
 import { defined } from "./json.js";
 import { readableName } from "./name.js";
 import { paginated } from "./pages.js";
@@ -16,10 +23,15 @@ import { OwnedSandboxHandle, SandboxHandle } from "./sandbox-handle.js";
 import { wireStatus } from "./sandbox-state.js";
 import { withDeadline } from "./wait.js";
 
-function bodyOf(options: CreateSandboxOptions, name: string) {
+function bodyOf(
+  options: CreateSandboxOptions,
+  name: string,
+  envVars: WireVars | undefined,
+) {
   const { repo, outbound } = options;
   return defined({
     name,
+    env_vars: envVars,
     app_id: options.appId,
     snapshot_id: options.snapshotId,
     template: options.template,
@@ -52,18 +64,31 @@ async function create(
   core: Core,
   options: CreateSandboxOptions,
 ): Promise<OwnedSandbox> {
-  // Seam: variables are encrypted here, once, so a retry sends the same bytes.
-  if (options.envVars !== undefined) notBuilt("envVars on create");
+  // Checked before anything is sent; sealed once, so a retry repeats the bytes.
+  const plan = options.envVars === undefined
+    ? undefined
+    : planVars(options.envVars);
   const key = options.idempotencyKey ?? crypto.randomUUID();
   const name = options.name ?? await readableName(key);
   return await withDeadline(
     options,
     `start of sandbox ${name}`,
     async (signal) => {
-      const wire = await core.api.POST("/v1/sandboxes", {
-        params: { header: { "Idempotency-Key": key } },
-        body: bodyOf(options, name),
-        signal,
+      if (plan !== undefined) {
+        await refuseSecretRefs(core, plan, {
+          appId: options.appId,
+          secretNamed: () => false,
+        }, signal);
+      }
+      const wire = await withCurrentKey(core, async () => {
+        const envVars = plan === undefined
+          ? undefined
+          : await sealOnce(core, key, plan, firstGeneration, signal);
+        return await core.api.POST("/v1/sandboxes", {
+          params: { header: { "Idempotency-Key": key } },
+          body: bodyOf(options, name, envVars),
+          signal,
+        });
       });
       const sandbox = new OwnedSandboxHandle(core, wire);
       // The first command then has its token already.

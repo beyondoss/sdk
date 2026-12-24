@@ -1,6 +1,5 @@
 // The parts of a client that are not built. Each one says so.
 import type { Builds, Repos } from "../builds.js";
-import type { EnvEvents, EnvGroups } from "../env.js";
 import type { StoredLogs } from "../logs.js";
 import type { Connections } from "../network.js";
 import type { Templates } from "../templates.js";
@@ -22,20 +21,6 @@ export const builds: Builds = Object.freeze({
 
 export const repos: Repos = Object.freeze({
   branches: missing("repos.branches()"),
-});
-
-export const envGroups: EnvGroups = Object.freeze({
-  list: missing("envGroups.list()"),
-  get: missing("envGroups.get()"),
-  replace: missing("envGroups.replace()"),
-  update: missing("envGroups.update()"),
-  set: missing("envGroups.set()"),
-  unset: missing("envGroups.unset()"),
-  delete: missing("envGroups.delete()"),
-});
-
-export const envEvents: EnvEvents = Object.freeze({
-  list: missing("envEvents.list()"),
 });
 
 export const connections: Connections = Object.freeze({

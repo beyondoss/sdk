@@ -2,15 +2,16 @@ import type { ApiClient } from "./api.js";
 import type { Builds, Repos } from "./builds.js";
 import { apiClient } from "./core/api-client.js";
 import type { Core } from "./core/core.js";
+import { envEvents } from "./core/env-events.js";
+import { envGroups } from "./core/env-groups.js";
 import { Http } from "./core/http.js";
 import { limits } from "./core/limits.js";
+import { NodeKeys } from "./core/node-key.js";
 import { sandboxes } from "./core/sandboxes.js";
 import { snapshots } from "./core/snapshot-handle.js";
 import {
   builds,
   connections,
-  envEvents,
-  envGroups,
   logs,
   repos,
   templates,
@@ -81,8 +82,8 @@ export class Beyond {
   readonly templates: Templates = templates;
   readonly builds: Builds = builds;
   readonly repos: Repos = repos;
-  readonly envGroups: EnvGroups = envGroups;
-  readonly envEvents: EnvEvents = envEvents;
+  readonly envGroups: EnvGroups;
+  readonly envEvents: EnvEvents;
   readonly connections: Connections = connections;
   readonly logs: StoredLogs = logs;
   readonly limits: Limits;
@@ -94,8 +95,19 @@ export class Beyond {
     if (apiKey === undefined || apiKey === "") {
       throw new BeyondError("unauthenticated", "There is no API key.");
     }
-    const core: Core = { api: apiClient(new Http(options, apiKey)) };
+    const http = new Http(options, apiKey);
+    const core: Core = {
+      api: apiClient(http),
+      http,
+      keys: new NodeKeys(http, {
+        nodeKey: options.nodeKey ?? environment("BEYOND_NODE_KEY"),
+        acceptNewNodeKey: options.acceptNewNodeKey ?? false,
+      }),
+      sealed: new Map(),
+    };
     this.api = core.api;
+    this.envGroups = envGroups(core);
+    this.envEvents = envEvents(core);
     this.sandboxes = sandboxes(core);
     this.snapshots = snapshots(core);
     this.limits = limits(core);
