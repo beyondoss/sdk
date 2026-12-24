@@ -8,30 +8,47 @@ e2e("a sandbox takes a group's secrets and settings", async (t) => {
   const appId = await defaultApp(t.beyond);
   const group = t.name("env");
   const shared = made();
-  await t.beyond.envGroups.replace(appId, group, {
+  await t.beyond.envGroups.replace(group, {
     SHARED: secret(shared),
     REGION: { value: "west", secret: false },
   });
+  // The group went to the project that a create without `appId` lands in.
+  const groups = await t.beyond.envGroups.list({ appId });
+  assert.ok(groups.some((g) => g.name === group));
+  // Looked up once, however many calls need it; `appId` needs no lookup.
+  await t.beyond.envGroups.get(group);
+  assert.equal(
+    t.requests.filter((r) => r === "GET /v1/apps/default").length,
+    1,
+  );
   const sandbox = await t.sandbox({
-    appId,
     envVars: {
       TEAM: { from: `groups.${group}.SHARED` },
       FROM_GROUP: { value: `\${{ groups.${group}.REGION }}`, secret: false },
     },
   });
+  assert.equal(sandbox.state.appId, appId);
   assert.equal(await received(sandbox, "TEAM", shared), "200");
   assert.equal(await output(sandbox, "printf %s \"$FROM_GROUP\""), "west");
+  await assert.rejects(
+    t.client().sandboxes.create({
+      ...t.owned,
+      envVars: {
+        LEAK: { value: `\${{ groups.${group}.SHARED }}`, secret: false },
+      },
+    }),
+    (e) =>
+      isBeyondError(e, "invalid_env_var") && e.reason === "secret_in_setting",
+  );
 });
 
 e2e("a shared group in use cannot be deleted", async (t) => {
-  const appId = await defaultApp(t.beyond);
   const group = t.name("env");
-  await t.beyond.envGroups.replace(appId, group, { SHARED: secret() });
+  await t.beyond.envGroups.replace(group, { SHARED: secret() });
   const sandbox = await t.sandbox({
-    appId,
     envVars: { TEAM: { from: `groups.${group}.SHARED` } },
   });
-  await assert.rejects(t.beyond.envGroups.delete(appId, group), (error) => {
+  await assert.rejects(t.beyond.envGroups.delete(group), (error) => {
     assert.ok(isBeyondError(error, "conflict"), String(error));
     assert.ok(error.message.includes(sandbox.name), error.message);
     return true;
@@ -42,26 +59,25 @@ e2e(
   "a group can be read, changed and removed, never its values",
   { sandboxes: 0 },
   async ({ beyond, name }) => {
-    const appId = await defaultApp(beyond);
     const group = name("edit");
     const key = made();
-    await beyond.envGroups.replace(appId, group, { A: secret(key) });
-    await beyond.envGroups.setAll(appId, group, {
+    await beyond.envGroups.replace(group, { A: secret(key) });
+    await beyond.envGroups.setAll(group, {
       B: { value: "b", secret: false },
     });
-    await beyond.envGroups.set(appId, group, "A", secret());
-    const changed = await beyond.envGroups.get(appId, group);
+    await beyond.envGroups.set(group, "A", secret());
+    const changed = await beyond.envGroups.get(group);
     assert.equal(changed.vars["A"]?.generation, 2n);
     assert.equal(changed.vars["B"]?.secret, false);
     assert.ok(
-      (await beyond.envGroups.list(appId)).some((g) => g.name === group),
+      (await beyond.envGroups.list()).some((g) => g.name === group),
     );
     assert.ok(!JSON.stringify(changed, (_, v) => String(v)).includes(key));
-    await beyond.envGroups.unset(appId, group, "B");
-    const left = await beyond.envGroups.get(appId, group);
+    await beyond.envGroups.unset(group, "B");
+    const left = await beyond.envGroups.get(group);
     assert.deepEqual(Object.keys(left.vars), ["A"]);
     await assert.rejects(
-      beyond.envGroups.set(appId, group, "C", {
+      beyond.envGroups.set(group, "C", {
         value: "${{ self.A }}",
         secret: false,
       }),
@@ -77,9 +93,9 @@ e2e(
     assert.ok(events.some((e) => e.action === "set" && e.key === "A"));
     assert.ok(events.some((e) => e.action === "delete" && e.key === "B"));
 
-    await beyond.envGroups.delete(appId, group);
+    await beyond.envGroups.delete(group);
     await assert.rejects(
-      beyond.envGroups.get(appId, group),
+      beyond.envGroups.get(group),
       (e) => isBeyondError(e, "not_found"),
     );
   },
@@ -92,7 +108,11 @@ e2e(
     const appId = await defaultApp(t.beyond);
     const group = t.name("env");
     const shared = made();
-    await t.beyond.envGroups.replace(appId, group, { SHARED: secret(shared) });
+    await t.beyond.envGroups.replace(
+      group,
+      { SHARED: secret(shared) },
+      { appId },
+    );
     const source = await t.sandbox({
       appId,
       envVars: { PORT: { value: "8080", secret: false } },

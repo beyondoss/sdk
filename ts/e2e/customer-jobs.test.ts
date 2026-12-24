@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { resolve4 } from "node:dns/promises";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
+import { join } from "node:path";
 import { e2e, eventually, type TestContext } from "./kit/index.ts";
 import { received } from "./kit/variables.ts";
 
@@ -63,7 +63,7 @@ e2e("job: read, write, search and copy files", async (t) => {
   const bytes = await files.readBytes(config);
 
   // Don't overwrite a change someone made since you looked.
-  const seen = await files.stat(config);
+  const seen = await files.stat(config, { etag: true });
   if (seen === null) throw new Error("no config");
   await files.write(config, "{}", { ifUnchanged: seen.etag });
   const stale = await files.write(config, "lost", { ifUnchanged: seen.etag })
@@ -78,10 +78,9 @@ e2e("job: read, write, search and copy files", async (t) => {
     literal: true,
   });
   const listing = await files.list("/workspace", { depth: 2 });
-  // Paths found are relative to the folder searched.
   const [match] = found.matches;
   if (match === undefined) throw new Error("nothing found");
-  const matched = await files.read(posix.join("/workspace", match.path));
+  const matched = await files.read(match.path);
   await sandbox.shell("mkdir dist && cp index.html dist/", {
     cwd: "/workspace/site",
     check: true,
@@ -95,11 +94,11 @@ e2e("job: read, write, search and copy files", async (t) => {
   assert.equal((await sandbox.exec("cat", [config])).stdout, "{}");
   assert.deepEqual(
     found.matches.map((m) => `${m.path}:${m.line} ${m.text.trim()}`),
-    ["site/index.html:1 <h1>TODO: a title</h1>"],
+    ["/workspace/site/index.html:1 <h1>TODO: a title</h1>"],
   );
   assert.equal(found.truncated, false);
   assert.equal(matched, "<h1>TODO: a title</h1>\n");
-  assert.ok(listing.entries.some((e) => e.path === "app/config.json"));
+  assert.ok(listing.entries.some((e) => e.path === config));
   assert.equal(
     await readFile(join(local, "dist", "index.html"), "utf8"),
     "<h1>TODO: a title</h1>\n",
@@ -130,8 +129,7 @@ e2e("job: keep a server or build running", async (t) => {
   for await (const chunk of build.output({ encoding: "utf8" })) {
     printed += chunk.data;
   }
-  const end = await build.wait();
-  if (end.exitCode !== 0) throw new Error(`build failed: ${end.exitCode}`);
+  await build.wait({ check: true });
 
   // A server you leave running. This throws if it exits before it is up.
   const server = await sandbox.jobs.start("npm", ["run", "start"], { cwd });
@@ -155,13 +153,15 @@ e2e("job: give someone a terminal", async (t) => {
 
   // The viewer drops, and comes back to the same shell.
   const again = await sandbox.jobs.resume(term.cursor);
+  if (!again.terminal) throw new Error("not a terminal");
+  await again.resize(100, 30);
   await again.stdin.write("stty size; exit\n");
   let screen = "";
   for await (const chunk of again.output({ encoding: "utf8" })) {
     screen += chunk.data;
   }
 
-  assert.match(screen, /40 120/);
+  assert.match(screen, /30 100/);
   assert.equal((await again.wait()).exitCode, 0);
 });
 
@@ -178,7 +178,7 @@ e2e("job: see what went wrong", async (t) => {
     );
   } catch (error) {
     if (!isBeyondError(error, "command_failed")) throw error;
-    failure = `${error.result.exitCode} ${error.result.stderr}`;
+    failure = `${error.exitCode} ${error.outputTail}`;
   }
 
   const job = await sandbox.jobs.start("node", [
@@ -235,7 +235,7 @@ e2e("job: come back later", async (t) => {
   const { sandboxes: Later } = t.client();
   const sandbox = await Later.connect(first.id);
   const job = await sandbox.jobs.get("import");
-  const { stdout, end } = await job.collect();
+  const { stdout, end } = await job.collect({ encoding: "utf8" });
 
   // Lost the ID? Find it by label.
   const found: string[] = [];
@@ -244,7 +244,7 @@ e2e("job: come back later", async (t) => {
   }
   await sandbox.delete();
 
-  assert.equal(new TextDecoder().decode(stdout), "imported 1200 rows\n");
+  assert.equal(stdout, "imported 1200 rows\n");
   assert.equal(end.exitCode, 0);
   assert.deepEqual(found, [first.id]);
 });
@@ -330,17 +330,13 @@ e2e("job: use a key without exposing it", async (t) => {
   const group = t.name("example");
   const to = { allowedHosts: [HOST] } as const;
 
-  // A secret your whole project shares. It needs the project's ID.
-  const { data: apps } = await beyond.api.GET("/v1/apps");
-  const app = apps.find((each) => each.name === "default");
-  if (app === undefined) throw new Error("no default app");
-  await beyond.envGroups.replace(app.id, group, {
+  // A secret your whole project shares.
+  await beyond.envGroups.replace(group, {
     OPENAI_KEY: { value: shared, ...to },
   });
 
   await using sandbox = await Sandbox.create({
     ...t.owned,
-    appId: app.id,
     envVars: {
       STRIPE_KEY: { value: key, ...to }, // a secret
       NODE_ENV: { value: "test", secret: false }, // a setting

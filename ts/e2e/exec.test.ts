@@ -56,8 +56,11 @@ e2e(
     );
     await assert.rejects(sandbox.shell(script, { check: true }), (error) => {
       assert.ok(isBeyondError(error, "command_failed"), String(error));
-      assert.equal(error.result.exitCode, 3);
-      assert.equal(error.result.stderr, "err\n");
+      assert.deepEqual(
+        [error.exitCode, error.signal, error.outputTail],
+        [3, null, "err\n"],
+      );
+      assert.equal(error.result?.stdout, "out\n");
       return true;
     });
   },

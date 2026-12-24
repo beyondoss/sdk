@@ -3,6 +3,7 @@ import type { Builds, Repos } from "./builds.js";
 import { apiClient } from "./core/api-client.js";
 import { connections } from "./core/connections.js";
 import type { Core } from "./core/core.js";
+import { defaultApp } from "./core/default-app.js";
 import { envEvents } from "./core/env-events.js";
 import { envGroups } from "./core/env-groups.js";
 import { Http } from "./core/http.js";
@@ -115,8 +116,10 @@ export class Beyond {
     }
     const baseUrl = options.baseUrl ?? environment("BEYOND_BASE_URL");
     const http = new Http({ ...options, baseUrl }, apiKey);
+    const api = apiClient(http);
     const core: Core = {
-      api: apiClient(http),
+      api,
+      defaultApp: defaultApp(api),
       http,
       keys: new NodeKeys(http, {
         nodeKey: options.nodeKey ?? environment("BEYOND_NODE_KEY"),

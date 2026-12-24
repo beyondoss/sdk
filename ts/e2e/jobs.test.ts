@@ -276,6 +276,16 @@ e2e(
       if (chunk.data.includes("40 120")) break;
     }
     const again = await sandbox.jobs.resume(term.cursor);
+    // A handle you come back to can be resized: `terminal` says so.
+    assert.ok(again.terminal);
+    await again.resize(100, 30);
+    await again.stdin.write("stty size\n");
+    await again.waitForOutput("30 100", { timeoutMs: 20_000 });
+    const got = await sandbox.jobs.get(term.id);
+    assert.ok(got.terminal);
+    await got.resize(90, 20);
+    await again.stdin.write("stty size\n");
+    await again.waitForOutput("20 90", { timeoutMs: 20_000 });
     await again.stdin.write("echo still-$X\n");
     await again.waitForOutput("still-kept", { timeoutMs: 20_000 });
     await again.stdin.write("\x04");
@@ -425,3 +435,76 @@ e2e(
     assert.equal(sent.filter(isOutput).length, 1);
   },
 );
+
+e2e(
+  "collect gives text, keeping a character split between two pieces whole",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    // é is two bytes: one now, the other a second later, stderr in between.
+    const job = await sandbox.jobs.start("sh", [
+      "-c",
+      "printf 'a\\303'; sleep 1; printf err >&2; sleep 1; printf '\\251b'",
+    ]);
+    assert.ok(!job.terminal);
+    const text = await job.collect({ encoding: "utf8" });
+    assert.deepEqual(
+      [text.stdout, text.stderr, text.output, text.end.exitCode],
+      ["aéb", "err", "aerréb", 0],
+    );
+    const bytes = await (await sandbox.jobs.get(job.id)).collect({
+      remove: true,
+    });
+    assert.equal(new TextDecoder().decode(bytes.stdout), "aéb");
+  },
+);
+
+/** What `check` throws for a job that exits 3 after printing "broke". */
+const exited3 = (jobId: string) => (error: unknown) => {
+  assert.ok(isBeyondError(error, "command_failed"), String(error));
+  assert.deepEqual(
+    [error.jobId, error.exitCode, error.signal],
+    [jobId, 3, null],
+  );
+  assert.match(error.outputTail ?? "", /broke/);
+  return true;
+};
+
+e2e("a failed job throws when checked, and only then", async (t) => {
+  const sandbox = await t.sandbox();
+  const failing = await sandbox.jobs.start("sh", [
+    "-c",
+    "echo out; echo broke >&2; exit 3",
+  ]);
+  assert.equal((await failing.wait()).exitCode, 3);
+  await assert.rejects(failing.wait({ check: true }), exited3(failing.id));
+  await assert.rejects(failing.collect({ check: true }), exited3(failing.id));
+  await assert.rejects(
+    (await sandbox.jobs.get(failing.id)).collect({
+      check: true,
+      encoding: "utf8",
+    }),
+    exited3(failing.id),
+  );
+  // The tail is read before the job is removed.
+  await assert.rejects(
+    failing.wait({ check: true, remove: true }),
+    exited3(failing.id),
+  );
+  await assert.rejects(
+    sandbox.jobs.get(failing.id),
+    (e) => isBeyondError(e, "job_not_found"),
+  );
+
+  const killed = await sandbox.jobs.start("sh", ["-c", "echo up; sleep 60"]);
+  await killed.waitForOutput("up", { timeoutMs: 20_000 });
+  await killed.signal("SIGKILL");
+  await assert.rejects(killed.wait({ check: true }), (error) => {
+    assert.ok(isBeyondError(error, "command_failed"), String(error));
+    assert.ok(error.signal !== null || error.exitCode !== 0);
+    assert.match(error.outputTail ?? "", /up/);
+    return true;
+  });
+
+  const fine = await sandbox.jobs.start("true");
+  assert.equal((await fine.wait({ check: true })).exitCode, 0);
+});

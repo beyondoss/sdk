@@ -140,9 +140,17 @@ address answers: until then it replies 503 and runs nothing.
 
 **Jobs** (`core/jobs.ts`) are the engine's, one scope at a time (`"default"`).
 The engine follows output, reconnects, matches `waitForOutput` and places stdin.
-The SDK adds three things: `BeyondError` on every call and iterator, stdin of any
-size sent as 128 KiB writes in order, and `outcome_unknown` when the reply to a
-signal or a stop is lost, which is never sent again.
+The SDK adds `BeyondError` on every call and iterator, stdin of any size sent as
+128 KiB writes in order, and `outcome_unknown` when the reply to a signal or a
+stop is lost, which is never sent again. A handle says `terminal`, so that a job
+from `get` or `resume` narrows to one that can be resized.
+
+`collect` as text is read through the engine's text reader, one decoder per
+stream, so a character split in two stays whole. `check` on `wait` or `collect`
+throws `command_failed` with the last 4 KiB of output. `wait` has no output, so
+a failure reads it then, through a second handle that moves nothing of the
+caller's, and removes the job only afterwards. Output that cannot be read leaves
+`outputTail` unset.
 
 **Logs.** `sandbox.logs()` and `logFields` and `countLogs` ask the sandbox
 (`core/logs.ts`), for every scope unless `allScopes: false`. The engine reconnects
@@ -195,8 +203,12 @@ also asks once whether the sandbox takes it.
 **Files** (`core/files.ts`) are the engine's calls, with options checked, our
 names and `BeyondError`. There is no transport, retry or archive code of the
 SDK's own. The engine's file calls take no signal, so the door adds the
-caller's to each request. `stat` always asks for an `etag`, which hashes the
-file. `readStream` reads the first chunk before it resolves, so a missing file
+caller's to each request. `stat` asks for an `etag`, which hashes the file, only
+when told to: 1 GB takes a median 572 ms with it and 15 ms without. The paths
+that `list` and `search` answer are joined to the path asked for, so `read` takes
+them as they are. A search of one file answers that path itself; a folder can
+hold an entry of its own name, so a match equal to the path asked costs one
+`stat`. `readStream` reads the first chunk before it resolves, so a missing file
 is thrown by the call.
 
 `write` of a stream is passed through chunk for chunk, never held. The stream's
@@ -232,14 +244,19 @@ Every value is encrypted on the caller's machine to the deployment's public key
 `secret` and `inUrl`). The API stores what it cannot read. The package exports
 no way to encrypt or decrypt by hand.
 
-| File                 | Holds                                                |
-| -------------------- | ---------------------------------------------------- |
-| `core/env-rules.ts`  | What is refused before anything is sent              |
-| `core/env-seal.ts`   | Turning checked variables into what the API takes    |
-| `core/node-key.ts`   | Fetching the public key and checking it did not move |
-| `core/env.ts`        | `sandbox.env`                                        |
-| `core/env-groups.ts` | `beyond.envGroups`                                   |
+| File                  | Holds                                                |
+| --------------------- | ---------------------------------------------------- |
+| `core/env-rules.ts`   | What is refused before anything is sent              |
+| `core/env-seal.ts`    | Turning checked variables into what the API takes    |
+| `core/node-key.ts`    | Fetching the public key and checking it did not move |
+| `core/env.ts`         | `sandbox.env`                                        |
+| `core/env-groups.ts`  | `beyond.envGroups`                                   |
+| `core/default-app.ts` | The default project's ID                             |
 
+- **The default project** is the app the API names `default`, a name only it
+  may give. It is looked up once per client, when `beyond.envGroups` is called
+  without `appId`, or a create without one names a group: the API looks groups up
+  only in a project the create names.
 - **Refused first.** A call with a mistake sends nothing. No message repeats a
   value, or a field or host that could be one.
 - **A setting that looks like a key** is refused only for a recognised format

@@ -326,7 +326,7 @@ export async function deleteGroup(
 ): Promise<void> {
   await eventually(async () => {
     try {
-      await beyond.envGroups.delete(appId, name);
+      await beyond.envGroups.delete(name, { appId });
     } catch (error) {
       if (!isBeyondError(error, "not_found")) throw error;
     }

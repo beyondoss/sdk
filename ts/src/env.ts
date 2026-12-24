@@ -41,8 +41,8 @@ export interface SecretVar {
 }
 
 /**
- * A shared group's variable, taken whole. `create` needs `appId` with it: the
- * group is looked up in that project.
+ * A shared group's variable, taken whole. The group is looked up in the
+ * sandbox's project: `appId` of `create`, or the default one.
  *
  * @example
  * const key: SharedVar = { from: "groups.ai.OPENAI_KEY" };
@@ -171,7 +171,7 @@ export interface SandboxEnv {
  * A shared group's name and project.
  *
  * @example
- * const groups = await beyond.envGroups.list(appId);
+ * const groups = await beyond.envGroups.list();
  */
 export interface EnvGroupSummary {
   readonly id: string;
@@ -183,10 +183,21 @@ export interface EnvGroupSummary {
  * A shared group and what it holds, without values.
  *
  * @example
- * const group = await beyond.envGroups.get(appId, "ai");
+ * const group = await beyond.envGroups.get("ai");
  */
 export interface EnvGroup extends EnvGroupSummary {
   readonly vars: Readonly<Record<string, EnvEntry>>;
+}
+
+/**
+ * Which project's group: `appId`, or the workspace's default project, the one a
+ * sandbox lands in when `create` names none.
+ *
+ * @example
+ * await beyond.envGroups.get("ai", { appId });
+ */
+export interface EnvGroupOptions extends CallOptions {
+  appId?: string | undefined;
 }
 
 /**
@@ -194,42 +205,31 @@ export interface EnvGroup extends EnvGroupSummary {
  * refused with `conflict`.
  *
  * @example
- * await beyond.envGroups.replace(appId, "ai", { OPENAI_KEY: { value: key, allowedHosts: ["api.openai.com"] } });
+ * await beyond.envGroups.replace("ai", { OPENAI_KEY: { value: key, allowedHosts: ["api.openai.com"] } });
  */
 export interface EnvGroups {
-  list(
-    appId: string,
-    options?: CallOptions,
-  ): Promise<readonly EnvGroupSummary[]>;
-  get(appId: string, name: string, options?: CallOptions): Promise<EnvGroup>;
+  list(options?: EnvGroupOptions): Promise<readonly EnvGroupSummary[]>;
+  get(name: string, options?: EnvGroupOptions): Promise<EnvGroup>;
   /** Create, or replace every variable: names you leave out are removed. */
   replace(
-    appId: string,
     name: string,
     vars: EnvVars,
-    options?: CallOptions,
+    options?: EnvGroupOptions,
   ): Promise<EnvGroup>;
   /** Change these variables and keep the rest. */
   setAll(
-    appId: string,
     name: string,
     vars: EnvVars,
-    options?: CallOptions,
+    options?: EnvGroupOptions,
   ): Promise<EnvGroup>;
   set(
-    appId: string,
     name: string,
     key: string,
     variable: EnvVar,
-    options?: CallOptions,
+    options?: EnvGroupOptions,
   ): Promise<void>;
-  unset(
-    appId: string,
-    name: string,
-    key: string,
-    options?: CallOptions,
-  ): Promise<void>;
-  delete(appId: string, name: string, options?: CallOptions): Promise<void>;
+  unset(name: string, key: string, options?: EnvGroupOptions): Promise<void>;
+  delete(name: string, options?: EnvGroupOptions): Promise<void>;
 }
 
 /**

@@ -10,6 +10,16 @@ export function failWith<C extends ErrorCode>(
   return Object.assign(new BeyondError(code, message, options), fields);
 }
 
+/** How much of the end of its output a failed command's error carries. */
+export const TAIL_BYTES = 4096;
+
+/** The end of `bytes` as text, not starting inside a character. */
+export function tailOf(bytes: Uint8Array): string {
+  let from = Math.max(0, bytes.length - TAIL_BYTES);
+  while (from > 0 && ((bytes[from] ?? 0) & 0xc0) === 0x80) from += 1;
+  return new TextDecoder().decode(bytes.subarray(from));
+}
+
 /** For a part of the approved shape that this version does not have yet. */
 export function notBuilt(what: string): never {
   throw new BeyondError(

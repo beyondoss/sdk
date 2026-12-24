@@ -14,18 +14,19 @@
  * may be in another: `sandbox.jobs.scope(name)`.
  */
 import type {
+  Collected as EngineCollected,
+  CollectOptions as EngineCollectOptions,
   Job as EngineJob,
   Jobs as EngineJobs,
   JobStartOptions,
   PtyJob as EnginePtyJob,
   PtyStartOptions,
+  WaitOptions as EngineWaitOptions,
 } from "@beyond.dev/execd";
 import type { CallOptions } from "./common.js";
 
 export type {
   Chunk,
-  Collected,
-  CollectOptions,
   Hold,
   JobEnd,
   JobInfo,
@@ -37,7 +38,6 @@ export type {
   OutputOptions,
   SignalName,
   Survivor,
-  WaitOptions as JobWaitOptions,
 } from "@beyond.dev/execd";
 
 /**
@@ -52,13 +52,59 @@ export interface WaitForOutputOptions extends CallOptions {
 }
 
 /**
- * One background job.
+ * Options of `wait`.
  *
  * @example
- * const server = await sandbox.jobs.start("npm", ["run", "start"]);
- * await server.waitForOutput("listening");
+ * await build.wait({ check: true, timeoutMs: 600_000 });
  */
-export interface Job extends Omit<EngineJob, never> {
+export interface JobWaitOptions extends EngineWaitOptions {
+  /**
+   * Throw `command_failed` when the job ends with a code other than 0 or by a
+   * signal, with the end of its output if the sandbox still has it. Default false.
+   */
+  check?: boolean | undefined;
+}
+
+/**
+ * Options of `collect`.
+ *
+ * @example
+ * const { stdout } = await job.collect({ encoding: "utf8", check: true });
+ */
+export interface CollectOptions extends EngineCollectOptions {
+  /** Give text, not bytes. A character split between two pieces stays whole. */
+  encoding?: "utf8" | undefined;
+  /** As in `wait`: throw `command_failed` when the job did not succeed. */
+  check?: boolean | undefined;
+}
+
+/**
+ * Everything a job wrote, and how it ended. `T` is `Uint8Array`, or `string`
+ * with `encoding: "utf8"`. A terminal's output is all in `stdout`.
+ *
+ * @example
+ * const { end, stdout }: Collected<string> = await job.collect({ encoding: "utf8" });
+ */
+export type Collected<T = Uint8Array> =
+  & Pick<EngineCollected, "end" | "dropped">
+  & {
+    /** Both streams, in order. */
+    output: T;
+    stdout: T;
+    stderr: T;
+  };
+
+/** What a piped job and a terminal job both have. */
+interface AnyJob extends Omit<EngineJob, "collect" | "wait"> {
+  /** The job's end. `check: true` makes a failure throw. */
+  wait(options?: JobWaitOptions): ReturnType<EngineJob["wait"]>;
+  /** `output()` to the end plus `wait()`, in one result. */
+  collect(
+    options: CollectOptions & { encoding: "utf8" },
+  ): Promise<Collected<string>>;
+  collect(
+    options?: CollectOptions & { encoding?: undefined },
+  ): Promise<Collected>;
   /**
    * Resolve once the job has printed `text` (stdout or stderr). It reads from
    * the oldest output still kept, so a line printed before the call counts.
@@ -76,14 +122,35 @@ export interface Job extends Omit<EngineJob, never> {
 }
 
 /**
+ * A job without a terminal: stdout and stderr are apart.
+ *
+ * @example
+ * const server: PipedJob = await sandbox.jobs.start("npm", ["run", "start"]);
+ * await server.waitForOutput("listening");
+ */
+export interface PipedJob extends AnyJob {
+  readonly terminal: false;
+}
+
+/**
  * A job on a terminal.
  *
  * @example
  * const term: PtyJob = await sandbox.jobs.start("bash", [], { pty: { cols: 80, rows: 24 } });
  */
-export interface PtyJob extends Job {
+export interface PtyJob extends AnyJob {
+  readonly terminal: true;
   resize: EnginePtyJob["resize"];
 }
+
+/**
+ * One background job. `terminal` says which kind.
+ *
+ * @example
+ * const job = await sandbox.jobs.get("shell");
+ * if (job.terminal) await job.resize(120, 40);
+ */
+export type Job = PipedJob | PtyJob;
 
 /**
  * The jobs of one scope.
@@ -102,7 +169,12 @@ export interface Jobs
   start(
     command: string,
     args?: readonly string[],
-    options?: JobStartOptions,
+    options?: JobStartOptions & { pty?: never },
+  ): Promise<PipedJob>;
+  start(
+    command: string,
+    args?: readonly string[],
+    options?: JobStartOptions | PtyStartOptions,
   ): Promise<Job>;
   get(id: string): Promise<Job>;
   /** The job and position a `job.cursor` named. */

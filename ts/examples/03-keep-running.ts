@@ -23,8 +23,8 @@ const build = await sandbox.jobs.start("npm", ["run", "build"], { cwd });
 for await (const chunk of build.output({ encoding: "utf8" })) {
   process.stdout.write(chunk.data);
 }
-const end = await build.wait();
-if (end.exitCode !== 0) throw new Error(`build failed: ${end.status}`);
+// Throws command_failed, with the end of the output, if the build fails.
+await build.wait({ check: true });
 
 // A server you leave running. This throws if it exits before it is up.
 const server = await sandbox.jobs.start("npm", ["run", "start"], { cwd });

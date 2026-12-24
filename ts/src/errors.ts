@@ -190,7 +190,23 @@ interface RichDetails {
     readonly signal: string | null;
     readonly outputTail: string;
   };
-  command_failed: { readonly result: ExecResult };
+  /**
+   * `exec` with `check` gives `result` (narrow on `jobId`); a job's `wait` or `collect` with
+   * `check` gives `jobId`.
+   */
+  command_failed:
+    & {
+      /** `null` when a signal ended the job. */
+      readonly exitCode: number | null;
+      /** The signal that ended a job. `exec` reports a signal as 128+N. */
+      readonly signal: string | null;
+      /** The end of the output, at most 4 KiB; a job's may be gone. */
+      readonly outputTail: string | undefined;
+    }
+    & (
+      | { readonly result: ExecResult; readonly jobId: undefined }
+      | { readonly jobId: string; readonly result: undefined }
+    );
   command_timeout: {
     readonly timeoutMs: number;
     readonly stdout: string;
@@ -286,7 +302,7 @@ export class BeyondError extends Error {
  * The error with this code, and its fields.
  *
  * @example
- * const report = (error: ErrorOf<"command_failed">) => error.result.stderr;
+ * const report = (error: ErrorOf<"command_failed">) => error.outputTail;
  */
 export type ErrorOf<C extends ErrorCode> =
   & BeyondError

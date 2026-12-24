@@ -14,15 +14,14 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { e2e, type TestContext } from "./kit/index.ts";
-import { defaultApp, freshHome, recorder, secret } from "./kit/variables.ts";
+import { freshHome, recorder, secret } from "./kit/variables.ts";
 
 const alone = { sandboxes: 0, exclusive: true };
 
 /** Writes one secret to a group, which needs the key and starts nothing. */
 async function sealSomething(using: Beyond, group: string): Promise<void> {
-  const appId = await defaultApp(using);
-  await using.envGroups.replace(appId, group, { K: secret() });
-  await using.envGroups.delete(appId, group);
+  await using.envGroups.replace(group, { K: secret() });
+  await using.envGroups.delete(group);
 }
 
 /** The key the API serves, and the workspace it names. */

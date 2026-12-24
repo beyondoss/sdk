@@ -1,25 +1,23 @@
 // Use a key without exposing it.
-// Needs STRIPE_KEY, NEW_STRIPE_KEY, OPENAI_KEY and BEYOND_APP_ID.
+// Needs STRIPE_KEY, NEW_STRIPE_KEY and OPENAI_KEY.
 import { beyond, Sandbox } from "@beyond.dev/sdk";
 
 const {
   STRIPE_KEY: stripeKey = "",
   NEW_STRIPE_KEY: newKey = "",
   OPENAI_KEY: openaiKey = "",
-  BEYOND_APP_ID: appId = "",
 } = process.env;
-if (!stripeKey || !newKey || !openaiKey || !appId) {
-  throw new Error("set the four variables above");
+if (!stripeKey || !newKey || !openaiKey) {
+  throw new Error("set the three variables above");
 }
 const stripe = { allowedHosts: ["api.stripe.com"] } as const;
 
 // A secret your whole project shares.
-await beyond.envGroups.replace(appId, "sdk-example", {
+await beyond.envGroups.replace("sdk-example", {
   OPENAI_KEY: { value: openaiKey, allowedHosts: ["api.openai.com"] },
 });
 
 await using sandbox = await Sandbox.create({
-  appId,
   envVars: {
     STRIPE_KEY: { value: stripeKey, ...stripe }, // a secret
     NODE_ENV: { value: "test", secret: false }, // a setting

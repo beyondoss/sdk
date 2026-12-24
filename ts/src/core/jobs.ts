@@ -2,9 +2,9 @@
 // reconnects, with the SDK's errors and checks around it.
 import {
   type Chunk,
-  type CollectOptions,
   ConnectError,
   Job as EngineJob,
+  type JobEnd,
   Jobs as EngineJobs,
   type JobStartOptions,
   type KeepOptions,
@@ -15,12 +15,20 @@ import {
   type SignalName,
   TimeoutError,
   TransportError,
-  type WaitOptions,
 } from "@beyond.dev/execd";
 import { BeyondError } from "../errors.js";
-import type { Job, Jobs, PtyJob, WaitForOutputOptions } from "../jobs.js";
+import type {
+  Collected,
+  CollectOptions,
+  Job,
+  Jobs,
+  JobWaitOptions,
+  PipedJob,
+  PtyJob,
+  WaitForOutputOptions,
+} from "../jobs.js";
 import { engine, fromEngine, translated } from "./engine-errors.js";
-import { failWith } from "./fail.js";
+import { failWith, TAIL_BYTES, tailOf } from "./fail.js";
 import type { Guest } from "./guest.js";
 import { checkCommand, checkOptions, type Keys } from "./options.js";
 
@@ -48,7 +56,8 @@ const outputKeys: Keys<OutputOptions> = {
   signal: true,
 };
 
-const waitKeys: Keys<WaitOptions> = {
+const waitKeys: Keys<JobWaitOptions> = {
+  check: true,
   timeoutMs: true,
   remove: true,
   heartbeatSeconds: true,
@@ -62,6 +71,8 @@ const waitForOutputKeys: Keys<WaitForOutputOptions> = {
 };
 
 const collectKeys: Keys<CollectOptions> = {
+  encoding: true,
+  check: true,
   from: true,
   remove: true,
   heartbeatSeconds: true,
@@ -150,7 +161,36 @@ async function written(job: EngineJob, data: Uint8Array | string) {
   } while (sent < bytes.length);
 }
 
-class JobHandle implements Job {
+/** Whether the job did not succeed. */
+function failed(end: JobEnd): boolean {
+  return end.exitCode !== 0 || end.signal !== null;
+}
+
+function jobFailure(
+  id: string,
+  end: JobEnd,
+  outputTail: string | undefined,
+): BeyondError {
+  const how = end.signal === null
+    ? `exited with code ${end.exitCode}`
+    : `was ended by ${end.signal}`;
+  return failWith("command_failed", `Job ${id} ${how}.`, {
+    exitCode: end.exitCode,
+    signal: end.signal,
+    outputTail,
+    jobId: id,
+    result: undefined,
+  });
+}
+
+function checkFlag(name: string, value: unknown): void {
+  if (value !== undefined && typeof value !== "boolean") {
+    throw new BeyondError("bad_input", `${name} must be true or false.`);
+  }
+}
+
+abstract class JobHandle implements Omit<PipedJob, "terminal"> {
+  abstract readonly terminal: boolean;
   readonly #guest: Guest;
   readonly #job: EngineJob;
   readonly stdin: Job["stdin"];
@@ -214,23 +254,112 @@ class JobHandle implements Job {
     );
   }
 
-  async collect(options: CollectOptions = {}) {
+  collect(
+    options: CollectOptions & { encoding: "utf8" },
+  ): Promise<Collected<string>>;
+  collect(
+    options?: CollectOptions & { encoding?: undefined },
+  ): Promise<Collected>;
+  async collect(
+    options: CollectOptions = {},
+  ): Promise<Collected | Collected<string>> {
     checkOptions("collect()", options, collectKeys);
-    return await engine(
+    const { encoding, check, ...rest } = options;
+    checkFlag("check", check);
+    if (encoding !== undefined && encoding !== "utf8") {
+      throw new BeyondError("bad_input", `encoding must be "utf8".`);
+    }
+    if (encoding === "utf8") {
+      const text = await this.#collectText(rest);
+      if (check === true && failed(text.end)) {
+        const bytes = new TextEncoder().encode(text.output.slice(-TAIL_BYTES));
+        throw jobFailure(this.id, text.end, tailOf(bytes));
+      }
+      return text;
+    }
+    const bytes = await engine(
       this.#guest,
-      options.signal,
-      () => this.#job.collect(options),
+      rest.signal,
+      () => this.#job.collect(rest),
     );
+    if (check === true && failed(bytes.end)) {
+      throw jobFailure(this.id, bytes.end, tailOf(bytes.output));
+    }
+    return bytes;
   }
 
-  async wait(options: WaitOptions = {}) {
+  /**
+   * From the text reader, which decodes each stream by itself: a character
+   * split in two, with the other stream's output between, stays whole.
+   */
+  async #collectText(
+    options: Omit<CollectOptions, "encoding" | "check">,
+  ): Promise<Collected<string>> {
+    const { remove, from, ...ending } = options;
+    const reading = from === undefined ? ending : { ...ending, from };
+    let output = "";
+    let stdout = "";
+    let stderr = "";
+    let dropped = 0;
+    for await (const chunk of this.output({ ...reading, encoding: "utf8" })) {
+      output += chunk.data;
+      if (chunk.stream === "stderr") stderr += chunk.data;
+      else stdout += chunk.data;
+      dropped += chunk.dropped;
+    }
+    const end = await engine(
+      this.#guest,
+      ending.signal,
+      () => this.#job.wait({ ...ending, ...(remove ? { remove } : {}) }),
+    );
+    return { end, output, stdout, stderr, dropped };
+  }
+
+  async wait(options: JobWaitOptions = {}) {
     checkOptions("wait()", options, waitKeys);
-    return await waiting(
+    const { check, remove, ...rest } = options;
+    checkFlag("check", check);
+    // Checking reads the output afterwards, so the job is removed after that.
+    const asked = check === true || remove === undefined
+      ? rest
+      : { ...rest, remove };
+    const end = await waiting(
       this.#guest,
       options,
       `job ${this.id} to end`,
-      () => this.#job.wait(options),
+      () => this.#job.wait(asked),
     );
+    if (check !== true) return end;
+    const failure = failed(end)
+      ? jobFailure(this.id, end, await this.#tail(options.signal))
+      : undefined;
+    if (remove === true) await this.remove();
+    if (failure !== undefined) throw failure;
+    return end;
+  }
+
+  /**
+   * The end of an ended job's output, or nothing when it cannot be read: the
+   * job's failure is what matters then. It moves no handle of the caller's.
+   */
+  async #tail(signal: AbortSignal | undefined): Promise<string | undefined> {
+    try {
+      const { outputStart, outputEnd } = await this.#job.info();
+      const reader = await new EngineJobs(this.#guest.transport, this.scope)
+        .resume(this.#job.cursor);
+      const bytes: number[] = [];
+      const from = Math.max(outputStart, outputEnd - TAIL_BYTES);
+      for await (
+        const chunk of reader.output({
+          from,
+          ...(signal === undefined ? {} : { signal }),
+        })
+      ) bytes.push(...chunk.data);
+      return tailOf(Uint8Array.from(bytes));
+    } catch {
+      signal?.throwIfAborted();
+      return undefined;
+    }
   }
 
   async waitForOutput(
@@ -292,7 +421,12 @@ class JobHandle implements Job {
   }
 }
 
+class PipedJobHandle extends JobHandle implements PipedJob {
+  readonly terminal = false;
+}
+
 class PtyJobHandle extends JobHandle implements PtyJob {
+  readonly terminal = true;
   readonly resize: PtyJob["resize"];
 
   constructor(guest: Guest, job: EnginePtyJob) {
@@ -305,7 +439,7 @@ class PtyJobHandle extends JobHandle implements PtyJob {
 function handleFor(guest: Guest, job: EngineJob): Job {
   return job instanceof EnginePtyJob
     ? new PtyJobHandle(guest, job)
-    : new JobHandle(guest, job);
+    : new PipedJobHandle(guest, job);
 }
 
 /** The jobs of one scope of one sandbox. */
@@ -321,7 +455,12 @@ export function jobsOf(guest: Guest, scope?: string): Jobs {
   function start(
     command: string,
     args?: readonly string[],
-    options?: JobStartOptions,
+    options?: JobStartOptions & { pty?: never },
+  ): Promise<PipedJob>;
+  function start(
+    command: string,
+    args?: readonly string[],
+    options?: JobStartOptions | PtyStartOptions,
   ): Promise<Job>;
   async function start(
     command: string,

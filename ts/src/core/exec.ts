@@ -10,7 +10,7 @@ import {
 import { BeyondError } from "../errors.js";
 import type { ExecOptions, ExecResult } from "../exec.js";
 import { doorError, fromEngine } from "./engine-errors.js";
-import { failWith } from "./fail.js";
+import { failWith, tailOf } from "./fail.js";
 import type { Guest } from "./guest.js";
 import { callKeys, checkCommand, checkOptions, type Keys } from "./options.js";
 import { duration } from "./time.js";
@@ -128,7 +128,17 @@ export async function exec(
     throw failWith(
       "command_failed",
       `${command} exited with code ${result.exitCode}.`,
-      { result },
+      {
+        exitCode: result.exitCode,
+        signal: null,
+        outputTail: tailOf(
+          result.stderrBytes.length > 0
+            ? result.stderrBytes
+            : result.stdoutBytes,
+        ),
+        result,
+        jobId: undefined,
+      },
     );
   }
   return result;

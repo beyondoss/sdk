@@ -14,8 +14,9 @@ await first.jobs.start("sh", ["-c", "sleep 5; echo imported 1200 rows"], {
 // never deleted for you.
 const sandbox = await Sandbox.connect(first.id);
 const job = await sandbox.jobs.get("import");
-const { stdout, end } = await job.collect(); // waits if it is still running
-console.log(end.status, new TextDecoder().decode(stdout));
+// Waits if it is still running.
+const { stdout, end } = await job.collect({ encoding: "utf8" });
+console.log(end.status, stdout);
 
 // Lost the ID? Find it by label.
 for await (const found of Sandbox.list({ labels: { task: "import" } })) {

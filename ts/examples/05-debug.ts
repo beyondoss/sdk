@@ -12,7 +12,7 @@ try {
   );
 } catch (error) {
   if (!isBeyondError(error, "command_failed")) throw error;
-  console.error(error.result.exitCode, error.result.stderr);
+  console.error(error.exitCode, error.outputTail);
 }
 
 // A background job's output is logged, and JSON lines can be searched.

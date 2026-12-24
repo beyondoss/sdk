@@ -27,6 +27,10 @@ beyond.api = every other operation          Snapshot, Template, Build = same pat
 | `timeoutMs` on a command throws, though exit codes don't                     | The limit is yours, so hitting it is not the program's result                                         |
 | `files.read` gives text, `readBytes` bytes (the engine's `read` gives bytes) | Matches `stdout` and `stdoutBytes`                                                                    |
 | `files.list` shows everything, `files.search` skips ignored files            | A folder listing with files missing is wrong; a search of `node_modules` is noise. Both take `ignore` |
+| Listed and found paths include the folder asked for                          | They go straight back into `read`                                                                     |
+| `files.stat` has an `etag` only with `etag: true`                            | It hashes the whole file                                                                              |
+| Env groups take `appId` as an option                                         | As `create`: the default project when none is named                                                   |
+| `command_failed` has `result` or `jobId`, one code for both                  | A command and a job fail the same way; `exitCode`, `signal` and `outputTail` are on both              |
 | `exec` reports `killed`, the API says `background`                           | The processes are dead by the time you read it                                                        |
 | One `BeyondError` with a `code`, not a class per error                       | `isBeyondError(e, code)` narrows to that code's fields. Codes are the API's and the sandbox's own     |
 | Unknown values are `status: "unknown"` plus `apiStatus`                      | A `string & {}` member would stop unions narrowing                                                    |
@@ -96,7 +100,7 @@ code on create, fork and group writes, where the API puts it at the start of the
 | GET /logs; POST /logs/aggregations (platform)                           | `S.storedLogs`, `beyond.logs.search`, `count`                                                                |
 | GET /metrics, /env-events, /instance-events                             | `S.metrics`, `beyond.envEvents.list`, `S.events`                                                             |
 | guest POST /exec                                                        | `S.exec`, `shell`, `stream`                                                                                  |
-| guest POST, GET /jobs; GET, PATCH /jobs/{id}                            | `S.jobs.start`, `list`, `get`, `resume`; `j.info`, `keep`, `resize`, `markSeen`                              |
+| guest POST, GET /jobs; GET, PATCH /jobs/{id}                            | `S.jobs.start`, `list`, `get`, `resume`; `j.info`, `keep`, `markSeen`; `resize` when `j.terminal`            |
 | guest DELETE /jobs, /jobs/{id}; POST stop, signal, stdin; GET output    | `S.jobs.wipe`, `j.remove`, `j.kill`, `j.signal`, `j.stdin`, `j.output`/`collect`/`wait`                      |
 | guest GET, PUT, DELETE /files; GET stat, list, search; GET, PUT archive | `S.files.read`/`readBytes`/`readStream`, `write`, `delete`, `stat`, `list`, `search`; `S.download`, `upload` |
 | guest GET /logs, /logs/fields; POST /logs/aggregations                  | `S.logs`, `logFields`, `countLogs`                                                                           |

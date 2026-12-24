@@ -145,10 +145,12 @@ e2e("a hostile path names exactly that file", async (t) => {
   const listed = await files.list("/tmp/hostile");
   assert.deepEqual(
     listed.entries.map((e) => e.path).toSorted(),
-    names.toSorted(),
+    names.map((name) => `/tmp/hostile/${name}`).toSorted(),
   );
   const found = await files.search("lines", { path: "/tmp/hostile" });
-  assert.deepEqual(found.matches.map((m) => m.path), ["two\nlines"]);
+  assert.deepEqual(found.matches.map((m) => m.path), [
+    "/tmp/hostile/two\nlines",
+  ]);
   for (const name of names) await files.delete(`/tmp/hostile/${name}`);
   assert.equal(await output(sandbox, "ls -A /tmp/hostile | wc -l"), "0");
   assert.equal((await inside(sandbox, "test -e pwned")).exitCode, 1);
@@ -166,7 +168,7 @@ e2e("a write never overwrites someone else's change", async (t) => {
     files.write(path, "clobber", { createOnly: true }),
     is("precondition_failed"),
   );
-  const seen = await files.stat(path);
+  const seen = await files.stat(path, { etag: true });
   assert.ok(seen !== null && seen.etag !== "");
   assert.equal(seen.etag, first.etag);
   assert.ok(Math.abs(seen.modifiedAt.getTime() - Date.now()) < 5 * 60_000);
@@ -371,7 +373,10 @@ e2e("a long list or search says it was cut", async (t) => {
   assert.equal(all.skippedUnreadable, 0);
   const names = all.entries.map((e) => e.path);
   for (const name of [".git", ".gitignore", "f1", "hidden"]) {
-    assert.ok(names.includes(name), `${name} is not in ${names.join()}`);
+    assert.ok(
+      names.includes(`/tmp/cut/${name}`),
+      `${name} is not in ${names.join()}`,
+    );
   }
   const short = await files.list("/tmp/cut", { limit: 2 });
   assert.equal(short.entries.length, 2);
@@ -379,12 +384,15 @@ e2e("a long list or search says it was cut", async (t) => {
   const some = await files.list("/tmp/cut", { ignore: true });
   assert.deepEqual(
     some.entries.map((e) => e.path),
-    [".gitignore", "f1", "f2", "f3", "f4"],
+    [".gitignore", "f1", "f2", "f3", "f4"].map((n) => `/tmp/cut/${n}`),
   );
   const found = await files.search("needle", { path: "/tmp/cut" });
   assert.equal(found.truncated, false);
   assert.equal(found.skippedUnreadable, 0);
-  assert.deepEqual(found.matches.map((m) => m.path), ["f1", "f2", "f3", "f4"]);
+  assert.deepEqual(
+    found.matches.map((m) => m.path),
+    ["f1", "f2", "f3", "f4"].map((n) => `/tmp/cut/${n}`),
+  );
   const first = await files.search("NEEDLE", {
     path: "/tmp/cut",
     ignoreCase: true,
@@ -397,7 +405,7 @@ e2e("a long list or search says it was cut", async (t) => {
     ignore: false,
     literal: true,
   });
-  assert.ok(every.matches.some((m) => m.path === "hidden"));
+  assert.ok(every.matches.some((m) => m.path === "/tmp/cut/hidden"));
 });
 
 e2e("a search counts what it could not read", async (t) => {
@@ -639,4 +647,62 @@ e2e("a mistake sends nothing, and an abort throws its reason", async (t) => {
   await assert.rejects(async () => {
     while (!(await reader.read()).done);
   }, (e) => e === reason);
+});
+
+e2e("paths found are paths read opens as they are", async (t) => {
+  const sandbox = await t.sandbox();
+  const { files } = sandbox;
+  await files.write("/tmp/found/sub/a.txt", "needle");
+  // A folder that holds an entry of its own name, searched by a relative path.
+  await sandbox.shell("mkdir -p same && echo needle > same/same", {
+    check: true,
+  });
+  await sandbox.shell("mkdir -p rel/sub && echo needle > rel/sub/b.txt", {
+    check: true,
+  });
+  const paths = [
+    "/tmp/found",
+    "/tmp/found/",
+    "/tmp/found/sub/a.txt",
+    "rel",
+    "rel/sub/b.txt",
+    "./rel",
+    ".",
+    "same",
+  ];
+  for (const path of paths) {
+    const { matches } = await files.search("needle", { path });
+    assert.ok(matches.length > 0, `nothing found in ${path}`);
+    for (const match of matches) {
+      assert.match(await files.read(match.path), /needle/, path);
+    }
+  }
+  for (const path of ["/tmp/found", "/tmp/found/", "rel", "./rel", "."]) {
+    const { entries } = await files.list(path, { depth: 3 });
+    const found = entries.filter((e) => e.kind === "file");
+    assert.ok(found.length > 0, `no file listed in ${path}`);
+    for (const entry of found) {
+      assert.equal(
+        (await files.stat(entry.path))?.kind,
+        "file",
+        `${path}: ${entry.path}`,
+      );
+    }
+  }
+});
+
+e2e("stat has an etag only when asked, and write always", async (t) => {
+  const { files } = await t.sandbox();
+  const written = await files.write("/tmp/tagged", "one");
+  const plain = await files.stat("/tmp/tagged");
+  const asked = await files.stat("/tmp/tagged", { etag: true });
+  assert.ok(plain && asked);
+  assert.ok(!("etag" in plain), "an etag nobody asked for");
+  assert.equal(asked.etag, written.etag);
+  await files.write("/tmp/tagged", "two", { ifUnchanged: asked.etag });
+  await assert.rejects(
+    files.write("/tmp/tagged", "three", { ifUnchanged: asked.etag }),
+    (e) => isBeyondError(e, "precondition_failed"),
+  );
+  assert.equal(await files.read("/tmp/tagged"), "two");
 });

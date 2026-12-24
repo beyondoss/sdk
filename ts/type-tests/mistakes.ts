@@ -5,6 +5,7 @@ import {
   beyond,
   type EnvVar,
   isBeyondError,
+  type Job,
   type LogEntry,
   Sandbox,
   type SandboxState,
@@ -174,5 +175,39 @@ export const q = beyond.limits.increase("max_live_sandboxes");
 export const q2 = beyond.limits.increase("max_live_sandboxes", {
   idempotencyKey: "a",
 });
+
+// mistake: resize-a-job-that-may-have-no-terminal
+// expect: TS2339 Property 'resize' does not exist on type 'Job'
+export async function r(job: Job): Promise<void> {
+  await job.resize(80, 24);
+}
+// The fix compiles:
+export async function r2(job: Job): Promise<void> {
+  if (job.terminal) await job.resize(80, 24);
+}
+
+// mistake: etag-that-was-not-asked-for
+// expect: TS2339 Property 'etag' does not exist on type 'FileStat'
+export async function s2(): Promise<void> {
+  const seen = await sandbox.files.stat("a");
+  if (seen) await sandbox.files.write("a", "", { ifUnchanged: seen.etag });
+}
+// The fix compiles:
+export async function s3(): Promise<void> {
+  const seen = await sandbox.files.stat("a", { etag: true });
+  if (seen) await sandbox.files.write("a", "", { ifUnchanged: seen.etag });
+}
+
+// mistake: env-group-project-first
+// expect: TS2559 Type '"g"' has no properties in common with type 'EnvGroupOptions'
+export const u = beyond.envGroups.get("app", "g");
+// The fix compiles:
+export const u2 = beyond.envGroups.get("g", { appId: "app" });
+
+// mistake: collected-text-taken-as-bytes
+// expect: TS2322 Type 'string' is not assignable to type 'Uint8Array
+export async function v(job: Job): Promise<Uint8Array> {
+  return (await job.collect({ encoding: "utf8" })).stdout;
+}
 
 // end

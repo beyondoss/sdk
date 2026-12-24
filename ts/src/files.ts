@@ -15,10 +15,20 @@ export interface FileStat {
   /** Octal permission bits, such as `"0644"`. */
   readonly mode: string;
   readonly modifiedAt: Date;
-  /** Changes on every write, even of the same bytes. Pass to `write` as `ifUnchanged`. */
-  readonly etag: string;
   readonly writable: boolean;
   readonly symlink?: string;
+}
+
+/**
+ * A `FileStat` with the file's ETag: what `write` answers, and `stat` when
+ * asked.
+ *
+ * @example
+ * const stat = await sandbox.files.stat("a.txt", { etag: true });
+ */
+export interface TaggedFileStat extends FileStat {
+  /** Changes on every write, even of the same bytes. Pass to `write` as `ifUnchanged`. */
+  readonly etag: string;
 }
 
 /**
@@ -37,7 +47,7 @@ export interface ReadFileOptions extends CallOptions {
  * `precondition_failed` is thrown and nothing is written.
  *
  * @example
- * const before = await sandbox.files.stat("config.json");
+ * const before = await sandbox.files.stat("config.json", { etag: true });
  * if (before) await sandbox.files.write("config.json", "{}", { ifUnchanged: before.etag });
  */
 export type WriteFileOptions =
@@ -64,7 +74,10 @@ export type Truncation =
  * const folders = listing.entries.filter((e) => e.kind === "directory");
  */
 export interface FileEntry {
-  /** Relative to the folder listed. */
+  /**
+   * The folder you listed joined with the entry's name under it: pass it back to
+   * `read` as it is.
+   */
   readonly path: string;
   readonly kind: "file" | "directory" | "other";
   readonly size: number;
@@ -128,7 +141,10 @@ export interface SearchFilesOptions extends CallOptions {
  * for (const m of result.matches) console.log(`${m.path}:${m.line}`);
  */
 export interface SearchLine {
-  /** Relative to the folder searched. */
+  /**
+   * The folder you searched joined with the file's path under it, or the file
+   * you searched: pass it back to `read` as it is.
+   */
   readonly path: string;
   readonly line: number;
   readonly text: string;
@@ -194,12 +210,20 @@ export interface Files {
     path: string,
     data: string | Uint8Array | ReadableStream<Uint8Array>,
     options?: WriteFileOptions,
-  ): Promise<FileStat>;
+  ): Promise<TaggedFileStat>;
   /**
-   * `null` when the path does not exist. The `etag` is a hash of the whole
-   * file, so this takes as long as the file is big: about 600 ms for 1 GB.
+   * `null` when the path does not exist. `etag: true` adds the `etag`, a hash of
+   * the whole file, so that call takes as long as the file is big: about 570 ms
+   * for 1 GB, against 15 ms without it.
    */
-  stat(path: string, options?: CallOptions): Promise<FileStat | null>;
+  stat(
+    path: string,
+    options: CallOptions & { etag: true },
+  ): Promise<TaggedFileStat | null>;
+  stat(
+    path: string,
+    options?: CallOptions & { etag?: boolean | undefined },
+  ): Promise<FileStat | null>;
   /** A folder's entries. */
   list(path: string, options?: ListFilesOptions): Promise<FileListing>;
   /** Search inside files. */

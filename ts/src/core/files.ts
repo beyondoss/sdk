@@ -20,6 +20,7 @@ import type {
   ListFilesOptions,
   ReadFileOptions,
   SearchFilesOptions,
+  TaggedFileStat,
   Transfer,
   WriteFileOptions,
 } from "../files.js";
@@ -101,15 +102,15 @@ function transportFor(guest: Guest, signal: AbortSignal | undefined) {
     : guest.open(signal);
 }
 
-/**
- * The one place that says what a `FileStat` costs: it always has an `etag`,
- * which the sandbox makes by hashing the whole file.
- */
-const WITH_ETAG = { etag: true } as const;
+type StatOptions = CallOptions & { etag?: boolean | undefined };
+
+const statKeys: Keys<StatOptions> = { ...callKeys, etag: true };
 
 type EngineStat = Awaited<ReturnType<EngineFiles["write"]>>;
 
-function fileStat(found: EngineStat): FileStat {
+function fileStat<T extends Pick<EngineStat, "mtime">>(
+  found: T,
+): Omit<T, "mtime"> & { modifiedAt: Date } {
   const { mtime, ...rest } = found;
   const modifiedAt = new Date(mtime);
   if (Number.isNaN(modifiedAt.getTime())) {
@@ -245,7 +246,7 @@ async function write(
   path: string,
   data: string | Uint8Array | ReadableStream<Uint8Array>,
   options: WriteFileOptions,
-): Promise<FileStat> {
+): Promise<TaggedFileStat> {
   checkOptions("files.write()", options, writeKeys);
   checkPath("path", path);
   const { ifUnchanged, createOnly, signal } = options;
@@ -298,21 +299,55 @@ async function write(
   }
 }
 
-async function stat(
+function statOf(guest: Guest): Files["stat"] {
+  function stat(
+    path: string,
+    options: CallOptions & { etag: true },
+  ): Promise<TaggedFileStat | null>;
+  function stat(
+    path: string,
+    options?: StatOptions,
+  ): Promise<FileStat | null>;
+  async function stat(
+    path: string,
+    options: StatOptions = {},
+  ): Promise<FileStat | null> {
+    checkOptions("files.stat()", options, statKeys);
+    checkPath("path", path);
+    const { etag, signal } = options;
+    checkFlag("etag", etag);
+    const files = open(guest, signal);
+    const found = await engine(
+      guest,
+      signal,
+      () => etag === true ? files.stat(path, { etag: true }) : files.stat(path),
+    );
+    return found === null ? null : fileStat(found);
+  }
+  return stat;
+}
+
+/** `found`, under the folder that was asked for. */
+function under(folder: string, found: string): string {
+  if (folder === "." || folder === "./") return found;
+  return `${folder.replace(/\/+$/, "")}/${found}`;
+}
+
+/**
+ * The search's paths as `read` opens them. A searched file is answered as it
+ * was given; a folder can hold an entry of its own name, so then it is asked.
+ */
+async function searched<T extends { readonly path: string }>(
   guest: Guest,
-  path: string,
-  options: CallOptions,
-): Promise<FileStat | null> {
-  checkOptions("files.stat()", options, callKeys);
-  checkPath("path", path);
-  const { signal } = options;
-  const files = open(guest, signal);
-  const found = await engine(
-    guest,
-    signal,
-    () => files.stat(path, WITH_ETAG),
+  asked: string,
+  matches: readonly T[],
+  signal: AbortSignal | undefined,
+): Promise<T[]> {
+  const isFile = matches.some((match) => match.path === asked)
+    && (await statOf(guest)(asked, { signal }))?.kind !== "directory";
+  return matches.map((match) =>
+    isFile ? match : { ...match, path: under(asked, match.path) }
   );
-  return found === null ? null : fileStat(found);
 }
 
 export function filesOf(guest: Guest): Files {
@@ -331,9 +366,7 @@ export function filesOf(guest: Guest): Files {
     async write(path, data, options = {}) {
       return await write(guest, path, data, options);
     },
-    async stat(path, options = {}) {
-      return await stat(guest, path, options);
-    },
+    stat: statOf(guest),
     async list(path, options = {}) {
       checkOptions("files.list()", options, listKeys);
       checkPath("path", path);
@@ -343,7 +376,18 @@ export function filesOf(guest: Guest): Files {
       checkCount("limit", query.limit);
       checkFlag("ignore", query.ignore);
       const files = open(guest, signal);
-      return await engine(guest, signal, () => files.list(path, query));
+      const listing = await engine(
+        guest,
+        signal,
+        () => files.list(path, query),
+      );
+      return {
+        ...listing,
+        entries: listing.entries.map((entry) => ({
+          ...entry,
+          path: under(path, entry.path),
+        })),
+      };
     },
     async search(pattern, options) {
       checkOptions("files.search()", options, searchKeys);
@@ -358,11 +402,15 @@ export function filesOf(guest: Guest): Files {
       checkCount("after", query.after);
       checkCount("limit", query.limit);
       const files = open(guest, signal);
-      return await engine(
+      const result = await engine(
         guest,
         signal,
         () => files.search({ ...query, pattern }),
       );
+      return {
+        ...result,
+        matches: await searched(guest, query.path, result.matches, signal),
+      };
     },
     async delete(path, options = {}) {
       checkOptions("files.delete()", options, deleteKeys);

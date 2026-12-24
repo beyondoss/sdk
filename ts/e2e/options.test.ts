@@ -110,22 +110,22 @@ const client: readonly (readonly [
   [
     "envGroups.list",
     "x",
-    (b) => call(b.envGroups, "list", missing, { x: 1 }),
+    (b) => call(b.envGroups, "list", { x: 1 }),
   ],
   [
     "envGroups.get",
     "x",
-    (b) => call(b.envGroups, "get", missing, "g", { x: 1 }),
+    (b) => call(b.envGroups, "get", "g", { x: 1 }),
   ],
   [
     "envGroups.replace",
     "x",
-    (b) => call(b.envGroups, "replace", missing, "g", {}, { x: 1 }),
+    (b) => call(b.envGroups, "replace", "g", {}, { x: 1 }),
   ],
   [
     "envGroups.setAll",
     "x",
-    (b) => call(b.envGroups, "setAll", missing, "g", {}, { x: 1 }),
+    (b) => call(b.envGroups, "setAll", "g", {}, { x: 1 }),
   ],
   [
     "envGroups.set",
@@ -134,7 +134,6 @@ const client: readonly (readonly [
       call(
         b.envGroups,
         "set",
-        missing,
         "g",
         "A",
         { value: "1", secret: false },
@@ -144,12 +143,12 @@ const client: readonly (readonly [
   [
     "envGroups.unset",
     "x",
-    (b) => call(b.envGroups, "unset", missing, "g", "A", { x: 1 }),
+    (b) => call(b.envGroups, "unset", "g", "A", { x: 1 }),
   ],
   [
     "envGroups.delete",
     "x",
-    (b) => call(b.envGroups, "delete", missing, "g", { x: 1 }),
+    (b) => call(b.envGroups, "delete", "g", { x: 1 }),
   ],
 ];
 

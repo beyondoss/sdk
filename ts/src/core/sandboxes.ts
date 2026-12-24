@@ -10,7 +10,7 @@ import type {
 } from "../sandbox.js";
 import { Cancel } from "./cancel.js";
 import type { Core } from "./core.js";
-import { planVars } from "./env-rules.js";
+import { type Plan, planVars } from "./env-rules.js";
 import {
   firstGeneration,
   refuseSecretRefs,
@@ -102,6 +102,15 @@ function bodyOf(
   });
 }
 
+/** Whether a variable is taken from a shared group, or built from one. */
+function namesGroup(plan: Plan): boolean {
+  return [...plan.values()].some((planned) =>
+    planned.kind === "from"
+    || (planned.kind === "setting"
+      && planned.refs.some((ref) => ref.startsWith("groups.")))
+  );
+}
+
 async function create(
   core: Core,
   options: CreateSandboxOptions,
@@ -131,9 +140,14 @@ async function create(
     `start of sandbox ${name}`,
     known,
     async (signal, request) => {
+      // The API looks a group up only in a project the create names.
+      const appId = options.appId
+        ?? (plan !== undefined && namesGroup(plan)
+          ? await core.defaultApp(signal)
+          : undefined);
       if (plan !== undefined) {
         await refuseSecretRefs(core, plan, {
-          appId: options.appId,
+          appId,
           secretNamed: () => false,
         }, signal);
       }
@@ -149,7 +163,7 @@ async function create(
           () =>
             core.api.POST("/v1/sandboxes", {
               params: { header: { "Idempotency-Key": key } },
-              body: bodyOf(options, name, envVars),
+              body: bodyOf({ ...options, appId }, name, envVars),
               signal: request,
             }),
           wire.sandbox,

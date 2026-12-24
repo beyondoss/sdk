@@ -18,7 +18,7 @@ const bytes = await files.readBytes("/workspace/app/config.json"); // Uint8Array
 console.log(text, bytes.length);
 
 // Don't overwrite a change someone made since you looked.
-const seen = await files.stat("/workspace/app/config.json");
+const seen = await files.stat("/workspace/app/config.json", { etag: true });
 if (seen !== null) {
   await files.write("/workspace/app/config.json", "{}", {
     ifUnchanged: seen.etag,
@@ -29,6 +29,7 @@ if (seen !== null) {
 await sandbox.upload(local, "/workspace/site");
 
 const found = await files.search("TODO", { path: "/workspace", literal: true });
+// Each path can be passed straight back to `files.read`.
 for (const match of found.matches) {
   console.log(`${match.path}:${match.line} ${match.text}`);
 }

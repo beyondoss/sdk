@@ -68,7 +68,7 @@ async function* apps() {
   } while (after !== undefined);
 }
 for await (const app of apps()) {
-  for (const group of await beyond.envGroups.list(app.id)) {
+  for (const group of await beyond.envGroups.list({ appId: app.id })) {
     if (stale(group.name)) {
       await remove(
         `group ${group.name}`,
