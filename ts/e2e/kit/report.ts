@@ -5,7 +5,7 @@ export interface TestRecord {
   readonly file: string;
   readonly result: "pass" | "fail";
   readonly ms: number;
-  /** `METHOD /path` of every call the API answered. */
+  /** `METHOD /path` of every call answered; a sandbox's start with `guest `. */
   readonly calls: readonly string[];
 }
 

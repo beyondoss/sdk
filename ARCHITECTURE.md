@@ -12,8 +12,10 @@ specs/coverage.json ─┴─> scripts/coverage.mts (fails when a spec has somet
 ## Specs and generated types
 
 - `specs/platform.json` is the document served at `/openapi.json` by the Beyond
-  API. `specs/guest.json` is the document of execd, the engine inside a sandbox.
-  Both are byte copies.
+  API. `specs/guest.json` is the one it serves at `/sandbox/openapi.json`: the
+  operations inside a sandbox, as Beyond offers them. It is not execd's own
+  document, which differs in its security, title and servers, and has health
+  routes. Both are byte copies.
 - `generate:types` writes `platform.ts`, `guest.ts`, `names.ts` and
   `guest-errors.ts`. The same
   input gives the same bytes, and `check:ts` fails on any difference.
@@ -347,8 +349,12 @@ label, and a template or group without a name that `e2e:sweep` can find: its
 name carries the run and the time. The snapshot under a template is found by the
 template's name, so a test cannot take a snapshot without one.
 
-"The SDK has a method for it" means the operation is handled by name in
-`specs/coverage.json` and its path is written in `ts/src/core/`.
+A full run fails when an operation the SDK sends was never called: each one
+`specs/coverage.json` lists fields for, the sandbox's included.
+
+`check:ts` also compiles every `@example` of the public types
+(`scripts/examples-check.mts`), with the names an example takes from around it
+declared once.
 
 ## Checks
 

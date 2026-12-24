@@ -1,22 +1,28 @@
-// Which operations real test traffic reached. "The SDK has a method for it" is
-// read from specs/coverage.json (it is handled by name) and from the SDK's own
-// source (its path is written there), never from a list someone keeps.
-import { globSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { methodsOf, operations } from "./coverage.mts";
+// Which operations real test traffic reached. What the SDK must have reached is
+// read from specs/coverage.json, never from a list someone keeps.
+import { handled, operations } from "./coverage.mts";
 
-const root = resolve(import.meta.dirname, "..");
 const specs = ["platform", "guest"] as const;
+type Spec = (typeof specs)[number];
 
-/** `GET /v1/sandboxes/{sandbox_id}` for `GET /v1/sandboxes/abc`. */
+/** Both documents have a `/v1/logs`, so a sandbox's operations say so. */
+const named = (spec: Spec, name: string) =>
+  spec === "guest" ? `guest ${name}` : name;
+
+/**
+ * `GET /v1/sandboxes/{sandbox_id}` for `GET /v1/sandboxes/abc`. A call to a
+ * sandbox starts with `guest `.
+ */
 export function operationsCalled(calls: readonly string[]): string[] {
-  const templates = specs.flatMap((spec) => [
-    ...operations(`specs/${spec}.json`).keys(),
-  ]).map((name) => ({
-    name,
-    holes: name.split("{").length,
-    pattern: new RegExp(`^${name.replaceAll(/\{\w+\}/g, "[^/]+")}$`),
-  }))
+  const templates = specs.flatMap((spec) =>
+    [...operations(`specs/${spec}.json`).keys()].map((name) => ({
+      name: named(spec, name),
+      holes: name.split("{").length,
+      pattern: new RegExp(
+        `^${named(spec, name).replaceAll(/\{\w+\}/g, "[^/]+")}$`,
+      ),
+    }))
+  )
     // A path written out in full wins over one with a hole in it.
     .toSorted((a, b) => a.holes - b.holes);
   const found = calls.map((call) =>
@@ -29,20 +35,14 @@ export function operationsCalled(calls: readonly string[]): string[] {
 export function coverageGaps(
   called: ReadonlySet<string>,
 ): { uncalled: string[]; required: string[] } {
-  const source = globSync("ts/src/core/**/*.ts", { cwd: root })
-    .map((file) => readFileSync(join(root, file), "utf8"))
-    .join("\n");
   const uncalled: string[] = [];
   const required: string[] = [];
   for (const spec of specs) {
-    const methods = methodsOf(spec);
+    const ours = handled(spec);
     for (const name of operations(`specs/${spec}.json`).keys()) {
-      if (called.has(name)) continue;
-      uncalled.push(name);
-      const path = name.slice(name.indexOf(" ") + 1);
-      if (methods.has(name) && source.includes(`"${path}"`)) {
-        required.push(name);
-      }
+      if (called.has(named(spec, name))) continue;
+      uncalled.push(named(spec, name));
+      if (ours.has(name)) required.push(named(spec, name));
     }
   }
   return { uncalled, required };

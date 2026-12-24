@@ -24,6 +24,8 @@ interface Call {
   readonly key: string;
   readonly body: object;
   readonly signal: AbortSignal | undefined;
+  /** To a sandbox, which is never sent the API key. */
+  readonly guest: boolean;
 }
 
 export function field(value: unknown, name: string): unknown {
@@ -54,13 +56,17 @@ function callOf(
     key: new Headers(init?.headers).get("idempotency-key") ?? "",
     body: typeof body === "object" && body !== null ? body : {},
     signal: init?.signal ?? undefined,
+    guest: !new Headers(init?.headers).has("x-api-key"),
   };
 }
 
 export class Ledger {
   /** Every request of this test, as `METHOD /path`. */
   readonly requests: string[] = [];
-  /** The ones the API answered, redirects aside: what coverage counts. */
+  /**
+   * The ones answered, redirects aside: what coverage counts. A call to a
+   * sandbox starts with `guest `.
+   */
   readonly answered: string[] = [];
   /** Rules the test broke. It fails even if it swallowed the error. */
   readonly broken: string[] = [];
@@ -121,7 +127,8 @@ export class Ledger {
       }
       if (response.status >= 500) this.#maybeLost(call);
       if (response.status < 300 || response.status >= 400) {
-        this.answered.push(`${call.method} ${call.path}`);
+        const where = call.guest ? "guest " : "";
+        this.answered.push(`${where}${call.method} ${call.path}`);
       }
       await this.#after(call, response);
       return response;

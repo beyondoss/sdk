@@ -125,12 +125,17 @@ export function operations(path: string): Map<string, Operation> {
   return found;
 }
 
-/** The operations of one spec that have a handwritten method. */
-export function methodsOf(spec: "platform" | "guest"): Set<string> {
+/**
+ * The operations of one spec the SDK itself sends: those with their fields
+ * listed. The rest are reached through `beyond.api` or left out.
+ */
+export function handled(spec: "platform" | "guest"): Set<string> {
   const listed = object(read("specs/coverage.json")[spec]);
   return new Set(
     Object.entries(listed)
-      .filter(([, entry]) => typeof object(entry)["name"] === "string")
+      .filter(([, entry]) =>
+        typeof entry === "object" && object(entry)["leftOut"] === undefined
+      )
       .map(([name]) => name),
   );
 }

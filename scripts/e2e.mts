@@ -109,7 +109,7 @@ stream.on("end", () => {
   );
   if (gaps.required.length > 0) {
     console.log(
-      `\nThe SDK has a method for these and no test called it:\n  ${
+      `\nThe SDK sends these and no test called them:\n  ${
         gaps.required.join("\n  ")
       }`,
     );
