@@ -23,7 +23,7 @@ type Loose<T> = T extends string ? string
   : T extends object ? { [K in keyof T]: Loose<T[K]> }
   : T;
 
-type Detail = Loose<Omit<api.GetSandboxResponse, "exec_url">>;
+type Detail = Loose<api.GetSandboxResponse>;
 export type WireSandbox = Detail;
 type Outbound = NonNullable<Detail["outbound"]>;
 
@@ -48,6 +48,7 @@ export const sandbox: Check<WireSandbox> = object<Detail>({
   error_message: optional(str),
   pending_action: optional(str),
   action_timed_out: optional(bool),
+  exec_url: optional(str),
   preview_url: optional(str),
   port_urls: optional(map(str)),
   traffic_access_token: optional(str),

@@ -184,6 +184,23 @@ export class Http {
     return this.#tenantId;
   }
 
+  /**
+   * One request to a sandbox's own address. It carries no API key: only what
+   * `init` says. A redirect is the answer, never followed.
+   */
+  async direct(url: URL, init: RequestInit): Promise<Response> {
+    const method = init.method ?? "GET";
+    this.#onRequest?.({ method, url: url.href });
+    const response = await this.#fetch(url, { ...init, redirect: "manual" });
+    this.#onResponse?.({
+      method,
+      url: url.href,
+      status: response.status,
+      requestId: response.headers.get("x-request-id") ?? undefined,
+    });
+    return response;
+  }
+
   /** The parsed body of a 2xx answer, or a thrown BeyondError. */
   async send(request: HttpRequest): Promise<unknown> {
     const url = this.#url(request);

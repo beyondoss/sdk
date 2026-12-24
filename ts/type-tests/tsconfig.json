@@ -1,5 +1,9 @@
 {
   "extends": "../tsconfig.json",
-  "include": ["mistakes.ts", "../src/core/webcrypto.d.ts"],
+  "include": [
+    "mistakes.ts",
+    "../src/core/webcrypto.d.ts",
+    "../src/core/engine-globals.d.ts"
+  ],
   "exclude": []
 }

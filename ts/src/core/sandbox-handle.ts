@@ -1,5 +1,7 @@
 // One sandbox: what was last read of it, and the calls on it.
+import { Sandbox as EngineSandbox } from "@beyond.dev/execd";
 import type { CallOptions, Redacted, WaitingOptions } from "../common.js";
+import type { Engine } from "../exec.js";
 import type { SandboxEnv } from "../env.js";
 import { BeyondError, isBeyondError } from "../errors.js";
 import type { Files } from "../files.js";
@@ -22,11 +24,12 @@ import type {
 } from "../sandbox.js";
 import type { ReadySnapshot, SnapshotOptions } from "../snapshots.js";
 import type { Metrics, MetricsOptions, StatusEventsOptions } from "../usage.js";
-import { ExecAccess, mintToken } from "./access.js";
+import { ExecAccess, mintToken, type Reach } from "./access.js";
 import type { Core } from "./core.js";
 import { sandboxEnv } from "./env.js";
 import { failWith, notBuilt } from "./fail.js";
 import { forkSandbox } from "./fork.js";
+import { Guest } from "./guest.js";
 import { sandboxEvents, sandboxMetrics } from "./history.js";
 import { defined, oneOf } from "./json.js";
 import {
@@ -132,21 +135,52 @@ export class SandboxHandle implements Sandbox {
   readonly name: string;
   readonly #core: Core;
   readonly #access: ExecAccess;
+  readonly #guest: Guest;
   #state: SandboxState;
   #traffic: Redacted | null = null;
   #previewUrl: string | undefined;
+  #execUrl: string | undefined;
+  /** The read that fills in what a list left out, shared by those waiting. */
+  #detail: Promise<unknown> | undefined;
   #portUrls: Readonly<Record<string, string>> = {};
   /** A list leaves out the URLs and the traffic token. */
   #listed: boolean;
+  #engine: Engine | undefined;
 
   constructor(core: Core, wire: WireSandbox, listed = false) {
     this.#core = core;
     this.id = wire.id;
     this.name = wire.name;
-    this.#access = new ExecAccess(core.http, wire.id);
+    this.#access = new ExecAccess(
+      core.http,
+      wire.id,
+      (signal) => this.#reach(signal),
+    );
+    this.#guest = new Guest(core.http, wire.id, this.#access, {
+      reach: (signal) => this.#reach(signal),
+      read: async (signal) => {
+        await this.read(signal);
+        return this.#state;
+      },
+    });
     this.#listed = listed;
     this.#state = sandboxState(wire);
     this.#absorb(wire);
+  }
+
+  async #reach(signal: AbortSignal | undefined): Promise<Reach> {
+    if (this.#listed || this.#execUrl === undefined) {
+      this.#detail ??= this.read(signal).finally(() => {
+        this.#detail = undefined;
+      });
+      await this.#detail;
+    }
+    return {
+      execUrl: this.#execUrl,
+      previewUrl: this.#previewUrl,
+      httpPorts: this.#state.httpPorts,
+      traffic: this.#traffic,
+    };
   }
 
   /** For the engine: the address and token of this sandbox. */
@@ -172,6 +206,7 @@ export class SandboxHandle implements Sandbox {
 
   #absorb(wire: WireSandbox): void {
     this.#state = sandboxState(wire);
+    if (wire.exec_url !== undefined) this.#execUrl = wire.exec_url;
     if (wire.preview_url !== undefined) this.#previewUrl = wire.preview_url;
     if (wire.port_urls !== undefined) this.#portUrls = wire.port_urls;
     if (wire.traffic_access_token !== undefined) {
@@ -555,7 +590,7 @@ export class SandboxHandle implements Sandbox {
     options: CallOptions & { expiresAt?: Date | undefined } = {},
   ): Promise<ExecToken> {
     checkOptions("execToken()", options, execTokenKeys);
-    return await mintToken(this.#core.http, this.id, {
+    return await mintToken(this.#core.http, this.id, (s) => this.#reach(s), {
       expiresAt: options.expiresAt,
       signal: options.signal,
     });
@@ -635,8 +670,8 @@ export class SandboxHandle implements Sandbox {
     return files;
   }
 
-  get engine(): never {
-    return notBuilt("sandbox.engine");
+  get engine(): Engine {
+    return this.#engine ??= new EngineSandbox(this.#guest.transport);
   }
 
   async exec(): Promise<never> {

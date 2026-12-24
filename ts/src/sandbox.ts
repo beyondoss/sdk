@@ -10,7 +10,7 @@ import type {
 } from "./common.js";
 import type { EnvVars, SandboxEnv } from "./env.js";
 import type { ExecOptions, ExecResult } from "./exec.js";
-import type { Files, Transfer, UploadOptions } from "./files.js";
+import type { Files, Transfer } from "./files.js";
 import type { ForkOptions, Forks } from "./forks.js";
 import type { Jobs } from "./jobs.js";
 import type {
@@ -369,7 +369,7 @@ export interface Sandbox {
   upload(
     sources: string | readonly string[],
     remoteDir: string,
-    options?: UploadOptions,
+    options?: CallOptions,
   ): Promise<Transfer>;
   /** Copy a folder out. Archive entries that would escape `localDir` are refused. */
   download(
