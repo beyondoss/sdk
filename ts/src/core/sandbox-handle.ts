@@ -1,11 +1,6 @@
 // One sandbox: what was last read of it, and the calls on it.
 import { Sandbox as EngineSandbox } from "@beyond.dev/execd";
-import type {
-  CallOptions,
-  Paginated,
-  Redacted,
-  WaitingOptions,
-} from "../common.js";
+import type { CallOptions, Paginated, Redacted } from "../common.js";
 import type { SandboxEnv } from "../env.js";
 import { BeyondError, isBeyondError } from "../errors.js";
 import type { Engine, ExecOptions, ExecResult, Frame } from "../exec.js";
@@ -27,6 +22,7 @@ import type {
   Activity,
   ExecToken,
   LifecycleOperation,
+  LifecycleOptions,
   OwnedSandbox,
   RestartOptions,
   Sandbox,
@@ -82,8 +78,13 @@ const changeNotApplied = [
   "node_unavailable",
 ] as const;
 
-const restartKeys: Keys<RestartOptions> = {
+const lifecycleKeys: Keys<LifecycleOptions> = {
   ...waitingKeys,
+  ifVersion: true,
+};
+
+const restartKeys: Keys<RestartOptions> = {
+  ...lifecycleKeys,
   idempotencyKey: true,
 };
 
@@ -124,6 +125,11 @@ function reached(operation: Transition, wire: WireSandbox): boolean {
   return operation === "resume"
     && (wire.status === "active" || wire.status === "degraded"
       || wire.status === "inactive");
+}
+
+/** `If-Match`, when the caller asks to refuse a changed sandbox. */
+function ifMatch(version: number | undefined): { "If-Match"?: string } {
+  return version === undefined ? {} : { "If-Match": `"${version}"` };
 }
 
 /** A failure the API recorded for this operation since `before`. */
@@ -304,9 +310,10 @@ export class SandboxHandle implements Sandbox {
     operation: Transition,
     signal: AbortSignal,
     known: Known,
-    idempotencyKey: string | undefined,
+    options: RestartOptions,
   ): Promise<WireSandbox | undefined> {
-    const params = { path: this.#path() };
+    const { idempotencyKey, ifVersion } = options;
+    const params = { path: this.#path(), header: ifMatch(ifVersion) };
     try {
       if (operation === "pause") {
         return answers.sandbox(
@@ -336,8 +343,11 @@ export class SandboxHandle implements Sandbox {
         () =>
           this.#core.api.POST("/v1/sandboxes/{sandbox_id}/restart", {
             params: {
-              ...params,
-              header: { "Idempotency-Key": keyed.idempotencyKey },
+              path: params.path,
+              header: {
+                ...params.header,
+                "Idempotency-Key": keyed.idempotencyKey,
+              },
             },
             signal,
           }),
@@ -360,7 +370,7 @@ export class SandboxHandle implements Sandbox {
     checkOptions(
       `${operation}()`,
       options,
-      operation === "restart" ? restartKeys : waitingKeys,
+      operation === "restart" ? restartKeys : lifecycleKeys,
     );
     const what = `${operation} of sandbox ${this.id}`;
     const known: Known = { sandboxIds: [this.id] };
@@ -373,7 +383,7 @@ export class SandboxHandle implements Sandbox {
           operation,
           signal,
           known,
-          options.idempotencyKey,
+          options,
         );
         if (accepted === undefined) return;
         // Its answer came: what fails from here is the waiting.
@@ -411,11 +421,11 @@ export class SandboxHandle implements Sandbox {
     );
   }
 
-  pause(options: WaitingOptions = {}): Promise<void> {
+  pause(options: LifecycleOptions = {}): Promise<void> {
     return this.#transition("pause", options);
   }
 
-  resume(options: WaitingOptions = {}): Promise<void> {
+  resume(options: LifecycleOptions = {}): Promise<void> {
     return this.#transition("resume", options);
   }
 
@@ -459,9 +469,7 @@ export class SandboxHandle implements Sandbox {
             await this.#core.api.PATCH("/v1/sandboxes/{sandbox_id}", {
               params: {
                 path: this.#path(),
-                ...(options.ifVersion === undefined
-                  ? {}
-                  : { header: { "If-Match": `"${options.ifVersion}"` } }),
+                header: ifMatch(options.ifVersion),
               },
               body,
               signal,
@@ -515,12 +523,12 @@ export class SandboxHandle implements Sandbox {
     return this.#state;
   }
 
-  async delete(options: CallOptions = {}): Promise<void> {
-    checkOptions("delete()", options, callKeys);
+  async delete(options: UpdateOptions = {}): Promise<void> {
+    checkOptions("delete()", options, updateKeys);
     for (let attempt = 0;; attempt++) {
       try {
         await this.#core.api.DELETE("/v1/sandboxes/{sandbox_id}", {
-          params: { path: this.#path() },
+          params: { path: this.#path(), header: ifMatch(options.ifVersion) },
           signal: options.signal,
         });
         break;

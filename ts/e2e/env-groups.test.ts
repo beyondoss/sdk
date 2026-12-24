@@ -1,7 +1,7 @@
 // Variables shared across a project.
 import { type EnvEvent, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import { e2e, output } from "./kit/index.ts";
+import { e2e, output, ready } from "./kit/index.ts";
 import { defaultApp, made, received, secret } from "./kit/variables.ts";
 
 e2e("a sandbox takes a group's secrets and settings", async (t) => {
@@ -82,5 +82,38 @@ e2e(
       beyond.envGroups.get(appId, group),
       (e) => isBeyondError(e, "not_found"),
     );
+  },
+);
+
+e2e(
+  "a fork takes a group value, a reference and a URL secret",
+  { sandboxes: 2 },
+  async (t) => {
+    const appId = await defaultApp(t.beyond);
+    const group = t.name("env");
+    const shared = made();
+    await t.beyond.envGroups.replace(appId, group, { SHARED: secret(shared) });
+    const source = await t.sandbox({
+      appId,
+      envVars: { PORT: { value: "8080", secret: false } },
+    });
+    await using forks = await source.fork({
+      ttlSeconds: 600,
+      envVars: {
+        TEAM: { from: `groups.${group}.SHARED` },
+        SELF: { value: "port-${{ self.PORT }}", secret: false },
+        IN_URL: { ...secret(), inUrl: true },
+      },
+    });
+    const [child] = forks;
+    await ready(child);
+    assert.equal(await received(child, "TEAM", shared), "200");
+    assert.equal(await output(child, "printf %s \"$SELF\""), "port-8080");
+    const { vars } = await child.env.list();
+    // The API names the group by its ID.
+    assert.match(vars["TEAM"]?.from ?? "", /^groups\.[a-z0-9]+\.SHARED$/);
+    const url = vars["IN_URL"];
+    assert.ok(url?.secret === true && url.inUrl);
+    assert.deepEqual(vars["SELF"]?.refs, ["self.PORT"]);
   },
 );

@@ -80,7 +80,7 @@ key-shaped setting is still refused.
 One default job scope. `beyond.api` in `snake_case`. One `BeyondError`. `connect`, no `get`.
 Key pinning takes the whole public key (`nodeKey`, `BEYOND_NODE_KEY`), and the remembered value
 is the whole key and the workspace, per API address and `tenantId`; with neither, nothing is claimed. A variable refused by the API keeps its
-code on create, fork and group writes, where the API puts it at the start of the message. `update` checks no version unless asked.
+code on create, fork and group writes, where the API puts it at the start of the message. No change to a sandbox checks a version unless asked (`ifVersion`).
 
 ## Where everything is
 

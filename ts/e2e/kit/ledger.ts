@@ -142,7 +142,11 @@ export class Ledger {
     const created = path.endsWith("/v1/sandboxes");
     if (method === "POST" && (created || forked)) {
       const ttl = field(body, "ttl_seconds");
-      if (typeof ttl !== "number" || ttl > LONGEST_TTL_SECONDS) {
+      // A fork without one gets the platform's 20 minutes: still short.
+      if (
+        !(forked && ttl === undefined)
+        && (typeof ttl !== "number" || ttl > LONGEST_TTL_SECONDS)
+      ) {
         this.#refuse(
           `A sandbox needs ttlSeconds of at most ${LONGEST_TTL_SECONDS}. Spread \`owned\` into the options.`,
         );
@@ -157,7 +161,10 @@ export class Ledger {
       await this.#rates.creates.take(asked, signal);
     }
     if (method === "POST" && path.endsWith("/v1/snapshots")) {
-      this.#ownName(field(body, "template"), "A snapshot's template");
+      // A nameless one is allowed, to be named later. The test's cleanup has
+      // it by ID; only a run killed before that leaves it.
+      const template = field(body, "template");
+      if (template !== undefined) this.#ownName(template, "A template");
       this.#sources.add(textField(body, "sandbox_id"));
       await this.#rates.snapshots.take(1, signal);
     }
@@ -273,9 +280,8 @@ export class Ledger {
     if (!this.#lostSnapshot) return;
     for (const sandboxId of this.#sources) {
       for await (const s of this.#janitor.snapshots.list({ sandboxId })) {
-        if (s.template?.startsWith(PREFIX) === true) {
-          await deleteSnapshot(this.#janitor, s.id);
-        }
+        // The source is this test's own sandbox, so its snapshots are too.
+        await deleteSnapshot(this.#janitor, s.id);
       }
     }
   }

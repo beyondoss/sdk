@@ -1,6 +1,7 @@
-import { isBeyondError } from "@beyond.dev/sdk";
+import { isBeyondError, type ListSnapshotsFilter } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import { e2e, eventually, inside } from "./kit/index.ts";
+import { randomUUID } from "node:crypto";
+import { e2e, eventually, inside, output } from "./kit/index.ts";
 
 e2e("a snapshot can be named, tagged, found and listed", async (t) => {
   const source = await t.sandbox();
@@ -66,3 +67,130 @@ e2e(
     );
   },
 );
+
+e2e(
+  "a started program is saved, and the copy answers at once",
+  { sandboxes: 2 },
+  async (t) => {
+    const source = await t.sandbox();
+    const saved = await source.snapshot({
+      template: t.name("served"),
+      startup: {
+        command: "cd /tmp && echo up > at && exec python3 -m http.server 3000",
+        readyCommand: "curl -sf localhost:3000/at",
+        timeoutSeconds: 60,
+      },
+    });
+    assert.equal(saved.mode, "memory");
+    assert.equal(saved.restores, "memory");
+    const copy = await t.sandbox({ snapshotId: saved.id });
+    // One try: nothing is left to wait for.
+    assert.equal(await output(copy, "curl -s -m 2 localhost:3000/at"), "up");
+  },
+);
+
+e2e("a snapshot is creating until ready, and get waits", async (t) => {
+  const source = await t.sandbox();
+  // Asked for without waiting, as another program would have.
+  const data = await t.beyond.api.POST("/v1/snapshots", {
+    params: { header: { "Idempotency-Key": randomUUID() } },
+    body: {
+      sandbox_id: source.id,
+      mode: "memory",
+      template: t.name("slow"),
+      startup: {
+        command: "sleep 300",
+        ready_command: "sleep 8",
+        timeout_seconds: 60,
+      },
+    },
+  });
+  const of = async (status: "creating" | "ready") => {
+    const page = await t.beyond.snapshots.list({
+      sandboxId: source.id,
+      status: [status],
+    }).page();
+    return page.items.map((each) => each.id);
+  };
+  assert.deepEqual(await of("creating"), [data.id]);
+  assert.deepEqual(await of("ready"), []);
+  const urls: string[] = [];
+  const watched = t.client({ onRequest: ({ url }) => urls.push(url) });
+  const found = await watched.snapshots.get(data.id);
+  assert.equal(found.state.status, "ready");
+  assert.ok(urls.some((url) => url.endsWith(`${data.id}?wait=ready`)));
+  assert.deepEqual(await of("ready"), [data.id]);
+});
+
+// The second is the start that is refused.
+e2e("a program never ready fails, saying why", { sandboxes: 2 }, async (t) => {
+  const source = await t.sandbox();
+  let id = "";
+  await assert.rejects(
+    source.snapshot({
+      template: t.name("never"),
+      startup: {
+        command: "sleep 300",
+        readyCommand: "false",
+        timeoutSeconds: 5,
+      },
+    }),
+    (e) => isBeyondError(e, "snapshot_failed") && /ready/.test(e.message),
+  );
+  const failed = await t.beyond.snapshots.list({
+    sandboxId: source.id,
+    status: ["failed"],
+  }).page();
+  [id = ""] = failed.items.map((each) => each.id);
+  const found = await t.beyond.snapshots.get(id);
+  assert.equal(found.state.status, "failed");
+  await assert.rejects(
+    t.sandbox({ snapshotId: id }),
+    (e) => isBeyondError(e, "snapshot_failed"),
+  );
+});
+
+e2e("snapshots are listed in either order, a page at a time", async (t) => {
+  const source = await t.sandbox();
+  const take = () =>
+    source.snapshot({ mode: "filesystem", template: t.name("many") });
+  const older = await take();
+  const newer = await take();
+  const listed = async (filter: ListSnapshotsFilter) => {
+    const page = await t.beyond.snapshots.list({
+      sandboxId: source.id,
+      ...filter,
+    }).page();
+    return { ids: page.items.map((each) => each.id), next: page.next };
+  };
+  const both = [newer.id, older.id];
+  assert.deepEqual((await listed({})).ids, both);
+  assert.deepEqual((await listed({ order: "newest" })).ids, both);
+  assert.deepEqual(
+    (await listed({ order: "oldest" })).ids,
+    [older.id, newer.id],
+  );
+  const first = await listed({ limit: 1 });
+  assert.deepEqual(first.ids, [newer.id]);
+  assert.ok(first.next);
+  assert.deepEqual((await listed({ after: first.next })).ids, [older.id]);
+});
+
+e2e("a snapshot is named later, and a moved tag leaves the rest", async (t) => {
+  const source = await t.sandbox();
+  const template = t.name("later");
+  const older = await source.snapshot({
+    mode: "filesystem",
+    template,
+    tags: ["prod", "old"],
+  });
+  const newer = await source.snapshot({ mode: "filesystem" });
+  assert.equal(newer.template, undefined);
+  await newer.setTemplate(template, { tags: ["new"] });
+  assert.equal(newer.template, template);
+  assert.deepEqual(newer.tags, ["new"]);
+  await newer.addTag("prod");
+  assert.deepEqual(newer.tags.toSorted(), ["new", "prod"]);
+  await older.refresh();
+  assert.deepEqual(older.tags, ["old"]);
+});

@@ -1,6 +1,8 @@
 import { isBeyondError, type Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import { e2e, inside, ready } from "./kit/index.ts";
+import { e2e, eventually, gone, inside, output, ready } from "./kit/index.ts";
+
+const outdated = (e: unknown) => isBeyondError(e, "version_conflict");
 
 const boot = async (sandbox: Sandbox) =>
   (await inside(sandbox, "cat /proc/sys/kernel/random/boot_id")).stdout;
@@ -32,7 +34,11 @@ e2e(
         () => sandbox.fork({ ttlSeconds: 600 }),
       ]
     ) {
-      await assert.rejects(refused(), (e) => isBeyondError(e, "paused"));
+      await assert.rejects(refused(), (e) => {
+        assert.ok(isBeyondError(e, "paused"), String(e));
+        assert.match(`${e.message} ${e.hint}`, /resume/i);
+        return true;
+      });
     }
   },
 );
@@ -89,4 +95,76 @@ e2e("a smaller memory size applies at the restart", async (t) => {
   await sandbox.restart();
   assert.equal(sandbox.state.needsRestart, false);
   assert.equal(sandbox.state.memoryMb, 1024);
+});
+
+e2e("pausing does not stop the clock, and there can be none", async (t) => {
+  const sandbox = await t.sandbox();
+  const deadline = sandbox.expiresAt;
+  assert.ok(deadline);
+  await sandbox.pause();
+  assert.deepEqual(sandbox.expiresAt, deadline);
+  assert.deepEqual((await sandbox.refresh()).expiresAt, deadline);
+  await sandbox.resume();
+  assert.deepEqual(sandbox.expiresAt, deadline);
+  assert.equal((await sandbox.update({ ttlSeconds: null })).expiresAt, null);
+  assert.equal((await sandbox.refresh()).expiresAt, null);
+  assert.ok((await sandbox.update(t.owned)).expiresAt);
+});
+
+e2e("a change made since you read is refused, and does nothing", async (t) => {
+  const sandbox = await t.sandbox();
+  await ready(sandbox);
+  const booted = await boot(sandbox);
+  const stale = (await sandbox.refresh()).version;
+  await sandbox.update({ labels: { stage: "changed" } });
+  const now = async () => {
+    const { version, status } = await sandbox.refresh();
+    return { ifVersion: version, status };
+  };
+
+  await assert.rejects(sandbox.pause({ ifVersion: stale }), outdated);
+  await assert.rejects(sandbox.restart({ ifVersion: stale }), outdated);
+  await assert.rejects(sandbox.delete({ ifVersion: stale }), outdated);
+  assert.equal((await now()).status, "active");
+  assert.equal(await boot(sandbox), booted);
+
+  await sandbox.restart({ ifVersion: (await now()).ifVersion });
+  await ready(sandbox);
+  assert.notEqual(await boot(sandbox), booted);
+  await sandbox.pause({ ifVersion: (await now()).ifVersion });
+  assert.equal(sandbox.state.status, "paused");
+  await assert.rejects(sandbox.resume({ ifVersion: stale }), outdated);
+  assert.equal((await now()).status, "paused");
+  await sandbox.resume({ ifVersion: (await now()).ifVersion });
+  assert.equal(sandbox.state.status, "active");
+  await sandbox.delete({ ifVersion: (await now()).ifVersion });
+  await gone(t.beyond, sandbox.id);
+});
+
+e2e("cpu, ports and the idle limit can be changed", async (t) => {
+  const sandbox = await t.sandbox({ publicTraffic: true, httpPorts: [3000] });
+  const changed = await sandbox.update({
+    vcpus: 1,
+    httpPorts: [3001],
+    idleTtlSeconds: 7200,
+  });
+  assert.deepEqual(changed.httpPorts, [3001]);
+  assert.equal(changed.idleTtlSeconds, 7200);
+  assert.equal(changed.needsRestart, true);
+  assert.equal(sandbox.url(3000), null);
+  await sandbox.restart();
+  await ready(sandbox);
+  assert.equal(sandbox.state.vcpus, 1);
+  assert.equal(await output(sandbox, "nproc"), "1");
+  await sandbox.jobs.start("sh", [
+    "-c",
+    "cd /tmp && echo moved > at && exec python3 -m http.server 3001",
+  ]);
+  const url = sandbox.url(3001);
+  assert.ok(url);
+  await eventually(async () =>
+    assert.equal(await (await fetch(`${url}at`)).text(), "moved\n")
+  );
+  const off = await sandbox.update({ idleTtlSeconds: null });
+  assert.equal(off.idleTtlSeconds, null);
 });

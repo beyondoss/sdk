@@ -55,6 +55,7 @@ const listKeys: Keys<ListSnapshotsFilter> = {
   ...pageKeys,
   sandboxId: true,
   status: true,
+  order: true,
   template: true,
   tag: true,
 };
@@ -353,6 +354,9 @@ function list(core: Core, filter: ListSnapshotsFilter): Paginated<Snapshot> {
           status: filter.status === undefined ? undefined : [...filter.status],
           template: filter.template,
           tag: filter.tag,
+          sort_by: filter.order === "oldest"
+            ? "+created_at" as const
+            : undefined,
           after,
           limit,
         }),

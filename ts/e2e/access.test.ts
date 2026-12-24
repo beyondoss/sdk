@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { e2e, inside } from "./kit/index.ts";
+import { e2e, eventually, inside } from "./kit/index.ts";
 
 /** A length-prefixed field of the SSH wire format. */
 function field(bytes: Buffer): Buffer {
@@ -109,4 +109,51 @@ e2e("an SSH certificate is signed for the key given", async (t) => {
   assert.match(certificate.certificate, /^ssh-ed25519-cert/);
   assert.ok(certificate.principal);
   assert.ok(certificate.validUntil.getTime() <= Date.now() + 130_000);
+});
+
+e2e("a preview link opens the port it was made for", async (t) => {
+  const sandbox = await t.sandbox({ httpPorts: [3000, 3001] });
+  await sandbox.jobs.start("sh", [
+    "-c",
+    "cd /tmp && echo second > at && exec python3 -m http.server 3001",
+  ]);
+  const link = await sandbox.previewUrl({ port: 3001 });
+  assert.equal(
+    new URL(link.url).hostname,
+    new URL(sandbox.url(3001) ?? "").hostname,
+  );
+  await eventually(async () => {
+    // Opening it sets a cookie and sends the browser to the clean address.
+    const opened = await fetch(link.url, { redirect: "manual" });
+    const [cookie = ""] = opened.headers.getSetCookie();
+    const answer = await fetch(new URL("/at", link.url), {
+      headers: { cookie: cookie.split(";")[0] ?? "" },
+    });
+    assert.equal(await answer.text(), "second\n");
+  });
+});
+
+e2e("a command token stops working when you said", async (t) => {
+  const sandbox = await t.sandbox();
+  await inside(sandbox, "true");
+  const traffic = sandbox.trafficAccessToken;
+  assert.ok(traffic);
+  const asked = new Date(Date.now() + 20_000);
+  const token = await sandbox.execToken({ expiresAt: asked });
+  assert.ok(Math.abs(token.expiresAt.getTime() - asked.getTime()) < 2000);
+  const run = async () =>
+    (await fetch(new URL("v1/exec", token.execUrl), {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token.token.reveal()}`,
+        "beyond-traffic-access-token": traffic.reveal(),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ command: "true" }),
+    })).status;
+  assert.equal(await run(), 200);
+  await eventually(async () => assert.equal(await run(), 401), {
+    within: 90_000,
+    every: 2000,
+  });
 });

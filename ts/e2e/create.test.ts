@@ -1,6 +1,12 @@
+import { isBeyondError, type ListSandboxesFilter } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
-import { e2e, gone, inside, setting } from "./kit/index.ts";
+import { e2e, eventually, gone, inside, output, setting } from "./kit/index.ts";
+import { defaultApp } from "./kit/variables.ts";
+
+const REPO = "https://github.com/octocat/Hello-World";
+const serve = (port: number) =>
+  `cd /tmp && echo served-${port} > at && exec python3 -m http.server ${port}`;
 
 e2e("create returns a running sandbox and fetches one token", async (t) => {
   const sandbox = await t.sandbox();
@@ -94,5 +100,150 @@ e2e(
     assert.throws(() => listed.url(), { code: "bad_input" });
     await listed.refresh();
     assert.ok(listed.url());
+  },
+);
+
+e2e("create takes a name, a size, ports and public traffic", async (t) => {
+  const name = t.name("box");
+  const sandbox = await t.sandbox({
+    name,
+    vcpus: 1,
+    memoryMb: 1024,
+    httpPorts: [3000, 3001],
+    publicTraffic: true,
+  });
+  assert.equal(sandbox.name, name);
+  assert.equal(sandbox.state.vcpus, 1);
+  assert.equal(sandbox.state.memoryMb, 1024);
+  assert.deepEqual(sandbox.state.httpPorts, [3000, 3001]);
+  assert.equal(sandbox.state.publicTraffic, true);
+  assert.equal(await output(sandbox, "nproc"), "1");
+  await sandbox.jobs.start("sh", ["-c", serve(3001)]);
+  const url = sandbox.url(3001);
+  assert.ok(url && sandbox.url(3000));
+  assert.equal(sandbox.url(8080), null);
+  await eventually(async () =>
+    assert.equal(await (await fetch(`${url}at`)).text(), "served-3001\n")
+  );
+});
+
+e2e(
+  "only sandboxes with private networking reach each other",
+  { sandboxes: 3 },
+  async (t) => {
+    const server = await t.sandbox({ privateNetworking: true });
+    const peer = await t.sandbox({ privateNetworking: true });
+    const outsider = await t.sandbox();
+    assert.equal(server.state.privateNetworking, true);
+    assert.equal(outsider.state.privateNetworking, false);
+    await server.jobs.start("sh", ["-c", serve(3000)]);
+    const address = await output(
+      server,
+      "ip -4 -o addr show eth0 | awk '{print $4}' | cut -d/ -f1",
+    );
+    assert.match(address, /^10\./);
+    const ask = `curl -s -m 5 http://${address}:3000/at || true`;
+    await eventually(async () =>
+      assert.equal(await output(peer, ask), "served-3000")
+    );
+    assert.equal(await output(outsider, ask), "");
+  },
+);
+
+e2e("a size the plan or the API refuses is named", async (t) => {
+  for (
+    const [options, code, says] of [
+      [{ memoryMb: 32_768 }, "plan_limit", /memory_mb 32768 .*16384/],
+      [{ vcpus: 16 }, "plan_limit", /vcpus 16 .* 8 /],
+      [{ memoryMb: 1500 }, "bad_input", /multiple of 512/],
+    ] as const
+  ) {
+    await assert.rejects(t.sandbox(options), (error) => {
+      assert.ok(isBeyondError(error, code), String(error));
+      assert.match(error.message, says);
+      return true;
+    });
+  }
+});
+
+e2e("a repository needs a linked account that can read it", async (t) => {
+  await assert.rejects(
+    t.sandbox({ repo: { url: REPO, ref: "master", path: "/workspace/hi" } }),
+    (e) => isBeyondError(e, "not_found") && /connection/.test(e.message),
+  );
+});
+
+e2e("a repository with a snapshot is refused", async (t) => {
+  const options = { snapshotId: "zzzzzzzzzzzz" };
+  // What the types refuse, as JavaScript would send it.
+  Object.assign(options, { repo: { url: REPO } });
+  await assert.rejects(
+    t.sandbox(options),
+    (e) => isBeyondError(e, "repo_not_with_snapshot"),
+  );
+});
+
+e2e(
+  "list filters by name, app, snapshot and status, and orders",
+  { sandboxes: 2 },
+  async (t) => {
+    const source = await t.sandbox();
+    const template = t.name("listed");
+    const snapshot = await source.snapshot({ mode: "filesystem", template });
+    const name = t.name("copy");
+    const copy = await t.sandbox({ snapshotId: snapshot.id, name });
+    const listed = async (filter: ListSandboxesFilter) => {
+      const ids: string[] = [];
+      for await (
+        const each of t.beyond.sandboxes.list({
+          labels: t.owned.labels,
+          ...filter,
+        })
+      ) ids.push(each.id);
+      return ids;
+    };
+    assert.deepEqual(await listed({}), [copy.id, source.id]);
+    assert.deepEqual(await listed({ order: "newest" }), [copy.id, source.id]);
+    assert.deepEqual(await listed({ order: "oldest" }), [source.id, copy.id]);
+    assert.deepEqual(await listed({ name }), [copy.id]);
+    assert.deepEqual(await listed({ snapshotId: snapshot.id }), [copy.id]);
+    const appId = await defaultApp(t.beyond);
+    assert.deepEqual(await listed({ appId }), [copy.id, source.id]);
+    assert.deepEqual(await listed({ appId: "zzzzzzzzzzzz" }), []);
+
+    const first = await t.beyond.sandboxes.list({
+      labels: t.owned.labels,
+      limit: 1,
+    }).page();
+    assert.ok(first.next);
+    const rest = await t.beyond.sandboxes.list({
+      labels: t.owned.labels,
+      after: first.next,
+    }).page();
+    assert.deepEqual(rest.items.map((s) => s.id), [source.id]);
+
+    await copy.pause();
+    assert.deepEqual(await listed({ status: ["paused"] }), [copy.id]);
+    assert.deepEqual(await listed({ status: ["active"] }), [source.id]);
+    assert.deepEqual(
+      await listed({ status: ["active", "paused"] }),
+      [copy.id, source.id],
+    );
+    // States none of ours is in: the API takes each and lists nothing.
+    assert.deepEqual(
+      await listed({
+        status: [
+          "starting",
+          "sleeping",
+          "degraded",
+          "failed",
+          "stopping",
+          "draining",
+          "deleting",
+          "deleted",
+        ],
+      }),
+      [],
+    );
   },
 );

@@ -95,7 +95,10 @@ export type CreateSandboxOptions =
     labels?: Labels | undefined;
     /** A limit billed on use, not a reservation. Default: your plan's most. */
     vcpus?: number | undefined;
-    /** A multiple of 512. Disk size can't be set. */
+    /**
+     * A limit billed on use, not a reservation: a multiple of 512. Disk size
+     * can't be set.
+     */
     memoryMb?: number | undefined;
     envVars?: EnvVars | undefined;
     /** The first serves `sandbox.url()`. Default `[8080]`; `[]` publishes none. */
@@ -180,7 +183,7 @@ interface SandboxFacts {
     readonly snapshotId: string;
     readonly restored: "memory" | "filesystem" | undefined;
   } | undefined;
-  /** Changes on every update. Pass to `update` as `ifVersion`. */
+  /** Changes on every change to the sandbox. Pass as `ifVersion`. */
   readonly version: number;
   /** A size change waits for a restart. */
   readonly needsRestart: boolean;
@@ -228,7 +231,7 @@ export type SandboxState =
 export type SandboxStatus = SandboxState["status"];
 
 /**
- * Options of `update`.
+ * Options of `update` and `delete`.
  *
  * @example
  * await sandbox.update({ vcpus: 2 }, { ifVersion: sandbox.state.version });
@@ -239,12 +242,23 @@ export interface UpdateOptions extends CallOptions {
 }
 
 /**
+ * Options of `pause` and `resume`.
+ *
+ * @example
+ * await sandbox.pause({ ifVersion: sandbox.state.version });
+ */
+export interface LifecycleOptions extends WaitingOptions {
+  /** Refuse with `version_conflict` if the sandbox changed since you read it. */
+  ifVersion?: number | undefined;
+}
+
+/**
  * Options of `restart`.
  *
  * @example
  * await sandbox.restart({ idempotencyKey: "deploy-42" });
  */
-export interface RestartOptions extends WaitingOptions {
+export interface RestartOptions extends LifecycleOptions {
   /** Calling again with the same key does not restart a second time. */
   idempotencyKey?: string | undefined;
 }
@@ -429,16 +443,16 @@ export interface Sandbox {
    * @example
    * await sandbox.pause();
    */
-  pause(options?: WaitingOptions): Promise<void>;
+  pause(options?: LifecycleOptions): Promise<void>;
   /**
    * Returns once `active`. If memory could not be saved, the sandbox starts
    * from its files and programs are gone. The API does not say which happened.
    */
-  resume(options?: WaitingOptions): Promise<void>;
+  resume(options?: LifecycleOptions): Promise<void>;
   /** Running programs and the job list are lost. */
   restart(options?: RestartOptions): Promise<void>;
   /** Returns once accepted; cleanup follows. Deleting a gone sandbox is not an error. */
-  delete(options?: CallOptions): Promise<void>;
+  delete(options?: UpdateOptions): Promise<void>;
   activity(options?: CallOptions): Promise<Activity>;
 
   /**

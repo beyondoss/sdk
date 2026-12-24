@@ -159,6 +159,10 @@ export type SearchFilesResult = Truncation & {
  * be refused by the change the first one made, so `stat` or `read` first. So
  * does a `write` of a stream, which cannot be sent again.
  *
+ * A sandbox's disk is not a backup: if the server under it fails, files
+ * written shortly before can be lost. Copy out what you need to keep
+ * (`sandbox.download`, or push it to a repository), or take a snapshot.
+ *
  * @example
  * await sandbox.files.write("/workspace/notes/a.txt", "hello");
  * const text = await sandbox.files.read("/workspace/notes/a.txt");

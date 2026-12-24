@@ -2,6 +2,7 @@
 // is sent, and giving up still tells you what was made.
 import { type ErrorOf, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { e2e, slowReply } from "./kit/index.ts";
 
 const badInput = (error: unknown) => isBeyondError(error, "bad_input");
@@ -109,4 +110,22 @@ e2e("giving up on snapshot says which one exists", async (t) => {
   assert.ok(error.message.includes(error.snapshotId), error.message);
   const found = await t.beyond.snapshots.get(error.snapshotId);
   assert.equal(found.sandboxId, source.id);
+});
+
+e2e("connect waits while a sandbox starts", async (t) => {
+  // Made without waiting, as another program would have.
+  const data = await t.beyond.api.POST("/v1/sandboxes", {
+    params: { header: { "Idempotency-Key": randomUUID() } },
+    body: {
+      name: t.name("starting"),
+      labels: { ...t.owned.labels },
+      ttl_seconds: t.owned.ttlSeconds,
+    },
+  });
+  assert.equal(data.status, "created");
+  const urls: string[] = [];
+  const watched = t.client({ onRequest: ({ url }) => urls.push(url) });
+  const sandbox = await watched.sandboxes.connect(data.id);
+  assert.equal(sandbox.state.status, "active");
+  assert.ok(urls.some((url) => url.endsWith(`${data.id}?wait=active`)));
 });

@@ -1,7 +1,7 @@
 import { type Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
-import { e2e, gone, inside, proxy } from "./kit/index.ts";
+import { e2e, eventually, gone, inside, output, proxy } from "./kit/index.ts";
 import { field } from "./kit/ledger.ts";
 
 // /dev/shm is memory: it survives a memory copy and not a filesystem one.
@@ -90,5 +90,65 @@ e2e(
     assert.ok(cutting.seen.some((r) => r.path.startsWith("/v1/snapshots/")));
     assert.equal(made.length, 2);
     for (const id of made) await gone(t.beyond, id);
+  },
+);
+
+e2e(
+  "a memory fork carries a program on, a filesystem fork does not",
+  { sandboxes: 2 },
+  async (t) => {
+    const source = await t.sandbox();
+    // The count is in memory and on disk, and the program holds it.
+    await source.jobs.start("sh", [
+      "-c",
+      "i=0; while true; do i=$((i+1)); echo $i | tee /dev/shm/count > /root/count; sleep 0.2; done",
+    ], { id: "counter" });
+    const count = async (sandbox: typeof source, file = "/dev/shm/count") =>
+      Number(await output(sandbox, `cat ${file}`));
+    const running = "pgrep -fc 'tee /dev/shm/coun[t]' || true";
+    await eventually(async () => assert.ok(await count(source) > 10));
+    const before = await count(source);
+    {
+      await using forks = await source.fork({ ttlSeconds: 600 });
+      const [warm] = forks;
+      const first = await count(warm);
+      assert.ok(first >= before, `${first} after ${before}`);
+      await eventually(async () => assert.ok(await count(warm) > first));
+      const job = await warm.jobs.get("counter");
+      assert.equal((await job.info()).state, "running");
+    }
+    await using forks = await source.fork({
+      mode: "filesystem",
+      ttlSeconds: 600,
+    });
+    const [cold] = forks;
+    const kept = await count(cold, "/root/count");
+    assert.ok(kept >= before, `${kept} after ${before}`);
+    assert.equal(await output(cold, running), "0");
+    assert.equal(await count(cold, "/root/count"), kept);
+    assert.equal((await inside(cold, "test -e /dev/shm/count")).exitCode, 1);
+  },
+);
+
+e2e(
+  "a fork takes its own cpu, labels, idle limit and 20 minutes",
+  { sandboxes: 2 },
+  async (t) => {
+    const source = await t.sandbox({ labels: { dropped: "yes" } });
+    await using forks = await source.fork({
+      mode: "filesystem",
+      vcpus: 1,
+      labels: { dropped: null, added: "yes" },
+      idleTtlSeconds: 3600,
+    });
+    const [child] = forks;
+    assert.equal(child.state.vcpus, 1);
+    assert.equal(await output(child, "nproc"), "1");
+    assert.deepEqual(child.state.labels, { ...t.owned.labels, added: "yes" });
+    assert.equal(child.state.idleTtlSeconds, 3600);
+    // Not the source's 10 minutes: its own default.
+    assert.ok(child.expiresAt);
+    const life = child.expiresAt.getTime() - child.state.createdAt.getTime();
+    assert.ok(Math.abs(life - 1_200_000) < 30_000, `${life} ms`);
   },
 );

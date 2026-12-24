@@ -123,6 +123,8 @@ export type ListSnapshotsFilter =
   & {
     sandboxId?: string | undefined;
     status?: readonly ("creating" | "ready" | "failed")[] | undefined;
+    /** Default `newest`. */
+    order?: "newest" | "oldest" | undefined;
   }
   & (
     | { template?: never; tag?: never }
