@@ -30,8 +30,10 @@ import { sleep } from "./time.js";
 import {
   type Keyed,
   type Known,
+  outlast,
   sendKeyed,
   settle,
+  unanswered,
   withDeadline,
 } from "./wait.js";
 import type { WireBuild } from "./wire.js";
@@ -318,7 +320,8 @@ class BuildHandle implements Build {
     // Its own copy: a concurrent wait() reads this handle too.
     const build = new BuildHandle(this.#core, this.#wire, this.#listed);
     const given = new Given();
-    await build.read(signal);
+    const read = () => outlast(signal, () => build.read(signal));
+    await read();
     for (let delay = 200; build.state.status === "building";) {
       let attached = false;
       try {
@@ -343,16 +346,17 @@ class BuildHandle implements Build {
       } catch (error) {
         signal?.throwIfAborted();
         if (!isBeyondError(error)) throw error;
-        await build.read(signal);
+        await read();
         if (build.state.status !== "building") break;
         // The builder or its job is not there yet.
         const early = error.code === "not_found"
-          || error.code === "job_not_found" || error.code === "unavailable";
+          || error.code === "job_not_found" || error.code === "unavailable"
+          || unanswered(error);
         if (attached || !early) throw error;
       }
       await sleep(delay, signal);
       delay = Math.min(delay * 1.5, 2000);
-      await build.read(signal);
+      await read();
     }
     // The builder is done with: the rest is what was stored.
     const { output } = build;

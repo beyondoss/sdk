@@ -87,7 +87,7 @@ function left({ sandboxIds, snapshotId, buildId }: Known): string {
 }
 
 /** Whether the API gave no answer about what was asked. */
-function unanswered(error: unknown): error is BeyondError {
+export function unanswered(error: unknown): error is BeyondError {
   if (!(error instanceof BeyondError)) return false;
   const { code, status } = error;
   return code === "transport" || code === "timeout" || code === "protocol"
@@ -209,9 +209,31 @@ export async function poll<T>(
 const OUTAGE_MS = 60_000;
 
 /**
- * Reads until `pending` is false. The server holds each read while it can, and
- * when it has too many waits open the reads carry on without that. A read that
- * gets no answer does not end the wait, until none has for `OUTAGE_MS`.
+ * Repeats a read until it is answered. No answer says nothing about what is
+ * waited for, so it ends a wait only when there is none for `OUTAGE_MS`.
+ */
+export async function outlast<T>(
+  signal: AbortSignal | undefined,
+  read: () => Promise<T>,
+): Promise<T> {
+  const began = performance.now();
+  for (let delay = 200;; delay = Math.min(delay * 1.5, 2000)) {
+    try {
+      return await read();
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (
+        !unanswered(error) || error.code === "protocol"
+        || performance.now() - began > OUTAGE_MS
+      ) throw error;
+    }
+    await sleep(delay, signal);
+  }
+}
+
+/**
+ * Reads until `pending` is false. The server holds each read while it can; once
+ * one was not answered, perhaps for too many waits open, they go without that.
  */
 export async function settle(
   signal: AbortSignal,
@@ -219,22 +241,16 @@ export async function settle(
   read: (hold: boolean) => Promise<unknown>,
 ): Promise<void> {
   let hold = true;
-  let silentSince: number | undefined;
   await poll(signal, async () => {
     if (pending()) {
-      const asked = performance.now();
-      try {
-        await read(hold);
-        silentSince = undefined;
-      } catch (error) {
-        signal.throwIfAborted();
-        silentSince ??= asked;
-        if (
-          !unanswered(error) || error.code === "protocol"
-          || performance.now() - silentSince > OUTAGE_MS
-        ) throw error;
-        hold = false;
-      }
+      await outlast(signal, async () => {
+        try {
+          await read(hold);
+        } catch (error) {
+          hold = false;
+          throw error;
+        }
+      });
     }
     return pending() ? undefined : { value: undefined };
   });

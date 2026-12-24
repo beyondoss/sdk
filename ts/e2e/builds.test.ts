@@ -102,6 +102,7 @@ e2e(
   async (t) => {
     let sever: (() => void) | undefined;
     let streams = 0;
+    let away = 0;
     const traffic = recording((sent, response) => {
       if (!sent.url.pathname.endsWith("/v1/jobs/setup/output")) {
         return response;
@@ -111,7 +112,15 @@ e2e(
       sever = one.sever;
       return one.response;
     });
-    const beyond = t.client({ fetch: traffic.fetch });
+    const beyond = t.client({
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        // The API is away for a while, as in a restart.
+        return /^\/v1\/builds\/[^/]+$/.test(url.pathname) && ++away <= 6
+          ? new Response("bad gateway", { status: 502 })
+          : await traffic.fetch(input, init);
+      },
+    });
     const build = await beyond.builds.start(t.name("followed"), {
       setup: ticks(15),
     });

@@ -265,7 +265,7 @@ sent. If so, it is heard out, the job is stopped by its ID, and the abort is
 thrown; anything short of that is `outcome_unknown` with `jobId`.
 
 **While waiting.** A read that gets no answer (a lost connection, 429 or 5xx)
-says nothing about the sandbox, so `settle` (`core/wait.ts`) reads on, and gives
+says nothing about the sandbox, so `outlast` (`core/wait.ts`) reads on, and gives
 up only when none was answered for a minute.
 
 **When the answer is lost.** A create, fork, snapshot or restart that fails
