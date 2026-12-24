@@ -129,7 +129,7 @@ export function operations(path: string): Map<string, Operation> {
  * The operations of one spec the SDK itself sends: those with their fields
  * listed. The rest are reached through `beyond.api` or left out.
  */
-export function handled(spec: "platform" | "guest"): Set<string> {
+export function sentBySdk(spec: "platform" | "guest"): Set<string> {
   const listed = object(read("specs/coverage.json")[spec]);
   return new Set(
     Object.entries(listed)

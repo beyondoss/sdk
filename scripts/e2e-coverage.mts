@@ -1,6 +1,6 @@
 // Which operations real test traffic reached. What the SDK must have reached is
 // read from specs/coverage.json, never from a list someone keeps.
-import { handled, operations } from "./coverage.mts";
+import { operations, sentBySdk } from "./coverage.mts";
 
 const specs = ["platform", "guest"] as const;
 type Spec = (typeof specs)[number];
@@ -38,7 +38,7 @@ export function coverageGaps(
   const uncalled: string[] = [];
   const required: string[] = [];
   for (const spec of specs) {
-    const ours = handled(spec);
+    const ours = sentBySdk(spec);
     for (const name of operations(`specs/${spec}.json`).keys()) {
       if (called.has(named(spec, name))) continue;
       uncalled.push(named(spec, name));
