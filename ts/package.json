@@ -18,6 +18,9 @@
   "files": [
     "dist"
   ],
+  "dependencies": {
+    "@beyond.dev/execd": "0.0.1"
+  },
   "devDependencies": {
     "@types/node": "22.20.8",
     "oxlint": "1.98.0",

@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 
 const published = "@beyond.dev/sdk";
 const minimumAgeDays = 3;
+// Our own packages are not held back by the age rule.
+const ownScope = "@beyond.dev/";
 const registry = "https://registry.npmjs.org/";
 const npmrc = [
   "ignore-scripts=true",
@@ -15,6 +17,7 @@ const npmrc = [
   "allow-directory=none",
   "save-exact=true",
   `min-release-age=${minimumAgeDays}`,
+  `min-release-age-exclude[]=${ownScope}*`,
   "",
 ].join("\n");
 const exact = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/;
@@ -130,6 +133,7 @@ function checkEntry(
 }
 
 async function checkAge(name: string, versions: Set<string>): Promise<void> {
+  if (name.startsWith(ownScope)) return;
   const response = await fetch(`${registry}${name}`, {
     signal: AbortSignal.timeout(30_000),
   });
