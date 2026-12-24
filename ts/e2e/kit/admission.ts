@@ -1,5 +1,5 @@
 // The one thing a run shares: how many sandboxes are held at once, and how
-// fast new ones and snapshots are made. The account is shared, so stay small.
+// fast new ones and snapshots are made.
 
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -26,7 +26,10 @@ export class Admission {
     this.#cap = cap;
   }
 
-  /** Resolves with the release. Waiters go in `rank` order, none is skipped. */
+  /**
+   * Resolves with the release. Waiters go in `rank` order; one that does not
+   * fit yet lets smaller ones past. Exclusive ones go last, one at a time.
+   */
   enter(
     sandboxes: number,
     exclusive: boolean,
@@ -60,16 +63,18 @@ export class Admission {
   }
 
   #next(): void {
-    for (;;) {
-      const [head] = this.#queue;
-      if (head === undefined || this.#alone) return;
-      if (head.exclusive && this.#running > 0) return;
-      if (!head.exclusive && this.#held + head.sandboxes > this.#cap) return;
-      this.#queue.shift();
-      this.#held += head.sandboxes;
+    while (!this.#alone) {
+      const at = this.#queue.findIndex((each) =>
+        each.exclusive
+          ? this.#running === 0 && this.#queue.every((other) => other.exclusive)
+          : this.#held + each.sandboxes <= this.#cap
+      );
+      const [next] = at < 0 ? [] : this.#queue.splice(at, 1);
+      if (next === undefined) return;
+      this.#held += next.sandboxes;
       this.#running++;
-      this.#alone = head.exclusive;
-      head.start();
+      this.#alone = next.exclusive;
+      next.start();
     }
   }
 }

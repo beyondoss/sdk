@@ -61,7 +61,7 @@ async function start(): Promise<Run> {
     if (typeof value !== "number") throw new Error(`${name} is not a number`);
     return value;
   };
-  const cap = Number(process.env["BEYOND_E2E_SANDBOXES"] ?? "3");
+  const cap = Number(process.env["BEYOND_E2E_SANDBOXES"] ?? "20");
   if (!Number.isInteger(cap) || cap < 1) {
     throw new Error("BEYOND_E2E_SANDBOXES must be a whole number from 1.");
   }
@@ -101,10 +101,13 @@ async function perform(
   const { admission, rates } = await (started ??= start());
   const id = `${PREFIX}${run}-${++count}`;
   const sandboxes = options.sandboxes ?? 1;
-  // With a seed the order in which tests start is shuffled.
+  const timeoutMs = options.timeoutMs ?? 300_000;
+  // The longest and largest start first, so that none is left to run alone at
+  // the end. With a seed the order is shuffled.
   const seed = process.env["BEYOND_E2E_SEED"];
   const rank = seed === undefined
-    ? String(count).padStart(6, "0")
+    ? [1e9 - timeoutMs, 1000 - sandboxes, count]
+      .map((each) => String(each).padStart(9, "0")).join()
     : createHash("sha256").update(`${seed} ${file} ${name}`).digest("hex");
   const stack = new AsyncDisposableStack();
   // Taken first, so given back last: after everything the test made is gone.
@@ -133,7 +136,7 @@ async function perform(
   let failure: { readonly error: unknown } | undefined;
   try {
     await within(
-      options.timeoutMs ?? 300_000,
+      timeoutMs,
       body({
         beyond,
         client,

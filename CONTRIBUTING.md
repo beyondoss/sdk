@@ -44,7 +44,8 @@ mise run e2e:sweep                          # delete what a killed run left
 It fails if there is no key or there are no tests. Each run writes
 `e2e-report.json` (no keys or tokens) and lists the operations no test called; a
 whole run fails when the SDK has a method for one of them. It holds at most
-`BEYOND_E2E_SANDBOXES` sandboxes at once (default 3).
+`BEYOND_E2E_SANDBOXES` sandboxes at once (default 20), and never more than your
+account allows.
 
 ## Writing tests
 
