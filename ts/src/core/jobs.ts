@@ -234,10 +234,6 @@ abstract class JobHandle implements Omit<PipedJob, "terminal"> {
     return this.#job.cursor;
   }
 
-  get position(): number {
-    return this.#job.position;
-  }
-
   toJSON(): { id: string; scope: string } {
     return { id: this.id, scope: this.scope };
   }

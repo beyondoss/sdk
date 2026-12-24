@@ -95,7 +95,7 @@ export type Collected<T = Uint8Array> =
   };
 
 /** What a piped job and a terminal job both have. */
-interface AnyJob extends Omit<EngineJob, "collect" | "wait"> {
+interface AnyJob extends Omit<EngineJob, "collect" | "wait" | "position"> {
   /** The job's end. `check: true` makes a failure throw. */
   wait(options?: JobWaitOptions): ReturnType<EngineJob["wait"]>;
   /** `output()` to the end plus `wait()`, in one result. */
