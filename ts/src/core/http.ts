@@ -2,7 +2,7 @@
 import type { ClientOptions } from "../client.js";
 import { BeyondError } from "../errors.js";
 import { apiError } from "./api-error.js";
-import { sleep } from "./time.js";
+import { after, duration, sleep } from "./time.js";
 
 export interface HttpRequest {
   readonly method: string;
@@ -25,6 +25,8 @@ type Attempt = { readonly body: unknown } | Failure;
 const DEFAULT_BASE_URL = "https://api.beyond.dev";
 /** How long the API holds a `wait=` request. */
 const HOLD_MS = 25_000;
+/** Backoff stops growing here, however many retries are allowed. */
+const LONGEST_BACKOFF_MS = 30_000;
 /** A longer `Retry-After` is the caller's to wait out. */
 const LONGEST_RETRY_WAIT_MS = 60_000;
 
@@ -90,6 +92,19 @@ function headerValue(name: string, value: string): string {
   return value;
 }
 
+function retries(count: number): number {
+  if (
+    count !== Number.POSITIVE_INFINITY
+    && !(Number.isInteger(count) && count >= 0)
+  ) {
+    throw new BeyondError(
+      "bad_input",
+      `maxRetries must be a whole number from 0, or Infinity, not ${count}.`,
+    );
+  }
+  return count;
+}
+
 function retryAfter(headers: Headers): number | undefined {
   const value = headers.get("retry-after");
   if (value === null) return undefined;
@@ -116,8 +131,11 @@ export class Http {
     this.#tenantId = options.tenantId === undefined
       ? undefined
       : headerValue("tenantId", options.tenantId);
-    this.#maxRetries = options.maxRetries ?? 2;
-    this.#requestTimeoutMs = options.requestTimeoutMs ?? 60_000;
+    this.#maxRetries = retries(options.maxRetries ?? 2);
+    this.#requestTimeoutMs = duration(
+      "requestTimeoutMs",
+      options.requestTimeoutMs ?? 60_000,
+    );
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#onRequest = options.onRequest;
     this.#onResponse = options.onResponse;
@@ -156,7 +174,9 @@ export class Http {
       if (!retry) throw error;
       unanswered ||= !refused;
       await sleep(
-        retryAfterMs ?? 250 * 2 ** attempt * (1 + Math.random()),
+        retryAfterMs
+          ?? Math.min(250 * 2 ** attempt, LONGEST_BACKOFF_MS)
+            * (1 + Math.random()),
         request.signal,
       );
     }
@@ -182,12 +202,16 @@ export class Http {
   ): Promise<Attempt> {
     const { method, signal } = request;
     signal?.throwIfAborted();
-    const timeout = AbortSignal.timeout(
-      this.#requestTimeoutMs + (url.searchParams.has("wait") ? HOLD_MS : 0),
-    );
+    const limit = new AbortController();
+    const timeout = limit.signal;
     this.#onRequest?.({ method, url: url.href });
     let response: Response;
     let body: string;
+    const cancel = after(
+      this.#requestTimeoutMs + (url.searchParams.has("wait") ? HOLD_MS : 0),
+      () => limit.abort(),
+      { keepAlive: false },
+    );
     try {
       response = await this.#fetch(url, {
         method,
@@ -215,6 +239,8 @@ export class Http {
           { cause },
         );
       return { error, retryAfterMs: undefined };
+    } finally {
+      cancel();
     }
     const { status } = response;
     this.#onResponse?.({ method, url: url.href, status });

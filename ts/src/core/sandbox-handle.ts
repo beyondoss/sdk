@@ -63,6 +63,15 @@ function newFailure(
     : undefined;
 }
 
+function dateOf(value: string | null): Date | null {
+  return value === null ? null : new Date(value);
+}
+
+/** A sandbox that never started is still there until it is deleted. */
+function kept(id: string): string {
+  return `It still exists: reach it with connect("${id}") and delete() it.`;
+}
+
 export class SandboxHandle implements Sandbox {
   readonly id: string;
   readonly name: string;
@@ -166,7 +175,9 @@ export class SandboxHandle implements Sandbox {
     if (state.status === "failed") {
       throw failWith(
         "start_failed",
-        `Sandbox ${this.id} failed to start: ${state.errorMessage}`,
+        `Sandbox ${this.id} failed to start: ${state.errorMessage} ${
+          kept(this.id)
+        }`,
         { sandboxId: this.id },
       );
     }
@@ -176,7 +187,9 @@ export class SandboxHandle implements Sandbox {
     ) {
       throw failWith(
         "start_failed",
-        `Sandbox ${this.id} was ${state.status} before it started.`,
+        `Sandbox ${this.id} was ${state.status} before it started. ${
+          kept(this.id)
+        }`,
         { sandboxId: this.id },
       );
     }
@@ -230,39 +243,44 @@ export class SandboxHandle implements Sandbox {
     options: WaitingOptions,
   ): Promise<void> {
     const what = `${operation} of sandbox ${this.id}`;
-    await withDeadline(options, what, async (signal) => {
-      const accepted = await this.#request(operation, signal);
-      if (accepted === undefined) return;
-      const before = accepted.last_failure?.at;
-      await poll(signal, async () => {
-        const now = await this.read(signal);
-        const failure = newFailure(now, before, [operation]);
-        if (failure !== undefined) {
-          throw failWith("action_refused", failure.message, { operation });
-        }
-        if (now.action_timed_out === true) {
+    await withDeadline(
+      options,
+      what,
+      { sandboxIds: [this.id] },
+      async (signal) => {
+        const accepted = await this.#request(operation, signal);
+        if (accepted === undefined) return;
+        const before = accepted.last_failure?.at;
+        await poll(signal, async () => {
+          const now = await this.read(signal);
+          const failure = newFailure(now, before, [operation]);
+          if (failure !== undefined) {
+            throw failWith("action_refused", failure.message, { operation });
+          }
+          if (now.action_timed_out === true) {
+            throw failWith(
+              "action_timed_out",
+              `The ${what} got no confirmation in time.`,
+              { operation },
+            );
+          }
+          if (now.pending_action === operation) return undefined;
+          if (operation === "restart") {
+            await this.started(signal, true);
+            return { value: undefined };
+          }
+          if (reached(operation, now)) return { value: undefined };
+          if (operation === "resume" && now.status === "failed") {
+            await this.started(signal, true);
+          }
           throw failWith(
-            "action_timed_out",
-            `The ${what} got no confirmation in time.`,
+            "action_refused",
+            `The ${what} did not happen: the sandbox is ${this.#state.status}.`,
             { operation },
           );
-        }
-        if (now.pending_action === operation) return undefined;
-        if (operation === "restart") {
-          await this.started(signal, true);
-          return { value: undefined };
-        }
-        if (reached(operation, now)) return { value: undefined };
-        if (operation === "resume" && now.status === "failed") {
-          await this.started(signal, true);
-        }
-        throw failWith(
-          "action_refused",
-          `The ${what} did not happen: the sandbox is ${this.#state.status}.`,
-          { operation },
-        );
-      });
-    });
+        });
+      },
+    );
   }
 
   pause(options: WaitingOptions = {}): Promise<void> {
@@ -304,58 +322,63 @@ export class SandboxHandle implements Sandbox {
       || (outbound !== undefined && wire.outbound?.pending === true
         && (wire.status === "active" || wire.status === "degraded"));
     const what = `update of sandbox ${this.id}`;
-    await withDeadline(options, what, async (signal) => {
-      let accepted: WireSandbox;
-      try {
-        accepted = await this.#core.api.PATCH("/v1/sandboxes/{sandbox_id}", {
-          params: {
-            path: this.#path(),
-            ...(options.ifVersion === undefined
-              ? {}
-              : { header: { "If-Match": `"${options.ifVersion}"` } }),
-          },
-          body,
-          signal,
-        });
-      } catch (error) {
-        if (!changeNotApplied.some((code) => isBeyondError(error, code))) {
-          throw error;
-        }
-        throw failWith(
-          "change_not_applied",
-          error instanceof Error ? error.message : what,
-          {
-            saved: Object.entries(changes)
-              .filter(([, value]) => value !== undefined)
-              .map(([key]) => key),
-          },
-          { status: 503, cause: error },
-        );
-      }
-      this.#absorb(accepted);
-      const before = accepted.last_failure?.at;
-      if (!unfinished(accepted)) return;
-      await poll(signal, async () => {
-        const now = await this.read(signal);
-        const failure = newFailure(now, before, ["resize", "outbound_push"]);
-        const operation: LifecycleOperation = outbound === undefined
-          ? "resize"
-          : "outbound_push";
-        if (failure !== undefined) {
-          throw failWith("action_refused", failure.message, {
-            operation: oneOf(["resize", "outbound_push"], failure.operation),
+    await withDeadline(
+      options,
+      what,
+      { sandboxIds: [this.id] },
+      async (signal) => {
+        let accepted: WireSandbox;
+        try {
+          accepted = await this.#core.api.PATCH("/v1/sandboxes/{sandbox_id}", {
+            params: {
+              path: this.#path(),
+              ...(options.ifVersion === undefined
+                ? {}
+                : { header: { "If-Match": `"${options.ifVersion}"` } }),
+            },
+            body,
+            signal,
           });
-        }
-        if (now.action_timed_out === true) {
+        } catch (error) {
+          if (!changeNotApplied.some((code) => isBeyondError(error, code))) {
+            throw error;
+          }
           throw failWith(
-            "action_timed_out",
-            `The ${what} got no confirmation in time.`,
-            { operation },
+            "change_not_applied",
+            error instanceof Error ? error.message : what,
+            {
+              saved: Object.entries(changes)
+                .filter(([, value]) => value !== undefined)
+                .map(([key]) => key),
+            },
+            { status: 503, cause: error },
           );
         }
-        return unfinished(now) ? undefined : { value: undefined };
-      });
-    });
+        this.#absorb(accepted);
+        const before = accepted.last_failure?.at;
+        if (!unfinished(accepted)) return;
+        await poll(signal, async () => {
+          const now = await this.read(signal);
+          const failure = newFailure(now, before, ["resize", "outbound_push"]);
+          const operation: LifecycleOperation = outbound === undefined
+            ? "resize"
+            : "outbound_push";
+          if (failure !== undefined) {
+            throw failWith("action_refused", failure.message, {
+              operation: oneOf(["resize", "outbound_push"], failure.operation),
+            });
+          }
+          if (now.action_timed_out === true) {
+            throw failWith(
+              "action_timed_out",
+              `The ${what} got no confirmation in time.`,
+              { operation },
+            );
+          }
+          return unfinished(now) ? undefined : { value: undefined };
+        });
+      },
+    );
     return this.#state;
   }
 
@@ -381,20 +404,11 @@ export class SandboxHandle implements Sandbox {
       "/v1/sandboxes/{sandbox_id}/activity",
       { params: { path: this.#path() }, signal: options.signal },
     );
-    const { last_active_at, eligible_at, observed_at } = wire;
-    if (
-      last_active_at === null || eligible_at === null || observed_at === null
-    ) {
-      throw new BeyondError(
-        "not_implemented",
-        `The API has no full activity record for sandbox ${this.id} (idle deletion is off, or nothing was measured yet), and this version of the SDK cannot express that.`,
-      );
-    }
     return {
       state: oneOf(["active", "idle"], wire.state),
-      lastActiveAt: new Date(last_active_at),
-      eligibleAt: new Date(eligible_at),
-      observedAt: new Date(observed_at),
+      lastActiveAt: dateOf(wire.last_active_at),
+      eligibleAt: dateOf(wire.eligible_at),
+      observedAt: dateOf(wire.observed_at),
     };
   }
 

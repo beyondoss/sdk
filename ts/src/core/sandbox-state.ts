@@ -71,8 +71,7 @@ export function sandboxState(wire: WireSandbox): SandboxState {
     vcpus: wire.vcpus,
     memoryMb: wire.memory_mb,
     httpPorts: wire.http_ports ?? [],
-    // 0 is never a valid idle deadline, so it means off.
-    idleTtlSeconds: wire.idle_ttl_seconds ?? 0,
+    idleTtlSeconds: wire.idle_ttl_seconds,
     privateNetworking: wire.private_networking === true,
     publicTraffic: wire.public_traffic === true,
     outbound: outboundOf(wire.outbound),

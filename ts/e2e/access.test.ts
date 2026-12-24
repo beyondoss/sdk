@@ -109,6 +109,25 @@ void test("metrics and status events of one sandbox", async () => {
   assert.ok(types.size > 0, "no events");
 });
 
+void test("activity says null where there is nothing to say", async () => {
+  await using plain = await beyond.sandboxes.create(owned);
+  assert.equal(plain.state.idleTtlSeconds, null);
+  const off = await plain.activity();
+  assert.equal(off.eligibleAt, null);
+  for (const at of [off.lastActiveAt, off.observedAt]) {
+    assert.ok(at === null || at.getTime() > 0);
+  }
+  assert.ok(["active", "idle", "unknown"].includes(off.state));
+
+  await using timed = await beyond.sandboxes.create({
+    ...owned,
+    idleTtlSeconds: 3600,
+  });
+  assert.equal(timed.state.idleTtlSeconds, 3600);
+  const on = await timed.activity();
+  assert.ok(on.eligibleAt && on.eligibleAt > timed.state.createdAt);
+});
+
 void test("limits can be read", async () => {
   const all = await beyond.limits.list();
   assert.ok(all.some((l) => l.name === "max_live_sandboxes"));

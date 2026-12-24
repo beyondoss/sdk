@@ -70,8 +70,7 @@ export async function sandboxMetrics(
         ],
         metric.unit,
       ),
-      // A gap in the series has no value.
-      values: metric.values.map((value) => value ?? Number.NaN),
+      values: metric.values,
       ...(typeof metric.total === "number" ? { total: metric.total } : {}),
     })),
     clamped: wire.clamped,

@@ -14,7 +14,7 @@ import { readableName } from "./name.js";
 import { paginated } from "./pages.js";
 import { OwnedSandboxHandle, SandboxHandle } from "./sandbox-handle.js";
 import { wireStatus } from "./sandbox-state.js";
-import { withDeadline } from "./wait.js";
+import { type Known, withDeadline } from "./wait.js";
 
 function bodyOf(options: CreateSandboxOptions, name: string) {
   const { repo, outbound } = options;
@@ -56,15 +56,19 @@ async function create(
   if (options.envVars !== undefined) notBuilt("envVars on create");
   const key = options.idempotencyKey ?? crypto.randomUUID();
   const name = options.name ?? await readableName(key);
+  // Until the API answers, only the name is known.
+  const known: Known = { sandboxIds: [] };
   return await withDeadline(
     options,
     `start of sandbox ${name}`,
+    known,
     async (signal) => {
       const wire = await core.api.POST("/v1/sandboxes", {
         params: { header: { "Idempotency-Key": key } },
         body: bodyOf(options, name),
         signal,
       });
+      known.sandboxIds = [wire.id];
       const sandbox = new OwnedSandboxHandle(core, wire);
       // The first command then has its token already.
       sandbox.execAccess.prefetch();
@@ -87,6 +91,7 @@ async function connect(
   return await withDeadline(
     options,
     `start of sandbox ${id}`,
+    { sandboxIds: [id] },
     async (signal) => {
       const wire = await core.api.GET("/v1/sandboxes/{sandbox_id}", {
         params: { path: { sandbox_id: id } },

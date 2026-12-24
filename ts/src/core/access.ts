@@ -5,7 +5,7 @@ import type { Redacted } from "../common.js";
 import { BeyondError } from "../errors.js";
 import { isTrustedScheme } from "./http.js";
 import { redact } from "./redacted.js";
-import { abortable } from "./time.js";
+import { abortable, after } from "./time.js";
 
 export const TOKEN_LIFETIME_MS = 10 * 60_000;
 const RENEW_BEFORE_MS = 2 * 60_000;
@@ -61,7 +61,7 @@ export class ExecAccess {
   readonly #mint: () => Promise<Access>;
   #current: Access | undefined;
   #minting: Promise<Access> | undefined;
-  #timer: ReturnType<typeof setTimeout> | undefined;
+  #cancel = () => {};
   /** Used since it was minted: an unused token is left to expire. */
   #used = false;
   /** Rises on `forget`, so a token minted before it is not kept. */
@@ -103,7 +103,7 @@ export class ExecAccess {
     this.#epoch++;
     this.#current = undefined;
     this.#minting = undefined;
-    clearTimeout(this.#timer);
+    this.#cancel();
   }
 
   #renew(): Promise<Access> {
@@ -122,11 +122,14 @@ export class ExecAccess {
   #keep(access: Access): void {
     this.#current = access;
     this.#used = false;
-    clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => {
-      if (this.#used) this.prefetch();
-    }, access.expiresAt.getTime() - Date.now() - RENEW_BEFORE_MS);
-    // Renewing must never keep the program alive.
-    this.#timer.unref();
+    this.#cancel();
+    this.#cancel = after(
+      Math.max(0, access.expiresAt.getTime() - Date.now() - RENEW_BEFORE_MS),
+      () => {
+        if (this.#used) this.prefetch();
+      },
+      // Renewing must never keep the program alive.
+      { keepAlive: false },
+    );
   }
 }

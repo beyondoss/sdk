@@ -156,7 +156,8 @@ interface SandboxFacts {
   readonly vcpus: number | undefined;
   readonly memoryMb: number | undefined;
   readonly httpPorts: readonly number[];
-  readonly idleTtlSeconds: number;
+  /** `null`: never deleted for being idle. */
+  readonly idleTtlSeconds: number | null;
   readonly privateNetworking: boolean;
   readonly publicTraffic: boolean;
   readonly outbound: OutboundState | undefined;
@@ -251,10 +252,12 @@ export interface SandboxChanges {
  */
 export interface Activity {
   readonly state: "active" | "idle" | "unknown";
-  readonly lastActiveAt: Date;
-  /** When idle deletion could take it. */
-  readonly eligibleAt: Date;
-  readonly observedAt: Date;
+  /** `null`: no activity was recorded. */
+  readonly lastActiveAt: Date | null;
+  /** When idle deletion could take it. `null`: idle deletion is off. */
+  readonly eligibleAt: Date | null;
+  /** `null`: nothing was measured yet. */
+  readonly observedAt: Date | null;
 }
 
 /**

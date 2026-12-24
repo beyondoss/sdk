@@ -77,8 +77,9 @@ program again with its own key sends the same request.
 
 **Waiting.** Create, connect, snapshot and fork use the API's `wait=`; pause,
 resume, restart and update poll, from 200 ms up to 2 s. Every wait has a limit,
-10 minutes unless `waitTimeoutMs` says otherwise, and then throws
-`wait_timeout`. A refusal is `action_refused` and a missed confirmation is
+10 minutes unless `waitTimeoutMs` says otherwise (`Infinity`: none), and then
+throws `wait_timeout` with the sandbox and snapshot IDs known by then. A time
+limit that is not above 0 is `bad_input` before anything is sent. A refusal is `action_refused` and a missed confirmation is
 `action_timed_out`. A sandbox can be `active` a moment before its command
 address answers: until then it replies 503 and runs nothing.
 
