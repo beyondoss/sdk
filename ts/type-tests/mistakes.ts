@@ -211,3 +211,12 @@ export async function v(job: Job): Promise<Uint8Array> {
 }
 
 // end
+
+// mistake: note-without-a-template
+// expect: TS2345 Property 'template' is missing
+export const noted = sandbox.snapshot({ note: "before the upgrade" });
+// The fix compiles:
+export const noted2 = sandbox.snapshot({
+  template: "web",
+  note: "before the upgrade",
+});

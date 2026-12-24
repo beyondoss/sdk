@@ -9,7 +9,7 @@ import * as answers from "./wire.js";
 
 const subjectKeys: Keys<Parameters<EnvEvents["list"]>[0]> = {
   groupId: true,
-  serviceId: true,
+  sandboxId: true,
   sessionId: true,
 };
 
@@ -28,28 +28,31 @@ export function envEvents(core: Core): EnvEvents {
       checkOptions("envEvents.list()", filter, filterKeys);
       const query = defined({
         group_id: subject.groupId,
-        service_id: subject.serviceId,
+        service_id: subject.sandboxId,
         session_id: subject.sessionId,
       });
       if (Object.keys(query).length !== 1) {
         throw new BeyondError(
           "bad_input",
-          "Name exactly one of groupId, serviceId and sessionId.",
+          "Name exactly one of groupId, sandboxId and sessionId.",
         );
       }
       return paginated<EnvEvent>(
         { after: filter.after, limit: filter.limit, signal: filter.signal },
         async ({ after, limit, signal }) => {
-          const answer = await core.api.GET("/v1/env-events", {
-            params: {
-              query: defined({
-                ...query,
-                action: filter.action,
-                after,
-                limit,
-              }),
-            },
+          const asked = defined({
+            ...query,
+            action: filter.action,
+            after,
+            limit: limit === undefined ? undefined : String(limit),
+          });
+          // Not `core.api`: a generation can be above 2^53.
+          const answer = await core.http.send({
+            method: "GET",
+            path: "/v1/env-events",
+            query: new URLSearchParams(asked),
             signal,
+            exact: true,
           });
           const wire = answers.page(answers.envEvent)(answer);
           return {
@@ -66,6 +69,15 @@ export function envEvents(core: Core): EnvEvents {
                 host: event.host,
                 reason: event.reason,
                 count: event.count,
+                secret: event.secret,
+                allowedHosts: event.allowed_hosts,
+                generation: event.generation,
+                firstAt: event.first_at === undefined
+                  ? undefined
+                  : new Date(event.first_at),
+                lastAt: event.last_at === undefined
+                  ? undefined
+                  : new Date(event.last_at),
               })
             ),
             next: wire.has_more ? wire.next_page : undefined,

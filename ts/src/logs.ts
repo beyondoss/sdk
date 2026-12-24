@@ -1,4 +1,4 @@
-import type { CallOptions, Paginated } from "./common.js";
+import type { CallOptions, Page, Paginated } from "./common.js";
 
 import type { LogEntry } from "@beyond.dev/execd";
 
@@ -136,6 +136,7 @@ export interface StoredLogFilter extends CallOptions {
   query?: string | undefined;
   sources?: readonly string[] | undefined;
   executionId?: string | undefined;
+  /** Default `newest`. */
   order?: "newest" | "oldest" | undefined;
 }
 
@@ -165,6 +166,19 @@ export interface StoredLogRow {
 }
 
 /**
+ * One page of stored lines.
+ *
+ * @example
+ * const { items, retention, clamped } = await sandbox.storedLogs().page();
+ */
+export interface StoredLogPage extends Page<StoredLogRow> {
+  /** Nothing older than this is kept. */
+  readonly retention: Date;
+  /** The `start` you gave was older than `retention`, and was moved to it. */
+  readonly clamped: boolean;
+}
+
+/**
  * Whose stored logs, for `beyond.logs`: exactly one.
  *
  * @example
@@ -185,6 +199,6 @@ export interface StoredLogs {
   search(
     subject: LogSubject,
     filter?: StoredLogFilter,
-  ): Paginated<StoredLogRow>;
+  ): Paginated<StoredLogRow, StoredLogPage>;
   count(subject: LogSubject, options: LogCountOptions): Promise<LogCounts>;
 }

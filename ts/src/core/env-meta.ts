@@ -21,7 +21,7 @@ import {
 import { defined, oneOf } from "./json.js";
 
 /** A number, or the digits `parseExact` keeps for a long one. */
-const generation: Check<bigint> = (value, at) => {
+export const generation: Check<bigint> = (value, at) => {
   if (
     (typeof value === "string" && /^\d+$/.test(value))
     || (typeof value === "number" && Number.isSafeInteger(value))

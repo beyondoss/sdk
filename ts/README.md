@@ -1,121 +1,500 @@
 # @beyond.dev/sdk
 
-The Beyond SDK for TypeScript: sandboxes you can create, fork, snapshot and
-pause from your program. It needs Node 22.14 or later and does not run in a web
-page.
+**Give every idea, and every agent, its own sandbox.**
+
+A sandbox is a Linux machine your code starts, uses and throws away. Run code in
+it, fork it while it's running, save it, and start the next one from there.
 
 ```sh
 npm install @beyond.dev/sdk
-export BEYOND_API_KEY=…
+export BEYOND_API_KEY=… # beyond.dev, under Settings → API keys
 ```
 
-Sandboxes are billed while they exist. One made with no `ttlSeconds` is deleted
-after 20 minutes, and `await using` deletes it when your block ends.
+```ts
+// main.mts, then: node main.mts
+import { Sandbox } from "@beyond.dev/sdk";
 
-## Create a sandbox
+await using sandbox = await Sandbox.create();
+
+const { stdout } = await sandbox.exec("python3", ["-c", "print(6 * 7)"]);
+console.log(stdout); // 42
+```
+
+`await using` deletes the sandbox when your code is done with it, even after an
+error. Without it, a sandbox lasts 20 minutes, or as long as you say with
+`ttlSeconds`.
+
+**What do you want to do?**
+
+- [Run code](#run-code-and-get-its-output)
+- [Files](#work-with-files)
+- [Servers, long builds, terminals, logs](#run-a-server-or-a-long-build)
+- [Prepared state: fork, snapshot, template](#start-from-prepared-state)
+- [Secrets](#use-a-secret-the-sandbox-never-sees)
+- [Build a template from a repository or setup commands](#build-a-template-from-code)
+- [Come back later](#come-back-later) · [Stop paying](#stop-paying-while-idle)
+- [Limits, time, network](#set-limits)
+- [Errors](#handle-errors) · [Cancel](#cancel)
+- [Any other API call](#call-any-other-api-operation)
+- [What it costs](#what-it-costs) · [Node versions](#node-versions)
+
+## Run code and get its output
+
+```ts
+import { Sandbox } from "@beyond.dev/sdk";
+
+await using sandbox = await Sandbox.create();
+
+// A program and its arguments. No shell parses them, so untrusted text is safe.
+const result = await sandbox.exec("echo", ["$HOME; echo no"]);
+console.log(result.exitCode, result.stdout, result.stderr);
+
+// A shell line (`sh -c`). Never build it from untrusted text.
+await sandbox.shell("echo hello | wc -c");
+
+// Code you were handed: write it, then run it.
+await sandbox.files.write("/tmp/main.py", "print(sum(range(10)))");
+await sandbox.exec("python3", ["/tmp/main.py"], {
+  cwd: "/tmp",
+  env: { MODE: "test" }, // this command only. Not for secrets.
+  timeoutMs: 30_000, // no limit unless set
+  check: true, // throw `command_failed` on a non-zero exit
+});
+
+// Output as it arrives. Leaving the loop kills the command.
+for await (const frame of sandbox.stream("sh", ["-c", "echo one; echo two"])) {
+  if (frame.type === "stdout") process.stdout.write(frame.data);
+}
+```
+
+- A non-zero `exitCode` is a result, not an error, unless you pass `check: true`.
+  127 is a missing command or `cwd`; signal N gives 128+N.
+- `timeoutMs` kills the command and throws `command_timeout`.
+- A command is sent once. If the reply is lost, `outcome_unknown` is thrown:
+  check for side effects before running it again.
+- `exec` returns at most 16 MiB of output, then throws `output_too_large`. Use a
+  job for more.
+- Processes the command leaves in the background are killed and listed in
+  `result.killed`. To keep one running, start a job.
+
+## Work with files
+
+```ts
+import { Sandbox } from "@beyond.dev/sdk";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+await using sandbox = await Sandbox.create();
+const { files } = sandbox;
+
+await files.write("/workspace/app/config.json", `{"port":3000}`); // makes folders
+const text = await files.read("/workspace/app/config.json"); // string
+const bytes = await files.readBytes("/workspace/app/config.json"); // Uint8Array
+const stat = await files.stat("/workspace/app/config.json"); // null if missing
+const { entries } = await files.list("/workspace", { depth: 2 });
+const { matches } = await files.search("port", {
+  path: "/workspace",
+  literal: true, // plain text, not a regular expression
+});
+console.log(text, bytes.length, stat?.size, entries.length, matches[0]?.path);
+
+// Folders between your machine and the sandbox.
+const local = await mkdtemp(join(tmpdir(), "site-"));
+await writeFile(join(local, "index.html"), "<h1>Hi</h1>\n");
+await sandbox.upload(local, "/workspace/site");
+await sandbox.download("/workspace/site", join(local, "copy"));
+
+await files.delete("/workspace/site", { recursive: true });
+```
+
+A relative path starts at `/root`, as commands do. `read` of a missing file
+throws `not_found`. `search` skips what `.gitignore` names; `list` does not.
+Both set `truncated` when the answer was cut. A server failure can lose a write
+made moments before: download or snapshot what you must keep.
+
+## Run a server or a long build
+
+A job keeps running when `exec` would have ended and when your program exits.
 
 ```ts
 import { Sandbox } from "@beyond.dev/sdk";
 
 await using sandbox = await Sandbox.create({
-  ttlSeconds: 900,
-  labels: { run: "docs" },
+  httpPorts: [3000], // default [8080]
+  ttlSeconds: 3600,
 });
-console.log(sandbox.id, sandbox.name, sandbox.state.status);
-console.log(sandbox.url()); // where port 8080 is served
-```
 
-## Fork a running one
+// A build you wait for.
+const build = await sandbox.jobs.start("sh", ["-c", "echo compiling; sleep 2"]);
+for await (const chunk of build.output({ encoding: "utf8" })) {
+  process.stdout.write(chunk.data);
+}
+await build.wait({ check: true }); // throws `command_failed` with the output's end
 
-Each child carries on where the source is, programs and all.
+// A server you leave running. -u: print the line we wait for at once.
+const server = await sandbox.jobs.start("python3", [
+  "-u",
+  "-m",
+  "http.server",
+  "3000",
+]);
+// Throws `ended_before_output` if it exits first.
+await server.waitForOutput("Serving HTTP", { timeoutMs: 30_000 });
 
-```ts
-await using source = await Sandbox.create();
-await using copies = await source.fork({ count: 2 });
-for (const copy of copies) console.log(copy.id);
-```
+// A link for a browser. Anyone who has it gets in until `expiresAt`.
+const { url, expiresAt } = await sandbox.previewUrl({ port: 3000 });
+console.log(url, expiresAt);
 
-## Save and start again
-
-```ts
-await using base = await Sandbox.create();
-const saved = await base.snapshot();
-await using again = await Sandbox.create({ snapshotId: saved.id });
-// Snapshots are kept, and billed, until you delete them.
-```
-
-## Stop paying while idle
-
-```ts
-await using sandbox = await Sandbox.create({ ttlSeconds: null });
-await sandbox.pause(); // only resume() brings it back
-await sandbox.resume();
-```
-
-## Keys and settings
-
-Values are encrypted on your machine. A program in the sandbox sees a
-placeholder for a secret; the real value is put into its HTTPS request headers
-to the hosts you name.
-
-```ts
-await using sandbox = await Sandbox.create({
-  envVars: {
-    STRIPE_KEY: { value: stripeKey, allowedHosts: ["api.stripe.com"] },
-    NODE_ENV: { value: "test", secret: false },
+// From code: the port's address, plus the traffic token.
+const response = await fetch(sandbox.url(3000)!, {
+  headers: {
+    "Beyond-Traffic-Access-Token": sandbox.trafficAccessToken!.reveal(),
   },
 });
-await sandbox.env.set("NODE_ENV", { value: "production", secret: false });
+console.log(response.status);
 ```
 
-## Find, list and clean up
+Ports are private unless you create with `publicTraffic: true`. A running or
+listening job keeps the sandbox awake, and billed. A job keeps at most 8 MiB of
+output, for up to 24 hours after it ends.
+
+A terminal is a job with a `pty`:
+
+```ts
+const term = await sandbox.jobs.start("bash", [], {
+  pty: { cols: 80, rows: 24 },
+});
+await term.stdin.write("echo hi; exit\n");
+for await (const chunk of term.output()) process.stdout.write(chunk.data);
+```
+
+Job output is also logged, and JSON lines can be queried. `exec` output is not
+logged.
+
+```ts
+const job = await sandbox.jobs.start("echo", [
+  `{"level":"error","message":"card declined"}`,
+]);
+await job.wait();
+for await (
+  const entry of sandbox.logs({ query: "level:error", since: "15m" })
+) {
+  if (entry.type === "line") console.log(entry.line);
+}
+```
+
+## Start from prepared state
+
+```ts
+import { Sandbox } from "@beyond.dev/sdk";
+
+await using base = await Sandbox.create();
+await base.files.write("/workspace/state", "ready");
+
+// Fork: copies of a live sandbox, running programs included.
+{
+  await using copies = await base.fork({ count: 1 }); // 1 to 20
+  for (const copy of copies) {
+    console.log(await copy.files.read("/workspace/state"));
+  }
+}
+
+// Snapshot: a saved copy to start from later.
+const saved = await base.snapshot();
+{
+  await using again = await Sandbox.create({ snapshotId: saved.id });
+  console.log(await again.files.read("/workspace/state"));
+}
+
+// Template: a snapshot with a name.
+const name = `demo-${Date.now()}`;
+const named = await base.snapshot({ template: name, tags: ["prod"] });
+{
+  await using copy = await Sandbox.create({ template: `${name}:prod` });
+  console.log(await copy.files.read("/workspace/state"));
+}
+
+console.log(saved.id, named.templateId);
+```
+
+- Delete a snapshot with `(await Snapshot.get(id)).delete()`, a template with
+  `Template.delete(templateId)`. Both throw `snapshot_in_use` while a sandbox
+  made from them exists, and for a few seconds after that sandbox's `delete()`
+  (or `await using` block) returned: try again.
+- `fork` and `snapshot` keep memory by default; `mode: "filesystem"` keeps files
+  only. A memory fork pauses the source for a few seconds and drops its open
+  connections.
+- A sandbox started from a snapshot has none of the source's `envVars` or
+  connections. Forks keep the variables.
+- `base.snapshot({ startup: { command, readyCommand } })` starts your program and
+  captures once `readyCommand` exits 0.
+
+## Use a secret the sandbox never sees
+
+The value is encrypted on your machine. The program sees a placeholder; the real
+value is put into HTTPS request headers to `allowedHosts` only.
 
 ```ts
 import { beyond, Sandbox } from "@beyond.dev/sdk";
 
-for await (const each of Sandbox.list({ labels: { run: "docs" } })) {
-  await each.delete();
-}
-console.log(await beyond.limits.list());
-const { data: apps } = await beyond.api.GET("/v1/apps"); // any operation
+const stripeKey = process.env["STRIPE_KEY"] ?? "";
+const newKey = process.env["NEW_STRIPE_KEY"] ?? "";
+const openaiKey = process.env["OPENAI_KEY"] ?? "";
+const stripe = { allowedHosts: ["api.stripe.com"] } as const;
+
+// Shared by the sandboxes of a project.
+await beyond.envGroups.replace("demo", {
+  OPENAI_KEY: { value: openaiKey, allowedHosts: ["api.openai.com"] },
+});
+
+await using sandbox = await Sandbox.create({
+  envVars: {
+    STRIPE_KEY: { value: stripeKey, ...stripe }, // a secret, the default
+    NODE_ENV: { value: "test", secret: false }, // a setting: readable inside
+    OPENAI_KEY: { from: "groups.demo.OPENAI_KEY" }, // from the group
+  },
+});
+
+const { stdout } = await sandbox.shell(
+  `curl -s https://api.stripe.com/v1/balance -H "Authorization: Bearer $STRIPE_KEY"`,
+);
+console.log(stdout);
+
+// Rotate: the running program's next request uses the new value.
+await sandbox.env.set("STRIPE_KEY", { value: newKey, ...stripe });
 ```
 
-## Errors
+The group stays until `beyond.envGroups.delete("demo")`, which throws `conflict`
+while a sandbox uses it, and for a few seconds after that sandbox's delete.
 
-Everything thrown is a `BeyondError` with a `code`, a `hint`, `retryable` and,
-when the API answered, a `requestId` to quote to support.
+A program that computes with a key, such as request signing, needs
+`secret: false`. A new name or a changed setting applies after `restart()`; the
+returned `appliesAtRestart` lists them. Values can't be read back. In CI or a
+read-only container, set `BEYOND_NODE_KEY` and `tenantId`
+([`ClientOptions.nodeKey`](https://github.com/beyondoss/sdk/blob/main/ts/src/client.ts)).
+
+## Build a template from code
+
+A build runs a repository, setup commands or both in a builder sandbox (billed
+while it runs) and saves the files as a numbered build of a template.
 
 ```ts
-import { isBeyondError } from "@beyond.dev/sdk";
+import { Sandbox, Template } from "@beyond.dev/sdk";
 
+const built = await Template.build(`tools-${Date.now()}`, {
+  setup: "echo built > /etc/marker",
+  onOutput: (text) => process.stdout.write(text),
+});
+await using sandbox = await Sandbox.create({ snapshotId: built.snapshotId });
+console.log(await sandbox.files.read("/etc/marker"));
+
+console.log(built.templateId);
+```
+
+A repository is read through a GitHub account connected to your workspace:
+
+```ts
+import { Sandbox, Template } from "@beyond.dev/sdk";
+
+const url = "https://github.com/acme/app";
+
+await Template.build("app", { repo: { url, ref: "main" }, setup: "npm ci" });
+
+// Or clone into one sandbox, at /workspace/app, before `create` returns.
+await using sandbox = await Sandbox.create({ repo: { url, ref: "main" } });
+```
+
+A failed build throws `build_failed` with `exitCode` and `outputTail`. `Template.build`
+waits at most `waitTimeoutMs` (10 minutes); running out, or aborting, leaves the
+build running. Put no secret in `setup`: it is stored.
+
+## Come back later
+
+```ts
+import { Sandbox } from "@beyond.dev/sdk";
+
+const first = await Sandbox.create({
+  labels: { task: "import" },
+  ttlSeconds: 3600,
+});
+await first.jobs.start("sh", ["-c", "sleep 5; echo done"], { id: "import" });
+
+// In another process: the ID is enough.
+const sandbox = await Sandbox.connect(first.id);
+const job = await sandbox.jobs.get("import");
+const { stdout, end } = await job.collect({ encoding: "utf8" }); // waits
+console.log(end.status, stdout);
+
+// Lost the ID: find it by label.
+for await (const found of Sandbox.list({ labels: { task: "import" } })) {
+  console.log(found.id, found.state.status, found.expiresAt);
+}
+
+await sandbox.delete();
+```
+
+`connect` and `list` never wake, resume or delete a sandbox, and their handles
+don't work with `await using`.
+
+## Stop paying while idle
+
+```ts
+import { Sandbox } from "@beyond.dev/sdk";
+
+await using sandbox = await Sandbox.create({
+  ttlSeconds: null, // the deadline counts paused time, so have none
+  idleTtlSeconds: 7 * 86_400, // delete after a week unused (at least 3600)
+});
+
+await sandbox.pause(); // no compute billed; only `resume()` brings it back
+await sandbox.resume(); // memory and disk return
+```
+
+A paused sandbox still bills for what it stores. Left alone, a sandbox also
+sleeps by itself and the next command wakes it. If memory could not be saved,
+`resume` starts from the files and running programs are gone.
+
+## Set limits
+
+```ts
+import { beyond, Sandbox } from "@beyond.dev/sdk";
+
+await using sandbox = await Sandbox.create({
+  vcpus: 2, // default: your plan's most. A cap, billed on use.
+  memoryMb: 2048, // a multiple of 512. Disk size can't be set.
+  ttlSeconds: 900,
+  outbound: { mode: "allow_list", allow: ["1.1.1.1/32"] }, // IPs, not names
+});
+
+const { exitCode } = await sandbox.exec("curl", [
+  "-s",
+  "--max-time",
+  "5",
+  "https://8.8.8.8",
+]);
+console.log(exitCode); // not 0: blocked
+
+await sandbox.update({ outbound: { mode: "deny_all" } });
+console.log(await beyond.limits.list()); // your plan's limits and use
+```
+
+| Option              | Default       | Effect                                      |
+| ------------------- | ------------- | ------------------------------------------- |
+| `ttlSeconds`        | 1200          | deletes the sandbox, even if busy           |
+| `idleTtlSeconds`    | off           | deletes the sandbox after this long idle    |
+| `timeoutMs`         | none          | kills the command: `command_timeout`        |
+| `waitTimeoutMs`     | 600,000       | stops waiting: `wait_timeout`, work goes on |
+| `outbound.mode`     | `"allow_all"` | `"deny_all"` blocks DNS too                 |
+| `publicTraffic`     | `false`       | `true`: anyone reaches the ports            |
+| `privateNetworking` | `false`       | `true`: reach the project's other sandboxes |
+
+Secrets reach their `allowedHosts` whatever `outbound` says.
+`beyond.limits.increase()` spends money and needs your own `idempotencyKey`;
+nothing calls it for you.
+
+## Handle errors
+
+The SDK throws `BeyondError` with `code`, `hint` (what to do),
+`retryable` and, when the API answered, `requestId` (quote it to support). The
+exceptions: `sandbox.engine` throws its own errors, a stream you pass to
+`files.write` throws its own, and aborting your `signal` throws its reason.
+
+```ts
+import { isBeyondError, Sandbox } from "@beyond.dev/sdk";
+
+await using sandbox = await Sandbox.create();
 try {
-  await Sandbox.connect(id);
+  await sandbox.exec("sh", ["-c", "echo no such table >&2; exit 1"], {
+    check: true,
+  });
 } catch (error) {
-  if (!isBeyondError(error)) throw error;
-  console.log(error.code, error.hint);
+  if (!isBeyondError(error, "command_failed")) throw error; // narrows the type
+  console.log(error.exitCode, error.outputTail);
 }
 ```
 
-Aborting your own `signal` throws its reason. In `create` and `fork` it first
-deletes what the call made, within 10 seconds, so await the call before your
-program exits. If that fails, you get a process warning named
-`BeyondCleanupWarning`. Running out of `waitTimeoutMs` deletes nothing.
+| `code`            | Meaning                                                        |
+| ----------------- | -------------------------------------------------------------- |
+| `command_failed`  | non-zero exit with `check: true`                               |
+| `command_timeout` | `timeoutMs` passed                                             |
+| `paused`          | call `resume()` first                                          |
+| `not_found`       | no such thing: wrong ID or workspace, deleted or expired       |
+| `plan_limit`      | over your plan; `limit`, `max`, `used` when the API sends them |
+| `wait_timeout`    | still in progress; `sandboxIds`, `snapshotId` say what         |
+| `outcome_unknown` | it may or may not have happened: check before repeating        |
+
+When a create, fork, snapshot or restart gets no answer, the error carries
+`idempotencyKey`. Repeat the call on the same client with that key to get what
+was made instead of a second one.
+
+## Cancel
+
+Calls take a `signal`, and aborting throws its reason.
 
 ```ts
-const signal = AbortSignal.timeout(30_000);
-await using sandbox = await Sandbox.create({ signal });
+import { Sandbox } from "@beyond.dev/sdk";
+
+await using sandbox = await Sandbox.create({
+  signal: AbortSignal.timeout(60_000),
+});
 ```
 
-If the answer to a create, fork, snapshot or restart never comes, the error
-carries `idempotencyKey`. Make the same call again on the same client with that
-key and you get what was made, not a second one.
+In `create` and `fork`, an abort first deletes what the call made, within 10
+seconds: await the call before your program exits. A failed cleanup emits a
+`BeyondCleanupWarning` process warning. Elsewhere it stops the wait, not work the
+server accepted. `waitTimeoutMs` deletes nothing.
 
-## Settings
+## Call any other API operation
 
-`new Beyond({ apiKey, baseUrl, tenantId, … })`. `BEYOND_API_KEY`,
-`BEYOND_BASE_URL` and `BEYOND_NODE_KEY` are read when the option is left out.
+```ts
+import { beyond } from "@beyond.dev/sdk";
 
-## Not built yet
+const { data: apps } = await beyond.api.GET("/v1/apps");
+for (const app of apps) console.log(app.id, app.name);
+```
 
-These are part of the types and throw `not_implemented` today: connections,
-templates, builds and repository branches.
+Typed from the API's spec, with its `snake_case` names, and throws
+`BeyondError`. It does not encrypt: set variables with `envVars` and `env`.
+
+## Configure the client
+
+```ts
+import { Beyond } from "@beyond.dev/sdk";
+
+const client = new Beyond({
+  apiKey: process.env["BEYOND_API_KEY"], // the default
+  maxRetries: 2, // of requests safe to repeat. Commands are never retried.
+  requestTimeoutMs: 60_000, // one API request
+});
+await client.sandboxes.list().page({ limit: 1 });
+```
+
+`Sandbox`, `Snapshot`, `Template`, `Build` and `beyond` use a default client
+read from `BEYOND_API_KEY`, `BEYOND_BASE_URL` and `BEYOND_NODE_KEY`. Pass
+`tenantId` if your key can use more than one workspace.
+
+## What it costs
+
+A sandbox bills for what it uses while it runs. A paused one bills only for what
+it stores. Snapshots and templates bill for storage until you delete them.
+
+## Node versions
+
+Node 22.14 or later, on a server. `await using` needs Node 24, or a compiler. In
+plain JavaScript on Node 22, write:
+
+```js
+import { Sandbox } from "@beyond.dev/sdk";
+
+const sandbox = await Sandbox.create();
+try {
+  await sandbox.exec("python3", ["-c", "print(6 * 7)"]);
+} finally {
+  await sandbox.delete();
+}
+```
+
+## More
+
+[Examples](https://github.com/beyondoss/sdk/tree/main/ts/examples), one per job.

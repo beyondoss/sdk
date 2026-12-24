@@ -142,7 +142,7 @@ export async function forkSandbox(
     const children = made.sandboxes.map((child) =>
       new OwnedSandboxHandle(core, child)
     );
-    cancel.made = children;
+    cancel.answered(children);
     const results = await Promise.allSettled(
       // No advice to keep a child: a failed fork deletes them.
       children.map((child) => child.started(signal, true, "")),

@@ -30,6 +30,12 @@ export type ForkOptions =
     ttlSeconds?: number | null | undefined;
     idleTtlSeconds?: number | null | undefined;
     waitTimeoutMs?: number | undefined;
+    /**
+     * Makes `fork` safe to repeat: the same key and options give the same
+     * children. With `envVars` that holds only on the same client: they are
+     * encrypted anew by each one, and the API then throws
+     * `idempotency_conflict`.
+     */
     idempotencyKey?: string | undefined;
   }
   & (

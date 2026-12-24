@@ -25,7 +25,7 @@ export interface Startup {
  * `memory` (default) keeps running programs; `filesystem` keeps files only.
  * A memory snapshot is refused with attached data volumes (`has_volumes`) or a
  * size change not yet booted (`resources_pending`). A paused sandbox throws
- * `paused`. `tags` need a `template`; `latest` is not a tag.
+ * `paused`. `tags` and `note` need a `template`; `latest` is not a tag.
  *
  * @example
  * const snapshot = await sandbox.snapshot({
@@ -37,14 +37,17 @@ export type SnapshotOptions =
   & {
     mode?: "memory" | "filesystem" | undefined;
     startup?: Startup | undefined;
-    /** Shown with the build, when it is saved as one. 1 to 200 characters. */
-    note?: string | undefined;
     /** Re-running your program with the same key returns the first snapshot. */
     idempotencyKey?: string | undefined;
   }
   & (
-    | { template?: never; tags?: never }
-    | { template: string; tags?: readonly string[] | undefined }
+    | { template?: never; tags?: never; note?: never }
+    | {
+      template: string;
+      tags?: readonly string[] | undefined;
+      /** Shown with the build. 1 to 200 characters. */
+      note?: string | undefined;
+    }
   );
 
 /**

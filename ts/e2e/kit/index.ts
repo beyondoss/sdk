@@ -1,5 +1,6 @@
 // What a test file imports. See CONTRIBUTING.md for how to write one.
 export { all } from "./all.ts";
+export { intoSecond } from "./clock.ts";
 export { setting } from "./env.ts";
 export { eventually } from "./eventually.ts";
 export { gate } from "./gate.ts";
@@ -11,6 +12,7 @@ export {
   listen,
   loseFirstReply,
   proxy,
+  readsDown,
   slowReply,
 } from "./network.ts";
 export {

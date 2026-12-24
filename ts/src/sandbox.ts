@@ -20,6 +20,7 @@ import type {
   Logs,
   LogsOptions,
   StoredLogFilter,
+  StoredLogPage,
   StoredLogRow,
 } from "./logs.js";
 import type {
@@ -115,6 +116,12 @@ export type CreateSandboxOptions =
     /** Open the ports to anyone. Default false. */
     publicTraffic?: boolean | undefined;
     outbound?: Outbound | undefined;
+    /**
+     * Makes `create` safe to repeat: the same key and options give the same
+     * sandbox. With `envVars` that holds only on the same client: they are
+     * encrypted anew by each one, and the API then throws
+     * `idempotency_conflict`.
+     */
     idempotencyKey?: string | undefined;
   };
 
@@ -300,6 +307,10 @@ export interface Activity {
   readonly eligibleAt: Date | null;
   /** `null`: nothing was measured yet. */
   readonly observedAt: Date | null;
+  /** Seconds since `observedAt`. `null`: nothing to count from. */
+  readonly freshnessSeconds: number | null;
+  /** A measurement older than this many seconds is too old to go by. */
+  readonly staleAfterSeconds: number;
 }
 
 /**
@@ -421,7 +432,9 @@ export interface Sandbox {
   /** The fields your JSON log lines carry, over all the logs kept. */
   logFields(options?: CallOptions): Promise<readonly LogField[]>;
   /** What Beyond keeps of this sandbox's logs. See `StoredLogFilter`. */
-  storedLogs(filter?: StoredLogFilter): Paginated<StoredLogRow>;
+  storedLogs(
+    filter?: StoredLogFilter,
+  ): Paginated<StoredLogRow, StoredLogPage>;
   metrics(options: MetricsOptions): Promise<Metrics>;
   events(options: StatusEventsOptions): Paginated<StatusEvent>;
 
@@ -459,6 +472,11 @@ export interface Sandbox {
   /**
    * Running programs are stopped. The job list stays, with how each job ended
    * and its output.
+   *
+   * It never counts a restart that is already going on as its own, since that
+   * one lacks what you changed since it began: it waits for it, then sends its
+   * own, all within your one `waitTimeoutMs` and `signal`. `pause` and
+   * `resume` do join one already on its way.
    */
   restart(options?: RestartOptions): Promise<void>;
   /** Returns once accepted; cleanup follows. Deleting a gone sandbox is not an error. */
@@ -532,7 +550,10 @@ export interface Sandboxes {
    * could not be deleted, or is still unknown by then, is reported as a process
    * warning named `BeyondCleanupWarning`. Running out of `waitTimeoutMs` is
    * not a cancel: the sandbox is kept and the error names it. So is one that
-   * your own `idempotencyKey` found and an earlier call had made.
+   * your own `idempotencyKey` found and an earlier call had made. The API's
+   * clock is read to the second: one of this call's own second that had
+   * already started when the API answered is kept too, and the warning names
+   * it.
    *
    * @example
    * await using sandbox = await Sandbox.create();

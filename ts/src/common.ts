@@ -64,8 +64,10 @@ export interface Page<T> {
  * @example
  * for await (const sandbox of Sandbox.list()) console.log(sandbox.name);
  */
-export interface Paginated<T> extends AsyncIterable<T> {
-  page(options?: PageOptions): Promise<Page<T>>;
+export interface Paginated<T, P extends Page<T> = Page<T>>
+  extends AsyncIterable<T>
+{
+  page(options?: PageOptions): Promise<P>;
 }
 
 /**

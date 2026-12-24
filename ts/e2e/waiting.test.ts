@@ -1,9 +1,9 @@
 // Time limits: huge and endless ones hold, nonsense is refused before anything
 // is sent, and giving up still tells you what was made.
-import { type ErrorOf, isBeyondError } from "@beyond.dev/sdk";
+import { type ErrorOf, isBeyondError, type Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { e2e, slowReply } from "./kit/index.ts";
+import { e2e, eventually, readsDown, slowReply } from "./kit/index.ts";
 
 const badInput = (error: unknown) => isBeyondError(error, "bad_input");
 
@@ -150,3 +150,50 @@ e2e("a create outlives an API that is away for a few seconds", async (t) => {
   assert.equal(sandbox.state.status, "active");
   assert.ok(refused > 3, `${refused} reads refused`);
 });
+
+const changes = [
+  ["pause", (s: Sandbox) => s.pause(), "paused"],
+  ["resume", (s: Sandbox) => s.resume(), "active"],
+  ["restart", (s: Sandbox) => s.restart(), "active"],
+  ["resize", (s: Sandbox) => s.update({ memoryMb: 1536 }), "active"],
+] as const;
+
+for (const [name, change, status] of changes) {
+  e2e(`a ${name} outlives an API that is away for a few seconds`, async (t) => {
+    const sandbox = await t.sandbox();
+    if (name === "resume") await sandbox.pause();
+    const away = readsDown(8000);
+    const here = await t.client({ fetch: away.fetch }).sandboxes.connect(
+      sandbox.id,
+    );
+    await change(here);
+    assert.ok(away.served() > 0, "no read was answered 502");
+    assert.equal(here.state.status, status);
+    assert.equal(here.state.pendingAction, undefined);
+    if (name === "resize") assert.equal(here.state.memoryMb, 1536);
+  });
+}
+
+for (
+  const [limit, waitTimeoutMs, code] of [
+    ["the wait's limit", 5000, "wait_timeout"],
+    ["a minute of silence", undefined, "internal"],
+  ] as const
+) {
+  e2e(`giving up on a pause after ${limit} says it was accepted`, async (t) => {
+    const sandbox = await t.sandbox();
+    const away = readsDown(Number.POSITIVE_INFINITY);
+    const here = await t.client({ fetch: away.fetch }).sandboxes.connect(
+      sandbox.id,
+    );
+    await assert.rejects(here.pause({ waitTimeoutMs }), (error) => {
+      assert.ok(isBeyondError(error, code), String(error));
+      assert.match(error.message, /was accepted and carries on/);
+      assert.ok(error.message.includes(`connect("${sandbox.id}")`));
+      return true;
+    });
+    await eventually(async () =>
+      assert.equal((await sandbox.refresh()).status, "paused")
+    );
+  });
+}

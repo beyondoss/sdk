@@ -14,6 +14,7 @@ import {
   str,
   time,
 } from "./answer.js";
+import { generation } from "./env-meta.js";
 
 /** The generated type, with enums widened: a newer word is not an error. */
 type Loose<T> = T extends string ? string
@@ -229,25 +230,44 @@ export function page<T>(item: Check<T>): Check<Envelope & { data: T[] }> {
 type StatusEvent = Loose<
   Omit<
     api.ListInstanceEventsResponse["data"][number],
-    "instance_id" | "source"
+    "source"
   >
 >;
 
 export const statusEvent: Check<StatusEvent> = object<StatusEvent>({
   id: str,
+  instance_id: str,
   timestamp: time,
   type: str,
   status: optional(str),
 });
 
-type EnvEvent = Loose<
-  Pick<
-    api.ListEnvEventsResponse["data"][number],
-    "id" | "at" | "action" | "key" | "actor_id" | "host" | "reason" | "count"
-  >
->;
+type EnvEvent =
+  & { generation?: bigint }
+  & Loose<
+    Pick<
+      api.ListEnvEventsResponse["data"][number],
+      | "id"
+      | "at"
+      | "action"
+      | "key"
+      | "actor_id"
+      | "host"
+      | "reason"
+      | "count"
+      | "secret"
+      | "allowed_hosts"
+      | "first_at"
+      | "last_at"
+    >
+  >;
 
 export const envEvent: Check<EnvEvent> = object<EnvEvent>({
+  generation: optional(generation),
+  secret: optional(bool),
+  allowed_hosts: optional(list(str)),
+  first_at: optional(time),
+  last_at: optional(time),
   id: str,
   at: time,
   action: str,
@@ -306,7 +326,12 @@ export const limit: Check<Limit> = object<Limit>({
 type Activity = Loose<
   Pick<
     api.GetSandboxActivityResponse,
-    "state" | "last_active_at" | "eligible_at" | "observed_at"
+    | "state"
+    | "last_active_at"
+    | "eligible_at"
+    | "observed_at"
+    | "freshness_seconds"
+    | "stale_after_seconds"
   >
 >;
 
@@ -315,6 +340,8 @@ export const activity: Check<Activity> = object<Activity>({
   last_active_at: nullable(time),
   eligible_at: nullable(time),
   observed_at: nullable(time),
+  freshness_seconds: nullable(num),
+  stale_after_seconds: num,
 });
 
 type ExecToken = Loose<api.CreateExecTokenResponse>;
@@ -353,6 +380,26 @@ export const storedLogRow: Check<WireStoredLogRow> = object<WireStoredLogRow>({
   service_id: str,
   execution_id: optional(str),
   fields: optional(str),
+});
+
+export const storedLogPage: Check<
+  Envelope & {
+    data: WireStoredLogRow[];
+    retention: string;
+    clamped: boolean;
+  }
+> = object<
+  Envelope & {
+    data: WireStoredLogRow[];
+    retention: string;
+    clamped: boolean;
+  }
+>({
+  data: list(storedLogRow),
+  has_more: bool,
+  next_page: optional(str),
+  retention: time,
+  clamped: bool,
 });
 
 type Aggregation = Loose<

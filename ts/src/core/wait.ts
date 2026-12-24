@@ -18,6 +18,8 @@ export interface Known {
   made?: boolean | undefined;
   /** A request that may have made something, and whose answer never came. */
   lost?: Keyed | undefined;
+  /** A change to what already exists, as far as it got. */
+  change?: "waiting_to_send" | "accepted" | undefined;
 }
 
 /** How to repeat a request that makes something. */
@@ -74,7 +76,15 @@ function repeating(lost: Keyed) {
 }
 
 /** How to reach what a wait that gave up leaves behind. */
-function left({ sandboxIds, snapshotId, buildId }: Known): string {
+function left({ sandboxIds, snapshotId, buildId, change }: Known): string {
+  if (change === "accepted") {
+    return ` The change was accepted and carries on: see it with connect("${
+      sandboxIds[0]
+    }") and state.`;
+  }
+  if (change === "waiting_to_send") {
+    return " This call's restart was not sent, as an earlier one was still going on: call restart() again.";
+  }
   if (buildId !== undefined) {
     return ` Build ${buildId} still exists and the work carries on: reach it with builds.get("${buildId}").`;
   }
@@ -169,7 +179,8 @@ export async function withDeadline<T>(
       if (lost !== undefined && error instanceof BeyondError) {
         throw saying(error, repeat(lost), repeating(lost));
       }
-      throw known.made === true && unanswered(error)
+      const exists = known.made === true || known.change === "accepted";
+      throw exists && unanswered(error)
         ? naming(error, known)
         : error;
     }

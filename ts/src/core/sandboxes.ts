@@ -18,6 +18,7 @@ import {
   type WireVars,
   withCurrentKey,
 } from "./env-seal.js";
+import { failWith } from "./fail.js";
 import { defined } from "./json.js";
 import { readableName } from "./name.js";
 import {
@@ -173,8 +174,19 @@ async function create(
       known.sandboxIds = [made.id];
       known.made = true;
       const sandbox = new OwnedSandboxHandle(core, made);
-      cancel.made = [sandbox];
+      cancel.answered([sandbox]);
       options.signal?.throwIfAborted();
+      // Only a repeated key can answer with one that is already going away.
+      const { status } = sandbox.state;
+      if (
+        status === "draining" || status === "deleting" || status === "deleted"
+      ) {
+        throw failWith(
+          "start_failed",
+          `That idempotencyKey made sandbox ${made.id}, which has since been deleted. Use a new key to make another.`,
+          { sandboxId: made.id },
+        );
+      }
       // The first command then has its token already.
       sandbox.execAccess.prefetch();
       try {

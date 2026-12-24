@@ -104,12 +104,20 @@ A `PATCH` answered `node_unavailable` is the exception: a new size was already
 saved, so it is not resent and the error is `change_not_applied`.
 
 A generated sandbox name is derived from the idempotency key, so running a
-program again with its own key sends the same request.
+program again with its own key sends the same request. Not with `envVars`: each
+client seals them afresh, and the API hashes the sealed bytes
+(`idempotency_conflict`). Within one client the sealed bytes are kept.
 
 **Waiting.** Create, connect, snapshot and fork use the API's `wait=`; pause,
-resume, restart and update poll, from 200 ms up to 2 s. Every wait has a limit,
+resume, restart and update poll, from 200 ms up to 2 s. A pause or resume that
+is already pending is this call's too; a pending restart is not, since it lacks
+what changed after it began, so `restart` waits it out and sends its own, under
+the same limit. Every wait has a limit,
 10 minutes unless `waitTimeoutMs` says otherwise (`Infinity`: none), and then
 throws `wait_timeout` with the sandbox and snapshot IDs known by then.
+While a pause, resume or restart is pending,
+a `last_failure` for it is the API's note that the node is being asked again, not
+an outcome, so it is read once the action has ended or timed out.
 `fork_failed` is never turned into it. A failed fork deletes every child, whether
 or not the reason can be read, and names in `sandboxIds` only those it could not. A time
 limit that is not above 0 is `bad_input` before anything is sent. A refusal is `action_refused` and a missed confirmation is
@@ -155,8 +163,11 @@ most five times.
 - Asking again can make the sandbox for the first time. It is then deleted. So is
   one made by a retry of a request the API had refused.
 - Only what this call made is deleted. The caller's own key can answer with a
-  sandbox an earlier call made: it is older than this call by the API's clock
-  (`Date`), and is kept.
+  sandbox an earlier call made. The API does not say which it was, and its clock
+  (`Date`) is read to the second: one made before this call's second is kept;
+  one of that second or later is deleted only if the answer showed it never
+  started (`created`), so that it can hold no work, and is otherwise kept and
+  named in a `BeyondCleanupWarning`.
 - The promise rejects when the deletes are accepted, or 10 s after the abort,
   when every request of the cleanup is cut off. Nothing runs after it.
 - The reason is the caller's object and is left alone. A delete that failed, or
@@ -184,7 +195,9 @@ caller's, and removes the job only afterwards. Output that cannot be read leaves
 a follow from its last cursor, and the cursor passes through untouched. An entry
 of a type the engine does not know comes through as `unknown`, in its place.
 `storedLogs` and `beyond.logs` ask the API (`core/stored-logs.ts`), which keeps
-job output only for plans with log export and does not say which plan it is.
+job output only for plans with log export and does not say which plan it is. Its
+pages run newest first but each is oldest first inside, so the SDK turns each
+around when the order is newest. A page also carries `retention` and `clamped`.
 
 **Command tokens** (`core/access.ts`). Create asks for a 10 minute token while
 it waits: one attempt, given up after 5 s or when the sandbox is deleted, so that
@@ -268,7 +281,9 @@ thrown; anything short of that is `outcome_unknown` with `jobId`.
 
 **While waiting.** A read that gets no answer (a lost connection, 429 or 5xx)
 says nothing about the sandbox, so `outlast` (`core/wait.ts`) reads on, and gives
-up only when none was answered for a minute.
+up only when none was answered for a minute. Every wait for something the API
+has accepted reads this way (create, fork, snapshot, build, pause, resume,
+restart, update), and its error says that the work carries on.
 
 **When the answer is lost.** A create, fork, snapshot or restart that fails
 without saying nothing was done carries `idempotencyKey` (create also

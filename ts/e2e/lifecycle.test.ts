@@ -1,5 +1,10 @@
-import { isBeyondError, type Sandbox } from "@beyond.dev/sdk";
+import {
+  type ClientOptions,
+  isBeyondError,
+  type Sandbox,
+} from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   all,
   changed,
@@ -62,6 +67,85 @@ e2e("restart boots again and keeps the files", async (t) => {
   await ready(sandbox);
   assert.notEqual(await boot(sandbox), before);
   assert.equal((await inside(sandbox, "cat /root/state")).stdout, "kept\n");
+});
+
+/** The answers a client hears to its `restart` requests. */
+function restartsOf(answers: number[]): ClientOptions {
+  return {
+    onResponse: ({ method, url, status }) => {
+      if (method === "POST" && url.endsWith("/restart")) answers.push(status);
+    },
+  };
+}
+
+/** A restart of the sandbox that the API has accepted and not yet finished. */
+async function restarting(t: TestContext, id: string) {
+  const answers: number[] = [];
+  const sandbox = await t.client(restartsOf(answers)).sandboxes.connect(id);
+  const done = sandbox.restart();
+  await eventually(() => assert.equal(answers[0], 202), { every: 5 });
+  return { done };
+}
+
+e2e("a restart during another one sends its own after it", async (t) => {
+  const sandbox = await t.sandbox();
+  const answers: number[] = [];
+  const second = await t.client(restartsOf(answers)).sandboxes.connect(
+    sandbox.id,
+  );
+  const first = await restarting(t, sandbox.id);
+  const controller = new AbortController();
+  const enough = new Error("accepted");
+  const own = second.restart({ signal: controller.signal }).catch((error) => {
+    if (error !== enough) throw error;
+  });
+  // Only that it is sent and accepted: the API can be slow to confirm a restart
+  // sent right behind another.
+  await eventually(() => {
+    assert.equal(answers[0], 409, "the first restart ended too soon to tell");
+    assert.equal(answers.at(-1), 202, "its own restart was never accepted");
+  });
+  controller.abort(enough);
+  await own;
+  await first.done;
+});
+
+e2e("a restart the API is still sending is not called refused", async (t) => {
+  const sandbox = await t.sandbox();
+  await sandbox.restart();
+  // Right behind the first, the API can take long over it, and says so in
+  // `lastFailure` while it is still pending.
+  try {
+    await sandbox.restart({ waitTimeoutMs: 30_000 });
+  } catch (error) {
+    assert.ok(isBeyondError(error, "wait_timeout"), String(error));
+  }
+});
+
+e2e("a restart out of time behind another says it was not sent", async (t) => {
+  const sandbox = await t.sandbox();
+  let refused = false;
+  let reads = 0;
+  const second = await t.client({
+    fetch: async (input, init) => {
+      // The read that finds the first one pending goes through. The next is
+      // held, so that the time runs out however soon the first one ends.
+      if (refused && init?.method === "GET" && ++reads > 1) {
+        await sleep(60_000, undefined, { signal: init.signal ?? undefined });
+      }
+      const response = await fetch(input, init);
+      refused ||= response.status === 409;
+      return response;
+    },
+  }).sandboxes.connect(sandbox.id);
+  const first = await restarting(t, sandbox.id);
+  await assert.rejects(
+    second.restart({ waitTimeoutMs: 2000 }),
+    (error) =>
+      isBeyondError(error, "wait_timeout")
+      && error.message.includes("was not sent"),
+  );
+  await first.done;
 });
 
 e2e("a wait that runs out says so and the work carries on", async (t) => {

@@ -93,7 +93,10 @@ export interface StatusEventsOptions extends PageOptions {
  * for await (const e of sandbox.events({ start: yesterday, end: new Date() })) console.log(e.type, e.at);
  */
 export interface StatusEvent {
+  /** Unique only together with `instanceId`. */
   readonly id: string;
+  /** The machine that reported it. */
+  readonly instanceId: string;
   readonly at: Date;
   readonly type:
     | "create"
