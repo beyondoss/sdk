@@ -41,12 +41,14 @@ export interface ClientOptions {
   /**
    * The whole public key you expect secrets to be encrypted to, base64, as
    * `GET /v1/node-key` returns it in `public_key`. No other key is used.
-   * Default `BEYOND_NODE_KEY`. Without it, the whole key seen first is
-   * remembered on this machine; where nothing is saved, as in CI, that
-   * protects nothing.
+   * Default `BEYOND_NODE_KEY`. It names no workspace, so pass `tenantId` with
+   * it: values are bound to the workspace the API names. Without `nodeKey`, the
+   * whole key and the workspace seen first are remembered on this machine, per
+   * API address and `tenantId`; where nothing is saved, as in CI or a
+   * read-only container, that protects nothing.
    */
   nodeKey?: string | undefined;
-  /** Accept a key that differs from the remembered one. */
+  /** Accept a key or workspace that differs from the remembered one. */
   acceptNewNodeKey?: boolean | undefined;
   /** Retries of requests that are safe to repeat. Default 2. Commands are never retried. */
   maxRetries?: number | undefined;

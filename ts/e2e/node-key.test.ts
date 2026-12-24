@@ -3,9 +3,17 @@
 import { type Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
-import { e2e } from "./kit/index.ts";
+import { e2e, type TestContext } from "./kit/index.ts";
 import { defaultApp, freshHome, recorder, secret } from "./kit/variables.ts";
 
 const alone = { sandboxes: 0, exclusive: true };
@@ -17,6 +25,26 @@ async function sealSomething(using: Beyond, group: string): Promise<void> {
   await using.envGroups.delete(appId, group);
 }
 
+/** The key the API serves, and the workspace it names. */
+async function offered(t: TestContext) {
+  const answer = await t.beyond.api.GET("/v1/node-key");
+  assert.ok(answer.tenant_id, "the API named no workspace");
+  return { served: answer.public_key, tenant: answer.tenant_id };
+}
+
+/** The one file a first seal leaves in a new home. */
+async function firstPin(t: TestContext, group: string) {
+  const home = await freshHome(t);
+  await sealSomething(t.client(), group);
+  const folder = join(home, ".beyond", "node-keys");
+  const [file = "", ...others] = await readdir(folder);
+  assert.deepEqual(others, []);
+  return { folder, path: join(folder, file) };
+}
+
+const pin = (publicKey: string, tenantId: string) =>
+  `${JSON.stringify({ publicKey, tenantId })}\n`;
+
 async function anotherKey(): Promise<string> {
   const pair = await webcrypto.subtle.generateKey("X25519", true, [
     "deriveBits",
@@ -27,23 +55,18 @@ async function anotherKey(): Promise<string> {
 }
 
 e2e(
-  "the whole key seen first is remembered, and another is refused",
+  "the key and workspace seen first are remembered, and another key is refused",
   alone,
   async (t) => {
-    const home = await freshHome(t);
     const group = t.name("pin");
-    const served = (await t.beyond.api.GET("/v1/node-key")).public_key;
-    await sealSomething(t.client(), group);
-    const folder = join(home, ".beyond", "node-keys");
-    const [file = "", ...others] = await readdir(folder);
-    assert.deepEqual(others, []);
-    const path = join(folder, file);
-    assert.equal((await readFile(path, "utf8")).trim(), served);
+    const { served, tenant } = await offered(t);
+    const { path } = await firstPin(t, group);
+    assert.equal(await readFile(path, "utf8"), pin(served, tenant));
     assert.equal((await stat(path)).mode & 0o777, 0o600);
 
     // A later run with the file saying something else: the API's key is not it.
     const remembered = await anotherKey();
-    await writeFile(path, `${remembered}\n`);
+    await writeFile(path, pin(remembered, tenant));
     const { fetch: recording, sent } = recorder();
     await assert.rejects(
       sealSomething(t.client({ fetch: recording }), group),
@@ -51,22 +74,95 @@ e2e(
         assert.ok(isBeyondError(error, "node_key_changed"), String(error));
         assert.equal(error.expectedKey, remembered);
         assert.equal(error.offeredKey, served);
+        assert.equal(error.expectedTenantId, tenant);
+        assert.equal(error.offeredTenantId, tenant);
+        assert.match(error.message, /different encryption key/);
+        assert.doesNotMatch(error.message, /workspace/);
         return true;
       },
     );
     assert.ok(sent.every((r) => r.method === "GET"), "nothing was written");
 
     await sealSomething(t.client({ acceptNewNodeKey: true }), group);
-    assert.equal((await readFile(path, "utf8")).trim(), served);
+    assert.equal(await readFile(path, "utf8"), pin(served, tenant));
 
     // A file that cannot be trusted is an error, never "nothing remembered".
     await writeFile(path, "damaged\n");
     await assert.rejects(
       sealSomething(t.client(), group),
-      (e) => isBeyondError(e, "bad_input"),
+      (e) => isBeyondError(e, "bad_input") && e.message.includes(path),
     );
   },
 );
+
+e2e(
+  "another workspace than the remembered one is refused",
+  alone,
+  async (t) => {
+    const group = t.name("pin");
+    const { served, tenant } = await offered(t);
+    const { path } = await firstPin(t, group);
+    const remembered = "ten_another";
+    await writeFile(path, pin(served, remembered));
+    const { fetch: recording, sent } = recorder();
+    await assert.rejects(
+      sealSomething(t.client({ fetch: recording }), group),
+      (error) => {
+        assert.ok(isBeyondError(error, "node_key_changed"), String(error));
+        assert.equal(error.expectedTenantId, remembered);
+        assert.equal(error.offeredTenantId, tenant);
+        assert.equal(error.expectedKey, served);
+        assert.match(error.message, /^If you use more than one workspace/);
+        assert.match(error.message, /different workspace/);
+        return true;
+      },
+    );
+    assert.ok(sent.every((r) => r.method === "GET"), "nothing was written");
+  },
+);
+
+e2e("each tenantId has its own remembered key", alone, async (t) => {
+  const group = t.name("pin");
+  const { tenant: tenantId } = await offered(t);
+  const { folder, path } = await firstPin(t, group);
+  // What is remembered without a tenantId does not count with one.
+  await writeFile(path, pin(await anotherKey(), tenantId));
+  await sealSomething(t.client({ tenantId }), group);
+  assert.equal((await readdir(folder)).length, 2);
+});
+
+const unlookable: readonly (readonly [
+  string,
+  (folder: string, path: string) => Promise<void>,
+])[] = [
+  ["a link that leads nowhere", async (folder, path) => {
+    await rm(path);
+    await symlink(join(folder, "none", "none"), path);
+  }],
+  ["a link to itself", async (_, path) => {
+    await rm(path);
+    await symlink(path, path);
+  }],
+  ["in a folder that cannot be searched", async (folder) => {
+    await chmod(folder, 0o000);
+  }],
+];
+
+for (const [what, spoil] of unlookable) {
+  e2e(`a remembered key that is ${what} is an error`, alone, async (t) => {
+    const group = t.name("pin");
+    const { folder, path } = await firstPin(t, group);
+    // Deferred after the home's removal, so it runs before it.
+    t.defer(() => chmod(folder, 0o700));
+    await spoil(folder, path);
+    const { fetch: recording, sent } = recorder();
+    await assert.rejects(
+      sealSomething(t.client({ fetch: recording }), group),
+      (e) => isBeyondError(e, "bad_input") && e.message.includes(path),
+    );
+    assert.ok(sent.every((r) => r.method === "GET"), "nothing was written");
+  });
+}
 
 e2e("where nothing can be saved, a named key is checked", alone, async (t) => {
   await freshHome(t);
