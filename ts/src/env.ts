@@ -22,6 +22,7 @@ export interface SettingVar {
  * A secret: the default. The sandbox sees a placeholder; the real value is put
  * into HTTPS request headers to `allowedHosts` only. A program that computes
  * with a key, such as signing, needs a setting instead.
+ * An answer that repeats the value shows the placeholder.
  *
  * @example
  * const key: SecretVar = { value: stripeKey, allowedHosts: ["api.stripe.com"] };

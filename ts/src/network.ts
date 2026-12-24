@@ -42,7 +42,8 @@ export interface OutboundState {
 /**
  * A browser link to a private port. Anyone holding it can use the app until
  * `expiresAt`, and it cannot be revoked. A public sandbox answers with its
- * public URL and no expiry.
+ * public URL and no expiry. From code, send `trafficAccessToken` instead: the
+ * link sets a cookie, which `fetch` drops.
  *
  * @example
  * const { url } = await sandbox.previewUrl({ port: 3000 });

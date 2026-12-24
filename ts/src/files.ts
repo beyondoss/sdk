@@ -64,6 +64,7 @@ export type Truncation =
  * const folders = listing.entries.filter((e) => e.kind === "directory");
  */
 export interface FileEntry {
+  /** Relative to the folder listed. */
   readonly path: string;
   readonly kind: "file" | "directory" | "other";
   readonly size: number;
@@ -127,6 +128,7 @@ export interface SearchFilesOptions extends CallOptions {
  * for (const m of result.matches) console.log(`${m.path}:${m.line}`);
  */
 export interface SearchLine {
+  /** Relative to the folder searched. */
   readonly path: string;
   readonly line: number;
   readonly text: string;
