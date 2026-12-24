@@ -29,3 +29,4 @@ export {
   toSandbox,
 } from "./sandbox-traffic.ts";
 export { e2e, type TestContext } from "./test.ts";
+export { free, goneVolume, mounted } from "./volumes.ts";

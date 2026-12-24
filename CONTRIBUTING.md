@@ -63,7 +63,8 @@ reasons.
   global setup or shared fixtures.
 - Wait with `eventually`, never a sleep or a loop of your own. Never retry a test.
 - A network fault is a proxy in front of the real API. Never a mock.
-- A test that changes the process (its environment) is `exclusive`.
+- A test that changes the process (its environment) is `exclusive`. So is one
+  that needs more sandboxes than the run allows.
 
 ```ts
 e2e("a filesystem fork keeps only files", { sandboxes: 2 }, async (t) => {

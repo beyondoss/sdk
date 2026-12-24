@@ -12,7 +12,8 @@ interface Waiter {
 
 /**
  * Lets a test start when all the sandboxes it declared are free, so that no
- * test ever holds some and waits for more. An exclusive test runs alone.
+ * test ever holds some and waits for more. An exclusive test runs alone, and
+ * so may hold more than the run's cap.
  */
 export class Admission {
   readonly #cap: number;
@@ -31,7 +32,7 @@ export class Admission {
     exclusive: boolean,
     rank: string,
   ): Promise<Disposable> {
-    if (sandboxes > this.#cap) {
+    if (sandboxes > this.#cap && !exclusive) {
       throw new Error(
         `The test declares ${sandboxes} sandboxes and the run allows ${this.#cap}.`,
       );
@@ -63,7 +64,7 @@ export class Admission {
       const [head] = this.#queue;
       if (head === undefined || this.#alone) return;
       if (head.exclusive && this.#running > 0) return;
-      if (this.#held + head.sandboxes > this.#cap) return;
+      if (!head.exclusive && this.#held + head.sandboxes > this.#cap) return;
       this.#queue.shift();
       this.#held += head.sandboxes;
       this.#running++;

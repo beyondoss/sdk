@@ -5,8 +5,10 @@ import { inspect } from "node:util";
 import {
   all,
   e2e,
-  eventually,
+  free,
+  goneVolume,
   inside,
+  mounted,
   output,
   type TestContext,
 } from "./kit/index.ts";
@@ -22,34 +24,8 @@ async function write(sandbox: Sandbox, path: string, value: string) {
 
 const read = (sandbox: Sandbox, path: string) => output(sandbox, `cat ${path}`);
 
-/** The one volume a sandbox mounts. */
-function mounted(sandbox: Sandbox) {
-  const [volume, ...more] = sandbox.state.volumes ?? [];
-  assert.ok(volume !== undefined && more.length === 0, inspect(sandbox.state));
-  return volume;
-}
-
 async function make(t: TestContext, word: string): Promise<Volume> {
   return await t.beyond.volumes.create({ name: t.name(word) });
-}
-
-/** Deletion of the sandbox that had it finishes a moment after `delete()`. */
-async function free(t: TestContext, id: string): Promise<void> {
-  await eventually(
-    async () => assert.equal((await t.beyond.volumes.get(id)).inUse, false),
-    { within: 90_000, every: 1000 },
-  );
-}
-
-async function goneVolume(t: TestContext, id: string): Promise<void> {
-  await eventually(
-    () =>
-      assert.rejects(
-        t.beyond.volumes.get(id),
-        (e) => isBeyondError(e, "not_found") && e.hint.includes("Volume.list"),
-      ),
-    { within: 90_000, every: 1000 },
-  );
 }
 
 e2e(
