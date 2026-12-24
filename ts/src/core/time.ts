@@ -63,6 +63,8 @@ export async function abortable<T>(
   promise: Promise<T>,
   signal: AbortSignal | undefined,
 ): Promise<T> {
+  // Nobody else may be waiting for it, and its failure must not stop the process.
+  promise.catch(() => {});
   if (signal === undefined) return await promise;
   signal.throwIfAborted();
   const settled = new AbortController();
