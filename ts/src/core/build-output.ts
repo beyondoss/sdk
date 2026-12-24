@@ -7,24 +7,24 @@ export const SEAM =
 /** Enough of what was given to find its place in the stored copy. */
 const KEPT = 128 * 1024;
 
-/** How long `a`'s end that `b` starts with is, in characters. */
-function overlap(a: string, b: string): number {
-  const head = b.slice(0, a.length);
-  // Knuth, Morris and Pratt: linear, however repetitive the output is.
-  const back = new Int32Array(head.length);
-  for (let i = 1, k = 0; i < head.length; i++) {
-    while (k > 0 && head[i] !== head[k]) k = back[k - 1] ?? 0;
-    if (head[i] === head[k]) k++;
-    back[i] = k;
-  }
-  let k = 0;
-  for (let i = a.length - head.length; i < a.length; i++) {
-    while (k > 0 && (k === head.length || a[i] !== head[k])) {
-      k = back[k - 1] ?? 0;
+/**
+ * What of a cut stored copy comes after `given`: all that follows the longest
+ * end of `given` that the copy starts with. An end that does not hold the
+ * copy's first line proves nothing: `undefined`.
+ */
+function following(given: string, stored: string): string | undefined {
+  const first = stored.slice(0, stored.indexOf("\n") + 1);
+  if (first === "") return undefined;
+  for (
+    let at = given.indexOf(first, Math.max(0, given.length - stored.length));
+    at >= 0;
+    at = given.indexOf(first, at + 1)
+  ) {
+    if (stored.startsWith(given.slice(at))) {
+      return stored.slice(given.length - at);
     }
-    if (a[i] === head[k]) k++;
   }
-  return k;
+  return undefined;
 }
 
 /** What was already given, as far as joining needs it. */
@@ -73,10 +73,6 @@ export class Given {
       }
       return stored.slice(at + this.#partial);
     }
-    const shared = overlap(this.#tail, stored);
-    // Less than a line in common proves nothing.
-    return stored.slice(0, shared).includes("\n")
-      ? stored.slice(shared)
-      : SEAM + stored;
+    return following(this.#tail, stored) ?? SEAM + stored;
   }
 }

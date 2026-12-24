@@ -110,12 +110,7 @@ export async function sealOnce(
     const [oldest] = core.sealed.keys();
     if (oldest !== undefined) core.sealed.delete(oldest);
   }
-  try {
-    return await vars;
-  } catch (error) {
-    core.sealed.delete(idempotencyKey);
-    throw error;
-  }
+  return await vars;
 }
 
 /**
