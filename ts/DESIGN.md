@@ -65,11 +65,7 @@ key-shaped setting is still refused.
 
 ## Gaps (nothing invented to cover them)
 
-- **Engine release:** `ts/package.json` still pins a version of `@beyond.dev/execd` older than
-  this code needs. It moves to the next release before this package is published.
 - **Engine, files:** its file calls take no `signal`.
-- **Before the first release:** the end-to-end test that cuts a streamed `files.write` half way
-  must pass against Beyond itself: the old file stays, and the error says nothing was written.
 - **Engine:** `JobEnd` is `{exitCode | null, signal | null}`, not a union, so a job's end does not narrow. Fix it there.
 - **API:** resume does not say whether memory survived. An activity record can be empty, so its times are `null`. Stored logs don't say the plan lacks export. `env-events` can't filter by sandbox. A refused group delete is a plain `conflict` without names. A missing permission is not named. Tags have no concurrency guard.
 - **Builds:** `note`, live output and branch listing wait for main. Deleting a template is not settled.
