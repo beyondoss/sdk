@@ -9,6 +9,7 @@ import type {
 } from "../usage.js";
 import type { Core } from "./core.js";
 import { defined, oneOf } from "./json.js";
+import { checkDate } from "./logs.js";
 import { callKeys, checkOptions, type Keys, pageKeys } from "./options.js";
 import { paginated } from "./pages.js";
 import * as answers from "./wire.js";
@@ -58,6 +59,8 @@ export async function sandboxMetrics(
   options: MetricsOptions,
 ): Promise<Metrics> {
   checkOptions("metrics()", options, metricsKeys);
+  checkDate("start", options.start);
+  checkDate("end", options.end);
   const answer = await core.api.GET("/v1/metrics", {
     params: {
       query: defined({
@@ -102,6 +105,8 @@ export function sandboxEvents(
 ): Paginated<StatusEvent> {
   checkOptions("events()", options, eventsKeys);
   const { start, end } = options;
+  checkDate("start", start);
+  checkDate("end", end);
   return paginated<StatusEvent>(
     { after: options.after, limit: options.limit, signal: options.signal },
     async ({ after, limit, signal }) => {
@@ -121,6 +126,7 @@ export function sandboxEvents(
       return {
         items: wire.data.map((event) => ({
           id: event.id,
+          instanceId: event.instance_id,
           at: new Date(event.timestamp),
           type: oneOf(
             [

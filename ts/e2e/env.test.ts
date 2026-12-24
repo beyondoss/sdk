@@ -133,7 +133,7 @@ e2e("every form of allowed host works", async (t) => {
     const hosts: string[] = [];
     for await (
       const event of t.beyond.envEvents.list(
-        { serviceId: sandbox.id },
+        { sandboxId: sandbox.id },
         { action: "used" },
       )
     ) {

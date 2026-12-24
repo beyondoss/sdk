@@ -233,15 +233,15 @@ export interface EnvGroups {
 }
 
 /**
- * Whose history: exactly one. The API can't filter by sandbox yet.
+ * Whose history: exactly one.
  *
  * @example
  * const subject: EnvEventSubject = { groupId };
  */
 export type EnvEventSubject =
-  | { groupId: string; serviceId?: never; sessionId?: never }
-  | { serviceId: string; groupId?: never; sessionId?: never }
-  | { sessionId: string; groupId?: never; serviceId?: never };
+  | { groupId: string; sandboxId?: never; sessionId?: never }
+  | { sandboxId: string; groupId?: never; sessionId?: never }
+  | { sessionId: string; groupId?: never; sandboxId?: never };
 
 /**
  * One change to, or use of, a variable.
@@ -259,6 +259,16 @@ export interface EnvEvent {
   /** Why a use was refused, as the API spells it. */
   readonly reason?: string;
   readonly count?: number;
+  /** `false`: a setting, which the program could read. */
+  readonly secret?: boolean;
+  /** Where the secret could go after this `set` or `rotate`. */
+  readonly allowedHosts?: readonly string[];
+  /** The variable's generation after the change. */
+  readonly generation?: bigint;
+  /** When the first of `count` refusals or uses happened. */
+  readonly firstAt?: Date;
+  /** When the last of `count` refusals or uses happened. */
+  readonly lastAt?: Date;
 }
 
 /**

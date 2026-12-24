@@ -307,6 +307,10 @@ export interface Activity {
   readonly eligibleAt: Date | null;
   /** `null`: nothing was measured yet. */
   readonly observedAt: Date | null;
+  /** Seconds since `observedAt`. `null`: nothing to count from. */
+  readonly freshnessSeconds: number | null;
+  /** A measurement older than this many seconds is too old to go by. */
+  readonly staleAfterSeconds: number;
 }
 
 /**

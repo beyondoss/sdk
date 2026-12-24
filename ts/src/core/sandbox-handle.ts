@@ -46,7 +46,7 @@ import { Guest } from "./guest.js";
 import { sandboxEvents, sandboxMetrics } from "./history.js";
 import { jobsOf } from "./jobs.js";
 import { defined, oneOf } from "./json.js";
-import { countLogs, liveLogs, logFields } from "./logs.js";
+import { checkDate, countLogs, liveLogs, logFields } from "./logs.js";
 import {
   callKeys,
   checkOptions,
@@ -604,6 +604,8 @@ export class SandboxHandle implements Sandbox {
     );
     return {
       state: oneOf(["active", "idle"], wire.state),
+      freshnessSeconds: wire.freshness_seconds,
+      staleAfterSeconds: wire.stale_after_seconds,
       lastActiveAt: dateOf(wire.last_active_at),
       eligibleAt: dateOf(wire.eligible_at),
       observedAt: dateOf(wire.observed_at),
@@ -671,6 +673,9 @@ export class SandboxHandle implements Sandbox {
     options: CallOptions & { expiresAt?: Date | undefined } = {},
   ): Promise<ExecToken> {
     checkOptions("execToken()", options, execTokenKeys);
+    if (options.expiresAt !== undefined) {
+      checkDate("expiresAt", options.expiresAt);
+    }
     return await mintToken(this.#core.http, this.id, (s) => this.#reach(s), {
       expiresAt: options.expiresAt,
       signal: options.signal,
