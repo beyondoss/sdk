@@ -43,6 +43,8 @@ it came from the API, a job, a terminal, logs or files.
   status, and the engine error as `cause`. The engine's classes are not exported.
 - One code per meaning: the engine's `invalid_request` is `bad_input`, its `auth` is
   `unauthorized`, its connect and transport errors are `transport` (`retryable` tells them apart).
+- When a create, fork or snapshot fails after the API accepted it, because no answer came, the
+  error carries `sandboxIds` and `snapshotId`: what was made still exists.
 - `sandbox.engine` is the exception, on purpose: it is the raw engine and throws the engine's errors.
 - Aborting your own `signal` throws the signal's reason.
 

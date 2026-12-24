@@ -236,6 +236,13 @@ export class BeyondError extends Error {
   readonly retryable: boolean;
   /** The HTTP status, when an answer caused it. */
   readonly status: number | undefined;
+  /**
+   * The sandboxes a create, fork or snapshot had made before the connection or
+   * the API failed it. They still exist. `wait_timeout` always has them.
+   */
+  declare readonly sandboxIds?: readonly string[];
+  /** The snapshot it had made, likewise. */
+  declare readonly snapshotId?: string | undefined;
 
   constructor(
     code: ErrorCode,

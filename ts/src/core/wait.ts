@@ -1,5 +1,6 @@
 // Waiting for the API to reach a state, without hammering it.
 import type { WaitingOptions } from "../common.js";
+import { BeyondError } from "../errors.js";
 import { failWith } from "./fail.js";
 import { after, duration, sleep } from "./time.js";
 
@@ -10,6 +11,8 @@ const DEFAULT_WAIT_TIMEOUT_MS = 10 * 60_000;
 export interface Known {
   sandboxIds: readonly string[];
   snapshotId?: string | undefined;
+  /** The call made it, so the caller may have no other way to learn of it. */
+  made?: boolean | undefined;
 }
 
 /** How to reach what a wait that gave up leaves behind. */
@@ -20,6 +23,25 @@ function left({ sandboxIds, snapshotId }: Known): string {
   if (sandboxIds.length === 0) return "";
   const calls = sandboxIds.map((id) => `connect("${id}")`).join(", ");
   return ` It still exists and the work carries on: reach it with ${calls}, and delete() what you no longer need.`;
+}
+
+/** Whether the API gave no answer about what was asked. */
+function unanswered(error: unknown): error is BeyondError {
+  if (!(error instanceof BeyondError)) return false;
+  const { code, status } = error;
+  return code === "transport" || code === "timeout" || status === 429
+    || (status !== undefined && status >= 500);
+}
+
+/** The same failure, saying what the call had already made. */
+function naming(error: BeyondError, known: Known): BeyondError {
+  return Object.assign(
+    new BeyondError(error.code, error.message + left(known), {
+      status: error.status,
+      cause: error.cause,
+    }),
+    { sandboxIds: known.sandboxIds, snapshotId: known.snapshotId },
+  );
 }
 
 /**
@@ -48,7 +70,11 @@ export async function withDeadline<T>(
     );
   } catch (error) {
     options.signal?.throwIfAborted();
-    if (!deadline.signal.aborted) throw error;
+    if (!deadline.signal.aborted) {
+      throw known.made === true && unanswered(error)
+        ? naming(error, known)
+        : error;
+    }
     throw failWith(
       "wait_timeout",
       `Gave up waiting for the ${what}.${left(known)}`,

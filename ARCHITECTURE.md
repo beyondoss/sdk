@@ -88,6 +88,10 @@ it waits. A token in use is renewed 2 minutes before it ends, one request at a
 time, by a timer that never keeps the program alive. It is sent only to an
 address whose first label is the sandbox's ID and command port, over HTTPS.
 
+**When the answer is lost.** If the connection or the API fails a create, fork
+or snapshot after it was accepted, the error keeps its own code and also carries
+`sandboxIds` and `snapshotId` and says how to reach them, as `wait_timeout` does.
+
 **Secrets in print.** Tokens are `Redacted` values and clients keep the key in
 private fields.
 
@@ -134,6 +138,26 @@ root on the machine running the sandbox can read it.
 
 A handle from `list` has no URLs or traffic token, because the API's list leaves
 them out; reading one throws until `refresh()`.
+
+## End-to-end tests
+
+```
+scripts/e2e.mts ─> node:test, one process, every file at once
+                     │  e2e() (ts/e2e/kit/test.ts)
+                     ├─ admission: a test starts when its sandboxes are free
+                     ├─ ledger: every client of a test sends through it, so what
+                     │          the API says it made is deleted afterwards
+                     └─> e2e-report.json ─> operations no test called
+```
+
+The kit learns what to clean up from the traffic, not from the test. The same
+door refuses, before sending, a sandbox without a short ttl and the test's
+label, and a template or group without a name that `e2e:sweep` can find: its
+name carries the run and the time. The snapshot under a template is found by the
+template's name, so a test cannot take a snapshot without one.
+
+"The SDK has a method for it" means the operation is handled by name in
+`specs/coverage.json` and its path is written in `ts/src/core/`.
 
 ## Checks
 

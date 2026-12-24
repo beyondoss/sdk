@@ -96,6 +96,7 @@ export async function forkSandbox(
     });
     known.sandboxIds = wire.sandboxes.map((child) => child.id);
     known.snapshotId = wire.snapshot_id;
+    known.made = true;
     const children = wire.sandboxes.map((child) =>
       new OwnedSandboxHandle(core, child)
     );

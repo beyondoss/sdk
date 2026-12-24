@@ -247,6 +247,7 @@ export async function takeSnapshot(
       signal,
     });
     known.snapshotId = wire.id;
+    known.made = true;
     const snapshot = new SnapshotHandle(core, wire);
     await snapshot.settled(signal);
     if (isReady(snapshot)) return snapshot;

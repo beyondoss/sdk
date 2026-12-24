@@ -94,6 +94,7 @@ async function create(
         });
       });
       known.sandboxIds = [wire.id];
+      known.made = true;
       const sandbox = new OwnedSandboxHandle(core, wire);
       // The first command then has its token already.
       sandbox.execAccess.prefetch();
