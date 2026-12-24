@@ -1,12 +1,15 @@
-// The key secrets are encrypted to, and the check that it has not been swapped.
+// The key secrets are encrypted to, the workspace they are sealed for, and the
+// check that neither has been swapped.
 //
-// With `nodeKey`, only that key is used. Without it, the whole key seen first
-// for an API address is remembered in a file, and another one is refused. Where
-// no file can be kept, the key is remembered by this client only: nothing checks
-// the first one.
+// With `nodeKey`, only that key is used, and the workspace is checked only
+// against `tenantId`. Without it, the whole key and the workspace seen first for
+// an API address and `tenantId` are remembered in a file, and another of either
+// is refused. Where no file can be kept, they are remembered by this client
+// only: nothing checks the first answer.
 import { createHash, randomUUID } from "node:crypto";
 import {
   link,
+  lstat,
   mkdir,
   readFile,
   rename,
@@ -36,20 +39,53 @@ function publicKeyBytes(base64: string): Buffer | undefined {
     : undefined;
 }
 
-function changed(expectedKey: string, offeredKey: string): BeyondError {
+/** What is remembered: the whole key and the workspace it was offered for. */
+interface Pin {
+  readonly publicKey: string;
+  readonly tenantId: string;
+}
+
+function samePin(a: Pin, b: Pin): boolean {
+  return a.publicKey === b.publicKey && a.tenantId === b.tenantId;
+}
+
+function changed(
+  expected: { publicKey: string; tenantId: string | undefined },
+  offered: Pin,
+  named: boolean,
+): BeyondError {
+  const key = expected.publicKey !== offered.publicKey;
+  const workspace = expected.tenantId !== undefined
+    && expected.tenantId !== offered.tenantId;
+  const what = key && workspace
+    ? "offers a different encryption key, for a different workspace,"
+    : key
+    ? "offers a different encryption key"
+    : "answers for a different workspace";
+  const first = workspace && !named
+    ? "If you use more than one workspace, pass tenantId: each then has its own remembered key. "
+    : "";
   return failWith(
     "node_key_changed",
-    "The API offers a different encryption key from the one expected, so nothing was sealed or sent. If you expected a new key, pass it as nodeKey (or acceptNewNodeKey for a remembered one). If not, someone may be redirecting your secrets.",
-    { expectedKey, offeredKey },
+    `${first}The API ${what} from what was expected, so nothing was sealed or sent. If you expected this, pass the new key as nodeKey, or acceptNewNodeKey to replace a remembered one. If not, someone may be redirecting your secrets.`,
+    {
+      expectedKey: expected.publicKey,
+      offeredKey: offered.publicKey,
+      expectedTenantId: expected.tenantId,
+      offeredTenantId: offered.tenantId,
+    },
   );
 }
 
-function alreadyThere(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "EEXIST";
+function failedWith(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
 }
 
-/** One file per API address, so writers never rewrite each other's. */
-function pinPath(address: string): string | undefined {
+/** One file per API address and `tenantId`. */
+async function pinPath(
+  address: string,
+  tenantId: string | undefined,
+): Promise<string | undefined> {
   let home: string;
   try {
     home = homedir();
@@ -57,52 +93,79 @@ function pinPath(address: string): string | undefined {
     return undefined;
   }
   if (!isAbsolute(home)) return undefined;
-  const name = createHash("sha256").update(address).digest("hex");
+  // A home that is not a directory, such as `/dev/null`, is no home. Any other
+  // trouble with it shows when the file is looked for.
+  const facts = await stat(home).catch(() => undefined);
+  if (facts !== undefined && !facts.isDirectory()) return undefined;
+  const name = createHash("sha256")
+    .update(JSON.stringify([address, tenantId ?? null])).digest("hex");
   return join(home, ".beyond", "node-keys", name);
 }
 
-/**
- * The remembered key, or nothing when no file is there. A file that is there
- * but cannot be trusted is an error, never "nothing".
- */
-async function remembered(path: string): Promise<string | undefined> {
-  let facts;
+function untrusted(path: string, why: string, cause?: unknown): BeyondError {
+  return new BeyondError(
+    "bad_input",
+    `The remembered encryption key in ${path} ${why}. Fix or delete that file, or pass nodeKey.`,
+    { cause },
+  );
+}
+
+function pinIn(content: string): Pin | undefined {
+  let parsed: unknown;
   try {
-    facts = await stat(path);
+    parsed = JSON.parse(content);
   } catch {
     return undefined;
   }
-  const refuse = (why: string) =>
-    new BeyondError(
-      "bad_input",
-      `The remembered encryption key in ${path} ${why}. Fix or delete that file, or pass nodeKey.`,
-    );
-  const uid = process.getuid?.();
-  if (uid !== undefined && (facts.uid !== uid || (facts.mode & 0o022) !== 0)) {
-    throw refuse("can be changed by another user");
-  }
-  let content: string;
-  try {
-    content = await readFile(path, "utf8");
-  } catch {
-    throw refuse("cannot be read");
-  }
-  const key = content.trim();
-  if (publicKeyBytes(key) === undefined) throw refuse("is damaged");
-  return key;
+  const fields = record(parsed);
+  const publicKey = text(fields["publicKey"]);
+  const tenantId = text(fields["tenantId"]);
+  return publicKey !== undefined && publicKeyBytes(publicKey) !== undefined
+      && tenantId
+    ? { publicKey, tenantId }
+    : undefined;
 }
 
 /**
- * Saves a key, appearing whole or not at all. Returns what the file holds
+ * What is remembered, or nothing when there is no such file. Anything else that
+ * keeps it from being read or trusted is an error, never "nothing".
+ */
+async function remembered(path: string): Promise<Pin | undefined> {
+  try {
+    // Not `stat`: a link that leads nowhere is there.
+    await lstat(path);
+  } catch (error) {
+    if (failedWith(error, "ENOENT")) return undefined;
+    throw untrusted(path, "cannot be looked at", error);
+  }
+  let facts;
+  let content: string;
+  try {
+    facts = await stat(path);
+    content = await readFile(path, "utf8");
+  } catch (error) {
+    throw untrusted(path, "cannot be read", error);
+  }
+  const uid = process.getuid?.();
+  if (uid !== undefined && (facts.uid !== uid || (facts.mode & 0o022) !== 0)) {
+    throw untrusted(path, "can be changed by another user");
+  }
+  const pin = pinIn(content);
+  if (pin === undefined) throw untrusted(path, "is damaged");
+  return pin;
+}
+
+/**
+ * Saves a pin, appearing whole or not at all. Returns what the file holds
  * afterwards: another process may have been first. `undefined`: not saved.
  */
 async function remember(
   path: string,
-  key: string,
+  pin: Pin,
   replace: boolean,
-): Promise<string | undefined> {
+): Promise<Pin | undefined> {
   const draft = `${path}.${randomUUID()}`;
-  const content = `${key}\n`;
+  const content = `${JSON.stringify(pin)}\n`;
   const created = { mode: 0o600, flag: "wx" } as const;
   try {
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
@@ -112,14 +175,22 @@ async function remember(
     } else {
       // A file system without hard links still refuses a second creation.
       await link(draft, path).catch(async (error: unknown) => {
-        if (alreadyThere(error)) throw error;
+        if (failedWith(error, "EEXIST")) throw error;
         await writeFile(path, content, created);
       });
     }
-    return key;
+    return pin;
   } catch (error) {
-    if (alreadyThere(error)) return await remembered(path);
-    return undefined;
+    if (!failedWith(error, "EEXIST")) return undefined;
+    const theirs = await remembered(path);
+    if (theirs === undefined) {
+      throw untrusted(
+        path,
+        "could not be saved, yet something is there",
+        error,
+      );
+    }
+    return theirs;
   } finally {
     await rm(draft, { force: true }).catch(() => {});
   }
@@ -129,7 +200,7 @@ export class NodeKeys {
   readonly #http: Http;
   readonly #options: PinOptions;
   /** What this client accepted, for where no file can be kept. */
-  #seen: string | undefined;
+  #seen: Pin | undefined;
   #key: Promise<NodeKey> | undefined;
 
   constructor(http: Http, options: PinOptions) {
@@ -175,8 +246,15 @@ export class NodeKeys {
         "GET /v1/node-key answered for another workspace than tenantId, so nothing was sealed.",
       );
     }
-    if (expected === undefined) await this.#check(offered);
-    else if (offered !== expected) throw changed(expected, offered);
+    const pin = { publicKey: offered, tenantId };
+    if (expected === undefined) await this.#check(pin);
+    else if (offered !== expected) {
+      throw changed(
+        { publicKey: expected, tenantId: workspace },
+        pin,
+        workspace !== undefined,
+      );
+    }
     return { publicKey, tenantId, keyId: await keyIdOf(publicKey) };
   }
 
@@ -192,11 +270,12 @@ export class NodeKeys {
     return expected;
   }
 
-  async #check(offered: string): Promise<void> {
+  async #check(offered: Pin): Promise<void> {
     const accept = this.#options.acceptNewNodeKey;
-    const path = pinPath(this.#http.address);
+    const workspace = this.#http.tenantId;
+    const path = await pinPath(this.#http.address, workspace);
     let known = path === undefined ? undefined : await remembered(path);
-    if (path !== undefined && known !== offered) {
+    if (path !== undefined && !(known && samePin(known, offered))) {
       if (known === undefined && this.#seen === undefined) {
         known = await remember(path, offered, false);
       } else if (accept) {
@@ -204,8 +283,8 @@ export class NodeKeys {
       }
     }
     known ??= this.#seen;
-    if (known !== undefined && known !== offered && !accept) {
-      throw changed(known, offered);
+    if (known !== undefined && !samePin(known, offered) && !accept) {
+      throw changed(known, offered, workspace !== undefined);
     }
     this.#seen = offered;
   }

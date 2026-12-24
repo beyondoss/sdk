@@ -13,7 +13,7 @@ import type { Core } from "./core.js";
 import { varsOf } from "./env-meta.js";
 import { checkName, type Plan, planVars } from "./env-rules.js";
 import { refuseSecretRefs, sealPlan, withCurrentKey } from "./env-seal.js";
-import { encodeJson, record, text } from "./json.js";
+import { encodeJson, own, record, text } from "./json.js";
 
 function unreadable(): BeyondError {
   return new BeyondError(
@@ -84,13 +84,13 @@ async function write(
   const current = await storedIn(core, appId, name, signal);
   await refuseSecretRefs(core, plan, {
     appId,
-    secretNamed: (key) => current[key]?.secret === true,
+    secretNamed: (key) => own(current, key)?.secret === true,
   }, signal);
   return await withCurrentKey(core, async () => {
     const vars = await sealPlan(
       core,
       plan,
-      (key) => (current[key]?.generation ?? 0n) + 1n,
+      (key) => (own(current, key)?.generation ?? 0n) + 1n,
       signal,
     );
     return await core.http.send({

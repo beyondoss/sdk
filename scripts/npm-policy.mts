@@ -20,7 +20,8 @@ const npmrc = [
   `min-release-age-exclude[]=${ownScope}*`,
   "",
 ].join("\n");
-const exact = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/;
+// A version, or an alias of one: `npm:<name>@<version>`.
+const exact = /^(?:npm:(?:@[\w.-]+\/)?[\w.-]+@)?\d+\.\d+\.\d+(?:-[\w.-]+)?$/;
 const installScripts = ["preinstall", "install", "postinstall", "prepare"];
 
 const failures: string[] = [];
@@ -83,12 +84,15 @@ function checkPackage(file: string): void {
     }
   }
   for (const [path, value] of Object.entries(packages)) {
-    if (path !== "") checkEntry(dir, path, packages, object(value));
+    if (path !== "") {
+      checkEntry(dir, manifest, path, packages, object(value));
+    }
   }
 }
 
 function checkEntry(
   dir: string,
+  manifest: Record<string, unknown>,
   path: string,
   packages: Record<string, unknown>,
   entry: Record<string, unknown>,
@@ -115,21 +119,44 @@ function checkEntry(
   ) {
     failures.push(`${where} has no sha512 integrity hash`);
   }
-  const source = typeof resolved === "string" && resolved.startsWith(registry)
-    ? /^(.+?)\/-\/[^/]+\.tgz$/.exec(resolved.slice(registry.length))
-    : null;
-  const name = source?.[1];
+  // npm installs whatever `resolved` names into the folder the path names, so
+  // the two must agree.
+  const folder = path.slice(path.lastIndexOf("node_modules/") + 13);
+  const name = typeof entry["name"] === "string" ? entry["name"] : folder;
   const version = entry["version"];
   if (
-    name === undefined || typeof version !== "string"
-    || !String(resolved).endsWith(`-${version}.tgz`)
+    typeof version !== "string"
+    || resolved
+      !== `${registry}${name}/-/${name.split("/").at(-1)}-${version}.tgz`
   ) {
     failures.push(
-      `${where} is not a registry release: ${JSON.stringify(resolved)}`,
+      `${where} is not a registry release of ${name}: ${
+        JSON.stringify(resolved)
+      }`,
     );
     return;
   }
+  if (name !== folder && !asksFor(manifest, path, `npm:${name}@${version}`)) {
+    failures.push(
+      `${where} is ${name}, an alias package.json does not ask for`,
+    );
+  }
   locked.set(name, (locked.get(name) ?? new Set()).add(version));
+}
+
+/** Whether the manifest itself asks for `spec` at this place. */
+function asksFor(
+  manifest: Record<string, unknown>,
+  path: string,
+  spec: string,
+): boolean {
+  return ["dependencies", "devDependencies", "optionalDependencies"].some(
+    (group) =>
+      Object.entries(object(manifest[group])).some(
+        ([asked, wanted]) =>
+          path === `node_modules/${asked}` && wanted === spec,
+      ),
+  );
 }
 
 async function checkAge(name: string, versions: Set<string>): Promise<void> {

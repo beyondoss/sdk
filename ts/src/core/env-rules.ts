@@ -36,10 +36,15 @@ function wellFormed(text: string): boolean {
   return !/\p{Surrogate}/u.test(text);
 }
 
+/** Exactly what nodes refuse in a name: a byte below 0x20, or 0x7f. */
+function hasControlByte(text: string): boolean {
+  return Array.from(text).some((c) => c < " " || c === "\x7f");
+}
+
 export function checkName(name: string): void {
   if (
-    name === "" || name === "." || name === ".." || /[=\0]/.test(name)
-    || !wellFormed(name)
+    name === "" || name === "." || name === ".." || name.includes("=")
+    || hasControlByte(name) || !wellFormed(name)
   ) bad("A variable's name is empty or has characters a name cannot have.");
 }
 

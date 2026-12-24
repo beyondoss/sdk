@@ -135,12 +135,16 @@ no way to encrypt or decrypt by hand.
 - **A setting that looks like a key** is refused only for a recognised format
   (provider prefixes, AWS access key IDs, private keys, JWTs, connection strings
   with a password). A long random string is as often a commit, a digest or an ID.
-- **Which key.** With `nodeKey` or `BEYOND_NODE_KEY`, only that whole key.
-  Otherwise the first one seen for an API address is kept in
-  `~/.beyond/node-keys/`, one owner-only file per address, and another is
-  refused. A file that exists but cannot be trusted is an error. Where no file
-  can be written, the client remembers the key while it lives: nothing checks
-  the first one.
+- **Which key, which workspace.** Workspaces can share a key, and a value is
+  bound to the workspace the API names, so both are checked. With `nodeKey` or
+  `BEYOND_NODE_KEY`, only that whole key, and the workspace only against
+  `tenantId`: pass both where nothing is remembered. Otherwise the first key and
+  workspace seen for an API address and `tenantId` are kept in
+  `~/.beyond/node-keys/`, one owner-only file each, and another of either is
+  `node_key_changed`. Only "no such file" means nothing is remembered; a file or
+  folder that cannot be looked at, read or trusted is an error. With no home, or
+  one that cannot be written (a read-only container), the client remembers both
+  while it lives and **nothing checks the first answer**.
 - **Same bytes on retry.** Encrypting twice gives different bytes, which the API
   treats as a different request. One call's retries resend one body, and a
   client keeps the sealed values of its last 64 idempotency keys. Another process

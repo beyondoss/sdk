@@ -161,10 +161,16 @@ interface RichDetails {
     readonly key: string;
     readonly nextGeneration: bigint | undefined;
   };
-  /** Both are whole public keys, base64. */
+  /**
+   * The key or the workspace is not the expected one. Keys are whole public
+   * keys, base64. `expectedTenantId` is absent when `nodeKey` alone was
+   * expected, which names no workspace.
+   */
   node_key_changed: {
     readonly expectedKey: string;
     readonly offeredKey: string;
+    readonly expectedTenantId: string | undefined;
+    readonly offeredTenantId: string;
   };
   job_not_found: { readonly jobId: string };
   job_exists: { readonly jobId: string };

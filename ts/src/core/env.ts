@@ -14,7 +14,7 @@ import { varsOf, warningsOf } from "./env-meta.js";
 import { checkName, type Plan, planVars } from "./env-rules.js";
 import { refuseSecretRefs, sealPlan, withCurrentKey } from "./env-seal.js";
 import { failWith } from "./fail.js";
-import { encodeJson, record } from "./json.js";
+import { encodeJson, own, record } from "./json.js";
 
 /** The sandbox the variables belong to. */
 export interface EnvOwner {
@@ -53,8 +53,9 @@ function changeOf(plan: Plan, before: EnvList, answer: unknown): EnvChange {
   const wire = record(answer);
   const after = varsOf(wire["vars"]);
   const live = (name: string) => {
-    const old = before.vars[name];
-    return old?.secret === true && !old.revoked && after[name]?.secret === true;
+    const old = own(before.vars, name);
+    return old?.secret === true && !old.revoked
+      && own(after, name)?.secret === true;
   };
   const names = [...plan.keys()];
   return {
@@ -79,7 +80,7 @@ async function write(
   await refuseSecretRefs(core, plan, {
     appId: owner.appId,
     secretNamed: (name) => {
-      const entry = current.vars[name];
+      const entry = own(current.vars, name);
       return entry?.secret === true && !entry.revoked;
     },
   }, signal);
@@ -88,7 +89,7 @@ async function write(
     const vars = await sealPlan(
       core,
       plan,
-      (name) => next ?? (current.vars[name]?.generation ?? 0n) + 1n,
+      (name) => next ?? (own(current.vars, name)?.generation ?? 0n) + 1n,
       signal,
       owner.tenantId,
     );
@@ -122,10 +123,11 @@ async function write(
     // A deleted name is not listed, yet keeps its generation: the API says
     // which comes next. A name that is listed now was written by someone else.
     if (
-      error.nextGeneration === undefined || current.vars[single] !== undefined
+      error.nextGeneration === undefined
+      || own(current.vars, single) !== undefined
     ) throw conflict();
     current = await listEnv(core, owner.id, signal);
-    if (current.vars[single] !== undefined) throw conflict();
+    if (own(current.vars, single) !== undefined) throw conflict();
     return changeOf(plan, current, await send(error.nextGeneration));
   }
 }

@@ -5,6 +5,14 @@ export function record(value: unknown): Readonly<Record<string, unknown>> {
     : {};
 }
 
+/** `values[name]`, never something every object has, such as `constructor`. */
+export function own<T>(
+  values: Readonly<Record<string, T>>,
+  name: string,
+): T | undefined {
+  return Object.hasOwn(values, name) ? values[name] : undefined;
+}
+
 export function text(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }

@@ -103,6 +103,30 @@ for (
   );
 }
 
+for (
+  const [what, name] of [
+    ["a line break", "a\nb"],
+    ["a tab", "a\tb"],
+    ["the last control byte below a space", "a\x1fb"],
+    ["a delete byte", "a\x7fb"],
+  ] as const
+) {
+  e2e(
+    `a name with ${what} is refused, and nothing is sent`,
+    { sandboxes: 0 },
+    async (t) => {
+      await assert.rejects(
+        t.beyond.sandboxes.create({
+          ...t.owned,
+          envVars: { [name]: secret() },
+        }),
+        (e) => isBeyondError(e, "bad_input"),
+      );
+      assert.deepEqual(t.requests, []);
+    },
+  );
+}
+
 e2e("known keys are caught in a setting", async (t) => {
   const sandbox = await t.sandbox();
   for (
