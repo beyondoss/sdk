@@ -13,6 +13,7 @@ import type {
   ExecToken,
   LifecycleOperation,
   OwnedSandbox,
+  RestartOptions,
   Sandbox,
   SandboxChanges,
   SandboxState,
@@ -28,19 +29,72 @@ import { failWith, notBuilt } from "./fail.js";
 import { forkSandbox } from "./fork.js";
 import { sandboxEvents, sandboxMetrics } from "./history.js";
 import { defined, oneOf } from "./json.js";
+import {
+  callKeys,
+  checkOptions,
+  checkOutbound,
+  type Keys,
+  waitingKeys,
+} from "./options.js";
 import { redact } from "./redacted.js";
-import { sandboxState, type WireSandbox } from "./sandbox-state.js";
+import { sandboxState, wireOutbound } from "./sandbox-state.js";
 import { takeSnapshot } from "./snapshot-handle.js";
 import { connections, files, jobs } from "./unbuilt.js";
-import { poll, withDeadline } from "./wait.js";
+import {
+  type Keyed,
+  type Known,
+  poll,
+  sendKeyed,
+  settle,
+  withDeadline,
+} from "./wait.js";
+import type { WireSandbox } from "./wire.js";
+import * as answers from "./wire.js";
 
 type Transition = "pause" | "resume" | "restart";
 
+/** A `PATCH` answered with one of these was saved. */
 const changeNotApplied = [
   "ports_not_applied",
   "public_traffic_not_applied",
   "outbound_not_applied",
+  "node_unavailable",
 ] as const;
+
+const restartKeys: Keys<RestartOptions> = {
+  ...waitingKeys,
+  idempotencyKey: true,
+};
+
+const updateKeys: Keys<UpdateOptions> = { ...callKeys, ifVersion: true };
+
+const changeKeys: Keys<SandboxChanges> = {
+  labels: true,
+  vcpus: true,
+  memoryMb: true,
+  httpPorts: true,
+  publicTraffic: true,
+  outbound: true,
+  ttlSeconds: true,
+  idleTtlSeconds: true,
+};
+
+const previewKeys: Keys<PreviewOptions> = {
+  ...callKeys,
+  port: true,
+  ttlSeconds: true,
+};
+
+const execTokenKeys: Keys<NonNullable<Parameters<Sandbox["execToken"]>[0]>> = {
+  ...callKeys,
+  expiresAt: true,
+};
+
+const sshKeys: Keys<Parameters<Sandbox["sshCertificate"]>[0]> = {
+  ...callKeys,
+  publicKey: true,
+  ttlSeconds: true,
+};
 
 /** Whether a `pause` or `resume` has nothing left to do. */
 function reached(operation: Transition, wire: WireSandbox): boolean {
@@ -89,7 +143,7 @@ export class SandboxHandle implements Sandbox {
     this.#core = core;
     this.id = wire.id;
     this.name = wire.name;
-    this.#access = new ExecAccess(core.api, wire.id);
+    this.#access = new ExecAccess(core.http, wire.id);
     this.#listed = listed;
     this.#state = sandboxState(wire);
     this.#absorb(wire);
@@ -135,13 +189,15 @@ export class SandboxHandle implements Sandbox {
     signal: AbortSignal | undefined,
     hold = false,
   ): Promise<WireSandbox> {
-    const wire = await this.#core.api.GET("/v1/sandboxes/{sandbox_id}", {
-      params: {
-        path: this.#path(),
-        ...(hold ? { query: { wait: "active" as const } } : {}),
-      },
-      signal,
-    });
+    const wire = answers.sandbox(
+      await this.#core.api.GET("/v1/sandboxes/{sandbox_id}", {
+        params: {
+          path: this.#path(),
+          ...(hold ? { query: { wait: "active" as const } } : {}),
+        },
+        signal,
+      }),
+    );
     this.#listed = false;
     this.#absorb(wire);
     return wire;
@@ -149,36 +205,25 @@ export class SandboxHandle implements Sandbox {
 
   /**
    * Waits out `starting`. With `orThrow`, anything but a running sandbox is
-   * `start_failed`.
+   * `start_failed`, ending in `advice`.
    */
-  async started(signal: AbortSignal, orThrow: boolean): Promise<void> {
-    let hold = true;
-    await poll(signal, async () => {
-      if (this.#state.status === "starting" || this.#listed) {
-        try {
-          await this.read(signal, hold);
-        } catch (error) {
-          // The server has too many waits open: read without one.
-          if (
-            !hold
-            || !(isBeyondError(error, "rate")
-              || isBeyondError(error, "unavailable"))
-          ) throw error;
-          hold = false;
-        }
-      }
-      return this.#state.status === "starting"
-        ? undefined
-        : { value: undefined };
-    });
+  async started(
+    signal: AbortSignal,
+    orThrow: boolean,
+    advice = kept(this.id),
+  ): Promise<void> {
+    await settle(
+      signal,
+      () => this.#state.status === "starting" || this.#listed,
+      (hold) => this.read(signal, hold),
+    );
     if (!orThrow) return;
     const state = this.#state;
     if (state.status === "failed") {
       throw failWith(
         "start_failed",
-        `Sandbox ${this.id} failed to start: ${state.errorMessage} ${
-          kept(this.id)
-        }`,
+        `Sandbox ${this.id} failed to start: ${state.errorMessage} ${advice}`
+          .trimEnd(),
         { sandboxId: this.id },
       );
     }
@@ -195,6 +240,7 @@ export class SandboxHandle implements Sandbox {
   }
 
   async refresh(options: CallOptions = {}): Promise<SandboxState> {
+    checkOptions("refresh()", options, callKeys);
     await this.read(options.signal);
     return this.#state;
   }
@@ -202,30 +248,45 @@ export class SandboxHandle implements Sandbox {
   async #request(
     operation: Transition,
     signal: AbortSignal,
+    known: Known,
+    idempotencyKey: string | undefined,
   ): Promise<WireSandbox | undefined> {
     const params = { path: this.#path() };
     try {
       if (operation === "pause") {
-        return await this.#core.api.POST(
-          "/v1/sandboxes/{sandbox_id}/pause",
-          { params, signal },
+        return answers.sandbox(
+          await this.#core.api.POST("/v1/sandboxes/{sandbox_id}/pause", {
+            params,
+            signal,
+          }),
         );
       }
       if (operation === "resume") {
-        return await this.#core.api.POST(
-          "/v1/sandboxes/{sandbox_id}/resume",
-          { params, signal },
+        return answers.sandbox(
+          await this.#core.api.POST("/v1/sandboxes/{sandbox_id}/resume", {
+            params,
+            signal,
+          }),
         );
       }
-      return await this.#core.api.POST(
-        "/v1/sandboxes/{sandbox_id}/restart",
-        {
-          params: {
-            ...params,
-            header: { "Idempotency-Key": crypto.randomUUID() },
-          },
-          signal,
-        },
+      const keyed: Keyed = {
+        call: "restart",
+        idempotencyKey: idempotencyKey ?? crypto.randomUUID(),
+        given: idempotencyKey !== undefined,
+      };
+      return await sendKeyed(
+        known,
+        keyed,
+        signal,
+        () =>
+          this.#core.api.POST("/v1/sandboxes/{sandbox_id}/restart", {
+            params: {
+              ...params,
+              header: { "Idempotency-Key": keyed.idempotencyKey },
+            },
+            signal,
+          }),
+        answers.sandbox,
       );
     } catch (error) {
       if (!isBeyondError(error, "conflict")) throw error;
@@ -239,16 +300,29 @@ export class SandboxHandle implements Sandbox {
 
   async #transition(
     operation: Transition,
-    options: WaitingOptions,
+    options: RestartOptions,
   ): Promise<void> {
+    checkOptions(
+      `${operation}()`,
+      options,
+      operation === "restart" ? restartKeys : waitingKeys,
+    );
     const what = `${operation} of sandbox ${this.id}`;
+    const known: Known = { sandboxIds: [this.id] };
     await withDeadline(
       options,
       what,
-      { sandboxIds: [this.id] },
+      known,
       async (signal) => {
-        const accepted = await this.#request(operation, signal);
+        const accepted = await this.#request(
+          operation,
+          signal,
+          known,
+          options.idempotencyKey,
+        );
         if (accepted === undefined) return;
+        // Its answer came: what fails from here is the waiting.
+        known.lost = undefined;
         const before = accepted.last_failure?.at;
         await poll(signal, async () => {
           const now = await this.read(signal);
@@ -290,7 +364,7 @@ export class SandboxHandle implements Sandbox {
     return this.#transition("resume", options);
   }
 
-  restart(options: WaitingOptions = {}): Promise<void> {
+  restart(options: RestartOptions = {}): Promise<void> {
     return this.#transition("restart", options);
   }
 
@@ -298,6 +372,9 @@ export class SandboxHandle implements Sandbox {
     changes: SandboxChanges,
     options: UpdateOptions = {},
   ): Promise<SandboxState> {
+    checkOptions("update()", changes, changeKeys);
+    checkOptions("update()", options, updateKeys);
+    if (changes.outbound !== undefined) checkOutbound(changes.outbound);
     const { outbound } = changes;
     const body = defined({
       labels: changes.labels,
@@ -307,12 +384,7 @@ export class SandboxHandle implements Sandbox {
         ? undefined
         : [...changes.httpPorts],
       public_traffic: changes.publicTraffic,
-      outbound: outbound === undefined ? undefined : {
-        mode: outbound.mode,
-        ...(outbound.mode === "allow_list"
-          ? { allow: [...outbound.allow] }
-          : {}),
-      },
+      outbound: outbound === undefined ? undefined : wireOutbound(outbound),
       ttl_seconds: changes.ttlSeconds,
       idle_ttl_seconds: changes.idleTtlSeconds,
     });
@@ -328,29 +400,36 @@ export class SandboxHandle implements Sandbox {
       async (signal) => {
         let accepted: WireSandbox;
         try {
-          accepted = await this.#core.api.PATCH("/v1/sandboxes/{sandbox_id}", {
-            params: {
-              path: this.#path(),
-              ...(options.ifVersion === undefined
-                ? {}
-                : { header: { "If-Match": `"${options.ifVersion}"` } }),
-            },
-            body,
-            signal,
-          });
+          accepted = answers.sandbox(
+            await this.#core.api.PATCH("/v1/sandboxes/{sandbox_id}", {
+              params: {
+                path: this.#path(),
+                ...(options.ifVersion === undefined
+                  ? {}
+                  : { header: { "If-Match": `"${options.ifVersion}"` } }),
+              },
+              body,
+              signal,
+            }),
+          );
         } catch (error) {
-          if (!changeNotApplied.some((code) => isBeyondError(error, code))) {
-            throw error;
-          }
+          if (
+            !isBeyondError(error)
+            || !changeNotApplied.some((code) => error.code === code)
+          ) throw error;
           throw failWith(
             "change_not_applied",
-            error instanceof Error ? error.message : what,
+            error.message,
             {
               saved: Object.entries(changes)
                 .filter(([, value]) => value !== undefined)
                 .map(([key]) => key),
             },
-            { status: 503, cause: error },
+            {
+              status: error.status,
+              requestId: error.requestId,
+              cause: error,
+            },
           );
         }
         this.#absorb(accepted);
@@ -382,6 +461,7 @@ export class SandboxHandle implements Sandbox {
   }
 
   async delete(options: CallOptions = {}): Promise<void> {
+    checkOptions("delete()", options, callKeys);
     for (let attempt = 0;; attempt++) {
       try {
         await this.#core.api.DELETE("/v1/sandboxes/{sandbox_id}", {
@@ -399,9 +479,12 @@ export class SandboxHandle implements Sandbox {
   }
 
   async activity(options: CallOptions = {}): Promise<Activity> {
-    const wire = await this.#core.api.GET(
-      "/v1/sandboxes/{sandbox_id}/activity",
-      { params: { path: this.#path() }, signal: options.signal },
+    checkOptions("activity()", options, callKeys);
+    const wire = answers.activity(
+      await this.#core.api.GET(
+        "/v1/sandboxes/{sandbox_id}/activity",
+        { params: { path: this.#path() }, signal: options.signal },
+      ),
     );
     return {
       state: oneOf(["active", "idle"], wire.state),
@@ -436,19 +519,22 @@ export class SandboxHandle implements Sandbox {
   }
 
   async previewUrl(options: PreviewOptions = {}): Promise<PreviewLink> {
+    checkOptions("previewUrl()", options, previewKeys);
     try {
-      const wire = await this.#core.api.POST(
-        "/v1/sandboxes/{sandbox_id}/preview-token",
-        {
-          params: {
-            path: this.#path(),
-            query: defined({
-              port: options.port,
-              ttl_seconds: options.ttlSeconds,
-            }),
+      const wire = answers.previewToken(
+        await this.#core.api.POST(
+          "/v1/sandboxes/{sandbox_id}/preview-token",
+          {
+            params: {
+              path: this.#path(),
+              query: defined({
+                port: options.port,
+                ttl_seconds: options.ttlSeconds,
+              }),
+            },
+            signal: options.signal,
           },
-          signal: options.signal,
-        },
+        ),
       );
       return {
         url: wire.url,
@@ -468,15 +554,15 @@ export class SandboxHandle implements Sandbox {
   async execToken(
     options: CallOptions & { expiresAt?: Date | undefined } = {},
   ): Promise<ExecToken> {
-    return await mintToken(
-      this.#core.api,
-      this.id,
-      options.expiresAt,
-      options.signal,
-    );
+    checkOptions("execToken()", options, execTokenKeys);
+    return await mintToken(this.#core.http, this.id, {
+      expiresAt: options.expiresAt,
+      signal: options.signal,
+    });
   }
 
   async revokeExecTokens(options: CallOptions = {}): Promise<void> {
+    checkOptions("revokeExecTokens()", options, callKeys);
     this.#access.forget();
     try {
       await this.#core.api.DELETE("/v1/sandboxes/{sandbox_id}/exec-tokens", {
@@ -495,16 +581,19 @@ export class SandboxHandle implements Sandbox {
       ttlSeconds?: number | undefined;
     },
   ): Promise<SshCertificate> {
-    const wire = await this.#core.api.POST(
-      "/v1/sandboxes/{sandbox_id}/ssh-cert",
-      {
-        params: { path: this.#path() },
-        body: defined({
-          public_key: options.publicKey,
-          ttl_seconds: options.ttlSeconds,
-        }),
-        signal: options.signal,
-      },
+    checkOptions("sshCertificate()", options, sshKeys);
+    const wire = answers.sshCert(
+      await this.#core.api.POST(
+        "/v1/sandboxes/{sandbox_id}/ssh-cert",
+        {
+          params: { path: this.#path() },
+          body: defined({
+            public_key: options.publicKey,
+            ttl_seconds: options.ttlSeconds,
+          }),
+          signal: options.signal,
+        },
+      ),
     );
     return {
       certificate: wire.certificate,

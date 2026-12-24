@@ -1,0 +1,58 @@
+// Unknown options are refused before anything is sent: a misspelt one would
+// otherwise do something else, without a word.
+import type { CallOptions, PageOptions, WaitingOptions } from "../common.js";
+import { BeyondError } from "../errors.js";
+import type { Outbound } from "../network.js";
+
+type KeyOf<T> = T extends unknown ? keyof T : never;
+
+/**
+ * Every key of `T`. Written out as a record, so it fails to compile when a key
+ * is missing from it, and when it names one that `T` does not have.
+ */
+export type Keys<T> = Readonly<Record<KeyOf<T>, true>>;
+
+export const callKeys: Keys<CallOptions> = { signal: true };
+
+export const waitingKeys: Keys<WaitingOptions> = {
+  ...callKeys,
+  waitTimeoutMs: true,
+};
+
+export const pageKeys: Keys<PageOptions> = {
+  ...callKeys,
+  after: true,
+  limit: true,
+};
+
+/** `bad_input` unless `options` is an object with these keys only. */
+export function checkOptions(
+  what: string,
+  options: unknown,
+  keys: Readonly<Record<string, true>>,
+): void {
+  const list = () => Object.keys(keys).join(", ");
+  if (
+    typeof options !== "object" || options === null || Array.isArray(options)
+  ) {
+    throw new BeyondError(
+      "bad_input",
+      `${what} takes an object with any of: ${list()}.`,
+    );
+  }
+  // Inherited ones too, so that a signal passed as the options is caught.
+  for (const key in options) {
+    if (!Object.hasOwn(keys, key)) {
+      throw new BeyondError(
+        "bad_input",
+        `${what} does not know ${JSON.stringify(key)}. It takes: ${list()}.`,
+      );
+    }
+  }
+}
+
+const outboundKeys: Keys<Outbound> = { mode: true, allow: true };
+
+export function checkOutbound(outbound: unknown): void {
+  checkOptions("outbound", outbound, outboundKeys);
+}

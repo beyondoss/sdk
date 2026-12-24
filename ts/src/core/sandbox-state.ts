@@ -1,14 +1,12 @@
 // What the API says about a sandbox, in the SDK's words.
-import type { GetSandboxResponse } from "../generated/names.js";
-import type { OutboundState } from "../network.js";
+import type { Outbound, OutboundState } from "../network.js";
 import type {
   LifecycleOperation,
   SandboxState,
   SandboxStatus,
 } from "../sandbox.js";
 import { oneOf } from "./json.js";
-
-export type WireSandbox = GetSandboxResponse;
+import type { WireSandbox } from "./wire.js";
 
 const statuses = [
   "active",
@@ -39,6 +37,14 @@ export function wireStatus(status: Exclude<SandboxStatus, "unknown">) {
   if (status === "starting") return "created";
   if (status === "sleeping") return "inactive";
   return status;
+}
+
+/** `outbound` as the API takes it. */
+export function wireOutbound(outbound: Outbound) {
+  return {
+    mode: outbound.mode,
+    ...(outbound.mode === "allow_list" ? { allow: [...outbound.allow] } : {}),
+  };
 }
 
 function outboundOf(wire: WireSandbox["outbound"]): OutboundState | undefined {
@@ -84,7 +90,10 @@ export function sandboxState(wire: WireSandbox): SandboxState {
     },
     source: source === undefined ? undefined : {
       snapshotId: source.snapshot_id,
-      restored: source.restored,
+      // A kind of restore newer than this SDK is one it cannot name.
+      restored: source.restored === "memory" || source.restored === "filesystem"
+        ? source.restored
+        : undefined,
     },
     version: wire.version,
     needsRestart: wire.resources_pending,

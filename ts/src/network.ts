@@ -90,7 +90,9 @@ export interface Connection {
  * const connection = await beyond.connections.get(id);
  */
 export interface Connections {
-  list(filter?: { sandboxId?: string | undefined }): Paginated<Connection>;
+  list(
+    filter?: CallOptions & { sandboxId?: string | undefined },
+  ): Paginated<Connection>;
   get(id: string, options?: CallOptions): Promise<Connection>;
 }
 
@@ -101,7 +103,7 @@ export interface Connections {
  * await sandbox.connections.link(connectionId);
  */
 export interface SandboxConnections {
-  list(): Paginated<Connection>;
+  list(options?: CallOptions): Paginated<Connection>;
   link(connectionId: string, options?: CallOptions): Promise<void>;
   unlink(connectionId: string, options?: CallOptions): Promise<void>;
 }

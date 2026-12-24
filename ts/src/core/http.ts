@@ -20,6 +20,8 @@ export interface HttpRequest {
    * a generation), so a lost answer is reported, not retried.
    */
   readonly once?: boolean | undefined;
+  /** One attempt, whatever the client's `maxRetries`. */
+  readonly single?: boolean | undefined;
 }
 
 /** One attempt that failed, with what the retry rule needs to know. */
@@ -46,6 +48,19 @@ const refusals: ReadonlySet<string> = new Set([
   "overloaded",
   "node_unavailable",
 ]);
+
+/** A `PATCH` gets this one after a new size was saved. */
+function refusedBefore(method: string, error: BeyondError): boolean {
+  return error.status !== undefined && refusals.has(error.code)
+    && !(method === "PATCH" && error.code === "node_unavailable");
+}
+
+const reached = new WeakSet<BeyondError>();
+
+/** Whether a write that failed this way may have been carried out. */
+export function mayHaveReached(error: unknown): boolean {
+  return error instanceof BeyondError && reached.has(error);
+}
 
 /** Whether sending the request twice does no more than sending it once. */
 function safeToRepeat(request: HttpRequest, keyed: boolean): boolean {
@@ -181,15 +196,23 @@ export class Http {
       if (!("error" in result)) return result.body;
       const { error, retryAfterMs } = result;
       const status = error.status;
-      const refused = refusals.has(error.code) && status !== undefined;
+      const refused = refusedBefore(request.method, error);
       const lost = status === undefined || status === 429
         || (status >= 500 && status !== 501);
       // A keyed request whose first attempt is still being carried out.
       const pending = unanswered && keyed && error.code === "conflict";
-      const retry = attempt < this.#maxRetries
+      const retry = request.single !== true && attempt < this.#maxRetries
         && (refused || (safe && (lost || pending)))
         && (retryAfterMs ?? 0) <= LONGEST_RETRY_WAIT_MS;
-      if (!retry) throw error;
+      if (!retry) {
+        // A 4xx says nothing was done, unless an earlier attempt got no answer.
+        const answeredNo = status !== undefined && status >= 400
+          && (status < 500 || status === 501 || refused);
+        if (request.method !== "GET" && (unanswered || !answeredNo)) {
+          reached.add(error);
+        }
+        throw error;
+      }
       unanswered ||= !refused;
       await sleep(
         retryAfterMs
@@ -261,16 +284,18 @@ export class Http {
       cancel();
     }
     const { status } = response;
-    this.#onResponse?.({ method, url: url.href, status });
+    const requestId = response.headers.get("x-request-id") ?? undefined;
+    this.#onResponse?.({ method, url: url.href, status, requestId });
     if (
       response.type === "opaqueredirect" || (status >= 300 && status < 400)
     ) {
       // Following it could hand the API key to another host.
-      throw new BeyondError(
+      const error = new BeyondError(
         "protocol",
         `${method} ${url.pathname} was answered with a redirect, which is refused.`,
-        { status },
+        { status, requestId },
       );
+      return { error, retryAfterMs: undefined };
     }
     let parsed: unknown;
     try {
@@ -278,17 +303,18 @@ export class Http {
       parsed = body === "" ? undefined : parse(body);
     } catch (cause) {
       if (response.ok) {
-        throw new BeyondError(
+        const error = new BeyondError(
           "protocol",
           `${method} ${url.pathname} was answered with something that is not JSON.`,
-          { status, cause },
+          { status, requestId, cause },
         );
+        return { error, retryAfterMs: undefined };
       }
       parsed = undefined;
     }
     if (response.ok) return { body: parsed };
     return {
-      error: apiError(status, parsed),
+      error: apiError(status, parsed, requestId),
       retryAfterMs: retryAfter(response.headers),
     };
   }

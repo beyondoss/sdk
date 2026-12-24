@@ -68,6 +68,10 @@ export const f2 = sandbox.fork({ mode: "filesystem", vcpus: 2 });
 export const g = Sandbox.create({ snapshotId: "s", template: "web" });
 // The fix compiles:
 export const g2 = Sandbox.create({ template: "web" });
+// A source that may not be there, as it usually is not:
+declare const maybe: string | undefined;
+export const g3 = Sandbox.create({ snapshotId: maybe });
+export const g4 = Sandbox.create({ template: maybe });
 
 // mistake: unknown-option
 // expect: TS2353 'timeoutMs' does not exist

@@ -61,10 +61,22 @@ export interface RepoSpec {
  * await Sandbox.create({ template: "checkout-api:prod" });
  */
 export type SandboxSourceOptions =
-  | { snapshotId?: never; template?: never; repo?: RepoSpec | undefined }
-  | { snapshotId: string; template?: never; repo?: never }
+  | {
+    snapshotId?: undefined;
+    template?: undefined;
+    repo?: RepoSpec | undefined;
+  }
+  | {
+    snapshotId: string | undefined;
+    template?: undefined;
+    repo?: undefined;
+  }
   /** `name` is the newest ready build, `name:tag` the tagged one. */
-  | { template: string; snapshotId?: never; repo?: never };
+  | {
+    template: string | undefined;
+    snapshotId?: undefined;
+    repo?: undefined;
+  };
 
 /**
  * Options of `Sandbox.create()`. Everything is optional.
@@ -227,6 +239,17 @@ export interface UpdateOptions extends CallOptions {
 }
 
 /**
+ * Options of `restart`.
+ *
+ * @example
+ * await sandbox.restart({ idempotencyKey: "deploy-42" });
+ */
+export interface RestartOptions extends WaitingOptions {
+  /** Calling again with the same key does not restart a second time. */
+  idempotencyKey?: string | undefined;
+}
+
+/**
  * Changes to a sandbox. What you leave out stays.
  *
  * @example
@@ -344,12 +367,16 @@ export interface Sandbox {
   readonly files: Files;
   /** Copy local files or folders in. A failed upload can leave part of them. */
   upload(
-    sources: string | string[],
+    sources: string | readonly string[],
     remoteDir: string,
     options?: UploadOptions,
   ): Promise<Transfer>;
   /** Copy a folder out. Archive entries that would escape `localDir` are refused. */
-  download(remotePath: string, localDir: string): Promise<Transfer>;
+  download(
+    remotePath: string,
+    localDir: string,
+    options?: CallOptions,
+  ): Promise<Transfer>;
 
   /**
    * Output of background jobs, in every scope (the engine alone reads one).
@@ -400,7 +427,7 @@ export interface Sandbox {
    */
   resume(options?: WaitingOptions): Promise<void>;
   /** Running programs and the job list are lost. */
-  restart(options?: WaitingOptions): Promise<void>;
+  restart(options?: RestartOptions): Promise<void>;
   /** Returns once accepted; cleanup follows. Deleting a gone sandbox is not an error. */
   delete(options?: CallOptions): Promise<void>;
   activity(options?: CallOptions): Promise<Activity>;

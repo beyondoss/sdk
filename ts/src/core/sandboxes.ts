@@ -4,6 +4,7 @@ import type {
   CreateSandboxOptions,
   ListSandboxesFilter,
   OwnedSandbox,
+  RepoSpec,
   Sandbox,
   Sandboxes,
 } from "../sandbox.js";
@@ -18,10 +19,55 @@ import {
 } from "./env-seal.js";
 import { defined } from "./json.js";
 import { readableName } from "./name.js";
+import {
+  checkOptions,
+  checkOutbound,
+  type Keys,
+  pageKeys,
+  waitingKeys,
+} from "./options.js";
 import { paginated } from "./pages.js";
 import { OwnedSandboxHandle, SandboxHandle } from "./sandbox-handle.js";
-import { wireStatus } from "./sandbox-state.js";
-import { type Known, withDeadline } from "./wait.js";
+import { wireOutbound, wireStatus } from "./sandbox-state.js";
+import { type Keyed, type Known, sendKeyed, withDeadline } from "./wait.js";
+import * as wire from "./wire.js";
+
+const createKeys: Keys<CreateSandboxOptions> = {
+  ...waitingKeys,
+  name: true,
+  appId: true,
+  labels: true,
+  vcpus: true,
+  memoryMb: true,
+  envVars: true,
+  httpPorts: true,
+  ttlSeconds: true,
+  idleTtlSeconds: true,
+  privateNetworking: true,
+  publicTraffic: true,
+  outbound: true,
+  idempotencyKey: true,
+  snapshotId: true,
+  template: true,
+  repo: true,
+};
+
+const repoKeys: Keys<RepoSpec> = {
+  url: true,
+  ref: true,
+  path: true,
+  connectionId: true,
+};
+
+const listKeys: Keys<ListSandboxesFilter> = {
+  ...pageKeys,
+  labels: true,
+  appId: true,
+  snapshotId: true,
+  name: true,
+  status: true,
+  order: true,
+};
 
 function bodyOf(
   options: CreateSandboxOptions,
@@ -51,12 +97,7 @@ function bodyOf(
     idle_ttl_seconds: options.idleTtlSeconds,
     private_networking: options.privateNetworking,
     public_traffic: options.publicTraffic,
-    outbound: outbound === undefined ? undefined : {
-      mode: outbound.mode,
-      ...(outbound.mode === "allow_list"
-        ? { allow: [...outbound.allow] }
-        : {}),
-    },
+    outbound: outbound === undefined ? undefined : wireOutbound(outbound),
   });
 }
 
@@ -65,11 +106,22 @@ async function create(
   options: CreateSandboxOptions,
 ): Promise<OwnedSandbox> {
   // Checked before anything is sent; sealed once, so a retry repeats the bytes.
+  checkOptions("create()", options, createKeys);
+  if (options.repo !== undefined) {
+    checkOptions("repo", options.repo, repoKeys);
+  }
+  if (options.outbound !== undefined) checkOutbound(options.outbound);
   const plan = options.envVars === undefined
     ? undefined
     : planVars(options.envVars);
   const key = options.idempotencyKey ?? crypto.randomUUID();
   const name = options.name ?? await readableName(key);
+  const keyed: Keyed = {
+    call: "create",
+    idempotencyKey: key,
+    sandboxName: name,
+    given: options.idempotencyKey !== undefined,
+  };
   // Until the API answers, only the name is known.
   const known: Known = { sandboxIds: [] };
   return await withDeadline(
@@ -83,19 +135,26 @@ async function create(
           secretNamed: () => false,
         }, signal);
       }
-      const wire = await withCurrentKey(core, async () => {
+      const made = await withCurrentKey(core, async () => {
         const envVars = plan === undefined
           ? undefined
           : await sealOnce(core, key, plan, firstGeneration, signal);
-        return await core.api.POST("/v1/sandboxes", {
-          params: { header: { "Idempotency-Key": key } },
-          body: bodyOf(options, name, envVars),
+        return await sendKeyed(
+          known,
+          keyed,
           signal,
-        });
+          () =>
+            core.api.POST("/v1/sandboxes", {
+              params: { header: { "Idempotency-Key": key } },
+              body: bodyOf(options, name, envVars),
+              signal,
+            }),
+          wire.sandbox,
+        );
       });
-      known.sandboxIds = [wire.id];
+      known.sandboxIds = [made.id];
       known.made = true;
-      const sandbox = new OwnedSandboxHandle(core, wire);
+      const sandbox = new OwnedSandboxHandle(core, made);
       // The first command then has its token already.
       sandbox.execAccess.prefetch();
       try {
@@ -114,16 +173,19 @@ async function connect(
   id: string,
   options: WaitingOptions,
 ): Promise<Sandbox> {
+  checkOptions("connect()", options, waitingKeys);
   return await withDeadline(
     options,
     `start of sandbox ${id}`,
     { sandboxIds: [id] },
     async (signal) => {
-      const wire = await core.api.GET("/v1/sandboxes/{sandbox_id}", {
-        params: { path: { sandbox_id: id } },
-        signal,
-      });
-      const sandbox = new SandboxHandle(core, wire);
+      const found = wire.sandbox(
+        await core.api.GET("/v1/sandboxes/{sandbox_id}", {
+          params: { path: { sandbox_id: id } },
+          signal,
+        }),
+      );
+      const sandbox = new SandboxHandle(core, found);
       await sandbox.started(signal, false);
       return sandbox;
     },
@@ -131,13 +193,14 @@ async function connect(
 }
 
 function list(core: Core, filter: ListSandboxesFilter): Paginated<Sandbox> {
+  checkOptions("list()", filter, listKeys);
   const defaults: PageOptions = {
     after: filter.after,
     limit: filter.limit,
     signal: filter.signal,
   };
   return paginated<Sandbox>(defaults, async ({ after, limit, signal }) => {
-    const wire = await core.api.GET("/v1/sandboxes", {
+    const answer = await core.api.GET("/v1/sandboxes", {
       params: {
         query: defined({
           label: filter.labels === undefined
@@ -156,9 +219,10 @@ function list(core: Core, filter: ListSandboxesFilter): Paginated<Sandbox> {
       },
       signal,
     });
+    const found = wire.page(wire.sandbox)(answer);
     return {
-      items: wire.data.map((item) => new SandboxHandle(core, item, true)),
-      next: wire.has_more ? wire.next_page : undefined,
+      items: found.data.map((item) => new SandboxHandle(core, item, true)),
+      next: found.has_more ? found.next_page : undefined,
     };
   });
 }

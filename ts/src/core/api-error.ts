@@ -57,14 +57,25 @@ function envCode(
   return named !== undefined && prefixed.has(named) ? named : code;
 }
 
-export function apiError(status: number, body: unknown): BeyondError {
+export function apiError(
+  status: number,
+  body: unknown,
+  requestId: string | undefined,
+): BeyondError {
   const outer = record(body);
   const fields = outer["error"] === undefined ? outer : record(outer["error"]);
   const message = text(fields["message"]) ?? `The API answered ${status}.`;
   const apiCode = envCode(text(fields["code"]), message);
   const details = record(fields["cause"]);
-  const options = { status, cause: fields["cause"] };
+  const options = { status, requestId, cause: fields["cause"] };
 
+  const internal = apiCode === "internal"
+    || (apiCode === undefined && codeForStatus(status) === "internal");
+  if (internal) {
+    // Support needs it, and a printed message is what gets sent to them.
+    const asked = requestId === undefined ? "" : ` Request ID: ${requestId}.`;
+    return new BeyondError("internal", message + asked, options);
+  }
   if (apiCode === undefined) {
     return new BeyondError(codeForStatus(status), message, options);
   }

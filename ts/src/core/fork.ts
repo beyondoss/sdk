@@ -13,8 +13,23 @@ import {
 import { listEnv } from "./env.js";
 import { failWith } from "./fail.js";
 import { defined } from "./json.js";
+import { checkOptions, type Keys, waitingKeys } from "./options.js";
 import { OwnedSandboxHandle } from "./sandbox-handle.js";
-import { type Known, withDeadline } from "./wait.js";
+import { type Keyed, type Known, sendKeyed, withDeadline } from "./wait.js";
+import * as wire from "./wire.js";
+
+const forkKeys: Keys<ForkOptions> = {
+  ...waitingKeys,
+  count: true,
+  envVars: true,
+  labels: true,
+  ttlSeconds: true,
+  idleTtlSeconds: true,
+  idempotencyKey: true,
+  mode: true,
+  vcpus: true,
+  memoryMb: true,
+};
 
 /** A child that will never run, as opposed to a wait that failed. */
 function childFailed(error: unknown): error is Error {
@@ -22,29 +37,39 @@ function childFailed(error: unknown): error is Error {
     || isBeyondError(error, "not_found");
 }
 
-/** Delete them all, even if some refuse, then throw the first refusal. */
-async function deleteAll(children: readonly OwnedSandbox[]): Promise<void> {
+const reasonFrom = (result: PromiseRejectedResult): unknown => result.reason;
+
+/** Deletes them all. Returns the ones that would not go, and why. */
+async function deleteAll(children: readonly OwnedSandbox[]) {
   const results = await Promise.allSettled(children.map((c) => c.delete()));
-  const refused = results.find((result) => result.status === "rejected");
-  if (refused !== undefined) throw refused.reason;
+  return results.flatMap((result, index) => {
+    const child = children[index];
+    return result.status === "rejected" && child !== undefined
+      ? [{ id: child.id, error: reasonFrom(result) }]
+      : [];
+  });
 }
 
-/** Why a child failed. A failed copy is only told by its snapshot. */
+/**
+ * Why a child failed. A failed copy is only told by its snapshot. Best effort:
+ * not finding out must not change what happens to the children.
+ */
 async function reasonOf(
   core: Core,
   snapshotId: string,
-  childError: Error,
+  otherwise: string,
 ): Promise<string> {
   try {
-    const snapshot = await core.api.GET("/v1/snapshots/{snapshot_id}", {
-      params: { path: { snapshot_id: snapshotId } },
-    });
-    return snapshot.status === "failed"
-      ? snapshot.error_message ?? childError.message
-      : childError.message;
-  } catch (error) {
-    if (!isBeyondError(error, "not_found")) throw error;
-    return childError.message;
+    const found = wire.snapshot(
+      await core.api.GET("/v1/snapshots/{snapshot_id}", {
+        params: { path: { snapshot_id: snapshotId } },
+      }),
+    );
+    return found.status === "failed"
+      ? found.error_message ?? otherwise
+      : otherwise;
+  } catch {
+    return otherwise;
   }
 }
 
@@ -55,6 +80,7 @@ export async function forkSandbox(
   options: ForkOptions,
 ): Promise<Forks> {
   // Checked before anything is sent; sealed once, so a retry repeats the bytes.
+  checkOptions("fork()", options, forkKeys);
   const plan = options.envVars === undefined
     ? undefined
     : planVars(options.envVars);
@@ -68,6 +94,11 @@ export async function forkSandbox(
     vcpus: options.vcpus,
     memory_mb: options.memoryMb,
   });
+  const keyed: Keyed = {
+    call: "fork",
+    idempotencyKey: key,
+    given: options.idempotencyKey !== undefined,
+  };
   const what = `fork of sandbox ${sandboxId}`;
   const known: Known = { sandboxIds: [] };
   return await withDeadline(options, what, known, async (signal) => {
@@ -81,40 +112,65 @@ export async function forkSandbox(
       }, signal);
       generationOf = (name) => (source.vars[name]?.generation ?? 0n) + 1n;
     }
-    const wire = await withCurrentKey(core, async () => {
+    const made = await withCurrentKey(core, async () => {
       const envVars = plan === undefined
         ? undefined
         : await sealOnce(core, key, plan, generationOf, signal);
-      return await core.api.POST("/v1/sandboxes/{sandbox_id}/fork", {
-        params: {
-          path: { sandbox_id: sandboxId },
-          header: { "Idempotency-Key": key },
-        },
-        body: defined({ ...body, env_vars: envVars }),
+      return await sendKeyed(
+        known,
+        keyed,
         signal,
-      });
+        () =>
+          core.api.POST("/v1/sandboxes/{sandbox_id}/fork", {
+            params: {
+              path: { sandbox_id: sandboxId },
+              header: { "Idempotency-Key": key },
+            },
+            body: defined({ ...body, env_vars: envVars }),
+            signal,
+          }),
+        wire.fork,
+      );
     });
-    known.sandboxIds = wire.sandboxes.map((child) => child.id);
-    known.snapshotId = wire.snapshot_id;
+    known.sandboxIds = made.sandboxes.map((child) => child.id);
+    known.snapshotId = made.snapshot_id;
     known.made = true;
-    const children = wire.sandboxes.map((child) =>
+    const children = made.sandboxes.map((child) =>
       new OwnedSandboxHandle(core, child)
     );
     const results = await Promise.allSettled(
-      children.map((child) => child.started(signal, true)),
+      // No advice to keep a child: a failed fork deletes them.
+      children.map((child) => child.started(signal, true, "")),
     );
     for (const [index, result] of results.entries()) {
       if (result.status === "fulfilled") continue;
       const error: unknown = result.reason;
-      if (!childFailed(error)) continue;
-      const failed = children[index]?.id ?? sandboxId;
-      const reason = await reasonOf(core, wire.snapshot_id, error);
-      await deleteAll(children);
-      throw failWith(
-        "fork_failed",
-        `The fork failed: ${reason}`,
-        { sandboxId: failed },
-        { cause: error },
+      const child = children[index];
+      if (child === undefined || !childFailed(error)) continue;
+      const [reason, left] = await Promise.all([
+        reasonOf(
+          core,
+          made.snapshot_id,
+          child.state.status === "failed"
+            ? child.state.errorMessage
+            : error.message,
+        ),
+        deleteAll(children),
+      ]);
+      const ids = left.map((one) => one.id);
+      const remaining = ids.length === 0
+        ? ""
+        : ` These could not be deleted: connect() to each and delete() it: ${
+          ids.join(", ")
+        }.`;
+      throw Object.assign(
+        failWith(
+          "fork_failed",
+          `The fork failed: ${reason}${remaining}`,
+          { sandboxId: child.id },
+          { cause: error },
+        ),
+        { sandboxIds: ids },
       );
     }
     const broken = results.find((result) => result.status === "rejected");
@@ -127,7 +183,10 @@ export async function forkSandbox(
     }
     const forks: [OwnedSandbox, ...OwnedSandbox[]] = [first, ...rest];
     return Object.assign(forks, {
-      [Symbol.asyncDispose]: () => deleteAll(children),
+      [Symbol.asyncDispose]: async () => {
+        const [refused] = await deleteAll(children);
+        if (refused !== undefined) throw refused.error;
+      },
     });
   });
 }

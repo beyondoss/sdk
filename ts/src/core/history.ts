@@ -9,7 +9,23 @@ import type {
 } from "../usage.js";
 import type { Core } from "./core.js";
 import { defined, oneOf } from "./json.js";
+import { callKeys, checkOptions, type Keys, pageKeys } from "./options.js";
 import { paginated } from "./pages.js";
+import * as answers from "./wire.js";
+
+const metricsKeys: Keys<MetricsOptions> = {
+  ...callKeys,
+  start: true,
+  end: true,
+  granularitySeconds: true,
+  names: true,
+};
+
+const eventsKeys: Keys<StatusEventsOptions> = {
+  ...pageKeys,
+  start: true,
+  end: true,
+};
 
 // A record, so that a new name in the type fails to compile until it is here.
 const names: Readonly<Record<MetricName, true>> = {
@@ -41,7 +57,8 @@ export async function sandboxMetrics(
   sandboxId: string,
   options: MetricsOptions,
 ): Promise<Metrics> {
-  const wire = await core.api.GET("/v1/metrics", {
+  checkOptions("metrics()", options, metricsKeys);
+  const answer = await core.api.GET("/v1/metrics", {
     params: {
       query: defined({
         sandbox_id: sandboxId,
@@ -53,6 +70,7 @@ export async function sandboxMetrics(
     },
     signal: options.signal,
   });
+  const wire = answers.metrics(answer);
   return {
     timestamps: wire.timestamps.map((at) => new Date(at)),
     metrics: wire.metrics.map((metric) => ({
@@ -71,7 +89,7 @@ export async function sandboxMetrics(
         metric.unit,
       ),
       values: metric.values,
-      ...(typeof metric.total === "number" ? { total: metric.total } : {}),
+      ...(metric.total === undefined ? {} : { total: metric.total }),
     })),
     clamped: wire.clamped,
   };
@@ -82,11 +100,12 @@ export function sandboxEvents(
   sandboxId: string,
   options: StatusEventsOptions,
 ): Paginated<StatusEvent> {
+  checkOptions("events()", options, eventsKeys);
   const { start, end } = options;
   return paginated<StatusEvent>(
     { after: options.after, limit: options.limit, signal: options.signal },
     async ({ after, limit, signal }) => {
-      const wire = await core.api.GET("/v1/instance-events", {
+      const answer = await core.api.GET("/v1/instance-events", {
         params: {
           query: defined({
             sandbox_id: sandboxId,
@@ -98,6 +117,7 @@ export function sandboxEvents(
         },
         signal,
       });
+      const wire = answers.page(answers.statusEvent)(answer);
       return {
         items: wire.data.map((event) => ({
           id: event.id,

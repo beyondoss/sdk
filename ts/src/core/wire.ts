@@ -1,0 +1,252 @@
+// The platform's answers, as far as the SDK reads them. The types come from the
+// generated ones, so a changed spec fails to compile here.
+import type * as api from "../generated/names.js";
+import {
+  bool,
+  type Check,
+  list,
+  map,
+  nullable,
+  num,
+  object,
+  optional,
+  scalar,
+  str,
+  time,
+} from "./answer.js";
+
+/** The generated type, with enums widened: a newer word is not an error. */
+type Loose<T> = T extends string ? string
+  : T extends number ? number
+  : T extends boolean ? boolean
+  : T extends readonly (infer Item)[] ? Loose<Item>[]
+  : T extends object ? { [K in keyof T]: Loose<T[K]> }
+  : T;
+
+type Detail = Loose<Omit<api.GetSandboxResponse, "exec_url">>;
+export type WireSandbox = Detail;
+type Outbound = NonNullable<Detail["outbound"]>;
+
+export const sandbox: Check<WireSandbox> = object<Detail>({
+  id: str,
+  name: str,
+  app_id: str,
+  tenant_id: str,
+  status: str,
+  version: num,
+  created_at: time,
+  expires_at: optional(time),
+  labels: map(str),
+  vcpus: optional(num),
+  memory_mb: optional(num),
+  http_ports: optional(list(num)),
+  idle_ttl_seconds: nullable(num),
+  private_networking: optional(bool),
+  public_traffic: optional(bool),
+  resources_pending: bool,
+  region: optional(str),
+  error_message: optional(str),
+  pending_action: optional(str),
+  action_timed_out: optional(bool),
+  preview_url: optional(str),
+  port_urls: optional(map(str)),
+  traffic_access_token: optional(str),
+  last_failure: optional(
+    object<NonNullable<Detail["last_failure"]>>({
+      at: time,
+      message: str,
+      operation: str,
+    }),
+  ),
+  repo: optional(
+    object<NonNullable<Detail["repo"]>>({
+      url: str,
+      connection_id: str,
+      ref: optional(str),
+      path: optional(str),
+    }),
+  ),
+  source: optional(
+    object<NonNullable<Detail["source"]>>({
+      snapshot_id: str,
+      restored: optional(str),
+    }),
+  ),
+  outbound: optional(
+    object<Outbound>({
+      mode: str,
+      allow: list(str),
+      pending: bool,
+      wake_pending: optional(bool),
+      brokered: optional(list(
+        object<NonNullable<Outbound["brokered"]>[number]>({
+          name: str,
+          source: str,
+          hosts: list(str),
+          connection_id: optional(str),
+        }),
+      )),
+    }),
+  ),
+});
+
+type Snapshot = Loose<
+  Omit<api.GetSnapshotResponse, "memory" | "released_sandboxes">
+>;
+export type WireSnapshot = Snapshot;
+
+export const snapshot: Check<WireSnapshot> = object<Snapshot>({
+  id: str,
+  app_id: str,
+  sandbox_id: optional(str),
+  created_at: time,
+  status: str,
+  error_message: optional(str),
+  size_bytes: optional(num),
+  stored_at: optional(time),
+  mode: optional(str),
+  restore: optional(str),
+  vcpus: num,
+  memory_mb: num,
+  template: optional(str),
+  tags: optional(list(
+    object<NonNullable<Snapshot["tags"]>[number]>({
+      name: str,
+      assigned_at: time,
+    }),
+  )),
+});
+
+type Fork = Loose<Omit<api.ForkSandboxResponse, "sandboxes">> & {
+  sandboxes: WireSandbox[];
+};
+
+export const fork: Check<Fork> = object<Fork>({
+  snapshot_id: str,
+  sandboxes: list(sandbox),
+});
+
+type Envelope = Loose<Omit<api.ListSandboxesResponse, "data">>;
+
+/** One page of a list of `item`s. */
+export function page<T>(item: Check<T>): Check<Envelope & { data: T[] }> {
+  return object<Envelope & { data: T[] }>({
+    data: list(item),
+    has_more: bool,
+    next_page: optional(str),
+  });
+}
+
+type StatusEvent = Loose<
+  Omit<
+    api.ListInstanceEventsResponse["data"][number],
+    "instance_id" | "source"
+  >
+>;
+
+export const statusEvent: Check<StatusEvent> = object<StatusEvent>({
+  id: str,
+  timestamp: time,
+  type: str,
+  status: optional(str),
+});
+
+type EnvEvent = Loose<
+  Pick<
+    api.ListEnvEventsResponse["data"][number],
+    "id" | "at" | "action" | "key" | "actor_id" | "host" | "reason" | "count"
+  >
+>;
+
+export const envEvent: Check<EnvEvent> = object<EnvEvent>({
+  id: str,
+  at: time,
+  action: str,
+  key: str,
+  actor_id: optional(str),
+  host: optional(str),
+  reason: optional(str),
+  count: optional(num),
+});
+
+type Series = Loose<
+  Omit<
+    api.GetMetricsResponse["metrics"][number],
+    "aggregation" | "per_service"
+  >
+>;
+type Metrics =
+  & Loose<
+    Pick<api.GetMetricsResponse, "clamped" | "timestamps">
+  >
+  & { metrics: Series[] };
+
+export const metrics: Check<Metrics> = object<Metrics>({
+  clamped: bool,
+  timestamps: list(time),
+  metrics: list(object<Series>({
+    name: str,
+    unit: str,
+    values: list(nullable(num)),
+    total: optional(num),
+  })),
+});
+
+type Flag = Loose<
+  api.ListLimitsResponse["flags"][keyof api.ListLimitsResponse["flags"]]
+>;
+
+/** By name, so that a limit newer than this SDK is listed too. */
+export const limitList: Check<
+  { flags: Record<string, Flag>; used: Record<string, number> }
+> = object<{ flags: Record<string, Flag>; used: Record<string, number> }>({
+  flags: map(scalar),
+  used: map(num),
+});
+
+type Limit = Loose<Omit<api.GetLimitResponse, "default" | "ok">>;
+
+export const limit: Check<Limit> = object<Limit>({
+  name: str,
+  value: scalar,
+  used: optional(num),
+  remaining: optional(num),
+  bypass_cost: optional(str),
+});
+
+type Activity = Loose<
+  Pick<
+    api.GetSandboxActivityResponse,
+    "state" | "last_active_at" | "eligible_at" | "observed_at"
+  >
+>;
+
+export const activity: Check<Activity> = object<Activity>({
+  state: str,
+  last_active_at: nullable(time),
+  eligible_at: nullable(time),
+  observed_at: nullable(time),
+});
+
+type ExecToken = Loose<api.CreateExecTokenResponse>;
+
+export const execToken: Check<ExecToken> = object<ExecToken>({
+  exec_url: str,
+  expires_at: time,
+  token: str,
+});
+
+type PreviewToken = Loose<api.CreatePreviewTokenResponse>;
+
+export const previewToken: Check<PreviewToken> = object<PreviewToken>({
+  url: str,
+  expires_at: optional(time),
+});
+
+type SshCert = Loose<api.CreateSshCertResponse>;
+
+export const sshCert: Check<SshCert> = object<SshCert>({
+  certificate: str,
+  principal: str,
+  valid_until: time,
+});

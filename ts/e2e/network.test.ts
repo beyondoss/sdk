@@ -1,14 +1,18 @@
 // Lost replies, lost connections and redirects, made between the SDK and the
 // real API.
-import { isBeyondError } from "@beyond.dev/sdk";
+import { type AnyBeyondError, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import {
   downAfter,
   e2e,
+  eventually,
+  holdReply,
+  inside,
   listen,
   loseFirstReply,
   proxy,
+  ready,
   type TestContext,
 } from "./kit/index.ts";
 
@@ -126,6 +130,110 @@ e2e("a connection lost while snapshot waits names it", async (t) => {
     },
   );
   assert.equal((await t.beyond.snapshots.get(id)).sandboxId, source.id);
+});
+
+/** The error of a call whose reply the proxy threw away. */
+async function lostReply(work: Promise<unknown>): Promise<AnyBeyondError> {
+  try {
+    await work;
+  } catch (error) {
+    assert.ok(isBeyondError(error, "transport"), String(error));
+    assert.ok(error.idempotencyKey, "no key to repeat with");
+    assert.ok(error.message.includes(error.idempotencyKey), error.message);
+    return error;
+  }
+  throw new Error("the reply arrived");
+}
+
+e2e("a create that lost its reply can be repeated by its key", async (t) => {
+  await using lossy = await proxy(loseFirstReply(/^\/v1\/sandboxes$/));
+  const through = t.client({ baseUrl: lossy.url, maxRetries: 0 });
+  const error = await lostReply(through.sandboxes.create(t.owned));
+  assert.equal(error.retryable, false);
+  assert.ok(error.sandboxName);
+  assert.ok(error.message.includes(error.sandboxName), error.message);
+  const sandbox = await through.sandboxes.create({
+    ...t.owned,
+    idempotencyKey: error.idempotencyKey,
+  });
+  assert.equal(sandbox.name, error.sandboxName);
+  assert.deepEqual(await sandboxIds(t), [sandbox.id]);
+});
+
+e2e("giving up before create answers says how to repeat it", async (t) => {
+  const held = t.client({ fetch: holdReply(/^\/v1\/sandboxes$/, 60_000) });
+  let key = "";
+  await assert.rejects(
+    held.sandboxes.create({ ...t.owned, waitTimeoutMs: 6000 }),
+    (error) => {
+      assert.ok(isBeyondError(error, "wait_timeout"), String(error));
+      assert.equal(error.retryable, false);
+      assert.ok(error.sandboxName);
+      key = error.idempotencyKey ?? "";
+      assert.ok(key && error.message.includes(key), error.message);
+      return true;
+    },
+  );
+  const sandbox = await t.sandbox({ idempotencyKey: key });
+  assert.deepEqual(await sandboxIds(t), [sandbox.id]);
+});
+
+e2e(
+  "a fork that lost its reply can be repeated by its key",
+  { sandboxes: 2 },
+  async (t) => {
+    const source = await t.sandbox();
+    await using lossy = await proxy(loseFirstReply(/\/fork$/));
+    const through = t.client({ baseUrl: lossy.url, maxRetries: 0 });
+    const here = await through.sandboxes.connect(source.id);
+    const options = { ttlSeconds: 600, idempotencyKey: t.name("fork") };
+    const error = await lostReply(here.fork(options));
+    assert.equal(error.retryable, true, "the caller chose the key");
+    await using forks = await here.fork(options);
+    assert.deepEqual(
+      await sandboxIds(t),
+      [source.id, forks[0].id].toSorted(),
+    );
+  },
+);
+
+e2e("a snapshot that lost its reply can be repeated by its key", async (t) => {
+  const source = await t.sandbox();
+  await using lossy = await proxy(loseFirstReply(/^\/v1\/snapshots$/));
+  const through = t.client({ baseUrl: lossy.url, maxRetries: 0 });
+  const here = await through.sandboxes.connect(source.id);
+  const template = t.name("again");
+  const error = await lostReply(here.snapshot({ template }));
+  assert.equal(error.retryable, false);
+  const saved = await here.snapshot({
+    template,
+    idempotencyKey: error.idempotencyKey,
+  });
+  const listed: string[] = [];
+  for await (
+    const each of t.beyond.snapshots.list({ sandboxId: source.id })
+  ) listed.push(each.id);
+  assert.deepEqual(listed, [saved.id]);
+});
+
+e2e("a restart that lost its reply can be repeated by its key", async (t) => {
+  const source = await t.sandbox();
+  await using lossy = await proxy(loseFirstReply(/\/restart$/));
+  const through = t.client({ baseUrl: lossy.url, maxRetries: 0 });
+  const here = await through.sandboxes.connect(source.id);
+  const error = await lostReply(here.restart());
+  assert.equal(error.retryable, false);
+  await eventually(async () => {
+    const state = await source.refresh();
+    assert.equal(state.pendingAction, undefined);
+    assert.equal(state.status, "active");
+  }, { within: 60_000, every: 500 });
+  await ready(source);
+  // Memory does not survive a reboot: the mark tells whether there was another.
+  await inside(source, "echo once > /dev/shm/mark");
+  await here.restart({ idempotencyKey: error.idempotencyKey });
+  await ready(source);
+  assert.equal((await inside(source, "cat /dev/shm/mark")).stdout, "once\n");
 });
 
 for (const status of [301, 302, 303, 307, 308]) {

@@ -5,7 +5,7 @@ export function failWith<C extends ErrorCode>(
   code: C,
   message: string,
   fields: ErrorDetails[C],
-  options?: { status?: number | undefined; cause?: unknown },
+  options?: ConstructorParameters<typeof BeyondError>[2],
 ): BeyondError {
   return Object.assign(new BeyondError(code, message, options), fields);
 }

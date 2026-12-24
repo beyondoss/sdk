@@ -56,6 +56,9 @@ type Call<M extends Method> = <P extends PathsWith<M>>(
  * the API's (`app_id`), as in the API reference. It returns the body and
  * throws `BeyondError`, like everything else.
  *
+ * Answers are not checked: they are typed by the spec alone, unlike what the
+ * rest of the SDK reads.
+ *
  * It does not encrypt: use `envVars` and `env` for variables.
  *
  * @example

@@ -5,14 +5,13 @@
 import { Beyond } from "@beyond.dev/sdk";
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { setting } from "./env.ts";
 import { deleteGroup, deleteSandbox, deleteSnapshot } from "./ledger.ts";
 import { PREFIX, RUN_LABEL } from "./names.ts";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
 const { values } = parseArgs({ options: { run: { type: "string" } } });
-const beyond = new Beyond({ baseUrl: setting("BEYOND_BASE_URL") });
+const beyond = new Beyond();
 const hourAgo = Date.now() - 3_600_000;
 
 /** A name starts `e2e-<run's second, base 36>-<luck>-`. */

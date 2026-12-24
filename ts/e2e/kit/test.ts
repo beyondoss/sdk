@@ -12,7 +12,6 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { getCallSites, inspect } from "node:util";
 import { Admission, PerMinute } from "./admission.ts";
-import { setting } from "./env.ts";
 import { Ledger, type Rates } from "./ledger.ts";
 import { PREFIX, run, RUN_LABEL, TEST_LABEL, TTL_SECONDS } from "./names.ts";
 import { records } from "./report.ts";
@@ -56,7 +55,7 @@ let count = 0;
 
 /** The run's limits: ours for the shared account, and never above the API's. */
 async function start(): Promise<Run> {
-  const limits = new Beyond({ baseUrl: setting("BEYOND_BASE_URL") }).limits;
+  const limits = new Beyond().limits;
   const limit = async (name: LimitName) => {
     const { value } = await limits.get(name);
     if (typeof value !== "number") throw new Error(`${name} is not a number`);
@@ -113,18 +112,16 @@ async function perform(
     await admission.enter(sandboxes, options.exclusive ?? false, rank),
   );
   const since = performance.now();
-  const baseUrl = setting("BEYOND_BASE_URL");
   const ledger = new Ledger(
     id,
     sandboxes,
     stack,
     rates,
     // Cleanup is safe to repeat, so it is patient with a failing API.
-    new Beyond({ baseUrl, maxRetries: 6 }),
+    new Beyond({ maxRetries: 6 }),
   );
   const client = (given: ClientOptions = {}) =>
     new Beyond({
-      baseUrl,
       ...given,
       fetch: ledger.watch(given.fetch ?? fetch),
     });

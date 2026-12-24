@@ -1,7 +1,8 @@
 // Waiting for the API to reach a state, without hammering it.
 import type { WaitingOptions } from "../common.js";
-import { BeyondError } from "../errors.js";
+import { BeyondError, isBeyondError } from "../errors.js";
 import { failWith } from "./fail.js";
+import { mayHaveReached } from "./http.js";
 import { after, duration, sleep } from "./time.js";
 
 /** So that a change which never settles fails instead of hanging. */
@@ -13,6 +14,59 @@ export interface Known {
   snapshotId?: string | undefined;
   /** The call made it, so the caller may have no other way to learn of it. */
   made?: boolean | undefined;
+  /** A request that may have made something, and whose answer never came. */
+  lost?: Keyed | undefined;
+}
+
+/** How to repeat a request that makes something. */
+export interface Keyed {
+  /** The method to call again, such as `create`. */
+  readonly call: string;
+  readonly idempotencyKey: string;
+  readonly sandboxName?: string | undefined;
+  /** The caller chose the key, so their same call repeats the request. */
+  readonly given: boolean;
+}
+
+/**
+ * Sends a request that carries an idempotency key, and reads its answer. When
+ * it fails without saying that nothing was done, `known` keeps how to repeat it.
+ */
+export async function sendKeyed<T>(
+  known: Known,
+  keyed: Keyed,
+  signal: AbortSignal,
+  send: () => Promise<unknown>,
+  read: (answer: unknown) => T,
+): Promise<T> {
+  let answered = false;
+  try {
+    const answer = await send();
+    answered = true;
+    return read(answer);
+  } catch (error) {
+    if (answered || signal.aborted || mayHaveReached(error)) known.lost = keyed;
+    throw error;
+  }
+}
+
+function repeat(lost: Keyed | undefined): string {
+  if (lost === undefined) return "";
+  const named = lost.sandboxName === undefined
+    ? ""
+    : ` (sandbox ${lost.sandboxName})`;
+  return ` It may have been made all the same${named}: call ${lost.call}() again on this client, with the same options and idempotencyKey "${lost.idempotencyKey}", to get that one and not a second.`;
+}
+
+/** What an error carries so that the caller can repeat the request. */
+function repeating(lost: Keyed) {
+  return {
+    idempotencyKey: lost.idempotencyKey,
+    ...(lost.sandboxName === undefined
+      ? {}
+      : { sandboxName: lost.sandboxName }),
+    retryable: lost.given,
+  };
 }
 
 /** How to reach what a wait that gave up leaves behind. */
@@ -29,19 +83,32 @@ function left({ sandboxIds, snapshotId }: Known): string {
 function unanswered(error: unknown): error is BeyondError {
   if (!(error instanceof BeyondError)) return false;
   const { code, status } = error;
-  return code === "transport" || code === "timeout" || status === 429
+  return code === "transport" || code === "timeout" || code === "protocol"
+    || status === 429
     || (status !== undefined && status >= 500);
 }
 
 /** The same failure, saying what the call had already made. */
 function naming(error: BeyondError, known: Known): BeyondError {
+  return saying(error, left(known), {
+    sandboxIds: known.sandboxIds,
+    snapshotId: known.snapshotId,
+  });
+}
+
+/** The same failure, with more to say and more fields. */
+function saying(
+  error: BeyondError,
+  more: string,
+  fields: object,
+): BeyondError {
   return Object.assign(
-    new BeyondError(error.code, error.message + left(known), {
+    new BeyondError(error.code, error.message + more, {
       status: error.status,
       cause: error.cause,
     }),
     error, // The fields of its code, such as a limit's.
-    { sandboxIds: known.sandboxIds, snapshotId: known.snapshotId },
+    fields,
   );
 }
 
@@ -70,15 +137,22 @@ export async function withDeadline<T>(
         : AbortSignal.any([options.signal, deadline.signal]),
     );
   } catch (error) {
+    // It already says what is left, and neither a late deadline nor an abort
+    // may take that from the caller.
+    if (isBeyondError(error, "fork_failed")) throw error;
     options.signal?.throwIfAborted();
+    const { lost } = known;
     if (!deadline.signal.aborted) {
+      if (lost !== undefined && error instanceof BeyondError) {
+        throw saying(error, repeat(lost), repeating(lost));
+      }
       throw known.made === true && unanswered(error)
         ? naming(error, known)
         : error;
     }
-    throw failWith(
+    const gaveUp = failWith(
       "wait_timeout",
-      `Gave up waiting for the ${what}.${left(known)}`,
+      `Gave up waiting for the ${what}.${left(known)}${repeat(lost)}`,
       {
         waitedMs: Date.now() - started,
         sandboxIds: known.sandboxIds,
@@ -86,6 +160,9 @@ export async function withDeadline<T>(
       },
       { cause: error },
     );
+    throw lost === undefined
+      ? gaveUp
+      : Object.assign(gaveUp, repeating(lost));
   } finally {
     cancel();
   }
@@ -101,4 +178,31 @@ export async function poll<T>(
     if (done !== undefined) return done.value;
     await sleep(delay, signal);
   }
+}
+
+/**
+ * Reads until `pending` is false. The server holds each read while it can, and
+ * when it has too many waits open the reads carry on without that.
+ */
+export async function settle(
+  signal: AbortSignal,
+  pending: () => boolean,
+  read: (hold: boolean) => Promise<unknown>,
+): Promise<void> {
+  let hold = true;
+  await poll(signal, async () => {
+    if (pending()) {
+      try {
+        await read(hold);
+      } catch (error) {
+        if (
+          !hold
+          || !(isBeyondError(error, "rate")
+            || isBeyondError(error, "unavailable"))
+        ) throw error;
+        hold = false;
+      }
+    }
+    return pending() ? undefined : { value: undefined };
+  });
 }

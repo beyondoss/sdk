@@ -1,6 +1,6 @@
 import { isBeyondError, type Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import { e2e, inside } from "./kit/index.ts";
+import { e2e, inside, ready } from "./kit/index.ts";
 
 const boot = async (sandbox: Sandbox) =>
   (await inside(sandbox, "cat /proc/sys/kernel/random/boot_id")).stdout;
@@ -43,6 +43,7 @@ e2e("restart boots again and keeps the files", async (t) => {
   const before = await boot(sandbox);
   await sandbox.restart();
   assert.equal(sandbox.state.pendingAction, undefined);
+  await ready(sandbox);
   assert.notEqual(await boot(sandbox), before);
   assert.equal((await inside(sandbox, "cat /root/state")).stdout, "kept\n");
 });

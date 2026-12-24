@@ -6,7 +6,6 @@ import type {
   WaitingOptions,
 } from "../common.js";
 import { BeyondError, isBeyondError } from "../errors.js";
-import type { GetSnapshotResponse } from "../generated/names.js";
 import type {
   ListSnapshotsFilter,
   ReadySnapshot,
@@ -14,19 +13,59 @@ import type {
   SnapshotOptions,
   Snapshots,
   SnapshotState,
+  Startup,
 } from "../snapshots.js";
 import type { Core } from "./core.js";
 import { failWith } from "./fail.js";
 import { defined, oneOf } from "./json.js";
+import {
+  callKeys,
+  checkOptions,
+  type Keys,
+  pageKeys,
+  waitingKeys,
+} from "./options.js";
 import { paginated } from "./pages.js";
-import { type Known, poll, withDeadline } from "./wait.js";
+import {
+  type Keyed,
+  type Known,
+  sendKeyed,
+  settle,
+  withDeadline,
+} from "./wait.js";
+import type { WireSnapshot } from "./wire.js";
+import * as answers from "./wire.js";
 
-type WireSnapshot = GetSnapshotResponse;
+const takeKeys: Keys<SnapshotOptions> = {
+  ...waitingKeys,
+  mode: true,
+  startup: true,
+  idempotencyKey: true,
+  template: true,
+  tags: true,
+};
+
+const startupKeys: Keys<Startup> = {
+  command: true,
+  readyCommand: true,
+  timeoutSeconds: true,
+};
+
+const listKeys: Keys<ListSnapshotsFilter> = {
+  ...pageKeys,
+  sandboxId: true,
+  status: true,
+  template: true,
+  tag: true,
+};
+
+const templateKeys: Keys<NonNullable<Parameters<Snapshot["setTemplate"]>[1]>> =
+  { ...callKeys, tags: true };
 
 const modes = ["memory", "filesystem"] as const;
 
 function stateOf(wire: WireSnapshot): SnapshotState {
-  const apiStatus: string = wire.status;
+  const apiStatus = wire.status;
   switch (apiStatus) {
     case "creating":
       return { status: "creating" };
@@ -113,39 +152,28 @@ class SnapshotHandle implements Snapshot {
   }
 
   async read(signal: AbortSignal | undefined, hold = false): Promise<void> {
-    this.#wire = await this.#core.api.GET("/v1/snapshots/{snapshot_id}", {
-      params: {
-        path: this.#path(),
-        ...(hold ? { query: { wait: "ready" as const } } : {}),
-      },
-      signal,
-    });
+    this.#wire = answers.snapshot(
+      await this.#core.api.GET("/v1/snapshots/{snapshot_id}", {
+        params: {
+          path: this.#path(),
+          ...(hold ? { query: { wait: "ready" as const } } : {}),
+        },
+        signal,
+      }),
+    );
   }
 
   /** Waits out `creating`. */
   async settled(signal: AbortSignal): Promise<void> {
-    let hold = true;
-    await poll(signal, async () => {
-      if (this.state.status === "creating") {
-        try {
-          await this.read(signal, hold);
-        } catch (error) {
-          // The server has too many waits open: read without one.
-          if (
-            !hold
-            || !(isBeyondError(error, "rate")
-              || isBeyondError(error, "unavailable"))
-          ) throw error;
-          hold = false;
-        }
-      }
-      return this.state.status === "creating"
-        ? undefined
-        : { value: undefined };
-    });
+    await settle(
+      signal,
+      () => this.state.status === "creating",
+      (hold) => this.read(signal, hold),
+    );
   }
 
   async refresh(options: CallOptions = {}): Promise<SnapshotState> {
+    checkOptions("refresh()", options, callKeys);
     await this.read(options.signal);
     return this.state;
   }
@@ -154,20 +182,24 @@ class SnapshotHandle implements Snapshot {
     body: { tags?: string[]; template?: string },
     signal: AbortSignal | undefined,
   ): Promise<void> {
-    this.#wire = await this.#core.api.PATCH("/v1/snapshots/{snapshot_id}", {
-      params: { path: this.#path() },
-      body,
-      signal,
-    });
+    this.#wire = answers.snapshot(
+      await this.#core.api.PATCH("/v1/snapshots/{snapshot_id}", {
+        params: { path: this.#path() },
+        body,
+        signal,
+      }),
+    );
   }
 
   async addTag(tag: string, options: CallOptions = {}): Promise<void> {
+    checkOptions("addTag()", options, callKeys);
     await this.read(options.signal);
     if (this.tags.includes(tag)) return;
     await this.#patch({ tags: [...this.tags, tag] }, options.signal);
   }
 
   async removeTag(tag: string, options: CallOptions = {}): Promise<void> {
+    checkOptions("removeTag()", options, callKeys);
     await this.read(options.signal);
     if (!this.tags.includes(tag)) return;
     await this.#patch(
@@ -180,6 +212,7 @@ class SnapshotHandle implements Snapshot {
     tags: readonly string[],
     options: CallOptions = {},
   ): Promise<void> {
+    checkOptions("setTags()", options, callKeys);
     await this.#patch({ tags: [...tags] }, options.signal);
   }
 
@@ -187,6 +220,7 @@ class SnapshotHandle implements Snapshot {
     template: string,
     options: CallOptions & { tags?: readonly string[] | undefined } = {},
   ): Promise<void> {
+    checkOptions("setTemplate()", options, templateKeys);
     await this.#patch(
       defined({
         template,
@@ -197,6 +231,7 @@ class SnapshotHandle implements Snapshot {
   }
 
   async delete(options: CallOptions = {}): Promise<void> {
+    checkOptions("delete()", options, callKeys);
     try {
       await this.#core.api.DELETE("/v1/snapshots/{snapshot_id}", {
         params: { path: this.#path() },
@@ -209,7 +244,11 @@ class SnapshotHandle implements Snapshot {
         "snapshot_tagged",
         error.message,
         { tags: this.tags },
-        { status: error.status, cause: error.cause },
+        {
+          status: error.status,
+          requestId: error.requestId,
+          cause: error.cause,
+        },
       );
     }
   }
@@ -224,7 +263,16 @@ export async function takeSnapshot(
   sandboxId: string,
   options: SnapshotOptions,
 ): Promise<ReadySnapshot> {
+  checkOptions("snapshot()", options, takeKeys);
+  if (options.startup !== undefined) {
+    checkOptions("startup", options.startup, startupKeys);
+  }
   const key = options.idempotencyKey ?? crypto.randomUUID();
+  const keyed: Keyed = {
+    call: "snapshot",
+    idempotencyKey: key,
+    given: options.idempotencyKey !== undefined,
+  };
   const { startup, tags } = options;
   const body = defined({
     sandbox_id: sandboxId,
@@ -241,14 +289,21 @@ export async function takeSnapshot(
   const what = `snapshot of sandbox ${sandboxId}`;
   const known: Known = { sandboxIds: [sandboxId] };
   return await withDeadline(options, what, known, async (signal) => {
-    const wire = await core.api.POST("/v1/snapshots", {
-      params: { header: { "Idempotency-Key": key } },
-      body,
+    const made = await sendKeyed(
+      known,
+      keyed,
       signal,
-    });
-    known.snapshotId = wire.id;
+      () =>
+        core.api.POST("/v1/snapshots", {
+          params: { header: { "Idempotency-Key": key } },
+          body,
+          signal,
+        }),
+      answers.snapshot,
+    );
+    known.snapshotId = made.id;
     known.made = true;
-    const snapshot = new SnapshotHandle(core, wire);
+    const snapshot = new SnapshotHandle(core, made);
     await snapshot.settled(signal);
     if (isReady(snapshot)) return snapshot;
     const { state } = snapshot;
@@ -266,28 +321,32 @@ async function get(
   id: string,
   options: WaitingOptions,
 ): Promise<Snapshot> {
+  checkOptions("snapshots.get()", options, waitingKeys);
   return await withDeadline(options, `snapshot ${id}`, {
     sandboxIds: [],
     snapshotId: id,
   }, async (signal) => {
-    const wire = await core.api.GET("/v1/snapshots/{snapshot_id}", {
-      params: { path: { snapshot_id: id } },
-      signal,
-    });
-    const snapshot = new SnapshotHandle(core, wire);
+    const found = answers.snapshot(
+      await core.api.GET("/v1/snapshots/{snapshot_id}", {
+        params: { path: { snapshot_id: id } },
+        signal,
+      }),
+    );
+    const snapshot = new SnapshotHandle(core, found);
     await snapshot.settled(signal);
     return snapshot;
   });
 }
 
 function list(core: Core, filter: ListSnapshotsFilter): Paginated<Snapshot> {
+  checkOptions("snapshots.list()", filter, listKeys);
   const defaults: PageOptions = {
     after: filter.after,
     limit: filter.limit,
     signal: filter.signal,
   };
   return paginated<Snapshot>(defaults, async ({ after, limit, signal }) => {
-    const wire = await core.api.GET("/v1/snapshots", {
+    const answer = await core.api.GET("/v1/snapshots", {
       params: {
         query: defined({
           sandbox_id: filter.sandboxId,
@@ -300,9 +359,10 @@ function list(core: Core, filter: ListSnapshotsFilter): Paginated<Snapshot> {
       },
       signal,
     });
+    const found = answers.page(answers.snapshot)(answer);
     return {
-      items: wire.data.map((item) => new SnapshotHandle(core, item)),
-      next: wire.has_more ? wire.next_page : undefined,
+      items: found.data.map((item) => new SnapshotHandle(core, item)),
+      next: found.has_more ? found.next_page : undefined,
     };
   });
 }

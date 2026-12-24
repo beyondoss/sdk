@@ -7,6 +7,7 @@ import { envGroups } from "./core/env-groups.js";
 import { Http } from "./core/http.js";
 import { limits } from "./core/limits.js";
 import { NodeKeys } from "./core/node-key.js";
+import { checkOptions, type Keys } from "./core/options.js";
 import { sandboxes } from "./core/sandboxes.js";
 import { snapshots } from "./core/snapshot-handle.js";
 import {
@@ -34,7 +35,10 @@ import type { Limits } from "./usage.js";
 export interface ClientOptions {
   /** Default: `BEYOND_API_KEY`. Sent to the API's host only. */
   apiKey?: string | undefined;
-  /** Default `https://api.beyond.dev`. HTTPS only, except localhost. */
+  /**
+   * Default `BEYOND_BASE_URL`, then `https://api.beyond.dev`. HTTPS only,
+   * except localhost.
+   */
   baseUrl?: string | undefined;
   /** The workspace, when your key can use more than one. */
   tenantId?: string | undefined;
@@ -63,10 +67,25 @@ export interface ClientOptions {
         readonly method: string;
         readonly url: string;
         readonly status: number;
+        /** Quote it to support. */
+        readonly requestId: string | undefined;
       },
     ) => void)
     | undefined;
 }
+
+const clientKeys: Keys<ClientOptions> = {
+  apiKey: true,
+  baseUrl: true,
+  tenantId: true,
+  nodeKey: true,
+  acceptNewNodeKey: true,
+  maxRetries: true,
+  requestTimeoutMs: true,
+  fetch: true,
+  onRequest: true,
+  onResponse: true,
+};
 
 /**
  * A configured client. `Sandbox`, `Snapshot`, `Template` and `Build` are the
@@ -91,11 +110,13 @@ export class Beyond {
 
   constructor(options: ClientOptions = {}) {
     refuseWebPage();
+    checkOptions("new Beyond()", options, clientKeys);
     const apiKey = options.apiKey ?? environment("BEYOND_API_KEY");
     if (apiKey === undefined || apiKey === "") {
       throw new BeyondError("unauthenticated", "There is no API key.");
     }
-    const http = new Http(options, apiKey);
+    const baseUrl = options.baseUrl ?? environment("BEYOND_BASE_URL");
+    const http = new Http({ ...options, baseUrl }, apiKey);
     const core: Core = {
       api: apiClient(http),
       http,

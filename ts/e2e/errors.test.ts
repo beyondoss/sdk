@@ -96,3 +96,20 @@ e2e("printing the default client shows no key", none, async () => {
     assert.ok(!printed.includes(setting("BEYOND_API_KEY")), "key shown");
   }
 });
+
+e2e(
+  "an error carries the request's ID, as onResponse does",
+  none,
+  async (t) => {
+    const seen: (string | undefined)[] = [];
+    const client = t.client({
+      onResponse: ({ requestId }) => seen.push(requestId),
+    });
+    await assert.rejects(client.sandboxes.connect(missing), (error) => {
+      assert.ok(isBeyondError(error, "not_found"), String(error));
+      assert.ok(error.requestId, "no request ID");
+      assert.deepEqual(seen, [error.requestId]);
+      return true;
+    });
+  },
+);

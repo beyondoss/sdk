@@ -106,6 +106,7 @@ export async function proxy(
       }
       response.writeHead(upstream.status, {
         "content-type": upstream.headers.get("content-type") ?? "",
+        "x-request-id": upstream.headers.get("x-request-id") ?? "",
       });
       response.end(reply);
     })().catch(() => request.socket.destroy());
@@ -123,5 +124,20 @@ export function slowReply(path: RegExp, ms: number): typeof fetch {
     const body = await response.text();
     await sleep(ms);
     return new Response(body, response);
+  };
+}
+
+/**
+ * A `fetch` whose reply to a POST matching `path` does not arrive for `ms`: the
+ * API has carried it out, and aborting while waiting loses the answer.
+ */
+export function holdReply(path: RegExp, ms: number): typeof fetch {
+  return async (input, init) => {
+    const response = await fetch(input, init);
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (init?.method === "POST" && path.test(url.pathname)) {
+      await sleep(ms, undefined, { signal: init.signal ?? undefined });
+    }
+    return response;
   };
 }

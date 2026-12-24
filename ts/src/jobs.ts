@@ -97,12 +97,12 @@ export interface Jobs
 {
   start(
     command: string,
-    args: string[],
+    args: readonly string[],
     options: PtyStartOptions,
   ): Promise<PtyJob>;
   start(
     command: string,
-    args?: string[],
+    args?: readonly string[],
     options?: JobStartOptions,
   ): Promise<Job>;
   get(id: string): Promise<Job>;

@@ -1,7 +1,13 @@
 import type { CallOptions } from "../common.js";
 import type { Limit, LimitName, Limits } from "../usage.js";
 import type { Core } from "./core.js";
-import { count, record } from "./json.js";
+import { callKeys, checkOptions, type Keys } from "./options.js";
+import * as answers from "./wire.js";
+
+const increaseKeys: Keys<Parameters<Limits["increase"]>[1]> = {
+  ...callKeys,
+  idempotencyKey: true,
+};
 
 // A record, so that a new name in the type fails to compile until it is here.
 const names: Readonly<Record<LimitName, true>> = {
@@ -44,17 +50,22 @@ function limit(
 
 export function limits(core: Core): Limits {
   async function list(options: CallOptions = {}) {
-    const wire = await core.api.GET("/v1/flags", { signal: options.signal });
-    const used = record(wire.used);
+    checkOptions("limits.list()", options, callKeys);
+    const wire = answers.limitList(
+      await core.api.GET("/v1/flags", { signal: options.signal }),
+    );
     return Object.entries(wire.flags).map(([name, value]) =>
-      limit(name, value, count(used[name]))
+      limit(name, value, wire.used[name])
     );
   }
   async function get(name: LimitName, options: CallOptions = {}) {
-    const wire = await core.api.GET("/v1/flags/{flag}", {
-      params: { path: { flag: name } },
-      signal: options.signal,
-    });
+    checkOptions("limits.get()", options, callKeys);
+    const wire = answers.limit(
+      await core.api.GET("/v1/flags/{flag}", {
+        params: { path: { flag: name } },
+        signal: options.signal,
+      }),
+    );
     return limit(
       wire.name,
       wire.value,
@@ -67,11 +78,14 @@ export function limits(core: Core): Limits {
     name: LimitName,
     options: CallOptions & { idempotencyKey: string },
   ) {
-    const wire = await core.api.POST("/v1/flags/{flag}/increase", {
-      params: { path: { flag: name } },
-      body: { idempotency_key: options.idempotencyKey },
-      signal: options.signal,
-    });
+    checkOptions("limits.increase()", options, increaseKeys);
+    const wire = answers.limit(
+      await core.api.POST("/v1/flags/{flag}/increase", {
+        params: { path: { flag: name } },
+        body: { idempotency_key: options.idempotencyKey },
+        signal: options.signal,
+      }),
+    );
     return limit(
       wire.name,
       wire.value,

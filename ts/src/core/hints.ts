@@ -9,7 +9,7 @@ export const hints: Readonly<Record<ErrorCode, string>> = {
   start_failed:
     "The sandbox is failed and can only be deleted. Read the message, then create another.",
   fork_failed:
-    "Read the message, then fork again. The other children were deleted.",
+    "Read the message, then fork again. The children were deleted, except any in sandboxIds.",
   action_refused:
     "Read sandbox.state.lastFailure, then try again if it still makes sense.",
   action_timed_out: "It may still happen. Call refresh() before trying again.",
@@ -55,7 +55,8 @@ export const hints: Readonly<Record<ErrorCode, string>> = {
   paused: "Call sandbox.resume() first.",
   not_ready: "Wait until the sandbox is active, then try again.",
   not_supported: other,
-  node_unavailable: "Nothing was sent. Try again in a moment.",
+  node_unavailable:
+    "The sandbox's node is being recovered. Try again in a moment.",
   version_conflict:
     "Call refresh(), check the change still makes sense, then update again.",
   create_rate: "Wait a moment before creating more sandboxes.",

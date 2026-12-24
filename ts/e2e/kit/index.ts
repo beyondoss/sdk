@@ -4,6 +4,7 @@ export { eventually } from "./eventually.ts";
 export { gone, inside, output, ready } from "./inside.ts";
 export {
   downAfter,
+  holdReply,
   listen,
   loseFirstReply,
   proxy,

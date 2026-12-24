@@ -60,7 +60,19 @@ terminals, connections, builds and templates.
 **One door** (`core/http.ts`). Every API request passes it. The key goes to the
 `baseUrl` host only, over HTTPS (plain HTTP for this machine only), and a
 redirect is an error. Each request has a time limit, 60 s by default, plus the
-25 s the API may hold a `wait=` request.
+25 s the API may hold a `wait=` request. The host is `baseUrl`, then
+`BEYOND_BASE_URL`. Every error from an answer carries its `X-Request-Id`.
+
+**Answers are checked** (`core/answer.ts`, `core/wire.ts`). Each field the SDK
+reads is `unknown` until checked; a missing or wrong one is `protocol`, naming
+it. The checks are written against the generated types, so a spec change fails
+the build. New fields and new enum words are accepted. `beyond.api` is not
+checked: it is typed by the spec alone.
+
+**Unknown options** (`core/options.ts`). Every method that takes options refuses
+a key it does not know before sending anything. Each list of keys is a record of
+the option type, so it fails to compile when the two differ. `sandbox.env` and
+`beyond.envGroups` do not check yet.
 
 **Retries** (2 by default, honoring `Retry-After` up to 60 s):
 
@@ -72,25 +84,33 @@ redirect is an error. Each request has a time limit, 60 s by default, plus the
 | any other POST, and PATCH                                                   | no                                        |
 | anything the API refused before acting (rate, overloaded, node_unavailable) | yes                                       |
 
+A `PATCH` answered `node_unavailable` is the exception: a new size was already
+saved, so it is not resent and the error is `change_not_applied`.
+
 A generated sandbox name is derived from the idempotency key, so running a
 program again with its own key sends the same request.
 
 **Waiting.** Create, connect, snapshot and fork use the API's `wait=`; pause,
 resume, restart and update poll, from 200 ms up to 2 s. Every wait has a limit,
 10 minutes unless `waitTimeoutMs` says otherwise (`Infinity`: none), and then
-throws `wait_timeout` with the sandbox and snapshot IDs known by then. A time
+throws `wait_timeout` with the sandbox and snapshot IDs known by then.
+`fork_failed` is never turned into it. A failed fork deletes every child, whether
+or not the reason can be read, and names in `sandboxIds` only those it could not. A time
 limit that is not above 0 is `bad_input` before anything is sent. A refusal is `action_refused` and a missed confirmation is
 `action_timed_out`. A sandbox can be `active` a moment before its command
 address answers: until then it replies 503 and runs nothing.
 
 **Command tokens** (`core/access.ts`). Create asks for a 10 minute token while
-it waits. A token in use is renewed 2 minutes before it ends, one request at a
+it waits: one attempt, given up after 5 s or when the sandbox is deleted, so that
+it does not hold a finished program open. A token in use is renewed 2 minutes before it ends, one request at a
 time, by a timer that never keeps the program alive. It is sent only to an
 address whose first label is the sandbox's ID and command port, over HTTPS.
 
-**When the answer is lost.** If the connection or the API fails a create, fork
-or snapshot after it was accepted, the error keeps its own code and also carries
-`sandboxIds` and `snapshotId` and says how to reach them, as `wait_timeout` does.
+**When the answer is lost.** A create, fork, snapshot or restart that fails
+without saying nothing was done carries `idempotencyKey` (create also
+`sandboxName`); calling again on the same client with it repeats the request. If
+the failure comes after the answer, the error carries `sandboxIds` and
+`snapshotId` and says how to reach them, as `wait_timeout` does.
 
 **Secrets in print.** Tokens are `Redacted` values and clients keep the key in
 private fields.

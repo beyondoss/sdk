@@ -236,6 +236,16 @@ export class BeyondError extends Error {
   readonly retryable: boolean;
   /** The HTTP status, when an answer caused it. */
   readonly status: number | undefined;
+  /** The API's ID of the request, to quote to support. */
+  readonly requestId: string | undefined;
+  /**
+   * On a create, fork, snapshot or restart whose answer never came: call again
+   * on the same client with the same options and this key, and you get what was
+   * made instead of a second one. `retryable` is true only if you chose the key.
+   */
+  declare readonly idempotencyKey?: string;
+  /** The name of the sandbox such a `create` asked for. */
+  declare readonly sandboxName?: string;
   /**
    * The sandboxes a create, fork or snapshot had made before the connection or
    * the API failed it. They still exist. `wait_timeout` always has them.
@@ -247,7 +257,11 @@ export class BeyondError extends Error {
   constructor(
     code: ErrorCode,
     message: string,
-    options: { status?: number | undefined; cause?: unknown } = {},
+    options: {
+      status?: number | undefined;
+      requestId?: string | undefined;
+      cause?: unknown;
+    } = {},
   ) {
     super(
       message,
@@ -258,6 +272,7 @@ export class BeyondError extends Error {
     this.hint = hints[code];
     this.retryable = retryableCodes.has(code);
     this.status = options.status;
+    this.requestId = options.requestId;
   }
 }
 

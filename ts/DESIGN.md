@@ -43,8 +43,12 @@ it came from the API, a job, a terminal, logs or files.
   status, and the engine error as `cause`. The engine's classes are not exported.
 - One code per meaning: the engine's `invalid_request` is `bad_input`, its `auth` is
   `unauthorized`, its connect and transport errors are `transport` (`retryable` tells them apart).
-- When a create, fork or snapshot fails after the API accepted it, because no answer came, the
-  error carries `sandboxIds` and `snapshotId`: what was made still exists.
+- When the answer to a create, fork, snapshot or restart never came, the error carries
+  `idempotencyKey` (create also `sandboxName`): the same call with that key gets what was made.
+  `retryable` is false when the SDK chose the key, since the same call would choose another.
+- When one fails after it answered, the error carries `sandboxIds` and `snapshotId`: what was
+  made still exists.
+- An option the SDK does not know is `bad_input`, also from JavaScript, before anything is sent.
 - `sandbox.engine` is the exception, on purpose: it is the raw engine and throws the engine's errors.
 - Aborting your own `signal` throws the signal's reason.
 
