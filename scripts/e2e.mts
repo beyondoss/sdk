@@ -18,7 +18,10 @@ if (!process.env["BEYOND_API_KEY"]) {
 const tests = globSync("ts/e2e/**/*.test.ts");
 if (tests.length === 0) fail("There are no end-to-end tests in ts/e2e yet.");
 
-const { status } = spawnSync(process.execPath, ["--test", ...tests], {
-  stdio: "inherit",
-});
+// One file at a time: each keeps to a few sandboxes, and the account is shared.
+const { status } = spawnSync(
+  process.execPath,
+  ["--test", "--test-concurrency=1", ...tests],
+  { stdio: "inherit" },
+);
 process.exit(status ?? 1);
