@@ -1,11 +1,20 @@
 import {
   type Beyond,
   isBeyondError,
+  type ListBuildsFilter,
+  type ListTemplatesFilter,
   type OwnedSandbox,
   type ReadySnapshot,
 } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import { all, e2e, eventually, inside, type TestContext } from "./kit/index.ts";
+import {
+  all,
+  changed,
+  e2e,
+  eventually,
+  inside,
+  type TestContext,
+} from "./kit/index.ts";
 
 /** A sandbox whose `/root/version` says `text`, saved under `template`. */
 async function save(
@@ -59,7 +68,41 @@ e2e(
     assert.equal(build.sandboxId, source.id);
     assert.equal(build.snapshotId, saved.id);
     assert.ok(build.output.visible);
+    assert.equal(build.automatic, false);
     await assert.rejects(build.retry(), code("bad_input"));
+
+    const template = await t.beyond.templates.get(build.templateId);
+    assert.equal(template.autoRebuild, undefined);
+    await template.update({ autoRebuild: false });
+    assert.equal(template.autoRebuild, undefined);
+    await assert.rejects(
+      template.update({ autoRebuild: true }),
+      (e) =>
+        isBeyondError(e, "no_repository_build")
+        && e.hint.includes("repository"),
+    );
+    // What a template that follows a branch reads as. None can be made here:
+    // it takes a connected repository.
+    const following = await t.client({
+      fetch: async (input, init) =>
+        await changed(await fetch(input, init), () => ({
+          auto_rebuild: {
+            url: "https://github.com/acme/app",
+            branch: "main",
+            commit: "abc",
+            checked_at: "2026-01-02T03:04:05Z",
+            error_code: "a_newer_reason",
+            error_message: "it says why",
+          },
+        })),
+    }).templates.get(build.templateId);
+    assert.deepEqual(following.autoRebuild, {
+      url: "https://github.com/acme/app",
+      branch: "main",
+      commit: "abc",
+      checkedAt: new Date("2026-01-02T03:04:05Z"),
+      error: { code: "unknown", message: "it says why" },
+    });
     assert.equal(await started(t, { snapshotId: saved.id }), "first");
   },
 );
@@ -85,6 +128,17 @@ e2e(
     assert.equal(template.latestBuild?.number, 2);
     const got = await t.beyond.templates.get(template.id);
     assert.equal(got.name, name);
+
+    const builds = (filter: ListBuildsFilter) =>
+      t.beyond.builds.list(template.id, filter).page();
+    const numbers = async (filter: ListBuildsFilter) =>
+      (await builds(filter)).items.map((b) => b.number);
+    const first = await builds({ limit: 1 });
+    assert.deepEqual(first.items.map((b) => b.number), [2]);
+    assert.ok(first.next);
+    assert.deepEqual(await numbers({ after: first.next }), [1]);
+    assert.deepEqual(await numbers({ search: "#1" }), [1]);
+    assert.deepEqual(await numbers({ search: "prod" }), [2]);
   },
 );
 
@@ -110,6 +164,23 @@ e2e(
     await assert.rejects(
       t.sandbox({ template: name }),
       (e) => isBeyondError(e, "bad_input") && e.message.includes("app_id"),
+    );
+    const listed = async (
+      filter: ListTemplatesFilter,
+    ) => (await t.beyond.templates.list({ search: name, ...filter }).page());
+    const both = await listed({});
+    assert.equal(both.items.length, 2);
+    assert.deepEqual(
+      (await listed({ appId })).items.map((each) => each.appId),
+      [appId],
+    );
+    const page = await listed({ limit: 1 });
+    assert.equal(page.items.length, 1);
+    assert.ok(page.next);
+    const rest = await listed({ after: page.next });
+    assert.deepEqual(
+      [...page.items, ...rest.items].map((each) => each.id),
+      both.items.map((each) => each.id),
     );
     // The two sources hold the budget: each start needs one of them gone.
     await source.delete();
@@ -236,3 +307,27 @@ e2e(
     assert.equal(template.latestBuild?.status, "failed");
   },
 );
+
+e2e("a build goes in the app you name", async (t) => {
+  const { id: appId } = await t.beyond.api.POST("/v1/apps", {
+    body: { name: t.name("into") },
+  });
+  // Registered first, so it runs last: after its template.
+  t.defer(() =>
+    t.beyond.api.DELETE("/v1/apps/{app_id}", {
+      params: { path: { app_id: appId } },
+    })
+  );
+  const name = t.name("elsewhere");
+  const build = await t.beyond.templates.build(name, {
+    appId,
+    setup: "true",
+  });
+  assert.equal(build.appId, appId);
+  const [template, ...more] = await all(t.beyond.templates.list({ appId }));
+  assert.ok(template !== undefined && more.length === 0);
+  assert.deepEqual(
+    [template.id, template.name, template.appId],
+    [build.templateId, name, appId],
+  );
+});

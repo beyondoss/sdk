@@ -258,6 +258,7 @@ e2e(
     });
     const original = mounted(source).volumeId;
     await write(source, "/data/file", "before");
+    await write(source, "/dev/shm/ram", "ram");
     // With memory, which a mount of your own gives up.
     const snapshot = await source.snapshot();
     await write(source, "/data/file", "after");
@@ -267,6 +268,8 @@ e2e(
     assert.equal(name, null);
     assert.notEqual(volumeId, original);
     assert.equal(await read(copy, "/data/file"), "before");
+    assert.equal(copy.state.source?.restored, "memory");
+    assert.equal(await read(copy, "/dev/shm/ram"), "ram");
     assert.equal(
       (await t.beyond.volumes.get(volumeId)).sourceVolumeId,
       original,
@@ -278,10 +281,51 @@ e2e(
       volumes: [{ name: mine, path: "/data" }],
     });
     assert.equal(other.state.source?.restored, "filesystem");
+    assert.equal((await inside(other, "test -e /dev/shm/ram")).exitCode, 1);
     assert.equal(mounted(other).name, mine);
     assert.notEqual((await inside(other, "cat /data/file")).exitCode, 0);
   },
 );
+
+for (const mode of ["memory", "filesystem"] as const) {
+  e2e(
+    `a ${mode} snapshot and a ${mode} fork copy every volume`,
+    { sandboxes: 2 },
+    async (t) => {
+      const paths = ["/one", "/two"];
+      const source = await t.sandbox({
+        volumes: paths.map((path) => ({
+          name: t.name(`${mode}${path.slice(1)}`),
+          path,
+        })),
+      });
+      const originals = source.state.volumes ?? [];
+      assert.equal(originals.length, 2);
+      for (const path of paths) await write(source, `${path}/file`, path);
+
+      /** Its own copy of each, at the same path, with the same file. */
+      const copies = async (copy: Sandbox) => {
+        const volumes = copy.state.volumes ?? [];
+        assert.deepEqual(volumes.map((v) => v.path).toSorted(), paths);
+        for (const { volumeId, path } of volumes) {
+          assert.equal(await read(copy, `${path}/file`), path);
+          const original = originals.find((v) => v.path === path);
+          assert.notEqual(volumeId, original?.volumeId);
+          assert.equal(
+            (await t.beyond.volumes.get(volumeId)).sourceVolumeId,
+            original?.volumeId,
+          );
+        }
+      };
+      {
+        await using forks = await source.fork({ mode });
+        await copies(forks[0]);
+      }
+      const snapshot = await source.snapshot({ mode });
+      await copies(await t.sandbox({ snapshotId: snapshot.id }));
+    },
+  );
+}
 
 // The one sandbox is asked for and never made.
 e2e("a volume ID that does not exist makes nothing", async (t) => {

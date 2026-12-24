@@ -10,6 +10,7 @@ import {
   output,
   setting,
 } from "./kit/index.ts";
+import { fits } from "./kit/memory.ts";
 import { defaultApp } from "./kit/variables.ts";
 
 const REPO = "https://github.com/octocat/Hello-World";
@@ -135,8 +136,14 @@ e2e("create takes a name, a size, ports and public traffic", async (t) => {
     memoryMb: 1024,
     httpPorts: [3000, 3001],
     publicTraffic: true,
+    ttlSeconds: 600,
   });
   assert.equal(sandbox.name, name);
+  assert.ok(sandbox.expiresAt);
+  const life = sandbox.expiresAt.getTime() - sandbox.state.createdAt.getTime();
+  assert.ok(Math.abs(life - 600_000) < 30_000, `${life} ms`);
+  assert.ok(await fits(sandbox, 300));
+  assert.ok(!await fits(sandbox, 1500));
   assert.equal(sandbox.state.vcpus, 1);
   assert.equal(sandbox.state.memoryMb, 1024);
   assert.deepEqual(sandbox.state.httpPorts, [3000, 3001]);
@@ -188,6 +195,8 @@ e2e("a size the plan or the API refuses is named", async (t) => {
       return true;
     });
   }
+  // Raising a limit costs money, so hitting one never does it.
+  assert.ok(!t.requests.some((each) => each.includes("/increase")));
 });
 
 e2e("a repository needs a linked account that can read it", async (t) => {

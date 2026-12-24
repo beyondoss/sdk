@@ -16,6 +16,7 @@ import {
   ready,
   type TestContext,
 } from "./kit/index.ts";
+import { fits } from "./kit/memory.ts";
 
 const outdated = (e: unknown) => isBeyondError(e, "version_conflict");
 
@@ -44,6 +45,7 @@ e2e(
     assert.equal(seen.state.status, "paused");
     for (
       const refused of [
+        () => sandbox.exec("true"),
         () => sandbox.restart(),
         () => sandbox.snapshot({ template: t.name("paused") }),
         () => sandbox.fork({ ttlSeconds: 600 }),
@@ -55,6 +57,7 @@ e2e(
         return true;
       });
     }
+    assert.equal((await seen.refresh()).status, "paused");
   },
 );
 
@@ -186,9 +189,14 @@ e2e("a smaller memory size applies at the restart", async (t) => {
   const sandbox = await t.sandbox();
   const smaller = await sandbox.update({ memoryMb: 1024 });
   assert.equal(smaller.needsRestart, true);
+  // Stored, not applied: the old size still holds.
+  assert.ok(await fits(sandbox, 1500));
   await sandbox.restart();
   assert.equal(sandbox.state.needsRestart, false);
   assert.equal(sandbox.state.memoryMb, 1024);
+  await ready(sandbox);
+  assert.ok(await fits(sandbox, 300));
+  assert.ok(!await fits(sandbox, 1500));
 });
 
 e2e("pausing does not stop the clock, and there can be none", async (t) => {
@@ -244,6 +252,11 @@ e2e("cpu, ports and the idle limit can be changed", async (t) => {
   });
   assert.deepEqual(updated.httpPorts, [3001]);
   assert.equal(updated.idleTtlSeconds, 7200);
+  // Never used, so idle deletion counts from its start.
+  const { eligibleAt } = await sandbox.activity();
+  assert.ok(eligibleAt);
+  const idle = eligibleAt.getTime() - updated.createdAt.getTime();
+  assert.ok(Math.abs(idle - 7_200_000) < 60_000, `${idle} ms`);
   assert.equal(updated.needsRestart, true);
   assert.equal(sandbox.url(3000), null);
   await sandbox.restart();
@@ -261,6 +274,7 @@ e2e("cpu, ports and the idle limit can be changed", async (t) => {
   );
   const off = await sandbox.update({ idleTtlSeconds: null });
   assert.equal(off.idleTtlSeconds, null);
+  assert.equal((await sandbox.activity()).eligibleAt, null);
 });
 
 /** Read to the end, which here is an error. */
@@ -371,6 +385,18 @@ e2e(
     );
     assert.equal(failed.state.lastFailure?.operation, "pause");
     assert.equal(failed.state.lastFailure?.message, "the node said no");
+    await sandbox.refresh();
+    if (sandbox.state.status === "paused") await sandbox.resume();
+    // No answer in time is neither done nor refused.
+    const silent = await misread(t, sandbox.id, () => ({
+      pending_action: "pause",
+      action_timed_out: true,
+    }));
+    await assert.rejects(
+      silent.pause(),
+      (e) => isBeyondError(e, "action_timed_out") && e.operation === "pause",
+    );
+    assert.equal(silent.state.actionTimedOut, true);
   },
 );
 

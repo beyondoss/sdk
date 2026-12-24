@@ -29,6 +29,12 @@ e2e("a snapshot can be named, tagged, found and listed", async (t) => {
     const each of t.beyond.snapshots.list({ template, tag: "second" })
   ) listed.push(each.id);
   assert.deepEqual(listed, [saved.id]);
+  // A template alone lists only what is in it.
+  const loose = await source.snapshot({ mode: "filesystem" });
+  const of = async (filter: ListSnapshotsFilter) =>
+    (await t.beyond.snapshots.list(filter).page()).items.map((s) => s.id);
+  assert.deepEqual(await of({ template }), [saved.id]);
+  assert.deepEqual(await of({ sandboxId: source.id }), [loose.id, saved.id]);
 });
 
 e2e(
@@ -36,7 +42,7 @@ e2e(
   { sandboxes: 2 },
   async (t) => {
     const source = await t.sandbox();
-    await inside(source, "echo disk > /root/disk");
+    await inside(source, "echo disk > /root/disk && echo ram > /dev/shm/ram");
     const template = t.name("template");
     const saved = await source.snapshot({
       mode: "filesystem",
@@ -46,6 +52,9 @@ e2e(
     {
       await using copy = await t.sandbox({ template: `${template}:kept` });
       assert.equal((await inside(copy, "cat /root/disk")).stdout, "disk\n");
+      // Files only: what was in memory is not there.
+      assert.equal(copy.state.source?.restored, "filesystem");
+      assert.equal((await inside(copy, "test -e /dev/shm/ram")).exitCode, 1);
       await saved.setTags([]);
       await assert.rejects(
         saved.delete(),
@@ -74,7 +83,9 @@ e2e(
   { sandboxes: 2 },
   async (t) => {
     const source = await t.sandbox();
+    await inside(source, "echo ram > /dev/shm/ram");
     const saved = await source.snapshot({
+      mode: "memory",
       template: t.name("served"),
       startup: {
         command: "cd /tmp && echo up > at && exec python3 -m http.server 3000",
@@ -87,6 +98,7 @@ e2e(
     const copy = await t.sandbox({ snapshotId: saved.id });
     // One try: nothing is left to wait for.
     assert.equal(await output(copy, "curl -s -m 2 localhost:3000/at"), "up");
+    assert.equal(await output(copy, "cat /dev/shm/ram"), "ram");
   },
 );
 
@@ -162,7 +174,9 @@ e2e("a snapshot is creating until ready, and get waits", async (t) => {
 // The second is the start that is refused.
 e2e("a program never ready fails, saying why", { sandboxes: 2 }, async (t) => {
   const source = await t.sandbox();
+  const good = await source.snapshot({ mode: "filesystem" });
   let id = "";
+  const began = Date.now();
   await assert.rejects(
     source.snapshot({
       template: t.name("never"),
@@ -174,11 +188,15 @@ e2e("a program never ready fails, saying why", { sandboxes: 2 }, async (t) => {
     }),
     (e) => isBeyondError(e, "snapshot_failed") && /ready/.test(e.message),
   );
+  // Your 5 seconds, not the default, which is much longer.
+  assert.ok(Date.now() - began < 60_000, `${Date.now() - began} ms`);
   const failed = await t.beyond.snapshots.list({
     sandboxId: source.id,
     status: ["failed"],
   }).page();
   [id = ""] = failed.items.map((each) => each.id);
+  assert.equal(failed.items.length, 1);
+  assert.notEqual(id, good.id);
   const found = await t.beyond.snapshots.get(id);
   assert.equal(found.state.status, "failed");
   await assert.rejects(

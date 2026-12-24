@@ -2,6 +2,8 @@
 // these cover what holds without one.
 import { Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { inspect } from "node:util";
 import { e2e, proxy } from "./kit/index.ts";
 
 /** A well-formed ID that names nothing. */
@@ -89,3 +91,32 @@ e2e("a deleted sandbox has no connections and takes none", async (t) => {
   await assert.rejects(sandbox.connections.link(UNKNOWN), notFound);
   await assert.rejects(sandbox.connections.unlink(UNKNOWN), notFound);
 });
+
+e2e(
+  "a webhook secret for no connection is refused, and no error shows it",
+  { sandboxes: 0 },
+  async (t) => {
+    for (
+      const [secret, code] of [
+        [`whsec-${randomUUID()}`, "not_found"],
+        [`whsec-${randomUUID().repeat(40)}`, "bad_input"],
+      ] as const
+    ) {
+      await assert.rejects(
+        t.beyond.connections.setWebhookSecret(UNKNOWN, secret),
+        (error) => {
+          assert.ok(isBeyondError(error, code), String(error));
+          const printed = inspect(error, { depth: 10, showHidden: true })
+            + JSON.stringify(error);
+          // A fixed message: a failure must not print what it found.
+          assert.ok(!printed.includes(secret.slice(0, 40)), "secret shown");
+          return true;
+        },
+      );
+    }
+    assert.deepEqual(
+      t.requests,
+      Array(2).fill(`PUT /v1/connections/${UNKNOWN}/webhook-secret`),
+    );
+  },
+);

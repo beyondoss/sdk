@@ -103,7 +103,20 @@ e2e(
   { sandboxes: 1 },
   async (t) => {
     const began = Date.now();
-    const build = await t.beyond.builds.start(t.name("slow"), {
+    /** How long each read that asked the API to wait was held. */
+    const held: number[] = [];
+    const beyond = t.client({
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const sent = Date.now();
+        const response = await fetch(input, init);
+        if (url.searchParams.get("wait") === "ready") {
+          held.push(Date.now() - sent);
+        }
+        return response;
+      },
+    });
+    const build = await beyond.builds.start(t.name("slow"), {
       setup: "sleep 40",
     });
     assert.equal(build.state.status, "building");
@@ -117,6 +130,8 @@ e2e(
     assert.ok(Date.now() - began > 40_000);
     assert.equal(ready.state.status, "ready");
     assert.equal(ready.snapshotId, ready.state.snapshotId);
+    // The API held the request, rather than answering at once to be asked again.
+    assert.ok(Math.max(...held) > 5000, `held ${held.join(", ")} ms`);
   },
 );
 
@@ -351,6 +366,23 @@ e2e(
       t.beyond.builds.start(name, { setup: "a\0b" }),
       (e) => isBeyondError(e, "setup_invalid"),
     );
+    // Auto-rebuild goes with the build, so an unreadable repository still says so.
+    await assert.rejects(
+      t.beyond.builds.start(name, {
+        repo: { url: "https://github.com/beyondoss/usid", ref: "main" },
+        autoRebuild: true,
+      }),
+      (e) => isBeyondError(e, "repo_not_found"),
+    );
+    // Without a repository there is no branch to follow: nothing is sent.
+    const sent = t.requests.length;
+    const options = { setup: "true" };
+    Object.assign(options, { autoRebuild: true });
+    await assert.rejects(
+      t.beyond.builds.start(name, options),
+      (e) => isBeyondError(e, "bad_input") && e.message.includes("repo"),
+    );
+    assert.equal(t.requests.length, sent);
     assert.deepEqual(
       await all(t.beyond.templates.list({ search: name })),
       [],

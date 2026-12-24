@@ -1,5 +1,6 @@
 import { isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import {
   changed,
@@ -29,6 +30,14 @@ function sshPublicKey(): string {
   return `ssh-ed25519 ${blob.toString("base64")}`;
 }
 
+const sshKeygen = (flag: "-l" | "-L", input: string) =>
+  execFileSync("ssh-keygen", [flag, "-f", "-"], {
+    input: `${input}\n`,
+    encoding: "utf8",
+  });
+
+const fingerprint = (text: string) => /SHA256:\S+/.exec(text)?.[0];
+
 async function statusOf(
   url: string,
   headers: Record<string, string> = {},
@@ -57,6 +66,14 @@ e2e("a private port needs the traffic token or a preview link", async (t) => {
   const link = await sandbox.previewUrl({ ttlSeconds: 120 });
   assert.ok(link.expiresAt);
   assert.ok(link.expiresAt.getTime() <= Date.now() + 121_000);
+  assert.ok(admitted(await statusOf(link.url)));
+  // Its lifetime is the one asked for: then it lets nobody in.
+  const short = await sandbox.previewUrl({ ttlSeconds: 10 });
+  assert.ok(admitted(await statusOf(short.url)));
+  await eventually(
+    async () => assert.ok(!admitted(await statusOf(short.url))),
+    { within: 60_000, every: 2000 },
+  );
   assert.ok(admitted(await statusOf(link.url)));
 });
 
@@ -138,10 +155,19 @@ e2e("one caller's abort does not fail another's token", async (t) => {
 
 e2e("an SSH certificate is signed for the key given", async (t) => {
   const sandbox = await t.sandbox();
+  const publicKey = sshPublicKey();
   const certificate = await sandbox.sshCertificate({
-    publicKey: sshPublicKey(),
+    publicKey,
     ttlSeconds: 120,
   });
+  // As OpenSSH reads it: your key, that principal, for that long.
+  const read = sshKeygen("-L", certificate.certificate);
+  assert.ok(fingerprint(read));
+  assert.equal(fingerprint(read), fingerprint(sshKeygen("-l", publicKey)));
+  assert.ok(read.includes(certificate.principal), read);
+  const [, from = "", to = ""] = /Valid: from (\S+) to (\S+)/.exec(read) ?? [];
+  const life = Date.parse(to) - Date.parse(from);
+  assert.ok(life >= 120_000 && life <= 300_000, `${from} to ${to}`);
   assert.match(certificate.certificate, /^ssh-ed25519-cert/);
   assert.ok(certificate.principal);
   assert.ok(certificate.validUntil.getTime() <= Date.now() + 130_000);

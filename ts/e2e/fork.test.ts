@@ -12,6 +12,7 @@ import {
   type TestContext,
 } from "./kit/index.ts";
 import { field } from "./kit/ledger.ts";
+import { fits } from "./kit/memory.ts";
 
 // /dev/shm is memory: it survives a memory copy and not a filesystem one.
 const mark = "echo disk > /root/disk && echo memory > /dev/shm/memory";
@@ -23,6 +24,7 @@ e2e("a memory fork keeps memory", { sandboxes: 3 }, async (t) => {
   let children: string[];
   {
     await using forks = await source.fork({
+      mode: "memory",
       count: 2,
       labels: { child: "yes" },
       ttlSeconds: 600,
@@ -33,6 +35,9 @@ e2e("a memory fork keeps memory", { sandboxes: 3 }, async (t) => {
       assert.equal(fork.state.status, "active");
       assert.deepEqual(fork.state.labels, { ...t.owned.labels, child: "yes" });
       assert.equal(fork.state.source?.restored, "memory");
+      assert.ok(fork.expiresAt);
+      const life = fork.expiresAt.getTime() - fork.state.createdAt.getTime();
+      assert.ok(Math.abs(life - 600_000) < 30_000, `${life} ms`);
       assert.equal((await inside(fork, look)).stdout, "disk\nmemory\n");
     }
   }
@@ -51,6 +56,10 @@ e2e("a filesystem fork keeps only files", { sandboxes: 2 }, async (t) => {
   assert.equal(cold.state.memoryMb, 1024);
   assert.equal(cold.state.source?.restored, "filesystem");
   assert.equal((await inside(cold, look)).stdout, "disk\n");
+  // The size is the child's own, seen from inside it.
+  assert.ok(await fits(source, 1500));
+  assert.ok(await fits(cold, 300));
+  assert.ok(!await fits(cold, 1500));
 });
 
 /** Deletes the first child of a fork before the SDK hears it was made. */
@@ -155,6 +164,10 @@ e2e(
     assert.equal(await output(child, "nproc"), "1");
     assert.deepEqual(child.state.labels, { ...t.owned.labels, added: "yes" });
     assert.equal(child.state.idleTtlSeconds, 3600);
+    const { eligibleAt } = await child.activity();
+    assert.ok(eligibleAt);
+    const idle = eligibleAt.getTime() - child.state.createdAt.getTime();
+    assert.ok(Math.abs(idle - 3_600_000) < 60_000, `${idle} ms`);
     // Not the source's 10 minutes: its own default.
     assert.ok(child.expiresAt);
     const life = child.expiresAt.getTime() - child.state.createdAt.getTime();
