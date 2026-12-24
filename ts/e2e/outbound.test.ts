@@ -1,13 +1,14 @@
 // The network rules, tried with real connections from inside a sandbox. The
-// addresses are Beyond's own public host's, so that both ends are ours.
+// host is a public one with two addresses: a test Beyond can be on a private
+// network, which a sandbox cannot reach and the rules refuse to list.
 import { isBeyondError, type Outbound, type Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { resolve4 } from "node:dns/promises";
 import { e2e, output } from "./kit/index.ts";
 
-const HOST = "docs.beyond.dev";
-/** Another host of ours, which no rule or secret below names. */
-const OTHER = "api.beyond.dev";
+const HOST = "one.one.one.one";
+/** Another public host, which no rule or secret below names. */
+const OTHER = "example.com";
 
 /** Two addresses that serve the same host. */
 async function addresses(): Promise<[string, string]> {

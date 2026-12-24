@@ -37,7 +37,7 @@ e2e("job: run generated code with no network", async (t) => {
     "-s",
     "--max-time",
     "5",
-    "https://docs.beyond.dev",
+    "https://one.one.one.one",
   ]);
 
   assert.equal(result.exitCode, 0);
@@ -373,7 +373,7 @@ e2e("job: use a key without exposing it", async (t) => {
 
 e2e("job: limit what code can reach", async (t) => {
   const { sandboxes: Sandbox } = t.beyond;
-  const HOST = "docs.beyond.dev";
+  const HOST = "one.one.one.one";
   const [open, closed] = (await resolve4(HOST)).toSorted();
   assert.ok(open && closed);
 
