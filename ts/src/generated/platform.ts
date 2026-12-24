@@ -685,6 +685,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/builds": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List builds
+     * @description List one template's builds, highest number first. A build of a list has no `setup` and no `output`: get the build for them. `search` matches the number (`31` or `#31`), the note, the commit title, the start of the commit and a tag. Pass next_page as after with the same filters.
+     */
+    get: operations["Builds/List"];
+    put?: never;
+    /**
+     * Start a build
+     * @description Run a repository, setup commands or both in a builder sandbox, and capture what is left on disk as the next build of a template, made if the app has none of this name. Give `repo`, `setup` or both. Returns 202 Accepted with the build `building`; get it to see it `ready` or `failed`. The builder is a private sandbox in the same app whose ID is the build's ID; it is billed like any sandbox and deleted when the build ends. A build has 30 minutes from `created_at` to boot, check out and run the setup commands. The snapshot holds files only, never running processes. The snapshot and sandbox limits are checked before anything is made. Repeat a request with the same `Idempotency-Key` and you get the first build back, whatever became of it; to try a failed build again, send a new key.
+     */
+    post: operations["Builds/Create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/builds/{build_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get a build
+     * @description Get a build by its ID. `setup` and `output` are present only for a caller who may create snapshots. With `wait=ready`, hold while `building` or `capturing` for up to 25 seconds, then return 200 with the build as it is; repeat if it is not finished. A separate request deadline can return 504 `timeout`. A tenant at its concurrent wait limit receives 429 `rate`. A full server or unavailable watch returns 503 `unavailable`. Retry later or omit wait.
+     */
+    get: operations["Builds/Get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete a build
+     * @description Delete a build. A `building` build is stopped and its builder deleted. A `ready` build or a failed capture deletes its snapshot, and is refused as deleting that snapshot is: 409 `snapshot_in_use` or `snapshot_tagged`. A `capturing` build is 409 `snapshot_not_ready`. A build that is already gone is 204.
+     */
+    delete: operations["Builds/Delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/channels": {
     parameters: {
       query?: never;
@@ -2159,9 +2207,53 @@ export interface paths {
     head?: never;
     /**
      * Name a snapshot and move its tags
-     * @description Make a ready snapshot a version of a template (`template`, once, while it has none) and set its tags. The tags in the body become the snapshot's whole set, and each is taken from whichever other version of the template holds it, in one transaction: a tag is on one snapshot, always. `[]` removes them all. A tagged snapshot is not deleted until its tags are moved. Send at least one of `template` and `tags`. A snapshot that is not ready is 409 `snapshot_not_ready`; tags on a snapshot with no template are 409 `template_required`; a different template on a snapshot that has one is 409 `template_fixed`. The snapshot a fork makes belongs to the platform and is never named or tagged: 409 `not_supported`.
+     * @description Save a ready snapshot as the next build of a template (`template`, once, while it has none) and set its tags. It gets the next number, so it becomes the template's default, whenever it was captured. The tags in the body become the snapshot's whole set, and each is taken from whichever other build of the template holds it, in one transaction: a tag is on one snapshot, always. `[]` removes them all. A tagged snapshot is not deleted until its tags are moved. Send at least one of `template` and `tags`. A snapshot that is not ready is 409 `snapshot_not_ready`; tags on a snapshot with no template are 409 `template_required`; a different template on a snapshot that has one is 409 `template_fixed`. The snapshot a fork makes belongs to the platform and is never named or tagged: 409 `not_supported`.
      */
     patch: operations["Snapshots/Update"];
+    trace?: never;
+  };
+  "/v1/templates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List templates
+     * @description List a tenant's templates, newest first. `default_build` is the highest-numbered ready build: the one a create by template name uses. `latest_build` is the highest-numbered build whatever its status. Both are absent when there is none. Names repeat across apps: filter with `app_id`, and link by ID. Pass next_page as after with the same filters.
+     */
+    get: operations["Templates/List"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/templates/{template_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get a template
+     * @description Get a template by its ID. A template of another tenant and one that never existed answer alike: 404.
+     */
+    get: operations["Templates/Get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete a template
+     * @description Delete a template with every one of its builds, tags and snapshots, all or nothing. Sandboxes are never deleted. While a build is `building` or `capturing` it is 409 `build_in_progress` (`cause`: `{"builds": N}`); while a sandbox created from any build exists it is 409 `snapshot_in_use` (`cause`: `{"sandboxes": N}`). A template that is already gone is 204. A template made again under the same name is a new one, with a new ID.
+     */
+    delete: operations["Templates/Delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/v1/tenants": {
@@ -2959,6 +3051,103 @@ export interface components {
       subtotal: string;
       /** @description The tenant this summary applies to */
       tenant_id: string;
+    };
+    /** @description One numbered version of a template. */
+    Build: {
+      /** @description The app the build belongs to */
+      app_id: string;
+      /**
+       * Format: date-time
+       * @description When the build finished. Absent while it runs, and for a failed capture, which records no time.
+       */
+      completed_at?: string;
+      /**
+       * Format: date-time
+       * @description When the build was asked for
+       */
+      created_at: string;
+      /**
+       * @description Why the build failed. Present only when `status` is `failed`.
+       * @enum {string}
+       */
+      error_code?:
+        | "builder_failed"
+        | "checkout_failed"
+        | "setup_failed"
+        | "setup_timeout"
+        | "capture_failed";
+      /** @description The failure in words. Present only when `status` is `failed`. */
+      error_message?: string;
+      /**
+       * Format: int32
+       * @description The exit code of the setup commands.
+       */
+      exit_code?: number;
+      /** @description The build ID */
+      id: string;
+      /**
+       * @description What the snapshot holds. Present once there is a snapshot.
+       * @enum {string}
+       */
+      mode?: "filesystem" | "memory";
+      /** @description The note given when the build was made. */
+      note?: string;
+      /**
+       * Format: int32
+       * @description The build number. Never reused within a template.
+       */
+      number: number;
+      /** @description The end of the build's output, at most 64 KiB. Only on a single read, by a caller who may create snapshots. */
+      output?: string;
+      /** @description True when `output` is only the end. Present with `output`. */
+      output_truncated?: boolean;
+      repo?: components["schemas"]["BuildRepo"];
+      /** @description The sandbox a saved build was captured from. Absent once that sandbox is deleted. */
+      sandbox_id?: string;
+      /** @description The setup commands. Only on a single read, by a caller who may create snapshots. */
+      setup?: string;
+      /** @description The build's snapshot, once there is one. Create a sandbox from it. */
+      snapshot_id?: string;
+      /**
+       * @description What the build was made from: the name of the request field that made it. A repository with setup commands is `repo`. `sandbox` is a saved sandbox. A plain string: `sandbox.source`, which is an object, is another thing.
+       * @enum {string}
+       */
+      source: "repo" | "setup" | "sandbox";
+      /**
+       * @description `building` while the builder runs, `capturing` while its snapshot is taken, `ready` when sandboxes can start from it, `failed` when it did not finish.
+       * @enum {string}
+       */
+      status: "building" | "capturing" | "ready" | "failed";
+      /** @description The tags on this build, ordered by name. */
+      tags: components["schemas"]["SnapshotTagAssignment"][];
+      /** @description The template's name. */
+      template: string;
+      /** @description The template ID */
+      template_id: string;
+    };
+    /** @description The repository a build was made from. */
+    BuildRepo: {
+      /** @description The first line of the commit's message. */
+      commit_title?: string;
+      /** @description The connection the repository was read with */
+      connection_id?: string;
+      /** @description The branch or tag that was asked for. */
+      ref?: string;
+      /** @description The commit that was built. Present once it is checked out. */
+      sha?: string;
+      /** @description The repository URL. */
+      url: string;
+    };
+    /** @description The repository to build. Supply the URL alone to select the unique workspace connection you can link that can read it. */
+    BuildRepoInput: {
+      /** @description The workspace GitHub connection to read it with. */
+      connection_id?: string;
+      /** @description A branch, a tag or a commit sha. Defaults to the repository's default branch. */
+      ref?: string;
+      /** @description Check out exactly this commit, whatever `ref` has moved to. `ref` is still recorded as asked, so a retry of a failed build builds what it built. */
+      sha?: string;
+      /** @description The repository's `https` URL, `https://<host>/<owner>/<name>`. */
+      url: string;
     };
     /** @description Describes the card details for a payment method. */
     Card: {
@@ -5284,6 +5473,13 @@ export interface components {
     Snapshot: {
       /** @description The ID of the app the snapshot belongs to. A sandbox made from it is made in this app. */
       app_id: string;
+      /** @description The snapshot's build (GET /v1/builds/{id}). */
+      build_id?: string;
+      /**
+       * Format: int32
+       * @description The build's number in its template.
+       */
+      build_number?: number;
       /**
        * Format: date-time
        * @description The time the snapshot was requested
@@ -5328,10 +5524,12 @@ export interface components {
        * @description When storage billing began, in UTC. Absent until the snapshot is stored. For a fork snapshot, billing stops when deletion begins after the last child is removed. A caller who still has access then gets 404 when reading the snapshot.
        */
       stored_at?: string;
-      /** @description Current assignments ordered by tag name. Empty for an untagged template version. Absent without a template. */
+      /** @description Current assignments ordered by tag name. Empty for an untagged template version. Absent without a template. A response with one snapshot also carries its tags as `ETag: "prod,v2"`, or `ETag: ""` when it has none. Send that value in `If-Match` to change the tags only if they have not changed since you read them. */
       tags?: components["schemas"]["SnapshotTagAssignment"][];
-      /** @description The template the snapshot is a version of. Absent when it is of none. */
+      /** @description The template's name. */
       template?: string;
+      /** @description The template the snapshot is a build of. Absent when it is of none, as are `template`, `build_id` and `build_number`. */
+      template_id?: string;
       /**
        * Format: int32
        * @description Virtual CPUs a sandbox created from it gets unless the create says otherwise: the source's, when it was captured.
@@ -5370,7 +5568,7 @@ export interface components {
        */
       timeout_seconds: number;
     };
-    /** @description A tag currently held by this template version. */
+    /** @description A tag currently held by this build. */
     SnapshotTagAssignment: {
       /**
        * Format: date-time
@@ -5390,6 +5588,49 @@ export interface components {
       /** @description The intent ID */
       id: string;
       payment_method?: components["schemas"]["PaymentMethod"];
+    };
+    /** @description A named, versioned starting point for sandboxes, in one app. */
+    Template: {
+      /** @description The app the template belongs to */
+      app_id: string;
+      /**
+       * Format: int32
+       * @description How many builds the template has, whatever their status.
+       */
+      build_count: number;
+      default_build?: components["schemas"]["TemplateDefaultBuild"];
+      /** @description The template ID */
+      id: string;
+      latest_build?: components["schemas"]["TemplateLatestBuild"];
+      /** @description The template's name, unique in its app. */
+      name: string;
+    };
+    /** @description The highest-numbered ready build of a template: what a create by the template's name uses. */
+    TemplateDefaultBuild: {
+      /** @description The build ID */
+      id: string;
+      /**
+       * Format: int32
+       * @description The build number.
+       */
+      number: number;
+      /** @description The snapshot to create a sandbox from */
+      snapshot_id: string;
+    };
+    /** @description The highest-numbered build of a template. */
+    TemplateLatestBuild: {
+      /** @description The build ID */
+      id: string;
+      /**
+       * Format: int32
+       * @description The build number.
+       */
+      number: number;
+      /**
+       * @description The build's status.
+       * @enum {string}
+       */
+      status: "building" | "capturing" | "ready" | "failed";
     };
     /** @description Describes an org. */
     Tenant: {
@@ -11413,6 +11654,456 @@ export interface operations {
       /** @description rate: Too Many Requests response. */
       429: {
         headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Builds/List": {
+    parameters: {
+      query: {
+        /** @description The template whose builds to list. */
+        template_id: string;
+        /** @description Only builds that match this. */
+        search?: string;
+        /** @description A base64 encoded cursor that can be used to paginate results. */
+        after?: string;
+        /** @description The maximum number of results to return. */
+        limit?: number;
+      };
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @description An array of results. */
+            data: components["schemas"]["Build"][];
+            /** @description Whether there are more results available. */
+            has_more: boolean;
+            /** @description The cursor for the next page of results as a base64 encoded string. */
+            next_page?: string;
+          };
+        };
+      };
+      /** @description bad_input */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthorized */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: The request deadline elapsed. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Builds/Create": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+        /** @description Optional client key; replaying a request with the same key returns the original build instead of starting another. */
+        "Idempotency-Key"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @description The app the template is in. */
+          app_id: string;
+          /** @description A note on the build, shown in its template's history. */
+          note?: string;
+          repo?: components["schemas"]["BuildRepoInput"];
+          /** @description Shell commands, run with `sh -e` in the repository's directory when there is one. At most 16384 bytes. They are stored and shown to members who may create snapshots: put no secret in them. */
+          setup?: string;
+          /** @description The template to add a build to, made if the app has none of this name. Lowercase letters, digits and dashes. */
+          template: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Accepted response. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Build"];
+        };
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description snapshot_limit: The tenant is at its snapshot count or storage limit */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description snapshot_tagged: The build's snapshot carries tags */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description snapshot_rate: The tenant is over its snapshots per minute */
+      429: {
+        headers: {
+          /** @description Seconds to wait before the next snapshot request. Also sent as the Retry-After header. */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Builds/Get": {
+    parameters: {
+      query?: {
+        /** @description Wait for the build to finish. The only value is `ready`. */
+        wait?: "ready";
+      };
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The build ID */
+        build_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Build"];
+        };
+      };
+      /** @description bad_input */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too many requests are waiting. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Waiting is not available. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: The request deadline elapsed. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Builds/Delete": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The build ID */
+        build_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content response. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description snapshot_limit: The tenant is at its snapshot count or storage limit */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description snapshot_tagged: The build's snapshot carries tags */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description snapshot_rate: The tenant is over its snapshots per minute */
+      429: {
+        headers: {
+          /** @description Seconds to wait before the next snapshot request. Also sent as the Retry-After header. */
+          "Retry-After"?: number;
           [name: string]: unknown;
         };
         content: {
@@ -22263,7 +22954,7 @@ export interface operations {
         sandbox_id?: string;
         /** @description Only versions of this template. */
         template?: string;
-        /** @description Case-sensitive tag on the specified template. Requires template. The name latest is reserved. */
+        /** @description Case-sensitive tag on the specified template. Requires template. The name latest and all-digit names are reserved. */
         tag?: string;
         /** @description Only snapshots in these states. Repeat to include multiple states. */
         status?: ("creating" | "ready" | "failed")[];
@@ -22385,12 +23076,14 @@ export interface operations {
            * @enum {string}
            */
           mode?: "filesystem" | "memory";
+          /** @description A note on the build, shown in its template's history. Needs `template`. */
+          note?: string;
           /** @description The sandbox to capture. */
           sandbox_id: string;
           startup?: components["schemas"]["SnapshotStartup"];
-          /** @description Tags to put on the snapshot the moment it is ready, at most 10, each taken from any other version of the template. Needs `template`. `latest` is not a tag: the bare name is the newest version. */
+          /** @description Tags to put on the snapshot the moment it is ready, at most 10, each taken from any other build of the template. Needs `template`. Neither `latest` nor a number is a tag: the bare name is the newest ready build. */
           tags?: string[];
-          /** @description Make the snapshot a version of this template: a name that `POST /v1/sandboxes` takes as `template`, resolving to the newest ready version. Lowercase letters, digits and dashes. */
+          /** @description Save the snapshot as the next build of this template, made if the app has none of this name: a name that `POST /v1/sandboxes` takes as `template`, resolving to the highest-numbered ready build. Lowercase letters, digits and dashes. */
           template?: string;
         };
       };
@@ -22706,6 +23399,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Optional. The snapshot's tags as in its `ETag`: `If-Match: "prod,v2"`, in any order. When the snapshot has another set, the request returns 412 `version_conflict` and changes nothing: read the snapshot again and decide. Omit it to apply the request whatever the tags. Any other form is 400. */
+        "If-Match"?: string;
         /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
         "x-tenant-id"?: string;
       };
@@ -22718,9 +23413,9 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
-          /** @description The snapshot's tags: at most 10, each 1 to 63 letters, digits, dots, dashes or underscores, starting with a letter or digit. `latest` is not a tag: the bare name is the newest version. */
+          /** @description The snapshot's tags: at most 10, each 1 to 63 letters, digits, dots, dashes or underscores, starting with a letter or digit. Neither `latest` nor a number is a tag: the bare name is the newest ready build. */
           tags?: string[];
-          /** @description Make the snapshot a version of this template: a name that `POST /v1/sandboxes` takes as `template`. Lowercase letters, digits and dashes. Allowed once, while the snapshot has none. */
+          /** @description Save the snapshot as the next build of this template: a name that `POST /v1/sandboxes` takes as `template`. Lowercase letters, digits and dashes. Allowed once, while the snapshot has none. */
           template?: string;
         };
       };
@@ -22817,6 +23512,293 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SnapshotFailure"];
+        };
+      };
+    };
+  };
+  "Templates/List": {
+    parameters: {
+      query?: {
+        /** @description Only this app's templates. */
+        app_id?: string;
+        /** @description Only templates whose name contains this, ignoring case. */
+        search?: string;
+        /** @description A base64 encoded cursor that can be used to paginate results. */
+        after?: string;
+        /** @description The maximum number of results to return. */
+        limit?: number;
+      };
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @description An array of results. */
+            data: components["schemas"]["Template"][];
+            /** @description Whether there are more results available. */
+            has_more: boolean;
+            /** @description The cursor for the next page of results as a base64 encoded string. */
+            next_page?: string;
+          };
+        };
+      };
+      /** @description bad_input */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthorized */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: The request deadline elapsed. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Templates/Get": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The template ID */
+        template_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Template"];
+        };
+      };
+      /** @description bad_input */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: The request deadline elapsed. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Templates/Delete": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The template ID */
+        template_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content response. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthorized: Forbidden response. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description snapshot_in_use: A sandbox created from one of the template's builds still exists */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
     };

@@ -37,6 +37,8 @@ export type SnapshotOptions =
   & {
     mode?: "memory" | "filesystem" | undefined;
     startup?: Startup | undefined;
+    /** Shown with the build, when it is saved as one. 1 to 200 characters. */
+    note?: string | undefined;
     /** Re-running your program with the same key returns the first snapshot. */
     idempotencyKey?: string | undefined;
   }
@@ -83,11 +85,16 @@ export interface Snapshot {
   readonly vcpus: number;
   readonly memoryMb: number;
   readonly template: string | undefined;
+  readonly templateId: string | undefined;
+  /** The build it is, once it is saved as one of a template. */
+  readonly buildId: string | undefined;
+  readonly buildNumber: number | undefined;
   readonly tags: readonly string[];
   refresh(options?: CallOptions): Promise<SnapshotState>;
   /**
-   * Add or move one tag, keeping this snapshot's others. It reads then writes,
-   * so two people tagging the same snapshot at once can still lose one.
+   * Add or move one tag, keeping this snapshot's others. The write is guarded
+   * by the tags it read: when they changed meanwhile it reads again, and after
+   * five tries throws `version_conflict` with nothing changed.
    */
   addTag(tag: string, options?: CallOptions): Promise<void>;
   removeTag(tag: string, options?: CallOptions): Promise<void>;

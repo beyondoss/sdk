@@ -1,6 +1,7 @@
 // The platform's answers, as far as the SDK reads them. The types come from the
 // generated ones, so a changed spec fails to compile here.
 import type * as api from "../generated/names.js";
+import type { paths } from "../generated/platform.js";
 import {
   bool,
   type Check,
@@ -134,6 +135,9 @@ export const snapshot: Check<WireSnapshot> = object<Snapshot>({
   vcpus: num,
   memory_mb: num,
   template: optional(str),
+  template_id: optional(str),
+  build_id: optional(str),
+  build_number: optional(num),
   tags: optional(list(
     object<NonNullable<Snapshot["tags"]>[number]>({
       name: str,
@@ -141,6 +145,78 @@ export const snapshot: Check<WireSnapshot> = object<Snapshot>({
     }),
   )),
 });
+
+type Template = Loose<api.GetTemplateResponse>;
+export type WireTemplate = Template;
+
+export const template: Check<Template> = object<Template>({
+  id: str,
+  app_id: str,
+  name: str,
+  build_count: num,
+  default_build: optional(
+    object<NonNullable<Template["default_build"]>>({
+      id: str,
+      number: num,
+      snapshot_id: str,
+    }),
+  ),
+  latest_build: optional(
+    object<NonNullable<Template["latest_build"]>>({
+      id: str,
+      number: num,
+      status: str,
+    }),
+  ),
+});
+
+type Build = Loose<api.GetBuildResponse>;
+export type WireBuild = Build;
+
+export const build: Check<Build> = object<Build>({
+  id: str,
+  app_id: str,
+  template_id: str,
+  template: str,
+  number: num,
+  status: str,
+  source: str,
+  created_at: time,
+  completed_at: optional(time),
+  mode: optional(str),
+  note: optional(str),
+  setup: optional(str),
+  output: optional(str),
+  output_truncated: optional(bool),
+  exit_code: optional(num),
+  error_code: optional(str),
+  error_message: optional(str),
+  sandbox_id: optional(str),
+  snapshot_id: optional(str),
+  tags: list(
+    object<Build["tags"][number]>({ name: str, assigned_at: time }),
+  ),
+  repo: optional(
+    object<NonNullable<Build["repo"]>>({
+      url: str,
+      connection_id: optional(str),
+      ref: optional(str),
+      sha: optional(str),
+      commit_title: optional(str),
+    }),
+  ),
+});
+
+type App = Loose<
+  Pick<
+    paths["/v1/apps"]["get"]["responses"][200]["content"]["application/json"][
+      "data"
+    ][number],
+    "id" | "name"
+  >
+>;
+
+export const app: Check<App> = object<App>({ id: str, name: str });
 
 type Fork = Loose<Omit<api.ForkSandboxResponse, "sandboxes">> & {
   sandboxes: WireSandbox[];

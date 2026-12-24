@@ -6,6 +6,33 @@ import type { paths } from "./platform.js";
 type Json<T> = T extends { content: { "application/json": infer Body } } ? Body
   : never;
 
+export type ListTemplatesQuery = NonNullable<
+  paths["/v1/templates"]["get"]["parameters"]["query"]
+>;
+export type ListTemplatesResponse = Json<
+  paths["/v1/templates"]["get"]["responses"][200]
+>;
+export type GetTemplateResponse = Json<
+  paths["/v1/templates/{template_id}"]["get"]["responses"][200]
+>;
+export type CreateBuildRequest = Json<
+  NonNullable<paths["/v1/builds"]["post"]["requestBody"]>
+>;
+export type CreateBuildResponse = Json<
+  paths["/v1/builds"]["post"]["responses"][202]
+>;
+export type ListBuildsQuery = NonNullable<
+  paths["/v1/builds"]["get"]["parameters"]["query"]
+>;
+export type ListBuildsResponse = Json<
+  paths["/v1/builds"]["get"]["responses"][200]
+>;
+export type GetBuildQuery = NonNullable<
+  paths["/v1/builds/{build_id}"]["get"]["parameters"]["query"]
+>;
+export type GetBuildResponse = Json<
+  paths["/v1/builds/{build_id}"]["get"]["responses"][200]
+>;
 export type ListEnvGroupsResponse = Json<
   paths["/v1/apps/{app_id}/env-groups"]["get"]["responses"][200]
 >;

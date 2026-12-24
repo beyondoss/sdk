@@ -66,7 +66,7 @@ export function mayHaveReached(error: unknown): boolean {
 function safeToRepeat(request: HttpRequest, keyed: boolean): boolean {
   if (request.method !== "POST") return request.method !== "PATCH";
   if (keyed) {
-    return /^\/v1\/(sandboxes|snapshots|sandboxes\/[^/]+\/(fork|restart))$/
+    return /^\/v1\/(sandboxes|snapshots|builds|sandboxes\/[^/]+\/(fork|restart))$/
       .test(request.path);
   }
   // Linking what is already linked changes nothing.

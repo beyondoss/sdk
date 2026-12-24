@@ -15,7 +15,6 @@ beyond.api = every other operation          Snapshot, Template, Build = same pat
 ```
 
 `src/` is one file per area. `src/api.ts` imports `paths` from `src/generated/platform.ts`.
-`builds.ts` and `templates.ts` wait for the builds API to reach main.
 
 ## Choices that break a convention
 
@@ -70,8 +69,8 @@ key-shaped setting is still refused.
 ## Gaps (nothing invented to cover them)
 
 - **Engine, files:** its file calls take no `signal`.
-- **API:** resume does not say whether memory survived. An activity record can be empty, so its times are `null`. Stored logs don't say the plan lacks export. `env-events` can't filter by sandbox. A refused group delete is a plain `conflict` without names. A missing permission is not named. Tags have no concurrency guard.
-- **Builds:** `note`, live output and branch listing wait for main. Deleting a template is not settled.
+- **API:** resume does not say whether memory survived. An activity record can be empty, so its times are `null`. Stored logs don't say the plan lacks export. `env-events` can't filter by sandbox. A refused group delete is a plain `conflict` without names. A missing permission is not named.
+- **Builds:** branch listing has no route. A build's absent `output` does not say whether there is none or you may not see it. A build has no cursor or end offset for its stored output, so a cut copy is joined to live output by matching text.
 
 ## Decided
 
@@ -93,6 +92,8 @@ code on create, fork and group writes, where the API puts it at the start of the
 | POST {b}/exec-token, ssh-cert, preview-token; DELETE {b}/exec-tokens    | `S.execToken`, `sshCertificate`, `previewUrl`, `revokeExecTokens`                                            |
 | GET /flags, /flags/{flag}; POST /flags/{flag}/increase                  | `beyond.limits.list`, `get`, `increase`                                                                      |
 | POST, GET /snapshots; GET, PATCH, DELETE /snapshots/{id}                | `S.snapshot`, `Snapshot.list`, `get`, `addTag`/`removeTag`/`setTags`/`setTemplate`, `delete`                 |
+| GET /templates; GET, DELETE /templates/{id}                             | `Template.list`, `get`, `delete`; `Template.build` is `Build.start` + `wait`                                 |
+| POST, GET /builds; GET, DELETE /builds/{id}                             | `Build.start`, `list`, `get`; `b.wait`, `follow`, `retry`, `delete`                                          |
 | GET /node-key                                                           | None: fetched by the SDK; `ClientOptions.nodeKey`                                                            |
 | GET, PATCH {b}/env; PUT, DELETE {b}/env/{key}                           | `S.env.list`, `setAll`, `set`, `delete`                                                                      |
 | GET, PUT, PATCH, DELETE /apps/{app}/env-groups[/{name}[/{key}]]         | `beyond.envGroups.list`, `get`, `replace`, `setAll`, `delete`, `set`, `unset`                                |
@@ -111,7 +112,7 @@ code on create, fork and group writes, where the API puts it at the start of the
 | `sbx-memory-lost` API gap. `sbx-sleep` status `inactive`. `sbx-durable` TSDoc on `Files`. `sbx-size` `memoryMb`, `vcpus`. `sbx-repo` `repo`, `repo_connection_ambiguous`. `sbx-money` `limits.increase`, `plan_limit`. `sbx-awake` TSDoc on jobs. `sbx-conflict` `ifVersion`, `version_conflict`. `sbx-tenant` `tenantId`                                                                                          |
 | `fork-memory`, `fork-files` `ForkOptions.mode`. `fork-fail` `fork_failed`. `fork-restored` `state.source.restored`. `snap-tags` `addTag`. `snap-ready` `startup`. `snap-paused` `paused`. `snap-volumes` `has_volumes`, `mode`                                                                                                                                                                                     |
 | `tpl-start` `create({template})`. `tpl-save` `snapshot({template})`. `tpl-default`, `tpl-names` TSDoc on `Template`, `tags`. `tpl-wait` `build.wait`. `tpl-retry` `build.retry`, `idempotencyKey`. `tpl-hidden` `BuildOutput`. `tpl-errors` `build_failed`, `snapshot_in_use`, `snapshot_tagged`, `snapshot_not_ready`, `build_in_progress`, `idempotency_conflict`                                                |
-| `tpl-branches` `beyond.repos.branches`. `tpl-build` `BuildOptions`. `tpl-output` `onOutput`, `build.follow`. `tpl-fail` `build_failed`. `tpl-manage` `Template.list`, `Build.list`/`get`/`delete` (template delete: not settled). `tpl-api` waits for main                                                                                                                                                         |
+| `tpl-branches` not built (no route). `tpl-build` `BuildOptions`. `tpl-output` `onOutput`, `build.follow`. `tpl-fail` `build_failed`. `tpl-manage` `Template.list`/`get`/`delete`, `Build.list`/`get`/`delete`. `tpl-api` done                                                                                                                                                                                      |
 | `cmd-shell` `exec`, `shell`. `cmd-check` `check`. `cmd-one-request`, `cmd-once` TSDoc on `ExecResult`, `outcome_unknown`. `cmd-timeout` `timeoutMs`, `command_timeout`. `cmd-background` `killed`. `cmd-large` `output_too_large`. `cmd-terminal` `jobs.start({pty})`, `resize`                                                                                                                                    |
 | `job-all` `jobs.scope`. `job-hold` `hold`, `keep`. `job-limits` TSDoc on jobs. `job-reconnect`, `job-same` `j.output`, `jobs.resume`; waiting for "up": `j.waitForOutput`. `job-gap` `chunk.dropped`. `job-text` `encoding: "utf8"`. `job-input` `j.stdin`. `job-ended` `shell_exit`, `JobInfo.state`. `job-callback` `keep({notify})`                                                                             |
 | `file-exact` `readBytes`, `write`. `file-write` `write`, `ifUnchanged`. `file-partial` `upload`, `download` errors. `file-cut` `Truncation`. `file-folders` `upload`, `download`                                                                                                                                                                                                                                   |

@@ -1,11 +1,13 @@
 import type { ApiClient } from "./api.js";
 import type { Builds, Repos } from "./builds.js";
 import { apiClient } from "./core/api-client.js";
+import { builds } from "./core/builds.js";
 import { connections } from "./core/connections.js";
 import type { Core } from "./core/core.js";
 import { defaultApp } from "./core/default-app.js";
 import { envEvents } from "./core/env-events.js";
 import { envGroups } from "./core/env-groups.js";
+import { notBuilt } from "./core/fail.js";
 import { Http } from "./core/http.js";
 import { limits } from "./core/limits.js";
 import { NodeKeys } from "./core/node-key.js";
@@ -13,7 +15,7 @@ import { checkOptions, type Keys } from "./core/options.js";
 import { sandboxes } from "./core/sandboxes.js";
 import { snapshots } from "./core/snapshot-handle.js";
 import { storedLogs } from "./core/stored-logs.js";
-import { builds, repos, templates } from "./core/unbuilt-client.js";
+import { templates } from "./core/templates.js";
 import type { EnvEvents, EnvGroups } from "./env.js";
 import { BeyondError } from "./errors.js";
 import type { StoredLogs } from "./logs.js";
@@ -97,9 +99,12 @@ const clientKeys: Keys<ClientOptions> = {
 export class Beyond {
   readonly sandboxes: Sandboxes;
   readonly snapshots: Snapshots;
-  readonly templates: Templates = templates;
-  readonly builds: Builds = builds;
-  readonly repos: Repos = repos;
+  readonly templates: Templates;
+  readonly builds: Builds;
+  /** Not built: the API has no route for it yet. */
+  readonly repos: Repos = Object.freeze({
+    branches: () => notBuilt("repos.branches()"),
+  });
   readonly envGroups: EnvGroups;
   readonly envEvents: EnvEvents;
   readonly connections: Connections;
@@ -133,6 +138,8 @@ export class Beyond {
     this.envEvents = envEvents(core);
     this.sandboxes = sandboxes(core);
     this.snapshots = snapshots(core);
+    this.builds = builds(core);
+    this.templates = templates(core);
     this.limits = limits(core);
     this.logs = storedLogs(core);
   }

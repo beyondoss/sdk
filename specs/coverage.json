@@ -32,6 +32,7 @@
       "app_id created_at error_message id memory.restorable memory_mb",
       "mode=filesystem|memory released_sandboxes restore=filesystem|memory",
       "sandbox_id size_bytes status=creating|ready|failed stored_at",
+      "build_id build_number template_id",
       "tags.assigned_at tags.name template vcpus"
     ],
     "EnvState": [
@@ -43,6 +44,20 @@
       "app_id id name vars.*.allowed_hosts vars.*.from vars.*.generation",
       "vars.*.in_url vars.*.refs vars.*.revoked vars.*.secret",
       "vars.*.updated_at"
+    ],
+    "Template": [
+      "app_id build_count default_build.id default_build.number",
+      "default_build.snapshot_id id latest_build.id latest_build.number",
+      "latest_build.status=building|capturing|ready|failed name"
+    ],
+    "Build": [
+      "app_id completed_at created_at error_message exit_code id",
+      "error_code=builder_failed|checkout_failed|setup_failed|setup_timeout|capture_failed",
+      "mode=filesystem|memory note number output output_truncated",
+      "repo.commit_title repo.connection_id repo.ref repo.sha repo.url",
+      "sandbox_id setup snapshot_id source=repo|setup|sandbox",
+      "status=building|capturing|ready|failed tags.assigned_at tags.name",
+      "template template_id"
     ],
     "Flag": "bypass_cost default name ok remaining used value",
     "Job": [
@@ -57,6 +72,41 @@
     ]
   },
   "platform": {
+    "GET /v1/templates": {
+      "name": "ListTemplates",
+      "in": "query:app_id query:search query:after query:limit",
+      "out": "data.@Template has_more next_page"
+    },
+    "GET /v1/templates/{template_id}": {
+      "name": "GetTemplate",
+      "in": "path:template_id",
+      "out": "@Template"
+    },
+    "DELETE /v1/templates/{template_id}": {
+      "name": "DeleteTemplate",
+      "in": "path:template_id",
+      "out": ""
+    },
+    "POST /v1/builds": {
+      "name": "CreateBuild",
+      "in": "header:Idempotency-Key app_id note repo.connection_id repo.ref repo.sha repo.url setup template",
+      "out": "@Build"
+    },
+    "GET /v1/builds": {
+      "name": "ListBuilds",
+      "in": "query:template_id query:search query:after query:limit",
+      "out": "data.@Build has_more next_page"
+    },
+    "GET /v1/builds/{build_id}": {
+      "name": "GetBuild",
+      "in": "query:wait=ready path:build_id",
+      "out": "@Build"
+    },
+    "DELETE /v1/builds/{build_id}": {
+      "name": "DeleteBuild",
+      "in": "path:build_id",
+      "out": ""
+    },
     "GET /v1/agent-sessions": "api",
     "POST /v1/agent-sessions": "api",
     "POST /v1/agent-sessions/connect": "api",
@@ -557,6 +607,7 @@
       "in": [
         "header:Idempotency-Key mode=filesystem|memory sandbox_id",
         "startup.command startup.ready_command startup.timeout_seconds tags",
+        "note",
         "template"
       ],
       "out": "@Snapshot"
@@ -573,7 +624,7 @@
     },
     "PATCH /v1/snapshots/{snapshot_id}": {
       "name": "UpdateSnapshot",
-      "in": "path:snapshot_id tags template",
+      "in": "header:If-Match path:snapshot_id tags template",
       "out": "@Snapshot"
     },
     "GET /v1/tenants": "api",

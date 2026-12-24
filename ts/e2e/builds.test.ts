@@ -1,0 +1,322 @@
+import { type Beyond, type Build, isBeyondError } from "@beyond.dev/sdk";
+import assert from "node:assert/strict";
+import {
+  all,
+  e2e,
+  eventually,
+  inside,
+  loseFirstReply,
+  proxy,
+  recording,
+  severable,
+} from "./kit/index.ts";
+
+/** A builder counts as a sandbox of its test: declare one per running build. */
+const ticks = (n: number) =>
+  `i=0; while [ $i -lt ${n} ]; do i=$((i+1)); echo tick-$i; sleep 2; done`;
+
+/** The ticks that were printed by themselves, not the traced commands. */
+const ticked = (output: string) =>
+  output.split("\n").filter((line) => /^tick-\d+$/.test(line));
+
+const count = (n: number) =>
+  Array.from({ length: n }, (_, i) => `tick-${i + 1}`);
+
+async function textOf(output: AsyncIterable<string>): Promise<string> {
+  let text = "";
+  for await (const chunk of output) text += chunk;
+  return text;
+}
+
+/** Setup that writes its own name after `wait` seconds. */
+const version = (text: string, wait: number) => ({
+  setup: `sleep ${wait}; echo ${text} > /root/version`,
+});
+
+const failed = (beyond: Beyond, build: Build) =>
+  eventually(async () => {
+    await build.refresh();
+    assert.equal(build.state.status, "failed");
+    return await beyond.builds.get(build.id);
+  }, { within: 180_000, every: 2000 });
+
+e2e(
+  "a build of setup commands starts with what they left",
+  { sandboxes: 1 },
+  async (t) => {
+    const name = t.name("commands");
+    const build = await t.beyond.templates.build(name, {
+      setup:
+        "apt-get update -qq && apt-get install -y -qq jq && echo done > /root/built",
+      note: "jq",
+    });
+    assert.equal(build.state.status, "ready");
+    assert.equal(build.source, "setup");
+    assert.equal(build.number, 1);
+    assert.equal(build.note, "jq");
+    assert.ok(build.output.visible);
+    assert.match(build.output.setup ?? "", /apt-get install/);
+    assert.match(build.output.text, /jq/);
+
+    await using sandbox = await t.sandbox({ template: name });
+    const found = await inside(sandbox, "cat /root/built; jq -n 1+1");
+    assert.equal(found.stdout, "done\n2\n");
+
+    const listed = await all(
+      t.beyond.builds.list(build.templateId, { search: "#1" }),
+    );
+    assert.deepEqual(listed.map((b) => b.id), [build.id]);
+    const [first] = listed;
+    assert.ok(first !== undefined);
+    assert.equal(first.output.visible, false); // A list carries none.
+    await first.refresh();
+    assert.ok(first.output.visible);
+  },
+);
+
+e2e(
+  "waiting goes past 25 seconds, stops at your limit and says where it is",
+  { sandboxes: 1 },
+  async (t) => {
+    const began = Date.now();
+    const build = await t.beyond.builds.start(t.name("slow"), {
+      setup: "sleep 40",
+    });
+    assert.equal(build.state.status, "building");
+    await assert.rejects(
+      build.wait({ waitTimeoutMs: 3000 }),
+      (e) =>
+        isBeyondError(e, "wait_timeout") && e.buildId === build.id
+        && e.waitedMs >= 3000 && e.waitedMs < 10_000,
+    );
+    const ready = await build.wait();
+    assert.ok(Date.now() - began > 40_000);
+    assert.equal(ready.state.status, "ready");
+    assert.equal(ready.snapshotId, ready.state.snapshotId);
+  },
+);
+
+e2e(
+  "output appears while the build runs, and a dropped connection loses nothing",
+  { sandboxes: 1 },
+  async (t) => {
+    let sever: (() => void) | undefined;
+    let streams = 0;
+    const traffic = recording((sent, response) => {
+      if (!sent.url.pathname.endsWith("/v1/jobs/setup/output")) {
+        return response;
+      }
+      if (streams++ > 0) return response;
+      const one = severable(response);
+      sever = one.sever;
+      return one.response;
+    });
+    const beyond = t.client({ fetch: traffic.fetch });
+    const build = await beyond.builds.start(t.name("followed"), {
+      setup: ticks(15),
+    });
+    let text = "";
+    let early: string | undefined;
+    for await (const chunk of build.follow()) {
+      text += chunk;
+      if (early === undefined && text.includes("tick-2\n")) {
+        early = (await t.beyond.builds.get(build.id)).state.status;
+        sever?.();
+      }
+    }
+    assert.equal(early, "building");
+    assert.ok(streams > 1, `${streams} streams`);
+    assert.deepEqual(ticked(text), count(15));
+    assert.ok(!text.includes("[beyond:"));
+
+    // The builder is gone by now: the same output, from the stored copy.
+    const ready = await build.wait();
+    assert.ok(ready.output.visible);
+    await eventually(() =>
+      assert.rejects(t.beyond.sandboxes.connect(build.id))
+    );
+    assert.deepEqual(ticked(await textOf(ready.follow())), count(15));
+  },
+);
+
+e2e(
+  "a failed build throws with the exit code and the end of its output",
+  { sandboxes: 1 },
+  async (t) => {
+    let heard = "";
+    const name = t.name("failing");
+    await assert.rejects(
+      t.beyond.templates.build(name, {
+        setup: "echo before-it-broke; exit 3",
+        onOutput: (text) => heard += text,
+      }),
+      (e) =>
+        isBeyondError(e, "build_failed") && e.reason === "setup_failed"
+        && e.exitCode === 3
+        && (e.outputTail ?? "").includes("before-it-broke")
+        && e.message.includes("3"),
+    );
+    assert.equal(ticked(heard).length, 0);
+    assert.match(heard, /^before-it-broke$/m);
+  },
+);
+
+e2e(
+  "only the newest ready build is the default, however builds end",
+  { sandboxes: 3 },
+  async (t) => {
+    const name = t.name("default");
+    const slow = await t.beyond.builds.start(name, version("older", 45));
+    const fast = await t.beyond.builds.start(name, version("newer", 0));
+    const ready = await fast.wait();
+    await slow.refresh();
+    assert.equal(slow.state.status, "building");
+    const older = await slow.wait();
+    await assert.rejects(
+      t.beyond.templates.build(name, { setup: "exit 1" }),
+      (e) => isBeyondError(e, "build_failed"),
+    );
+    const template = await t.beyond.templates.get(ready.templateId);
+    assert.equal(template.defaultBuild?.id, ready.id);
+    assert.equal(template.latestBuild?.number, 3);
+    assert.equal(template.buildCount, 3);
+    {
+      await using sandbox = await t.sandbox({ template: name });
+      assert.equal(
+        (await inside(sandbox, "cat /root/version")).stdout,
+        "newer\n",
+      );
+    }
+    await using exact = await t.sandbox({ snapshotId: older.snapshotId });
+    assert.equal((await inside(exact, "cat /root/version")).stdout, "older\n");
+  },
+);
+
+e2e(
+  "a lost reply starts one build, and a retry runs the same commands again",
+  { sandboxes: 2 },
+  async (t) => {
+    await using cutting = await proxy(loseFirstReply(/\/v1\/builds$/));
+    const beyond = t.client({ baseUrl: cutting.url });
+    const name = t.name("retried");
+    const options = { setup: "exit 7", idempotencyKey: t.name("key") };
+    const build = await beyond.builds.start(name, options);
+    const sent = cutting.seen.filter((r) =>
+      r.method === "POST" && r.path === "/v1/builds"
+    );
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0]?.key, sent[1]?.key);
+    assert.equal((await t.beyond.builds.start(name, options)).id, build.id);
+    await assert.rejects(
+      t.beyond.builds.start(name, { ...options, setup: "exit 8" }),
+      (e) => isBeyondError(e, "idempotency_conflict"),
+    );
+    await failed(t.beyond, build);
+    // The key keeps its failed build.
+    const same = await t.beyond.builds.start(name, options);
+    assert.equal(same.id, build.id);
+    assert.equal(same.state.status, "failed");
+
+    const again = await build.retry();
+    assert.notEqual(again.id, build.id);
+    assert.equal(again.number, 2);
+    await again.refresh();
+    assert.ok(again.output.visible);
+    assert.equal(again.output.setup, "exit 7");
+    await failed(t.beyond, again);
+    const both = await all(t.beyond.builds.list(build.templateId));
+    assert.deepEqual(both.map((b) => b.number), [2, 1]);
+  },
+);
+
+e2e(
+  "a cut log says so, and a key without the right is told it may not see it",
+  { sandboxes: 1 },
+  async (t) => {
+    const build = await t.beyond.templates.build(t.name("long"), {
+      setup:
+        "head -c 150000 /dev/zero | tr '\\0' x | fold -w 99; echo; echo the-end",
+    });
+    assert.ok(build.output.visible);
+    assert.equal(build.output.truncated, true);
+    assert.ok(build.output.text.length <= 65_536);
+    assert.match(build.output.text, /^the-end$/m);
+    assert.equal(await textOf(build.follow()), build.output.text);
+
+    const made = await t.beyond.api.POST("/v1/api-keys", {
+      body: {
+        name: t.name("reader"),
+        expires_at: new Date(Date.now() + 600_000).toISOString(),
+        permissions: ["snapshot.list"],
+      },
+    });
+    t.defer(() =>
+      t.beyond.api.DELETE("/v1/api-keys/{api_key_id}", {
+        params: { path: { api_key_id: made.id } },
+      })
+    );
+    const reader = t.client({ apiKey: made.key });
+    const seen = await reader.builds.get(build.id);
+    assert.equal(seen.state.status, "ready");
+    assert.deepEqual(seen.output, { visible: false });
+    await assert.rejects(
+      textOf(seen.follow()),
+      (e) => isBeyondError(e, "forbidden"),
+    );
+    await assert.rejects(seen.retry(), (e) => isBeyondError(e, "forbidden"));
+  },
+);
+
+e2e(
+  "a running build is stopped, and losing its builder fails it",
+  { sandboxes: 2 },
+  async (t) => {
+    const stopped = await t.beyond.builds.start(t.name("stopped"), {
+      setup: "sleep 300",
+    });
+    await assert.rejects(
+      t.beyond.templates.delete(stopped.templateId),
+      (e) => isBeyondError(e, "build_in_progress") && e.builds === 1,
+    );
+    await stopped.delete();
+    await assert.rejects(
+      t.beyond.builds.get(stopped.id),
+      (e) => isBeyondError(e, "not_found"),
+    );
+
+    const orphaned = await t.beyond.builds.start(t.name("orphaned"), {
+      setup: "sleep 300",
+    });
+    await eventually(async () => {
+      const builder = await t.beyond.sandboxes.connect(orphaned.id);
+      assert.equal(builder.state.status, "active");
+      await builder.delete();
+    }, { within: 60_000 });
+    await assert.rejects(
+      orphaned.wait(),
+      (e) => isBeyondError(e, "build_failed") && e.reason === "builder_failed",
+    );
+    const templates = await all(
+      t.beyond.templates.list({ search: t.name("") }),
+    );
+    assert.equal(templates.length, 2);
+  },
+);
+
+e2e(
+  "a repository no connection can read is refused before a build exists",
+  { sandboxes: 0 },
+  async (t) => {
+    const name = t.name("repo");
+    await assert.rejects(
+      t.beyond.builds.start(name, {
+        repo: { url: "https://github.com/beyondoss/usid", ref: "main" },
+      }),
+      (e) => isBeyondError(e, "not_found") || isBeyondError(e, "bad_input"),
+    );
+    assert.deepEqual(
+      await all(t.beyond.templates.list({ search: name })),
+      [],
+    );
+  },
+);

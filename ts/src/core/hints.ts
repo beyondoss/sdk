@@ -18,8 +18,9 @@ export const hints: Readonly<Record<ErrorCode, string>> = {
   wait_timeout: "The work carries on. Wait longer, or check its state later.",
   snapshot_in_use: "Delete the sandboxes created from it first.",
   snapshot_tagged: "Remove or move its tags first.",
-  build_in_progress: other,
-  build_failed: other,
+  build_in_progress: "Wait for the builds to finish, or delete them.",
+  build_failed:
+    "Read outputTail and reason, fix the cause, then build again with a new key.",
   invalid_env_var: "Fix the variable the message names.",
   generation_conflict: "Read the variables again, then repeat the change.",
   node_key_changed: other,

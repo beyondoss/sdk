@@ -76,6 +76,9 @@ export class Ledger {
   /** A snapshot was asked for, and its answer never came. */
   #lostSnapshot = false;
   readonly #sources = new Set<string>();
+  /** Names a build or a snapshot was asked to go under, and templates seen. */
+  readonly #named = new Set<string>();
+  readonly #templates = new Set<string>();
 
   constructor(
     test: string,
@@ -160,6 +163,9 @@ export class Ledger {
       this.#claim(key, asked);
       await this.#rates.creates.take(asked, signal);
     }
+    if (method === "POST" && path.endsWith("/v1/builds")) {
+      this.#ownName(field(body, "template"), "A build's template");
+    }
     if (method === "POST" && path.endsWith("/v1/snapshots")) {
       // A nameless one is allowed, to be named later. The test's cleanup has
       // it by ID; only a run killed before that leaves it.
@@ -182,6 +188,7 @@ export class Ledger {
     if (typeof name !== "string" || !name.startsWith(PREFIX)) {
       this.#refuse(`${what} needs a name from \`name("…")\`, to be found.`);
     }
+    if (what !== "A group") this.#named.add(name);
   }
 
   #claim(key: string, asked: number): void {
@@ -236,8 +243,17 @@ export class Ledger {
     }
     if (!response.ok) return;
     if (method === "POST" && path.endsWith("/v1/snapshots")) {
-      const id = textField(await response.clone().json(), "id");
+      const wire: unknown = await response.clone().json();
+      const id = textField(wire, "id");
+      this.#template(field(wire, "template_id"));
       this.defer(() => this.#deleteSnapshot(id));
+      return;
+    }
+    if (
+      (method === "POST" && path.endsWith("/v1/builds"))
+      || (method === "PATCH" && /\/v1\/snapshots\/[^/]+$/.test(path))
+    ) {
+      this.#template(field(await response.clone().json(), "template_id"));
       return;
     }
     const group = /\/v1\/apps\/([^/]+)\/env-groups\/([^/]+)/.exec(path);
@@ -248,6 +264,13 @@ export class Ledger {
       this.#groups.add(id);
       this.defer(() => deleteGroup(this.#janitor, appId, name));
     }
+  }
+
+  /** A template goes with all it holds, after what was made from it. */
+  #template(id: unknown): void {
+    if (typeof id !== "string" || this.#templates.has(id)) return;
+    this.#templates.add(id);
+    this.defer(() => deleteTemplate(this.#janitor, id));
   }
 
   #release(id: string): void {
@@ -275,6 +298,11 @@ export class Ledger {
       const labels = { [TEST_LABEL]: this.#test };
       for await (const s of this.#janitor.sandboxes.list({ labels })) {
         await deleteSandbox(this.#janitor, s.id);
+      }
+    }
+    for (const name of this.#named) {
+      for await (const t of this.#janitor.templates.list({ search: name })) {
+        await deleteTemplate(this.#janitor, t.id);
       }
     }
     if (!this.#lostSnapshot) return;
@@ -312,6 +340,23 @@ export async function deleteSnapshot(
       const snapshot = await beyond.snapshots.get(id);
       if (snapshot.tags.length > 0) await snapshot.setTags([]);
       await snapshot.delete();
+    } catch (error) {
+      if (!isBeyondError(error, "not_found")) throw error;
+    }
+  }, { within: 90_000, every: 1000 });
+}
+
+/** A running build is stopped first; sandboxes made from it take a moment. */
+export async function deleteTemplate(
+  beyond: Beyond,
+  id: string,
+): Promise<void> {
+  await eventually(async () => {
+    try {
+      for await (const build of beyond.builds.list(id)) {
+        if (build.state.status === "building") await build.delete();
+      }
+      await beyond.templates.delete(id);
     } catch (error) {
       if (!isBeyondError(error, "not_found")) throw error;
     }

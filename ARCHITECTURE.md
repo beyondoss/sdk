@@ -57,10 +57,9 @@ upload, download, engine        (the protocol)       (one door)
 
 Built: the client, errors, retries, paging, `beyond.api`, sandbox create,
 connect, list, lifecycle, update, URLs, tokens and SSH certificates, fork,
-snapshots, limits, metrics and events, variables and secrets, connections,
-commands, jobs,
-terminals and logs, files, upload and download. Everything else in the public
-shape throws `not_implemented`: builds and templates.
+snapshots, builds and templates, limits, metrics and events, variables and
+secrets, connections, commands, jobs, terminals and logs, files, upload and
+download. `repos.branches` throws `not_implemented`: the API has no route.
 
 **One door** (`core/http.ts`). Every API request passes it. The key goes to the
 `baseUrl` host only, over HTTPS (plain HTTP for this machine only), and a
@@ -93,7 +92,7 @@ connection for a host the sandbox already has is `host_conflict`.
 | Request                                                                     | Sent again                                |
 | --------------------------------------------------------------------------- | ----------------------------------------- |
 | GET, PUT, DELETE                                                            | when the reply was lost or was 429 or 5xx |
-| POST create, fork, restart, snapshot (they carry an `Idempotency-Key`)      | the same, with the same bytes             |
+| POST create, fork, restart, snapshot, build (with an `Idempotency-Key`)     | the same, with the same bytes             |
 | POST exec-token, preview-token, ssh-cert, limit increase                    | the same                                  |
 | POST link a connection to a sandbox (linking twice links once)              | the same                                  |
 | any other POST, and PATCH                                                   | no                                        |
@@ -114,6 +113,31 @@ or not the reason can be read, and names in `sandboxIds` only those it could not
 limit that is not above 0 is `bad_input` before anything is sent. A refusal is `action_refused` and a missed confirmation is
 `action_timed_out`. A sandbox can be `active` a moment before its command
 address answers: until then it replies 503 and runs nothing.
+
+**Builds** (`core/builds.ts`). `Template.build` is `builds.start` then `wait`,
+under one time limit. `wait` repeats `GET /v1/builds/{id}?wait=ready`. Without
+`appId` a build goes in the app named `default`. Aborting or timing out leaves
+the build running: only `delete` stops it.
+
+| A lost reply to      | The key                          | The same key again   |
+| -------------------- | -------------------------------- | -------------------- |
+| `POST /v1/builds`    | keeps its build, failed ones too | returns that build   |
+| `POST /v1/snapshots` | is given back if it failed       | makes a new snapshot |
+
+`retry` sends the failed build's inputs and commit under a new key.
+
+`follow` reads job `setup` of the sandbox whose ID is the build's. While the
+build is `building` it waits for that job to appear; the engine reconnects a
+dropped stream by offset. If the builder goes first, it goes on from the stored
+output (`core/build-output.ts`): uncut, by counting lines; cut to its last
+64 KiB, by matching text. A `[beyond:` line marks a join it cannot prove. With
+matching text, output that repeats itself exactly can join at the wrong copy.
+A build with no setup commands has no output. `onOutput` failing to follow is a
+`BeyondOutputWarning`, not a failed build.
+
+**Tags.** `addTag` and `removeTag` read, then `PATCH` with `If-Match` set to the
+tags read (the API's version of them). On `version_conflict` they read again, at
+most five times.
 
 **Cancelling** (`core/cancel.ts`). When the caller's `signal` aborts `create` or
 `fork`, what the call made is deleted before the reason is thrown. A

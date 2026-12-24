@@ -13,6 +13,7 @@ const DEFAULT_WAIT_TIMEOUT_MS = 10 * 60_000;
 export interface Known {
   sandboxIds: readonly string[];
   snapshotId?: string | undefined;
+  buildId?: string | undefined;
   /** The call made it, so the caller may have no other way to learn of it. */
   made?: boolean | undefined;
   /** A request that may have made something, and whose answer never came. */
@@ -73,7 +74,10 @@ function repeating(lost: Keyed) {
 }
 
 /** How to reach what a wait that gave up leaves behind. */
-function left({ sandboxIds, snapshotId }: Known): string {
+function left({ sandboxIds, snapshotId, buildId }: Known): string {
+  if (buildId !== undefined) {
+    return ` Build ${buildId} still exists and the work carries on: reach it with builds.get("${buildId}").`;
+  }
   if (snapshotId !== undefined && sandboxIds.length <= 1) {
     return ` Snapshot ${snapshotId} still exists and the work carries on: reach it with snapshots.get("${snapshotId}"), then delete() it.`;
   }
@@ -96,6 +100,7 @@ function naming(error: BeyondError, known: Known): BeyondError {
   return saying(error, left(known), {
     sandboxIds: known.sandboxIds,
     snapshotId: known.snapshotId,
+    buildId: known.buildId,
   });
 }
 
@@ -175,6 +180,7 @@ export async function withDeadline<T>(
         waitedMs: Date.now() - started,
         sandboxIds: known.sandboxIds,
         snapshotId: known.snapshotId,
+        buildId: known.buildId,
       },
       { cause: error },
     );

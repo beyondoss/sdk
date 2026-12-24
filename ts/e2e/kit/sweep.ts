@@ -5,7 +5,12 @@
 import { Beyond } from "@beyond.dev/sdk";
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { deleteGroup, deleteSandbox, deleteSnapshot } from "./ledger.ts";
+import {
+  deleteGroup,
+  deleteSandbox,
+  deleteSnapshot,
+  deleteTemplate,
+} from "./ledger.ts";
 import { PREFIX, RUN_LABEL } from "./names.ts";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
@@ -54,6 +59,14 @@ for await (const snapshot of beyond.snapshots.list()) {
     await remove(
       `snapshot ${snapshot.id}`,
       deleteSnapshot(beyond, snapshot.id),
+    );
+  }
+}
+for await (const template of beyond.templates.list()) {
+  if (stale(template.name)) {
+    await remove(
+      `template ${template.name}`,
+      deleteTemplate(beyond, template.id),
     );
   }
 }

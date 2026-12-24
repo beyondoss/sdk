@@ -40,6 +40,7 @@ const takeKeys: Keys<SnapshotOptions> = {
   ...waitingKeys,
   mode: true,
   startup: true,
+  note: true,
   idempotencyKey: true,
   template: true,
   tags: true,
@@ -124,6 +125,15 @@ class SnapshotHandle implements Snapshot {
   get template() {
     return this.#wire.template;
   }
+  get templateId() {
+    return this.#wire.template_id;
+  }
+  get buildId() {
+    return this.#wire.build_id;
+  }
+  get buildNumber() {
+    return this.#wire.build_number;
+  }
   get tags(): readonly string[] {
     return (this.#wire.tags ?? []).map((tag) => tag.name);
   }
@@ -140,6 +150,9 @@ class SnapshotHandle implements Snapshot {
       vcpus: this.vcpus,
       memoryMb: this.memoryMb,
       template: this.template,
+      templateId: this.templateId,
+      buildId: this.buildId,
+      buildNumber: this.buildNumber,
       tags: this.tags,
     };
   }
@@ -182,29 +195,57 @@ class SnapshotHandle implements Snapshot {
   async #patch(
     body: { tags?: string[]; template?: string },
     signal: AbortSignal | undefined,
+    ifTags?: readonly string[],
   ): Promise<void> {
     this.#wire = answers.snapshot(
       await this.#core.api.PATCH("/v1/snapshots/{snapshot_id}", {
-        params: { path: this.#path() },
+        params: {
+          path: this.#path(),
+          // The tag set is its own version.
+          ...(ifTags === undefined
+            ? {}
+            : { header: { "If-Match": `"${ifTags.join(",")}"` } }),
+        },
         body,
         signal,
       }),
     );
   }
 
+  /** Reads, decides and writes only if the tags are still what was read. */
+  async #retag(
+    next: (tags: readonly string[]) => readonly string[] | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    for (let attempt = 1;; attempt++) {
+      await this.read(signal);
+      const tags = next(this.tags);
+      if (tags === undefined) return;
+      try {
+        await this.#patch({ tags: [...tags] }, signal, this.tags);
+        return;
+      } catch (error) {
+        // Nothing was changed: decide again from what is there now.
+        if (!isBeyondError(error, "version_conflict") || attempt === 5) {
+          throw error;
+        }
+      }
+    }
+  }
+
   async addTag(tag: string, options: CallOptions = {}): Promise<void> {
     checkOptions("addTag()", options, callKeys);
-    await this.read(options.signal);
-    if (this.tags.includes(tag)) return;
-    await this.#patch({ tags: [...this.tags, tag] }, options.signal);
+    await this.#retag(
+      (tags) => tags.includes(tag) ? undefined : [...tags, tag],
+      options.signal,
+    );
   }
 
   async removeTag(tag: string, options: CallOptions = {}): Promise<void> {
     checkOptions("removeTag()", options, callKeys);
-    await this.read(options.signal);
-    if (!this.tags.includes(tag)) return;
-    await this.#patch(
-      { tags: this.tags.filter((other) => other !== tag) },
+    await this.#retag(
+      (tags) =>
+        tags.includes(tag) ? tags.filter((other) => other !== tag) : undefined,
       options.signal,
     );
   }
@@ -278,6 +319,7 @@ export async function takeSnapshot(
   const body = defined({
     sandbox_id: sandboxId,
     mode: options.mode,
+    note: options.note,
     startup: startup === undefined ? undefined : {
       command: startup.command,
       ready_command: startup.readyCommand,

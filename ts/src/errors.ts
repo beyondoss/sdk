@@ -132,10 +132,10 @@ interface RichDetails {
     readonly waitedMs: number;
     readonly sandboxIds: readonly string[];
     readonly snapshotId: string | undefined;
+    readonly buildId?: string | undefined;
   };
   snapshot_in_use: { readonly sandboxes: number };
   snapshot_tagged: { readonly tags: readonly string[] };
-  /** Waiting for main, with builds. */
   build_in_progress: { readonly builds: number };
   build_failed: {
     readonly reason: BuildErrorCode;
@@ -279,6 +279,8 @@ export class BeyondError extends Error {
   declare readonly sandboxIds?: readonly string[];
   /** The snapshot it had made, likewise. */
   declare readonly snapshotId?: string | undefined;
+  /** The build it had started, likewise. */
+  declare readonly buildId?: string | undefined;
 
   constructor(
     code: ErrorCode,
