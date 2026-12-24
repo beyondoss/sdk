@@ -1,3 +1,4 @@
+import { beyond } from "./client.js";
 import type {
   CallOptions,
   PageOptions,
@@ -140,4 +141,9 @@ export interface Snapshots {
 }
 
 /** See {@link Snapshot}. `Snapshot.get` and `Snapshot.list` use `BEYOND_API_KEY`. */
-export declare const Snapshot: Snapshots;
+export const Snapshot: Snapshots = Object.freeze(
+  {
+    get: async (id, options) => await beyond.snapshots.get(id, options),
+    list: (filter) => beyond.snapshots.list(filter),
+  } satisfies Snapshots,
+);

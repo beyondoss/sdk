@@ -1,6 +1,22 @@
 import type { ApiClient } from "./api.js";
 import type { Builds, Repos } from "./builds.js";
+import { apiClient } from "./core/api-client.js";
+import type { Core } from "./core/core.js";
+import { Http } from "./core/http.js";
+import { limits } from "./core/limits.js";
+import { sandboxes } from "./core/sandboxes.js";
+import { snapshots } from "./core/snapshot-handle.js";
+import {
+  builds,
+  connections,
+  envEvents,
+  envGroups,
+  logs,
+  repos,
+  templates,
+} from "./core/unbuilt-client.js";
 import type { EnvEvents, EnvGroups } from "./env.js";
+import { BeyondError } from "./errors.js";
 import type { StoredLogs } from "./logs.js";
 import type { Connections } from "./network.js";
 import type { Sandboxes } from "./sandbox.js";
@@ -59,20 +75,49 @@ export interface ClientOptions {
  * const beyond = new Beyond({ tenantId: "…" });
  * await using sandbox = await beyond.sandboxes.create();
  */
-export declare class Beyond {
-  constructor(options?: ClientOptions);
+export class Beyond {
   readonly sandboxes: Sandboxes;
   readonly snapshots: Snapshots;
-  readonly templates: Templates;
-  readonly builds: Builds;
-  readonly repos: Repos;
-  readonly envGroups: EnvGroups;
-  readonly envEvents: EnvEvents;
-  readonly connections: Connections;
-  readonly logs: StoredLogs;
+  readonly templates: Templates = templates;
+  readonly builds: Builds = builds;
+  readonly repos: Repos = repos;
+  readonly envGroups: EnvGroups = envGroups;
+  readonly envEvents: EnvEvents = envEvents;
+  readonly connections: Connections = connections;
+  readonly logs: StoredLogs = logs;
   readonly limits: Limits;
   readonly api: ApiClient;
+
+  constructor(options: ClientOptions = {}) {
+    refuseWebPage();
+    const apiKey = options.apiKey ?? environment("BEYOND_API_KEY");
+    if (apiKey === undefined || apiKey === "") {
+      throw new BeyondError("unauthenticated", "There is no API key.");
+    }
+    const core: Core = { api: apiClient(new Http(options, apiKey)) };
+    this.api = core.api;
+    this.sandboxes = sandboxes(core);
+    this.snapshots = snapshots(core);
+    this.limits = limits(core);
+  }
 }
+
+/** The API key must never reach a browser, where anyone can read it. */
+function refuseWebPage(): void {
+  if ("window" in globalThis && "document" in globalThis) {
+    throw new BeyondError(
+      "forbidden",
+      "This SDK does not run in a web page: your API key would be public. Call Beyond from a server.",
+    );
+  }
+}
+
+function environment(name: string): string | undefined {
+  return "process" in globalThis ? process.env[name] : undefined;
+}
+
+let shared: Beyond | undefined;
+const client = () => shared ??= new Beyond();
 
 /**
  * The default client, configured from the environment on first use.
@@ -80,4 +125,40 @@ export declare class Beyond {
  * @example
  * await beyond.limits.list();
  */
-export declare const beyond: Beyond;
+export const beyond: Beyond = Object.freeze({
+  get sandboxes() {
+    return client().sandboxes;
+  },
+  get snapshots() {
+    return client().snapshots;
+  },
+  get templates() {
+    return client().templates;
+  },
+  get builds() {
+    return client().builds;
+  },
+  get repos() {
+    return client().repos;
+  },
+  get envGroups() {
+    return client().envGroups;
+  },
+  get envEvents() {
+    return client().envEvents;
+  },
+  get connections() {
+    return client().connections;
+  },
+  get logs() {
+    return client().logs;
+  },
+  get limits() {
+    return client().limits;
+  },
+  get api() {
+    return client().api;
+  },
+  // Printing the default client must not configure it.
+  toJSON: () => ({}),
+});

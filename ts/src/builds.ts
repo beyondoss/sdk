@@ -9,6 +9,7 @@ import type {
   Paginated,
   WaitingOptions,
 } from "./common.js";
+import { builds } from "./core/unbuilt-client.js";
 
 /**
  * The code a build checks out.
@@ -140,7 +141,7 @@ export interface Builds {
 }
 
 /** See {@link Build}. */
-export declare const Build: Builds;
+export const Build: Builds = builds;
 
 /**
  * The branches of a connected repository.

@@ -4,6 +4,7 @@
  */
 import type { BuildOptions, ReadyBuild } from "./builds.js";
 import type { CallOptions, PageOptions, Paginated } from "./common.js";
+import { templates } from "./core/unbuilt-client.js";
 
 /**
  * A name with numbered builds. `Sandbox.create({ template: name })` starts the
@@ -36,4 +37,4 @@ export interface Templates {
 }
 
 /** See {@link Template}. Deleting a whole template is not settled, so it is not here. */
-export declare const Template: Templates;
+export const Template: Templates = templates;

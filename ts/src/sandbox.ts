@@ -1,4 +1,5 @@
 import type { Frame, Sandbox as Engine } from "@beyond.dev/execd";
+import { beyond } from "./client.js";
 import type {
   CallOptions,
   Labels,
@@ -468,4 +469,10 @@ export interface Sandboxes {
 }
 
 /** See {@link Sandboxes}. Uses `BEYOND_API_KEY`; use `new Beyond()` to set anything else. */
-export declare const Sandbox: Sandboxes;
+export const Sandbox: Sandboxes = Object.freeze(
+  {
+    create: async (options) => await beyond.sandboxes.create(options),
+    connect: async (id, options) => await beyond.sandboxes.connect(id, options),
+    list: (filter) => beyond.sandboxes.list(filter),
+  } satisfies Sandboxes,
+);

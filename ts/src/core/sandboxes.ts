@@ -1,0 +1,142 @@
+// Create, connect and list.
+import type { PageOptions, Paginated, WaitingOptions } from "../common.js";
+import type {
+  CreateSandboxOptions,
+  ListSandboxesFilter,
+  OwnedSandbox,
+  Sandbox,
+  Sandboxes,
+} from "../sandbox.js";
+import type { Core } from "./core.js";
+import { notBuilt } from "./fail.js";
+import { defined } from "./json.js";
+import { readableName } from "./name.js";
+import { paginated } from "./pages.js";
+import { OwnedSandboxHandle, SandboxHandle } from "./sandbox-handle.js";
+import { wireStatus } from "./sandbox-state.js";
+import { withDeadline } from "./wait.js";
+
+function bodyOf(options: CreateSandboxOptions, name: string) {
+  const { repo, outbound } = options;
+  return defined({
+    name,
+    app_id: options.appId,
+    snapshot_id: options.snapshotId,
+    template: options.template,
+    repo: repo === undefined ? undefined : defined({
+      url: repo.url,
+      ref: repo.ref,
+      path: repo.path,
+      connection_id: repo.connectionId,
+    }),
+    labels: options.labels === undefined ? undefined : { ...options.labels },
+    vcpus: options.vcpus,
+    memory_mb: options.memoryMb,
+    http_ports: options.httpPorts === undefined
+      ? undefined
+      : [...options.httpPorts],
+    ttl_seconds: options.ttlSeconds,
+    idle_ttl_seconds: options.idleTtlSeconds,
+    private_networking: options.privateNetworking,
+    public_traffic: options.publicTraffic,
+    outbound: outbound === undefined ? undefined : {
+      mode: outbound.mode,
+      ...(outbound.mode === "allow_list"
+        ? { allow: [...outbound.allow] }
+        : {}),
+    },
+  });
+}
+
+async function create(
+  core: Core,
+  options: CreateSandboxOptions,
+): Promise<OwnedSandbox> {
+  // Seam: variables are encrypted here, once, so a retry sends the same bytes.
+  if (options.envVars !== undefined) notBuilt("envVars on create");
+  const key = options.idempotencyKey ?? crypto.randomUUID();
+  const name = options.name ?? await readableName(key);
+  return await withDeadline(
+    options,
+    `start of sandbox ${name}`,
+    async (signal) => {
+      const wire = await core.api.POST("/v1/sandboxes", {
+        params: { header: { "Idempotency-Key": key } },
+        body: bodyOf(options, name),
+        signal,
+      });
+      const sandbox = new OwnedSandboxHandle(core, wire);
+      // The first command then has its token already.
+      sandbox.execAccess.prefetch();
+      try {
+        await sandbox.started(signal, true);
+      } catch (error) {
+        sandbox.execAccess.forget();
+        throw error;
+      }
+      return sandbox;
+    },
+  );
+}
+
+async function connect(
+  core: Core,
+  id: string,
+  options: WaitingOptions,
+): Promise<Sandbox> {
+  return await withDeadline(
+    options,
+    `start of sandbox ${id}`,
+    async (signal) => {
+      const wire = await core.api.GET("/v1/sandboxes/{sandbox_id}", {
+        params: { path: { sandbox_id: id }, query: { wait: "active" } },
+        signal,
+      });
+      const sandbox = new SandboxHandle(core, wire);
+      await sandbox.started(signal, false);
+      return sandbox;
+    },
+  );
+}
+
+function list(core: Core, filter: ListSandboxesFilter): Paginated<Sandbox> {
+  const defaults: PageOptions = {
+    after: filter.after,
+    limit: filter.limit,
+    signal: filter.signal,
+  };
+  return paginated<Sandbox>(defaults, async ({ after, limit, signal }) => {
+    const wire = await core.api.GET("/v1/sandboxes", {
+      params: {
+        query: defined({
+          label: filter.labels === undefined
+            ? undefined
+            : Object.entries(filter.labels).map(([k, v]) => `${k}:${v}`),
+          app_id: filter.appId,
+          snapshot_id: filter.snapshotId,
+          name: filter.name,
+          status: filter.status?.map(wireStatus),
+          sort_by: filter.order === "oldest"
+            ? "+created_at" as const
+            : undefined,
+          after,
+          limit,
+        }),
+      },
+      signal,
+    });
+    return {
+      items: wire.data.map((item) => new SandboxHandle(core, item, true)),
+      next: wire.has_more ? wire.next_page : undefined,
+    };
+  });
+}
+
+export function sandboxes(core: Core): Sandboxes {
+  return Object.freeze({
+    create: (options: CreateSandboxOptions = {}) => create(core, options),
+    connect: (id: string, options: WaitingOptions = {}) =>
+      connect(core, id, options),
+    list: (filter: ListSandboxesFilter = {}) => list(core, filter),
+  });
+}
