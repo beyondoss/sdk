@@ -498,7 +498,8 @@ export interface Sandboxes {
    * or 10 seconds after the abort at the latest; await it before exiting. What
    * could not be deleted, or is still unknown by then, is reported as a process
    * warning named `BeyondCleanupWarning`. Running out of `waitTimeoutMs` is
-   * not a cancel: the sandbox is kept and the error names it.
+   * not a cancel: the sandbox is kept and the error names it. So is one that
+   * your own `idempotencyKey` found and an earlier call had made.
    *
    * @example
    * await using sandbox = await Sandbox.create();

@@ -1,9 +1,9 @@
 // What a caller's abort does to a call that makes something: delete it.
 import { BeyondError, isBeyondError } from "../errors.js";
 import type { OwnedSandbox } from "../sandbox.js";
-import { mayHaveReached } from "./http.js";
+import { type Http, mayHaveReached } from "./http.js";
 import { after, sleep } from "./time.js";
-import type { Known } from "./wait.js";
+import type { Keyed, Known } from "./wait.js";
 
 /** How long an abort may spend deleting, from the moment of the abort. */
 const CANCEL_LIMIT_MS = 10_000;
@@ -20,7 +20,7 @@ interface Left {
 }
 
 export class Cancel {
-  /** What the call made. */
+  /** What the API answered with. */
   made: readonly OwnedSandbox[] = [];
   readonly #caller: AbortSignal | undefined;
   /** Aborts when the time to clean up is over. */
@@ -28,11 +28,13 @@ export class Cancel {
   readonly #request = new AbortController();
   readonly #closed = new AbortController();
   #stop = () => {};
-  /** The method, such as `create`. */
-  readonly #call: string;
+  readonly #http: Http;
+  readonly #keyed: Keyed;
+  readonly #started = Date.now();
 
-  constructor(call: "create" | "fork", caller: AbortSignal | undefined) {
-    this.#call = call;
+  constructor(http: Http, keyed: Keyed, caller: AbortSignal | undefined) {
+    this.#http = http;
+    this.#keyed = keyed;
     this.#caller = caller;
   }
 
@@ -86,19 +88,36 @@ export class Cancel {
   }
 
   /**
+   * Whether this call made it. The caller's own key also answers with what an
+   * earlier call made, which may hold their work: that one is older than this
+   * call, by the API's clock.
+   */
+  #isOurs(sandbox: OwnedSandbox): boolean {
+    if (!this.#keyed.given) return true;
+    const started = this.#http.serverTime(this.#started);
+    if (started === undefined) {
+      throw new BeyondError(
+        "protocol",
+        "The API's answer has no Date, so it is not known whether this call made the sandbox.",
+      );
+    }
+    return sandbox.state.createdAt.getTime() >= started;
+  }
+
+  /**
    * Deletes what the call made. It never throws, so the abort's reason stands:
    * what could not be done is a process warning.
    */
   async cleanUp(known: Known): Promise<void> {
     if (this.made.length === 0) {
-      if (known.lost !== undefined) warnUnknown(this.#call, known);
+      if (known.lost !== undefined) warnUnknown(this.#keyed.call, known);
       return;
     }
     const signal = this.#limit.signal;
     const results = await Promise.all(
       this.made.map(async (sandbox): Promise<Left | undefined> => {
         try {
-          await sandbox.delete({ signal });
+          if (this.#isOurs(sandbox)) await sandbox.delete({ signal });
           return undefined;
         } catch (error) {
           return { id: sandbox.id, error };
@@ -106,7 +125,7 @@ export class Cancel {
       }),
     );
     const left = results.filter((one) => one !== undefined);
-    if (left.length > 0) warnLeft(this.#call, left);
+    if (left.length > 0) warnLeft(this.#keyed.call, left);
   }
 
   /** Lets go of the caller's signal and the timer. */

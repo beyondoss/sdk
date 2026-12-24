@@ -1,6 +1,7 @@
 // Cancelling a create or a fork with your own signal leaves nothing behind.
 import { type Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   e2e,
   eventually,
@@ -113,6 +114,33 @@ e2e("a cancelled create whose answer is lost asks again", async (t) => {
     itsReason,
   );
   repeatedOnce(repeats());
+  await nothingLeft(t);
+});
+
+e2e("cancelling never deletes what an earlier call made", async (t) => {
+  const idempotencyKey = t.name("again");
+  const earlier = await t.sandbox({ idempotencyKey });
+  // The API's clock is read to the second.
+  await sleep(3000);
+  const { beyond, signal } = abortOnAnswer(t, CREATE);
+  await assert.rejects(
+    beyond.sandboxes.create({ ...t.owned, idempotencyKey, signal }),
+    itsReason,
+  );
+  assert.ok(!t.requests.some((r) => r.startsWith("DELETE ")));
+  assert.equal((await earlier.refresh()).status, "active");
+});
+
+e2e("a create with your own key is deleted when cancelled", async (t) => {
+  const { beyond, signal } = abortOnAnswer(t, CREATE);
+  await assert.rejects(
+    beyond.sandboxes.create({
+      ...t.owned,
+      idempotencyKey: t.name("mine"),
+      signal,
+    }),
+    itsReason,
+  );
   await nothingLeft(t);
 });
 

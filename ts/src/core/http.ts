@@ -147,6 +147,8 @@ export class Http {
   readonly #fetch: typeof fetch;
   readonly #onRequest: ClientOptions["onRequest"];
   readonly #onResponse: ClientOptions["onResponse"];
+  /** How far the API's clock is ahead of this machine's, from its last answer. */
+  #aheadMs: number | undefined;
 
   constructor(options: ClientOptions, apiKey: string) {
     this.#apiKey = headerValue("apiKey", apiKey);
@@ -167,6 +169,14 @@ export class Http {
   /** The API's address, without a trailing slash. */
   get address(): string {
     return this.#base.href.replace(/\/$/, "");
+  }
+
+  /**
+   * What the API's clock said at `ms` of this machine's, or up to a second and
+   * the answer's travel time less. `undefined` until it has answered.
+   */
+  serverTime(ms: number): number | undefined {
+    return this.#aheadMs === undefined ? undefined : ms + this.#aheadMs;
   }
 
   /** The workspace the caller chose, if any. */
@@ -285,6 +295,8 @@ export class Http {
     }
     const { status } = response;
     const requestId = response.headers.get("x-request-id") ?? undefined;
+    const date = Date.parse(response.headers.get("date") ?? "");
+    if (!Number.isNaN(date)) this.#aheadMs = date - Date.now();
     this.#onResponse?.({ method, url: url.href, status, requestId });
     if (
       response.type === "opaqueredirect" || (status >= 300 && status < 400)

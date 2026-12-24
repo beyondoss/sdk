@@ -112,6 +112,9 @@ address answers: until then it replies 503 and runs nothing.
 
 - Asking again can make the sandbox for the first time. It is then deleted. So is
   one made by a retry of a request the API had refused.
+- Only what this call made is deleted. The caller's own key can answer with a
+  sandbox an earlier call made: it is older than this call by the API's clock
+  (`Date`), and is kept.
 - The promise rejects when the deletes are accepted, or 10 s after the abort,
   when every request of the cleanup is cut off. Nothing runs after it.
 - The reason is the caller's object and is left alone. A delete that failed, or

@@ -102,7 +102,7 @@ export async function forkSandbox(
   };
   const what = `fork of sandbox ${sandboxId}`;
   const known: Known = { sandboxIds: [] };
-  const cancel = new Cancel("fork", options.signal);
+  const cancel = new Cancel(core.http, keyed, options.signal);
   return await withDeadline(options, what, known, async (signal, request) => {
     // A child's variable replaces the source's, one generation on.
     let generationOf = firstGeneration;
