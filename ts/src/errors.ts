@@ -128,7 +128,12 @@ interface RichDetails {
   action_timed_out: { readonly operation: LifecycleOperation };
   /** Part of an `update` was saved and the rest was not applied. */
   change_not_applied: { readonly saved: readonly string[] };
-  wait_timeout: { readonly waitedMs: number };
+  /** What the wait was about still exists: these are the IDs known by then. */
+  wait_timeout: {
+    readonly waitedMs: number;
+    readonly sandboxIds: readonly string[];
+    readonly snapshotId: string | undefined;
+  };
   snapshot_in_use: { readonly sandboxes: number };
   snapshot_tagged: { readonly tags: readonly string[] };
   /** Waiting for main, with builds. */

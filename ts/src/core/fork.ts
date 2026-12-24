@@ -14,7 +14,7 @@ import { listEnv } from "./env.js";
 import { failWith } from "./fail.js";
 import { defined } from "./json.js";
 import { OwnedSandboxHandle } from "./sandbox-handle.js";
-import { withDeadline } from "./wait.js";
+import { type Known, withDeadline } from "./wait.js";
 
 /** A child that will never run, as opposed to a wait that failed. */
 function childFailed(error: unknown): error is Error {
@@ -69,7 +69,8 @@ export async function forkSandbox(
     memory_mb: options.memoryMb,
   });
   const what = `fork of sandbox ${sandboxId}`;
-  return await withDeadline(options, what, async (signal) => {
+  const known: Known = { sandboxIds: [] };
+  return await withDeadline(options, what, known, async (signal) => {
     // A child's variable replaces the source's, one generation on.
     let generationOf = firstGeneration;
     if (plan !== undefined) {
@@ -93,6 +94,8 @@ export async function forkSandbox(
         signal,
       });
     });
+    known.sandboxIds = wire.sandboxes.map((child) => child.id);
+    known.snapshotId = wire.snapshot_id;
     const children = wire.sandboxes.map((child) =>
       new OwnedSandboxHandle(core, child)
     );

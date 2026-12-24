@@ -57,7 +57,8 @@ export interface Metric {
     | "ratio"
     | "seconds"
     | "unknown";
-  readonly values: readonly number[];
+  /** `null` where nothing was measured. */
+  readonly values: readonly (number | null)[];
   readonly total?: number;
 }
 

@@ -19,7 +19,7 @@ import type { Core } from "./core.js";
 import { failWith } from "./fail.js";
 import { defined, oneOf } from "./json.js";
 import { paginated } from "./pages.js";
-import { poll, withDeadline } from "./wait.js";
+import { type Known, poll, withDeadline } from "./wait.js";
 
 type WireSnapshot = GetSnapshotResponse;
 
@@ -239,12 +239,14 @@ export async function takeSnapshot(
     tags: tags === undefined ? undefined : [...tags],
   });
   const what = `snapshot of sandbox ${sandboxId}`;
-  return await withDeadline(options, what, async (signal) => {
+  const known: Known = { sandboxIds: [sandboxId] };
+  return await withDeadline(options, what, known, async (signal) => {
     const wire = await core.api.POST("/v1/snapshots", {
       params: { header: { "Idempotency-Key": key } },
       body,
       signal,
     });
+    known.snapshotId = wire.id;
     const snapshot = new SnapshotHandle(core, wire);
     await snapshot.settled(signal);
     if (isReady(snapshot)) return snapshot;
@@ -263,7 +265,10 @@ async function get(
   id: string,
   options: WaitingOptions,
 ): Promise<Snapshot> {
-  return await withDeadline(options, `snapshot ${id}`, async (signal) => {
+  return await withDeadline(options, `snapshot ${id}`, {
+    sandboxIds: [],
+    snapshotId: id,
+  }, async (signal) => {
     const wire = await core.api.GET("/v1/snapshots/{snapshot_id}", {
       params: { path: { snapshot_id: id } },
       signal,
