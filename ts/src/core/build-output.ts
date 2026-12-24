@@ -8,17 +8,24 @@ export const SEAM =
 const KEPT = 128 * 1024;
 
 /**
+ * The copy's first line, itself cut anywhere, and the next that says anything.
+ * Less can be found by chance: a copy that starts at a line break starts like
+ * any end of a line.
+ */
+const PROOF = /^[^\n]*\n+[^\n]+\n/;
+
+/**
  * What of a cut stored copy comes after `given`: all that follows the longest
  * end of `given` that the copy starts with. An end that does not hold the
- * copy's first line proves nothing: `undefined`.
+ * copy's `PROOF` proves nothing: `undefined`.
  */
 function following(given: string, stored: string): string | undefined {
-  const first = stored.slice(0, stored.indexOf("\n") + 1);
-  if (first === "") return undefined;
+  const [proof] = PROOF.exec(stored) ?? [];
+  if (proof === undefined) return undefined;
   for (
-    let at = given.indexOf(first, Math.max(0, given.length - stored.length));
+    let at = given.indexOf(proof, Math.max(0, given.length - stored.length));
     at >= 0;
-    at = given.indexOf(first, at + 1)
+    at = given.indexOf(proof, at + 1)
   ) {
     if (stored.startsWith(given.slice(at))) {
       return stored.slice(given.length - at);
