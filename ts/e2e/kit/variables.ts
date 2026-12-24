@@ -10,6 +10,8 @@ import type { TestContext } from "./test.ts";
 
 /** A public site that answers with what it was sent, over HTTPS. */
 export const ECHO = "httpbin.org";
+/** Another one, which no test allows. */
+export const OTHER = "httpbingo.org";
 
 export const made = (): string => `made-up-${randomBytes(12).toString("hex")}`;
 
@@ -26,10 +28,11 @@ export function received(
   sandbox: Sandbox,
   name: string,
   expected: string,
+  host = ECHO,
 ): Promise<string> {
   return output(
     sandbox,
-    `curl -s -m 20 -o /dev/null -w '%{http_code}' -u "u:$${name}" https://${ECHO}/basic-auth/u/${expected}`,
+    `curl -s -m 20 -o /dev/null -w '%{http_code}' -u "u:$${name}" https://${host}/basic-auth/u/${expected}`,
   );
 }
 

@@ -5,7 +5,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { changed, e2e, eventually, output, ready } from "./kit/index.ts";
-import { ECHO, made, received, recorder, secret } from "./kit/variables.ts";
+import {
+  ECHO,
+  made,
+  OTHER,
+  received,
+  recorder,
+  secret,
+} from "./kit/variables.ts";
 
 e2e("a secret is a placeholder inside, and real at its host", async (t) => {
   const token = made();
@@ -25,12 +32,9 @@ e2e("a secret is a placeholder inside, and real at its host", async (t) => {
   assert.equal(await received(sandbox, "TOKEN", token), "200");
   assert.equal(await output(sandbox, "printf %s \"$PORT\""), "8080");
 
-  // Another host is sent the placeholder, which it does not accept.
-  const other = await output(
-    sandbox,
-    `curl -s -m 20 -o /dev/null -w '%{http_code}' -u "postman:$TOKEN" https://postman-echo.com/basic-auth`,
-  );
-  assert.notEqual(other, "200");
+  // Another host gets the placeholder, and not the secret.
+  assert.equal(await received(sandbox, "TOKEN", placeholder, OTHER), "200");
+  assert.equal(await received(sandbox, "TOKEN", token, OTHER), "401");
   const { vars } = await sandbox.env.list();
   assert.equal(vars["TOKEN"]?.secret, true);
   assert.equal(vars["PORT"]?.secret, false);
