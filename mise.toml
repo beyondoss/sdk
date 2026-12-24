@@ -1,0 +1,48 @@
+[tools]
+dprint = "0.67.2"
+node = "26.15.0"
+
+[tasks."install:ts"]
+description = "Install TypeScript dependencies from the lockfiles"
+run = ["npm ci --prefix ts", "npm ci --prefix ts/tools/generate"]
+
+[tasks."generate:types"]
+description = "Generate ts/src/generated from specs/"
+depends = ["install:ts"]
+run = "node ts/tools/generate/generate.mts"
+
+[tasks."build:ts"]
+description = "Build @beyond.dev/sdk into ts/dist"
+depends = ["install:ts"]
+dir = "ts"
+run = "node_modules/.bin/tsdown"
+
+[tasks."check:ts"]
+description = "Types, lint, ignore comments, generated code and spec coverage"
+depends = ["install:ts"]
+run = [
+  "ts/node_modules/.bin/tsc -p ts",
+  "ts/node_modules/.bin/tsc -p scripts",
+  "ts/tools/generate/node_modules/.bin/tsc -p ts/tools/generate",
+  "OXLINT_TSGOLINT_PATH=ts/node_modules/.bin/tsgolint ts/node_modules/.bin/oxlint --deny-warnings ts scripts",
+  "node scripts/ignore-comments.mts",
+  "node ts/tools/generate/generate.mts --check",
+  "node scripts/coverage.mts",
+]
+
+[tasks."check:fmt"]
+description = "Check formatting"
+run = "dprint check"
+
+[tasks."check:npm"]
+description = "Check the npm security rules (no install needed)"
+run = "node scripts/npm-policy.mts"
+
+[tasks.format]
+description = "Format every file"
+run = "dprint fmt"
+
+[tasks."test:e2e:ts"]
+description = "End-to-end tests against real Beyond (uses billable resources)"
+depends = ["build:ts"]
+run = "node scripts/e2e.mts"
