@@ -448,21 +448,35 @@ e2e(
   },
 );
 
+/** An empty file in the volume, made by a user who is not root. */
+const touch = (sandbox: Sandbox, file: string) =>
+  sandbox.exec("runuser", ["-u", "ubuntu", "--", "touch", `/data/${file}`]);
+
 e2e(
-  "a user who is not root writes to a volume without a chmod",
-  { sandboxes: 2 },
+  "a user who is not root writes to a volume after one chown, kept with it",
+  { sandboxes: 3 },
   async (t) => {
     const name = t.name("user");
     const first = await volume(t, name);
-    const wrote = await first.shell(
-      "runuser -u ubuntu -- sh -c 'echo mine > /data/file' && sync",
-    );
-    assert.equal(wrote.exitCode, 0, `ubuntu writing /data: ${wrote.stderr}`);
+    const refused = await touch(first, "before");
+    assert.notEqual(refused.exitCode, 0, "a new volume belongs to root");
+    assert.match(refused.stderr, /Permission denied/);
+
+    await sh(first, "chown ubuntu /data");
+    const wrote = await touch(first, "first");
+    assert.equal(wrote.exitCode, 0, wrote.stderr);
+    await sh(first, "sync");
     await first.delete();
+
     const next = await volume(t, name);
-    assert.equal(
-      await sh(next, "cat /data/file; stat -c %U /data/file"),
-      "mine\nubuntu\n",
-    );
+    const [child] = await next.fork({ mode: "filesystem", ttlSeconds: 600 });
+    for (const [sandbox, what] of [[next, "next"], [child, "fork"]] as const) {
+      const again = await touch(sandbox, what);
+      assert.equal(again.exitCode, 0, `${what}: ${again.stderr}`);
+      assert.equal(
+        await sh(sandbox, `cd /data && stat -c '%n %U' . first ${what}`),
+        `. ubuntu\nfirst ubuntu\n${what} ubuntu\n`,
+      );
+    }
   },
 );

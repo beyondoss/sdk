@@ -11,6 +11,9 @@ import type { CallOptions, PageOptions, Paginated } from "./common.js";
  * its sandbox unless you name it with `update()`. A volume is billed for what
  * it stores until you delete it.
  *
+ * A new volume belongs to root, as commands do. For a program that runs as
+ * another user, `chown` its folder once: the volume and its copies keep that.
+ *
  * The fields are as last read: `Volume.get(id)` reads again.
  *
  * @example
