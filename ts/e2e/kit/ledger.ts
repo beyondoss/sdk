@@ -302,7 +302,8 @@ export class Ledger {
     }
     for (const name of this.#named) {
       for await (const t of this.#janitor.templates.list({ search: name })) {
-        await deleteTemplate(this.#janitor, t.id);
+        // A search also finds names that only contain this one.
+        if (t.name === name) await deleteTemplate(this.#janitor, t.id);
       }
     }
     if (!this.#lostSnapshot) return;

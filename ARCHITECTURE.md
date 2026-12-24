@@ -126,10 +126,7 @@ the build running: only `delete` stops it.
 
 `retry` sends the failed build's inputs and commit under a new key.
 
-`follow` reads job `setup` of the sandbox whose ID is the build's. **No output
-arrives while a build runs today:** the API starts that job in scope `""`, which
-the engine refuses, so the SDK does not find it and `follow` gives the stored
-output when the build ends. While the
+`follow` reads job `setup` of the sandbox whose ID is the build's. While the
 build is `building` it waits for that job to appear; the engine reconnects a
 dropped stream by offset. If the builder goes first, it goes on from the stored
 output (`core/build-output.ts`): uncut, by counting lines; cut to its last

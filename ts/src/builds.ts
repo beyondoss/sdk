@@ -159,8 +159,7 @@ export interface Build {
    * The output of the build's commands as it is produced, read from the builder
    * sandbox, whose ID is the build's. Once the builder is gone it goes on from
    * the stored copy, which holds the last 64 KiB with secrets masked. Where the
-   * two cannot be joined exactly, a line starting `[beyond:` says so. Today the
-   * builder's job cannot be read, so the output arrives when the build ends.
+   * two cannot be joined exactly, a line starting `[beyond:` says so.
    */
   follow(options?: CallOptions): AsyncIterable<string>;
   /**

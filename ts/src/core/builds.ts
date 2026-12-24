@@ -444,29 +444,6 @@ class BuildHandle implements Build {
   }
 }
 
-/** The app a build goes in when none is named: the workspace's `default`. */
-async function defaultApp(
-  core: Core,
-  signal: AbortSignal,
-): Promise<string> {
-  let after: string | undefined;
-  do {
-    const page = answers.page(answers.app)(
-      await core.api.GET("/v1/apps", {
-        params: { query: defined({ after }) },
-        signal,
-      }),
-    );
-    const found = page.data.find((app) => app.name === "default");
-    if (found !== undefined) return found.id;
-    after = page.has_more ? page.next_page : undefined;
-  } while (after !== undefined);
-  throw new BeyondError(
-    "bad_input",
-    "This workspace has no default app yet: pass appId.",
-  );
-}
-
 export async function startBuild(
   core: Core,
   call: string,
@@ -488,7 +465,7 @@ export async function startBuild(
     `start of a build of ${template}`,
     known,
     async (signal) => {
-      const appId = options.appId ?? await defaultApp(core, signal);
+      const appId = options.appId ?? await core.defaultApp(signal);
       const made = await sendKeyed(
         known,
         keyed,

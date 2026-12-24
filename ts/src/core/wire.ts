@@ -1,7 +1,6 @@
 // The platform's answers, as far as the SDK reads them. The types come from the
 // generated ones, so a changed spec fails to compile here.
 import type * as api from "../generated/names.js";
-import type { paths } from "../generated/platform.js";
 import {
   bool,
   type Check,
@@ -206,17 +205,6 @@ export const build: Check<Build> = object<Build>({
     }),
   ),
 });
-
-type App = Loose<
-  Pick<
-    paths["/v1/apps"]["get"]["responses"][200]["content"]["application/json"][
-      "data"
-    ][number],
-    "id" | "name"
-  >
->;
-
-export const app: Check<App> = object<App>({ id: str, name: str });
 
 type Fork = Loose<Omit<api.ForkSandboxResponse, "sandboxes">> & {
   sandboxes: WireSandbox[];
