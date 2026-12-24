@@ -372,7 +372,7 @@ export interface paths {
     put?: never;
     /**
      * Create APIKeys
-     * @description Create an admin or member key for this tenant. Only an owner or admin can create a key. Store the secret securely. The response includes it only once.
+     * @description Create a key for this tenant: an admin key (the default), a member key, or one holding only the permissions you list. Creating a key takes api_key.create, and a key never gets more than its creator has. Store the secret securely. The response includes it only once.
      */
     post: operations["APIKeys/Create"];
     delete?: never;
@@ -1313,7 +1313,7 @@ export interface paths {
     };
     /**
      * Search logs
-     * @description Search log events for a sandbox, service or app. Supports free-text message search and Lucene filter expressions over platform (level, timestamp) and user-emitted JSON fields. At least one of app_id, service_id or sandbox_id must be supplied. Use RFC3339 timestamps. The optional start is inclusive and must precede the optional exclusive end. The default and maximum page size is 1,000 rows. Pagination uses event ID (write order). A later write may carry an earlier timestamp. Rows within each page appear in ascending ID order. Omit sort_by or use timestamp or -timestamp for the newest page first. Use +timestamp (sort_by=%2Btimestamp in a URL) for the oldest page first and for live tailing. Keep the same filters and sort order. Pass the opaque next_page as after. For a tail, keep polling even when has_more is false and retain the last nonempty page's cursor across empty pages. Logs are kept for 90 days. The retention field gives the earliest available time. An earlier start moves to that time and sets clamped to true. Omitting start reads retained logs with clamped false. An end at or before retention returns 400 outside_retention.
+     * @description Search log events for a sandbox, service or app. The query is the language of execd's logs, with words and phrases found anywhere in the line, and field filters such as level:>=warn or status:>=500; a space means AND. At least one of app_id, service_id or sandbox_id must be supplied. Use RFC3339 timestamps. The optional start is inclusive and must precede the optional exclusive end. The default and maximum page size is 1,000 rows. Pagination uses event ID (write order). A later write may carry an earlier timestamp. Rows within each page appear in ascending ID order. Omit sort_by or use timestamp or -timestamp for the newest page first. Use +timestamp (sort_by=%2Btimestamp in a URL) for the oldest page first and for live tailing. Keep the same filters and sort order. Pass the opaque next_page as after. For a tail, keep polling even when has_more is false and retain the last nonempty page's cursor across empty pages. Logs are kept for 90 days. The retention field gives the earliest available time. An earlier start moves to that time and sets clamped to true. Omitting start reads retained logs with clamped false. An end at or before retention returns 400 outside_retention.
      */
     get: operations["Logs/Search"];
     put?: never;
@@ -1335,7 +1335,7 @@ export interface paths {
     put?: never;
     /**
      * Aggregate logs
-     * @description Time-bucketed log analytics. Returns one series per (calculation × breakdown group) combination, all aligned to a shared timestamp grid. Inspired by Honeycomb's query specification: calculations describe what to compute (count, p99, sum, …), breakdowns describe how to group results, and query provides a Lucene filter over log fields. At least one of app_id, service_id or sandbox_id is required.
+     * @description Time-bucketed log analytics. Returns one series per (calculation × breakdown group) combination, all aligned to a shared timestamp grid. Inspired by Honeycomb's query specification: calculations describe what to compute (count, p99, sum, …), breakdowns describe how to group results, and query filters the lines, as Search does. At least one of app_id, service_id or sandbox_id is required.
      */
     post: operations["Logs/Aggregate"];
     delete?: never;
@@ -1552,6 +1552,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/permissions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List permissions
+     * @description The permissions you may give an API key in this tenant: every one a key can hold if you are an owner or admin, the ones it holds if you are a key that can create keys, and none otherwise.
+     */
+    get: operations["APIKeys/ListPermissions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/sandboxes": {
     parameters: {
       query?: never;
@@ -1723,7 +1743,7 @@ export interface paths {
     put?: never;
     /**
      * Fork a sandbox
-     * @description Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the default) each child resumes where the source was: its files and its running processes. With `filesystem` each child boots from the source's files only. The source keeps its ID and keeps running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the first time a node forks from a given base, and its open connections drop. Runs asynchronously: returns 202 Accepted with the children `created` (their IDs are valid at once; get each to see it `active`) and the `snapshot_id` of the copy the fork made. That snapshot is billed and counted like any, is not in the snapshot list, and is deleted when its last child is. Children are in the source's app, with its shape, `http_ports`, `public_traffic`, private networking, labels and environment variables, the last copied as the sealed values they are (`labels` is a merge patch over the source's, `env_vars` is merged over its own by key); each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds` are not inherited. One request admits all of its children or none: over a limit is refused and nothing is made. If the copy cannot be made, every child is released and reads as a deleted sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to retrieve the remaining children of that fork. A retry includes each child's reported restore mode in `source.restored` once known. After the last child is deleted a matching retry returns 404 `not_found` while the capture is pending or its snapshot still holds the key. A failed capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing a free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409 `resources_pending` while the sandbox has a changed size that has not booted, and 409 `has_volumes` while it has data volumes attached: use `mode: filesystem`, which never pauses the source. A filesystem capture includes only the root disk. Each child starts without the source's attached volumes.
+     * @description Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the default) each child resumes where the source was: its files and its running processes. With `filesystem` each child boots from the source's files only. The source keeps its ID and keeps running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the first time a node forks from a given base, and its open connections drop. Runs asynchronously: returns 202 Accepted with the children `created` (their IDs are valid at once; get each to see it `active`) and the `snapshot_id` of the copy the fork made. That snapshot is billed and counted like any, is not in the snapshot list, and is deleted when its last child is. Children are in the source's app, with its shape, `http_ports`, `public_traffic`, private networking, labels, `repo` and environment variables, the last copied as the sealed values they are (`labels` is a merge patch over the source's, `env_vars` is merged over its own by key); a child of a sandbox created with `repo` has the same access to that repository while the source has it, and is not cloned again; each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds` are not inherited. One request admits all of its children or none: over a limit is refused and nothing is made. If the copy cannot be made, every child is released and reads as a deleted sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to retrieve the remaining children of that fork. A retry includes each child's reported restore mode in `source.restored` once known. After the last child is deleted a matching retry returns 404 `not_found` while the capture is pending or its snapshot still holds the key. A failed capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing a free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409 `resources_pending` while the sandbox has a changed size that has not booted, and 409 `has_volumes` while it has data volumes attached: use `mode: filesystem`, which never pauses the source. A filesystem capture includes only the root disk. Each child starts without the source's attached volumes.
      */
     post: operations["Sandboxes/Fork"];
     delete?: never;
@@ -1909,7 +1929,7 @@ export interface paths {
     };
     /**
      * List environment variables
-     * @description List all environment variables for a service. Values are returned decrypted.
+     * @description List a service's environment variables by name. Values are never returned.
      */
     get: operations["Services/ListEnvVars"];
     /**
@@ -2252,8 +2272,10 @@ export interface components {
       last_used_at?: string;
       /** @description The API key name */
       name: string;
+      /** @description The permissions the key holds. Absent for a key with a role */
+      permissions?: string[];
       /** @enum {string} */
-      role: "admin" | "member";
+      role?: "admin" | "member";
       /** @description The tenant ID that owns the API key */
       tenant_id: string;
     };
@@ -2279,8 +2301,10 @@ export interface components {
       last_used_at?: string;
       /** @description The API key name */
       name: string;
+      /** @description The permissions the key holds. Absent for a key with a role */
+      permissions?: string[];
       /** @enum {string} */
-      role: "admin" | "member";
+      role?: "admin" | "member";
       /** @description The tenant ID that owns the API key */
       tenant_id: string;
     };
@@ -4178,9 +4202,9 @@ export interface components {
        * @description What triggered this execution
        * @enum {string}
        */
-      trigger: "create" | "sync" | "restore" | "deploy" | "manual";
+      trigger: "create" | "deploy" | "manual";
     };
-    /** @description Log aggregation response. Inspired by Honeycomb's query specification: calculations (what to compute) × breakdowns (how to group), with Lucene for filtering and aligned-array series for charting. */
+    /** @description Log aggregation response. Inspired by Honeycomb's query specification: calculations (what to compute) × breakdowns (how to group), with the log query language for filtering and aligned-array series for charting. */
     LogAggResult: {
       /**
        * Format: int64
@@ -4219,7 +4243,7 @@ export interface components {
     };
     /** @description A single aggregation calculation. op=count requires no field; all others require field. */
     LogCalculation: {
-      /** @description Field to aggregate over. Resolved via the same promoted/overflow routing as Lucene filters. */
+      /** @description Field to aggregate over. A column (job, run, stream, level, message) or a JSON field of the line. */
       field?: string;
       /**
        * @description Aggregation operation. count requires no field. All others require field.
@@ -4251,10 +4275,10 @@ export interface components {
        */
       id: number;
       /**
-       * @description Log level
+       * @description Log level; empty for a sandbox line that says none
        * @enum {string}
        */
-      level: "trace" | "debug" | "info" | "warn" | "error" | "fatal";
+      level: "" | "trace" | "debug" | "info" | "warn" | "error" | "fatal";
       /** @description The log message */
       message: string;
       /** @description Public service ID. Reuse as service_id or, for a sandbox, sandbox_id on log search. An unassigned app log can report 0, which does not identify a service. */
@@ -4531,6 +4555,18 @@ export interface components {
       default: boolean;
       /** @description The payment method ID */
       id: string;
+    };
+    Permission: {
+      /** @description What holding it allows */
+      description: string;
+      /** @description The permissions a key with this one also holds */
+      implies: string[];
+      /** @description The permission's name, as POST /v1/api-keys takes it */
+      name: string;
+    };
+    PermissionList: {
+      /** @description The permissions, in the list's order */
+      data: components["schemas"]["Permission"][];
     };
     /** @description A short-lived credential for the third-party service itself. */
     ProviderToken: {
@@ -5012,6 +5048,8 @@ export interface components {
       active_revision_id?: string;
       /** @description The ID of the app the service belongs to */
       app_id: string;
+      /** @description Base image used to boot the VM. For the active OCI image, see oci_image. */
+      base_image: string;
       /** @description Command to run in release mode before starting */
       build_command?: string;
       /**
@@ -5038,8 +5076,6 @@ export interface components {
       http_ports?: number[];
       /** @description The ID of the service */
       id: string;
-      /** @description Base image used to boot the VM. For the active OCI image, see oci_image. */
-      image_id: string;
       /** @description instances for this service */
       instances?: components["schemas"]["ServiceInstance"][];
       /** @description The kernel ID used for the service */
@@ -5135,6 +5171,8 @@ export interface components {
     };
     /** @description An immutable configuration snapshot for a service. */
     ServiceRevisionResult: {
+      /** @description Base image used to boot the VM. For this revision's OCI image, see oci_image. */
+      base_image: string;
       /** @description Build command */
       build_command?: string;
       /**
@@ -5159,8 +5197,6 @@ export interface components {
       http_ports?: number[];
       /** @description The revision ID */
       id: string;
-      /** @description Base image used to boot the VM. For this revision's OCI image, see oci_image. */
-      image_id: string;
       /** @description The kernel ID */
       kernel_id: string;
       /**
@@ -8490,11 +8526,13 @@ export interface operations {
           expires_at: string;
           /** @description The API key name */
           name: string;
+          /** @description Give the key only these permissions (GET /v1/permissions), and what they imply. Not with role */
+          permissions?: string[];
           /**
-           * @description The API key role within the tenant
+           * @description The API key role within the tenant: admin when neither role nor permissions is sent
            * @enum {string}
            */
-          role: "admin" | "member";
+          role?: "admin" | "member";
         };
       };
     };
@@ -15937,7 +15975,7 @@ export interface operations {
         start?: string;
         /** @description Return logs before this time (exclusive). RFC3339. */
         end?: string;
-        /** @description Lucene filter expression over log fields. Bare terms match the log message; field:value matches user-emitted JSON fields (fields_promoted / fields) or the level/timestamp columns. */
+        /** @description A log query in the language of execd's logs, where words match anywhere in the line, field:value matches a JSON field of the line, or job, run, stream, level, message and timestamp. */
         query?: string;
         /** @description Scope to one sandbox, by ID. Instead of service_id. */
         sandbox_id?: string;
@@ -16050,7 +16088,7 @@ export interface operations {
         "application/json": {
           /** @description Scope to one app (optional) */
           app_id?: string;
-          /** @description Field names to group results by. Resolved via the same promoted/overflow routing as Lucene filters. Limited to 4 fields to cap combinatorial explosion. */
+          /** @description Field names to group results by. A column (job, run, stream, level, message) or a JSON field of the line. Limited to 4 fields to cap combinatorial explosion. */
           breakdowns?: string[];
           /** @description What to compute. Defaults to [{op:'count'}] when omitted. */
           calculations?: components["schemas"]["LogCalculation"][];
@@ -16064,7 +16102,7 @@ export interface operations {
            * @description Bucket size in seconds. Auto-computed from the window when omitted (~250 buckets). Must be ≥ 60.
            */
           granularity?: number;
-          /** @description Lucene filter expression (same syntax as Search). Bare terms match the message; field:value matches log fields. */
+          /** @description A log query, as Search takes it. */
           query?: string;
           /** @description Scope to one sandbox, by ID. Instead of service_id. */
           sandbox_id?: string;
@@ -17757,6 +17795,83 @@ export interface operations {
         };
       };
       /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "APIKeys/ListPermissions": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PermissionList"];
+        };
+      };
+      /** @description bad_input */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthorized */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: The request deadline elapsed. */
       504: {
         headers: {
           [name: string]: unknown;

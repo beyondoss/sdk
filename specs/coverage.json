@@ -79,6 +79,7 @@
     "GET /v1/api-keys/current": "api",
     "DELETE /v1/api-keys/{api_key_id}": "api",
     "GET /v1/api-keys/{api_key_id}": "api",
+    "GET /v1/permissions": "api",
     "GET /v1/apps": "api",
     "POST /v1/apps": "api",
     "DELETE /v1/apps/{app_id}": "api",
@@ -258,7 +259,7 @@
       ],
       "out": [
         "clamped data.execution_id data.fields data.id",
-        "data.level=trace|debug|info|warn|error|fatal data.message",
+        "data.level=|trace|debug|info|warn|error|fatal data.message",
         "data.service_id data.stream=|stdout|stderr data.target data.timestamp",
         "has_more next_page retention"
       ]
@@ -664,14 +665,14 @@
       ]
     },
     "GET /v1/files": {
-      "in": "query:path header:Range",
+      "in": "query:path query:etag header:Range header:If-Range",
       "out": [
         "body header:ETag header:Accept-Ranges header:Content-Length",
         "header:Content-Range"
       ]
     },
     "PUT /v1/files": {
-      "in": "query:path header:If-Match header:If-None-Match=* body",
+      "in": "query:path query:framed header:If-Match header:If-None-Match=* body",
       "out": [
         "path kind=file|directory|other size mtime mode writable etag symlink",
         "header:ETag"
@@ -682,27 +683,27 @@
       "out": ""
     },
     "GET /v1/files/stat": {
-      "in": "query:path",
+      "in": "query:path query:etag",
       "out": [
         "path kind=file|directory|other size mtime mode writable etag symlink",
         "header:ETag"
       ]
     },
     "GET /v1/files/list": {
-      "in": "query:path query:glob query:depth query:limit",
+      "in": "query:path query:glob query:depth query:limit query:ignore",
       "out": [
         "entries.path entries.kind=file|directory|other entries.size",
-        "entries.symlink truncated truncated_by=limit|scan"
+        "entries.symlink truncated truncated_by=limit|scan skipped_unreadable"
       ]
     },
     "GET /v1/files/search": {
       "in": [
         "query:path query:q query:literal query:ignore_case query:glob",
-        "query:before query:after query:limit"
+        "query:before query:after query:limit query:ignore"
       ],
       "out": [
         "matches.path matches.line matches.text matches.is_match truncated",
-        "truncated_by=limit|scan"
+        "truncated_by=limit|scan skipped_unreadable"
       ]
     },
     "GET /v1/files/archive": {
@@ -718,12 +719,6 @@
     },
     "GET /openapi.json": {
       "leftOut": "The spec itself. Used to generate the types."
-    },
-    "GET /livez": {
-      "leftOut": "Beyond's health check."
-    },
-    "GET /healthz": {
-      "leftOut": "Beyond's health check."
     }
   }
 }
