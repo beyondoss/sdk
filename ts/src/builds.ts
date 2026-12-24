@@ -260,13 +260,3 @@ export const Build: Builds = Object.freeze(
     list: (templateId, filter) => beyond.builds.list(templateId, filter),
   } satisfies Builds,
 );
-
-/**
- * The branches of a connected repository.
- *
- * @example
- * for await (const branch of beyond.repos.branches(repoId)) console.log(branch);
- */
-export interface Repos {
-  branches(repoId: string, page?: PageOptions): Paginated<string>;
-}

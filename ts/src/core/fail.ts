@@ -24,11 +24,3 @@ export function tailOf(bytes: Uint8Array): string {
   while (from > 0 && ((bytes[from] ?? 0) & 0xc0) === 0x80) from += 1;
   return new TextDecoder().decode(bytes.subarray(from));
 }
-
-/** For a part of the approved shape that this version does not have yet. */
-export function notBuilt(what: string): never {
-  throw new BeyondError(
-    "not_implemented",
-    `${what} is not built yet in this version of the SDK.`,
-  );
-}

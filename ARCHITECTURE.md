@@ -61,7 +61,7 @@ Built: the client, errors, retries, paging, `beyond.api`, sandbox create,
 connect, list, lifecycle, update, URLs, tokens and SSH certificates, fork,
 snapshots, volumes, builds and templates, limits, metrics and events, variables and
 secrets, connections, commands, jobs, terminals and logs, files, upload and
-download. `repos.branches` throws `not_implemented`: the API has no route.
+download.
 
 **One door** (`core/http.ts`). Every API request passes it. The key goes to the
 `baseUrl` host only, over HTTPS (plain HTTP for this machine only), and a

@@ -69,9 +69,5 @@ e2e("beyond reaches every collection", { sandboxes: 0 }, async () => {
     .catch((e: unknown) => assert.ok(isBeyondError(e, "not_found")));
   await beyond.logs.search({ sandboxId: "zzzzzzzzzzzz" }).page()
     .catch((e: unknown) => assert.ok(isBeyondError(e, "not_found")));
-  assert.throws(
-    () => beyond.repos.branches("any"),
-    (e) => isBeyondError(e, "not_implemented"),
-  );
   assert.ok((await beyond.api.GET("/v1/apps")).data.length > 0);
 });

@@ -1,5 +1,5 @@
 import type { ApiClient } from "./api.js";
-import type { Builds, Repos } from "./builds.js";
+import type { Builds } from "./builds.js";
 import { apiClient } from "./core/api-client.js";
 import { builds } from "./core/builds.js";
 import { connections } from "./core/connections.js";
@@ -7,7 +7,6 @@ import type { Core } from "./core/core.js";
 import { defaultApp } from "./core/default-app.js";
 import { envEvents } from "./core/env-events.js";
 import { envGroups } from "./core/env-groups.js";
-import { notBuilt } from "./core/fail.js";
 import { Http } from "./core/http.js";
 import { limits } from "./core/limits.js";
 import { NodeKeys } from "./core/node-key.js";
@@ -104,10 +103,6 @@ export class Beyond {
   readonly volumes: Volumes;
   readonly templates: Templates;
   readonly builds: Builds;
-  /** Not built: the API has no route for it yet. */
-  readonly repos: Repos = Object.freeze({
-    branches: () => notBuilt("repos.branches()"),
-  });
   readonly envGroups: EnvGroups;
   readonly envEvents: EnvEvents;
   readonly connections: Connections;
@@ -187,9 +182,6 @@ export const beyond: Beyond = Object.freeze({
   },
   get builds() {
     return client().builds;
-  },
-  get repos() {
-    return client().repos;
   },
   get envGroups() {
     return client().envGroups;

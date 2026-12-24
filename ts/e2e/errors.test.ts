@@ -83,14 +83,6 @@ e2e("an ID cannot lead a path somewhere else", none, async (t) => {
   assert.deepEqual(t.requests, []);
 });
 
-e2e("what is not built says so and sends nothing", none, async (t) => {
-  assert.throws(
-    () => t.beyond.repos.branches("any"),
-    (e) => isBeyondError(e, "not_implemented") && /not built/.test(e.message),
-  );
-  assert.deepEqual(t.requests, []);
-});
-
 e2e("printing the default client shows no key", none, async () => {
   for (const value of [shared, Sandbox]) {
     const printed = inspect(value, { depth: 10 }) + JSON.stringify(value);
