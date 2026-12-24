@@ -1,0 +1,72 @@
+// Turns an error answer of the API into a BeyondError.
+import { BeyondError, type ErrorCode } from "../errors.js";
+import { failWith } from "./fail.js";
+import { hints } from "./hints.js";
+import { count, record, text } from "./json.js";
+
+function isCode(value: string): value is ErrorCode {
+  return Object.hasOwn(hints, value);
+}
+
+function codeForStatus(status: number): ErrorCode {
+  switch (status) {
+    case 401:
+      return "unauthenticated";
+    case 403:
+      return "forbidden";
+    case 404:
+      return "not_found";
+    case 429:
+      return "rate";
+    case 503:
+      return "unavailable";
+    case 504:
+      return "timeout";
+    default:
+      return status >= 500 ? "internal" : "protocol";
+  }
+}
+
+export function apiError(status: number, body: unknown): BeyondError {
+  const outer = record(body);
+  const fields = outer["error"] === undefined ? outer : record(outer["error"]);
+  const apiCode = text(fields["code"]);
+  const message = text(fields["message"]) ?? `The API answered ${status}.`;
+  const details = record(fields["cause"]);
+  const options = { status, cause: fields["cause"] };
+
+  if (apiCode === undefined) {
+    return new BeyondError(codeForStatus(status), message, options);
+  }
+  if (!isCode(apiCode)) {
+    return failWith("unknown", message, { apiCode }, options);
+  }
+  switch (apiCode) {
+    case "plan_limit":
+      return failWith(apiCode, message, {
+        limit: text(fields["limit"]),
+        max: count(fields["max"]),
+        used: count(fields["used"]),
+      }, options);
+    case "generation_conflict": {
+      const next = text(details["next_generation"]);
+      return failWith(apiCode, message, {
+        key: text(details["key"]) ?? "",
+        nextGeneration: next === undefined ? undefined : BigInt(next),
+      }, options);
+    }
+    case "snapshot_in_use":
+      return failWith(apiCode, message, {
+        sandboxes: count(details["sandboxes"]) ?? 0,
+      }, options);
+    case "snapshot_tagged":
+      // The API sends how many; `snapshot.delete()` adds the names.
+      return failWith(apiCode, message, { tags: [] }, options);
+    case "build_in_progress":
+      return failWith(apiCode, message, {
+        builds: count(details["builds"]) ?? 0,
+      }, options);
+    default:
+      return new BeyondError(apiCode, message, options);
+  }
+}

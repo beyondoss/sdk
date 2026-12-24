@@ -1,0 +1,246 @@
+// The one door to the API: the key, the host, redirects, timeouts and retries.
+import type { ClientOptions } from "../client.js";
+import { BeyondError } from "../errors.js";
+import { apiError } from "./api-error.js";
+import { sleep } from "./time.js";
+
+export interface HttpRequest {
+  readonly method: string;
+  readonly path: string;
+  readonly query?: URLSearchParams | undefined;
+  readonly headers?: Readonly<Record<string, string>> | undefined;
+  /** Already serialised, so that a retry sends the same bytes. */
+  readonly body?: string | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+/** One attempt that failed, with what the retry rule needs to know. */
+interface Failure {
+  readonly error: BeyondError;
+  readonly retryAfterMs: number | undefined;
+}
+
+type Attempt = { readonly body: unknown } | Failure;
+
+const DEFAULT_BASE_URL = "https://api.beyond.dev";
+/** How long the API holds a `wait=` request. */
+const HOLD_MS = 25_000;
+/** A longer `Retry-After` is the caller's to wait out. */
+const LONGEST_RETRY_WAIT_MS = 60_000;
+
+/** The API refused these before doing anything, so any request can be resent. */
+const refusals: ReadonlySet<string> = new Set([
+  "rate",
+  "create_rate",
+  "snapshot_rate",
+  "overloaded",
+  "node_unavailable",
+]);
+
+/** Whether sending the request twice does no more than sending it once. */
+function safeToRepeat(request: HttpRequest, keyed: boolean): boolean {
+  if (request.method !== "POST") return request.method !== "PATCH";
+  if (keyed) {
+    return /^\/v1\/(sandboxes|snapshots|sandboxes\/[^/]+\/(fork|restart))$/
+      .test(request.path);
+  }
+  return /\/(exec-token|preview-token|ssh-cert)$/.test(request.path)
+    || /^\/v1\/flags\/[^/]+\/increase$/.test(request.path);
+}
+
+function isLoopback(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "[::1]"
+    || /^127(\.\d{1,3}){3}$/.test(hostname);
+}
+
+/** Whether a secret may be sent to this address: HTTPS, or this machine. */
+export function isTrustedScheme(url: URL): boolean {
+  return url.protocol === "https:"
+    || (url.protocol === "http:" && isLoopback(url.hostname));
+}
+
+function parseBase(baseUrl: string): URL {
+  if (!URL.canParse(baseUrl)) {
+    throw new BeyondError("bad_input", "baseUrl is not a URL.");
+  }
+  const url = new URL(baseUrl);
+  if (!isTrustedScheme(url)) {
+    throw new BeyondError(
+      "bad_input",
+      "baseUrl must use https. Plain http is only for localhost.",
+    );
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    throw new BeyondError(
+      "bad_input",
+      "baseUrl must be a scheme, a host and a path only.",
+    );
+  }
+  return url;
+}
+
+/** A value that can go in a header. The message never repeats it. */
+function headerValue(name: string, value: string): string {
+  if (!/^[\x21-\x7e]+$/.test(value)) {
+    throw new BeyondError(
+      "bad_input",
+      `${name} has spaces, line breaks or other characters it cannot have.`,
+    );
+  }
+  return value;
+}
+
+function retryAfter(headers: Headers): number | undefined {
+  const value = headers.get("retry-after");
+  if (value === null) return undefined;
+  const seconds = Number(value);
+  const ms = Number.isFinite(seconds)
+    ? seconds * 1000
+    : Date.parse(value) - Date.now();
+  return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
+}
+
+export class Http {
+  readonly #apiKey: string;
+  readonly #base: URL;
+  readonly #tenantId: string | undefined;
+  readonly #maxRetries: number;
+  readonly #requestTimeoutMs: number;
+  readonly #fetch: typeof fetch;
+  readonly #onRequest: ClientOptions["onRequest"];
+  readonly #onResponse: ClientOptions["onResponse"];
+
+  constructor(options: ClientOptions, apiKey: string) {
+    this.#apiKey = headerValue("apiKey", apiKey);
+    this.#base = parseBase(options.baseUrl ?? DEFAULT_BASE_URL);
+    this.#tenantId = options.tenantId === undefined
+      ? undefined
+      : headerValue("tenantId", options.tenantId);
+    this.#maxRetries = options.maxRetries ?? 2;
+    this.#requestTimeoutMs = options.requestTimeoutMs ?? 60_000;
+    this.#fetch = options.fetch ?? globalThis.fetch;
+    this.#onRequest = options.onRequest;
+    this.#onResponse = options.onResponse;
+  }
+
+  /** The parsed body of a 2xx answer, or a thrown BeyondError. */
+  async send(request: HttpRequest): Promise<unknown> {
+    const url = this.#url(request);
+    const headers = new Headers(request.headers);
+    headers.set("x-api-key", this.#apiKey);
+    if (this.#tenantId !== undefined) {
+      headers.set("x-tenant-id", this.#tenantId);
+    }
+    if (request.body !== undefined) {
+      headers.set("content-type", "application/json");
+    }
+    const keyed = headers.has("idempotency-key");
+    const safe = safeToRepeat(request, keyed);
+    /** An earlier attempt may have reached the API. */
+    let unanswered = false;
+
+    for (let attempt = 0;; attempt++) {
+      const result = await this.#attempt(url, headers, request);
+      if (!("error" in result)) return result.body;
+      const { error, retryAfterMs } = result;
+      const status = error.status;
+      const refused = refusals.has(error.code) && status !== undefined;
+      const lost = status === undefined || status === 429
+        || (status >= 500 && status !== 501);
+      // A keyed request whose first attempt is still being carried out.
+      const pending = unanswered && keyed && error.code === "conflict";
+      const retry = attempt < this.#maxRetries
+        && (refused || (safe && (lost || pending)))
+        && (retryAfterMs ?? 0) <= LONGEST_RETRY_WAIT_MS;
+      if (!retry) throw error;
+      unanswered ||= !refused;
+      await sleep(
+        retryAfterMs ?? 250 * 2 ** attempt * (1 + Math.random()),
+        request.signal,
+      );
+    }
+  }
+
+  #url(request: HttpRequest): URL {
+    const base = this.#base.href.replace(/\/$/, "");
+    const url = new URL(base + request.path);
+    if (!request.path.startsWith("/") || url.origin !== this.#base.origin) {
+      throw new BeyondError("bad_input", "That path leaves the API's host.");
+    }
+    if (request.query !== undefined) url.search = request.query.toString();
+    return url;
+  }
+
+  async #attempt(
+    url: URL,
+    headers: Headers,
+    request: HttpRequest,
+  ): Promise<Attempt> {
+    const { method, signal } = request;
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(
+      this.#requestTimeoutMs + (url.searchParams.has("wait") ? HOLD_MS : 0),
+    );
+    this.#onRequest?.({ method, url: url.href });
+    let response: Response;
+    let body: string;
+    try {
+      response = await this.#fetch(url, {
+        method,
+        headers,
+        body: request.body ?? null,
+        redirect: "manual",
+        signal: signal === undefined
+          ? timeout
+          : AbortSignal.any([signal, timeout]),
+      });
+      body = await response.text();
+    } catch (cause) {
+      signal?.throwIfAborted();
+      const error = timeout.aborted
+        ? new BeyondError(
+          "timeout",
+          `No answer to ${method} ${url.pathname}.`,
+          {
+            cause,
+          },
+        )
+        : new BeyondError(
+          "transport",
+          `The connection failed during ${method} ${url.pathname}.`,
+          { cause },
+        );
+      return { error, retryAfterMs: undefined };
+    }
+    const { status } = response;
+    this.#onResponse?.({ method, url: url.href, status });
+    if (
+      response.type === "opaqueredirect" || (status >= 300 && status < 400)
+    ) {
+      // Following it could hand the API key to another host.
+      throw new BeyondError(
+        "protocol",
+        `${method} ${url.pathname} was answered with a redirect, which is refused.`,
+        { status },
+      );
+    }
+    let parsed: unknown;
+    try {
+      parsed = body === "" ? undefined : JSON.parse(body);
+    } catch (cause) {
+      if (response.ok) {
+        throw new BeyondError(
+          "protocol",
+          `${method} ${url.pathname} was answered with something that is not JSON.`,
+          { status, cause },
+        );
+      }
+      parsed = undefined;
+    }
+    if (response.ok) return { body: parsed };
+    return {
+      error: apiError(status, parsed),
+      retryAfterMs: retryAfter(response.headers),
+    };
+  }
+}

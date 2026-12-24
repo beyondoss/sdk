@@ -1,4 +1,5 @@
 import type { BuildErrorCode } from "./builds.js";
+import { hints, retryableCodes } from "./core/hints.js";
 import type { ExecResult } from "./exec.js";
 import type { LifecycleOperation } from "./sandbox.js";
 
@@ -222,7 +223,7 @@ export type ErrorCode = keyof ErrorDetails;
  *   else throw error;
  * }
  */
-export declare class BeyondError extends Error {
+export class BeyondError extends Error {
   readonly code: ErrorCode;
   /** What to do next. */
   readonly hint: string;
@@ -230,6 +231,22 @@ export declare class BeyondError extends Error {
   readonly retryable: boolean;
   /** The HTTP status, when an answer caused it. */
   readonly status: number | undefined;
+
+  constructor(
+    code: ErrorCode,
+    message: string,
+    options: { status?: number | undefined; cause?: unknown } = {},
+  ) {
+    super(
+      message,
+      options.cause === undefined ? undefined : { cause: options.cause },
+    );
+    this.name = "BeyondError";
+    this.code = code;
+    this.hint = hints[code];
+    this.retryable = retryableCodes.has(code);
+    this.status = options.status;
+  }
 }
 
 /**
@@ -255,8 +272,12 @@ export type AnyBeyondError = { [C in ErrorCode]: ErrorOf<C> }[ErrorCode];
  * @example
  * if (isBeyondError(error)) console.error(error.code, error.hint);
  */
-export declare function isBeyondError(error: unknown): error is AnyBeyondError;
-export declare function isBeyondError<C extends ErrorCode>(
+export function isBeyondError(error: unknown): error is AnyBeyondError;
+export function isBeyondError<C extends ErrorCode>(
   error: unknown,
   code: C,
 ): error is ErrorOf<C>;
+export function isBeyondError(error: unknown, code?: ErrorCode): boolean {
+  return error instanceof BeyondError
+    && (code === undefined || error.code === code);
+}
