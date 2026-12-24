@@ -415,9 +415,10 @@ export interface Sandbox {
    * link standing where it lands is replaced, not written through.
    *
    * A folder's contents go into the folder `local`. The sandbox decides what
-   * arrives, so give what untrusted code made a folder of its own. Entries and
-   * links that would lead out of it are refused. A copy that fails throws; what
-   * had arrived by then stays.
+   * arrives, so give what untrusted code made a folder of its own. An entry that
+   * would land outside it is refused. A link that leads out of it is left out,
+   * the rest arrives, and the result lists it in `skippedLinks`. A copy that
+   * fails throws; what had arrived by then stays.
    *
    * A missing `remotePath` throws `not_found` and makes nothing here.
    */

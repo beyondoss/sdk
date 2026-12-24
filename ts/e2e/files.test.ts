@@ -511,6 +511,8 @@ e2e("a download of one file makes that file, and only it", async (t) => {
       dirs: 0,
       links: 0,
       bytes: script.length,
+      skippedLinks: [],
+      skippedLinkCount: 0,
     });
     const made = await lstat(path);
     assert.ok(made.isFile(), path);
@@ -557,30 +559,42 @@ e2e("an upload of one file puts that file in the folder", async (t) => {
 });
 
 e2e(
-  "a download refuses a link that leads out of its folder, and keeps one inside",
+  "a download leaves out and lists links that lead out, and keeps the rest",
   async (t) => {
     const sandbox = await t.sandbox();
+    // A project with a virtual environment, and links that try to get out.
     await inside(
       sandbox,
-      "mkdir -p /tmp/links/d && echo x > /tmp/links/f"
-        + " && ln -s ../f /tmp/links/d/up",
+      "mkdir -p /tmp/links/d /tmp/links/.venv/bin && cd /tmp/links"
+        + " && echo x > f && ln -s ../f d/up"
+        + " && ln -s /usr/bin/python3 .venv/bin/python"
+        + " && ln -s ../outside one && ln -s d/../../outside two"
+        + " && ln -s . self && ln -s self/.. three",
     );
-    const to = await local(t);
-    await sandbox.download("/tmp/links", to);
+    const base = await local(t);
+    await writeFile(join(base, "outside"), "mine");
+    const to = join(base, "to");
+    const got = await sandbox.download("/tmp/links", to);
+    assert.deepEqual(
+      got.skippedLinks.toSorted((a, b) => a.path < b.path ? -1 : 1),
+      [
+        { path: ".venv/bin/python", target: "/usr/bin/python3" },
+        { path: "one", target: "../outside" },
+        { path: "three", target: "self/.." },
+        { path: "two", target: "d/../../outside" },
+      ],
+    );
+    assert.equal(got.skippedLinkCount, 4);
+    assert.deepEqual((await readdir(to)).toSorted(), [
+      ".venv",
+      "d",
+      "f",
+      "self",
+    ]);
+    assert.deepEqual(await readdir(join(to, ".venv/bin")), []);
     assert.equal(await readlink(join(to, "d/up")), "../f");
     assert.equal(await readFile(join(to, "d/up"), "utf8"), "x\n");
-    for (const target of ["/etc/passwd", "../outside", "d/../../outside"]) {
-      await inside(sandbox, `ln -sfn ${target} /tmp/links/leads`);
-      const into = await local(t);
-      await assert.rejects(sandbox.download("/tmp/links", into), (e) => {
-        assert.ok(isBeyondError(e, "protocol"), String(e));
-        assert.match(e.message, /unsafe archive member/);
-        assert.ok(e.message.includes("leads"), e.message);
-        assert.ok(e.message.includes(target), e.message);
-        return true;
-      });
-      await assert.rejects(lstat(join(into, "leads")), { code: "ENOENT" });
-    }
+    assert.equal(await readFile(join(base, "outside"), "utf8"), "mine");
   },
 );
 

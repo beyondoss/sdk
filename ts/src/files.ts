@@ -1,6 +1,6 @@
 import type { CallOptions } from "./common.js";
 
-export type { Transfer } from "@beyond.dev/execd";
+export type { SkippedLink, Transfer } from "@beyond.dev/execd";
 
 /**
  * What a path is. `symlink` is the target when the path is a link.

@@ -574,7 +574,14 @@ async function downloadFile(
     await rm(staged, { force: true }).catch(() => {});
     throw localFailure(target, error);
   }
-  return { files: 1, dirs: 0, links: 0, bytes };
+  return {
+    files: 1,
+    dirs: 0,
+    links: 0,
+    bytes,
+    skippedLinks: [],
+    skippedLinkCount: 0,
+  };
 }
 
 export async function download(

@@ -110,9 +110,9 @@ await files.delete("/workspace/site", { recursive: true });
 ```
 
 A downloaded file arrives whole or not at all. A downloaded folder holds whatever
-the sandbox put there, so give untrusted output a folder of its own. Links that
-lead out of that folder are refused, and the download throws. A Python virtual
-environment has such links: leave it out.
+the sandbox put there, so give untrusted output a folder of its own. A link that
+leads out of that folder is left out, and `skippedLinks` in the result lists it.
+A Python virtual environment has such links: make it again on your side.
 
 For a file too big for memory, stream it. To avoid overwriting someone else's
 change, say which version you read:

@@ -272,8 +272,8 @@ again ends the same way: a `delete`, and a write of text or bytes with no guard.
 **Copies.** `download` asks `stat` first. A file is `readStream` into a new
 file beside its place, renamed over it when whole, so a cut copy leaves nothing,
 a link standing there is replaced and the sandbox names nothing on this machine.
-A folder is the engine's archive copy, which refuses members and link targets
-that would leave the folder. `upload` of a string that is a file sends a list of
+A folder is the engine's archive copy, which refuses members that would land
+outside the folder, and leaves out and reports links that lead out of it. `upload` of a string that is a file sends a list of
 one.
 
 **Errors** (`core/engine-errors.ts`). The one place an engine error becomes a

@@ -6,13 +6,14 @@ import {
   cut,
   e2e,
   eventually,
+  field,
   recording,
   type Sent,
   type TestContext,
 } from "./kit/index.ts";
 
 const isLogs = (sent: Sent) =>
-  sent.method === "GET" && sent.url.pathname.endsWith("/v1/logs");
+  sent.method === "POST" && sent.url.pathname.endsWith("/v1/logs");
 
 async function all(entries: AsyncIterable<LogEntry>): Promise<LogEntry[]> {
   const got: LogEntry[] = [];
@@ -190,10 +191,8 @@ e2e(
     await ran(sandbox, "echo after");
     const more = sandbox.logs({ cursor });
     assert.deepEqual(lines(await all(more)), ["after"]);
-    assert.equal(
-      traffic.sent.filter(isLogs).at(-1)?.url.searchParams.get("cursor"),
-      cursor,
-    );
+    const sent = traffic.sent.filter(isLogs).at(-1);
+    assert.equal(field(JSON.parse(sent?.body ?? "{}"), "cursor"), cursor);
     // An empty page leaves a cursor to go on from.
     const empty = sandbox.logs({ cursor: more.cursor ?? "" });
     assert.deepEqual(await all(empty), []);
