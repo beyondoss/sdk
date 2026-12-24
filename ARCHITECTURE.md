@@ -71,8 +71,7 @@ checked: it is typed by the spec alone.
 
 **Unknown options** (`core/options.ts`). Every method that takes options refuses
 a key it does not know before sending anything. Each list of keys is a record of
-the option type, so it fails to compile when the two differ. `sandbox.env` and
-`beyond.envGroups` do not check yet.
+the option type, so it fails to compile when the two differ.
 
 **Retries** (2 by default, honoring `Retry-After` up to 60 s):
 

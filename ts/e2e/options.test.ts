@@ -107,6 +107,50 @@ const client: readonly (readonly [
     "kind",
     (b) => call(b.envEvents, "list", { groupId: "g" }, { kind: "set" }),
   ],
+  [
+    "envGroups.list",
+    "x",
+    (b) => call(b.envGroups, "list", missing, { x: 1 }),
+  ],
+  [
+    "envGroups.get",
+    "x",
+    (b) => call(b.envGroups, "get", missing, "g", { x: 1 }),
+  ],
+  [
+    "envGroups.replace",
+    "x",
+    (b) => call(b.envGroups, "replace", missing, "g", {}, { x: 1 }),
+  ],
+  [
+    "envGroups.update",
+    "x",
+    (b) => call(b.envGroups, "update", missing, "g", {}, { x: 1 }),
+  ],
+  [
+    "envGroups.set",
+    "x",
+    (b) =>
+      call(
+        b.envGroups,
+        "set",
+        missing,
+        "g",
+        "A",
+        { value: "1", secret: false },
+        { x: 1 },
+      ),
+  ],
+  [
+    "envGroups.unset",
+    "x",
+    (b) => call(b.envGroups, "unset", missing, "g", "A", { x: 1 }),
+  ],
+  [
+    "envGroups.delete",
+    "x",
+    (b) => call(b.envGroups, "delete", missing, "g", { x: 1 }),
+  ],
 ];
 
 for (const [what, names, work] of client) {
@@ -125,6 +169,7 @@ e2e("a sandbox refuses options it does not know", async (t) => {
   const s = await t.sandbox();
   const at = new Date();
   const range = { start: at, end: at };
+  const plain = { value: "1", secret: false };
   const calls: readonly (readonly [string, () => unknown])[] = [
     ["force", () => call(s, "refresh", { force: true })],
     ["timeout", () => call(s, "pause", { timeout: 1 })],
@@ -149,6 +194,10 @@ e2e("a sandbox refuses options it does not know", async (t) => {
     ],
     ["metric", () => call(s, "metrics", { ...range, metric: "x" })],
     ["type", () => call(s, "events", { ...range, type: "x" })],
+    ["x", () => call(s.env, "list", { x: 1 })],
+    ["secret", () => call(s.env, "set", "A", plain, { secret: false })],
+    ["replace", () => call(s.env, "setAll", {}, { replace: true })],
+    ["x", () => call(s.env, "delete", "A", { x: 1 })],
   ];
   for (const [names, work] of calls) await refused(t, names, work);
 });

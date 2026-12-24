@@ -12,7 +12,7 @@ import {
 } from "./env-seal.js";
 import { listEnv } from "./env.js";
 import { failWith } from "./fail.js";
-import { defined } from "./json.js";
+import { defined, own } from "./json.js";
 import { checkOptions, type Keys, waitingKeys } from "./options.js";
 import { OwnedSandboxHandle } from "./sandbox-handle.js";
 import { type Keyed, type Known, sendKeyed, withDeadline } from "./wait.js";
@@ -108,9 +108,9 @@ export async function forkSandbox(
       const source = await listEnv(core, sandboxId, signal);
       await refuseSecretRefs(core, plan, {
         appId,
-        secretNamed: (name) => source.vars[name]?.secret === true,
+        secretNamed: (name) => own(source.vars, name)?.secret === true,
       }, signal);
-      generationOf = (name) => (source.vars[name]?.generation ?? 0n) + 1n;
+      generationOf = (name) => (own(source.vars, name)?.generation ?? 0n) + 1n;
     }
     const made = await withCurrentKey(core, async () => {
       const envVars = plan === undefined

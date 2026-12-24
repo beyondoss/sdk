@@ -10,11 +10,12 @@ import type {
 import { isBeyondError } from "../errors.js";
 import { fillPath } from "./api-client.js";
 import type { Core } from "./core.js";
-import { varsOf, warningsOf } from "./env-meta.js";
+import { envList } from "./env-meta.js";
 import { checkName, type Plan, planVars } from "./env-rules.js";
 import { refuseSecretRefs, sealPlan, withCurrentKey } from "./env-seal.js";
 import { failWith } from "./fail.js";
-import { encodeJson, own, record } from "./json.js";
+import { encodeJson, own } from "./json.js";
+import { callKeys, checkOptions } from "./options.js";
 
 /** The sandbox the variables belong to. */
 export interface EnvOwner {
@@ -28,7 +29,7 @@ export async function listEnv(
   sandboxId: string,
   signal: AbortSignal | undefined,
 ): Promise<EnvList> {
-  const wire = record(
+  const { vars, warnings = [] } = envList(
     await core.http.send({
       method: "GET",
       path: fillPath("/v1/sandboxes/{sandbox_id}/env", {
@@ -38,10 +39,7 @@ export async function listEnv(
       exact: true,
     }),
   );
-  return {
-    vars: varsOf(wire["vars"]),
-    warnings: warningsOf(wire["warnings"]),
-  };
+  return { vars, warnings };
 }
 
 /**
@@ -50,8 +48,7 @@ export async function listEnv(
  * a new name, or a setting, is read at the next start.
  */
 function changeOf(plan: Plan, before: EnvList, answer: unknown): EnvChange {
-  const wire = record(answer);
-  const after = varsOf(wire["vars"]);
+  const { vars: after, warnings = [] } = envList(answer);
   const live = (name: string) => {
     const old = own(before.vars, name);
     return old?.secret === true && !old.revoked
@@ -61,7 +58,7 @@ function changeOf(plan: Plan, before: EnvList, answer: unknown): EnvChange {
   return {
     appliesNow: names.filter(live),
     appliesAtRestart: names.filter((name) => !live(name)),
-    warnings: warningsOf(wire["warnings"]),
+    warnings,
   };
 }
 
@@ -134,16 +131,28 @@ async function write(
 
 export function sandboxEnv(core: Core, owner: EnvOwner): SandboxEnv {
   return Object.freeze({
-    list: (options: CallOptions = {}) =>
-      listEnv(core, owner.id, options.signal),
+    list: async (options: CallOptions = {}) => {
+      checkOptions("env.list()", options, callKeys);
+      return await listEnv(core, owner.id, options.signal);
+    },
     set: async (name: string, variable: EnvVar, options: CallOptions = {}) => {
+      checkOptions("env.set()", options, callKeys);
       checkName(name);
       const plan = planVars(Object.fromEntries([[name, variable]]));
       return await write(core, owner, plan, name, options.signal);
     },
-    setAll: async (vars: EnvVars, options: CallOptions = {}) =>
-      await write(core, owner, planVars(vars), undefined, options.signal),
+    setAll: async (vars: EnvVars, options: CallOptions = {}) => {
+      checkOptions("env.setAll()", options, callKeys);
+      return await write(
+        core,
+        owner,
+        planVars(vars),
+        undefined,
+        options.signal,
+      );
+    },
     delete: async (name: string, options: CallOptions = {}) => {
+      checkOptions("env.delete()", options, callKeys);
       checkName(name);
       await core.api.DELETE("/v1/sandboxes/{sandbox_id}/env/{key}", {
         params: { path: { sandbox_id: owner.id, key: name } },

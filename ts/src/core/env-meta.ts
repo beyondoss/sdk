@@ -1,71 +1,107 @@
 // Reads what the API shows of stored variables: never a value.
-import type { EnvEntry, EnvWarning } from "../env.js";
+import type {
+  EnvEntry,
+  EnvGroup,
+  EnvGroupSummary,
+  EnvWarning,
+} from "../env.js";
 import { BeyondError } from "../errors.js";
-import { defined, oneOf, record, text } from "./json.js";
-
-function unreadable(): BeyondError {
-  return new BeyondError(
-    "protocol",
-    "The API's answer about variables is not in the expected shape.",
-  );
-}
+import type * as api from "../generated/names.js";
+import type { components } from "../generated/platform.js";
+import {
+  bool,
+  type Check,
+  list,
+  map,
+  object,
+  optional,
+  str,
+  time,
+} from "./answer.js";
+import { defined, oneOf } from "./json.js";
 
 /** A number, or the digits `parseExact` keeps for a long one. */
-function generationOf(value: unknown): bigint {
-  if (typeof value === "string" && /^\d+$/.test(value)) return BigInt(value);
-  if (typeof value === "number" && Number.isSafeInteger(value)) {
-    return BigInt(value);
-  }
-  throw unreadable();
-}
+const generation: Check<bigint> = (value, at) => {
+  if (
+    (typeof value === "string" && /^\d+$/.test(value))
+    || (typeof value === "number" && Number.isSafeInteger(value))
+  ) return BigInt(value);
+  throw new BeyondError(
+    "protocol",
+    `The API's answer is not as expected: ${
+      at ?? "a generation"
+    } should be a whole number.`,
+  );
+};
 
-function strings(value: unknown): readonly string[] {
-  return Array.isArray(value)
-    ? value.filter((item: unknown) => typeof item === "string")
-    : [];
-}
+type Group = api.GetEnvGroupResponse;
+type Meta = Omit<Group["vars"][string], "generation"> & { generation: bigint };
 
-function entryOf(wire: unknown): EnvEntry {
-  const meta = record(wire);
-  const secret = meta["secret"];
-  if (typeof secret !== "boolean") throw unreadable();
-  const updatedAt = text(meta["updated_at"]);
+const meta = object<Meta>({
+  allowed_hosts: optional(list(str)),
+  from: optional(str),
+  generation,
+  in_url: optional(bool),
+  refs: optional(list(str)),
+  revoked: optional(bool),
+  secret: bool,
+  updated_at: optional(time),
+});
+
+const entry: Check<EnvEntry> = (value, at) => {
+  const wire = meta(value, at);
   const stored = defined({
-    generation: generationOf(meta["generation"]),
-    updatedAt: updatedAt === undefined ? undefined : new Date(updatedAt),
-    revoked: meta["revoked"] === true,
-    from: text(meta["from"]),
-    refs: strings(meta["refs"]),
+    generation: wire.generation,
+    updatedAt: wire.updated_at === undefined
+      ? undefined
+      : new Date(wire.updated_at),
+    revoked: wire.revoked ?? false,
+    from: wire.from,
+    refs: wire.refs ?? [],
   });
-  return secret
+  return wire.secret
     ? {
       ...stored,
-      secret,
-      allowedHosts: strings(meta["allowed_hosts"]),
-      inUrl: meta["in_url"] === true,
+      secret: true,
+      allowedHosts: wire.allowed_hosts ?? [],
+      inUrl: wire.in_url ?? false,
     }
-    : { ...stored, secret };
-}
+    : { ...stored, secret: false };
+};
 
-export function varsOf(wire: unknown): Readonly<Record<string, EnvEntry>> {
-  if (typeof wire !== "object" || wire === null) throw unreadable();
-  return Object.fromEntries(
-    Object.entries(record(wire)).map(([name, meta]) => [name, entryOf(meta)]),
-  );
-}
+type Warning = NonNullable<
+  components["schemas"]["EnvVarsResult"]["warnings"]
+>[number];
 
-export function warningsOf(wire: unknown): readonly EnvWarning[] {
-  if (!Array.isArray(wire)) return [];
-  return wire.map((item: unknown): EnvWarning => {
-    const warning = record(item);
-    const apiCode = text(warning["code"]) ?? "";
-    const code = oneOf(["in_url_enabled", "allowed_hosts_widened"], apiCode);
-    const about = {
-      key: text(warning["key"]) ?? "",
-      message: text(warning["message"]) ?? "",
-    };
-    return code === "unknown"
-      ? { code, apiCode, ...about }
-      : { code, ...about };
-  });
-}
+const wireWarning = object<Warning>({ code: str, key: str, message: str });
+
+const warning: Check<EnvWarning> = (value, at) => {
+  const { code: apiCode, key, message } = wireWarning(value, at);
+  const code = oneOf(["in_url_enabled", "allowed_hosts_widened"], apiCode);
+  return code === "unknown"
+    ? { code, apiCode, key, message }
+    : { code, key, message };
+};
+
+/** A sandbox's variables, or the answer to a change of them. */
+export const envList = object<
+  { vars: Record<string, EnvEntry>; warnings?: EnvWarning[] }
+>({ vars: map(entry), warnings: optional(list(warning)) });
+
+const summary = object<Omit<Group, "vars">>({
+  id: str,
+  app_id: str,
+  name: str,
+});
+
+export const groupSummary: Check<EnvGroupSummary> = (value, at) => {
+  const { id, app_id, name } = summary(value, at);
+  return { id, appId: app_id, name };
+};
+
+const groupVars = object<Pick<EnvGroup, "vars">>({ vars: map(entry) });
+
+export const group: Check<EnvGroup> = (value, at) => ({
+  ...groupSummary(value, at),
+  ...groupVars(value, at),
+});
