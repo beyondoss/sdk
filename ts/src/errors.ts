@@ -43,7 +43,6 @@ type PlainCode =
   | "outbound_unsupported"
   | "outbound_not_applied"
   // Snapshots and templates
-  | "has_volumes"
   | "resources_pending"
   | "snapshot_not_ready"
   | "snapshot_failed"

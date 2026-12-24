@@ -79,7 +79,6 @@ export const hints: Readonly<Record<ErrorCode, string>> = {
   outbound_needs_isolated: "Create the sandbox with privateNetworking: false.",
   outbound_unsupported: other,
   outbound_not_applied: other,
-  has_volumes: "Use mode: 'filesystem'.",
   resources_pending:
     "Restart the sandbox to apply its new size, or use mode: 'filesystem'.",
   snapshot_not_ready: "Wait until the snapshot is ready.",

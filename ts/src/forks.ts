@@ -7,8 +7,8 @@ import type { OwnedSandbox } from "./sandbox.js";
  *
  * `memory` (default): each child carries on where the source is, programs and
  * all, at the same size. The source pauses a few seconds and its open
- * connections drop. `filesystem`: files only, children boot, size can change,
- * data volumes are not copied.
+ * connections drop. `filesystem`: files only, children boot, size can change.
+ * Both give each child its own copy of the data volumes.
  *
  * Aborting `signal` deletes the children the call made (`sandbox.fork`).
  *

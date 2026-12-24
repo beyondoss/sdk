@@ -23,7 +23,7 @@ export interface Startup {
  * Options of `sandbox.snapshot()`.
  *
  * `memory` (default) keeps running programs; `filesystem` keeps files only.
- * A memory snapshot is refused with attached data volumes (`has_volumes`) or a
+ * Both include the sandbox's data volumes. A memory snapshot is refused with a
  * size change not yet booted (`resources_pending`). A paused sandbox throws
  * `paused`. `tags` and `note` need a `template`; `latest` is not a tag.
  *
