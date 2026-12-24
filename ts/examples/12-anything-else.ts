@@ -6,8 +6,8 @@ const { data: apps } = await beyond.api.GET("/v1/apps");
 for (const app of apps) console.log(app.id, app.name);
 
 try {
-  await beyond.api.GET("/v1/apps/{app_id}", {
-    params: { path: { app_id: "0123456789abc" } },
+  await beyond.api.GET("/v1/snapshots/{snapshot_id}", {
+    params: { path: { snapshot_id: "0123456789abc" } },
   });
 } catch (error) {
   // The same errors as everywhere else.
