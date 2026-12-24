@@ -27,6 +27,7 @@ const eventsKeys: Keys<StatusEventsOptions> = {
   ...pageKeys,
   start: true,
   end: true,
+  includePrevious: true,
 };
 
 // A record, so that a new name in the type fails to compile until it is here.
@@ -113,7 +114,7 @@ export function sandboxEvents(
   options: StatusEventsOptions,
 ): Paginated<StatusEvent> {
   checkOptions("events()", options, eventsKeys);
-  const { start, end } = options;
+  const { start, end, includePrevious } = options;
   checkDate("start", start);
   checkDate("end", end);
   return paginated<StatusEvent>(
@@ -125,6 +126,7 @@ export function sandboxEvents(
             sandbox_id: sandboxId,
             start: start.toISOString(),
             end: end.toISOString(),
+            include_previous: includePrevious,
             after,
             limit,
           }),

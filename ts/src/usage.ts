@@ -83,7 +83,10 @@ export interface Metrics {
  */
 export interface StatusEventsOptions extends PageOptions {
   start: Date;
+  /** Not included itself. */
   end: Date;
+  /** Also list the last change before `start`, which says the state the sandbox was in then. */
+  includePrevious?: boolean;
 }
 
 /**
@@ -98,6 +101,7 @@ export interface StatusEvent {
   /** The machine that reported it. */
   readonly instanceId: string;
   readonly at: Date;
+  /** `pause()` is listed as `sleep` and `resume()` as `wake`, like a sleep and a wake that happen by themselves. */
   readonly type:
     | "create"
     | "delete"

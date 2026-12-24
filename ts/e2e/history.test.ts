@@ -1,4 +1,8 @@
-import { isBeyondError } from "@beyond.dev/sdk";
+import {
+  isBeyondError,
+  type StatusEvent,
+  type StatusEventsOptions,
+} from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { e2e, eventually, output, ready } from "./kit/index.ts";
 import { made, OTHER, secret } from "./kit/variables.ts";
@@ -10,6 +14,14 @@ const around = () => ({
   end: new Date(Date.now() + 60_000),
 });
 
+const ids = (events: readonly StatusEvent[]) => events.map((e) => e.id);
+
+async function every<T>(list: AsyncIterable<T>): Promise<T[]> {
+  const found: T[] = [];
+  for await (const item of list) found.push(item);
+  return found;
+}
+
 e2e("metrics give a value for every time", async (t) => {
   const sandbox = await t.sandbox();
   const metrics = await sandbox.metrics({
@@ -20,20 +32,61 @@ e2e("metrics give a value for every time", async (t) => {
   assert.equal(metrics.metrics[0]?.values.length, metrics.timestamps.length);
 });
 
-e2e("status changes are listed as events", async (t) => {
-  const sandbox = await t.sandbox();
-  await sandbox.pause();
-  await sandbox.resume();
-  const range = around();
-  await eventually(async () => {
-    const types = new Set<string>();
-    for await (const event of sandbox.events({ ...range, limit: 1 })) {
-      assert.ok(event.at >= range.start);
-      types.add(event.type);
-    }
-    assert.ok(types.size > 0, "no events");
-  });
-});
+e2e(
+  "a pause and a resume are listed in order, and only for this sandbox",
+  { sandboxes: 2 },
+  async (t) => {
+    const [sandbox, other] = await Promise.all([t.sandbox(), t.sandbox()]);
+    await sandbox.pause();
+    await sandbox.resume();
+    const window = around();
+    // The changes reach the history a moment after they happen.
+    const wake = await eventually(async () => {
+      const events = await every(sandbox.events(window));
+      const slept = events.findIndex((event) => event.type === "sleep");
+      assert.ok(slept > 0, "no pause after the start");
+      const woke = events.slice(slept).find((event) => event.type === "wake");
+      assert.ok(woke, "no resume after the pause");
+      return woke;
+    });
+    // A sandbox left alone sleeps again, so the history read here ends at the resume.
+    const range = { ...window, end: new Date(wake.at.getTime() + 1) };
+    const list = (options: Partial<StatusEventsOptions> = {}) =>
+      every(sandbox.events({ ...range, ...options }));
+    const all = await list();
+    assert.equal(all[0]?.type, "create");
+    assert.equal(all.at(-1)?.id, wake.id);
+    assert.equal(wake.status, "running");
+    const times = all.map((event) => event.at.getTime());
+    assert.deepEqual(times, times.toSorted((a, b) => a - b));
+    assert.equal(new Set(all.map((event) => event.id)).size, all.length);
+    const others = await every(other.events(window));
+    assert.ok(others.length > 0);
+    const mine = new Set(all.map((event) => event.instanceId));
+    assert.ok(others.every((event) => !mine.has(event.instanceId)));
+
+    const paused = all.findLast((event) => event.type === "sleep");
+    assert.ok(paused);
+    // Page by page gives the same list, and a page goes on where it is told to.
+    assert.deepEqual(ids(await list({ limit: 1 })), ids(all));
+    const first = await sandbox.events({ ...range, limit: 1 }).page();
+    assert.deepEqual(ids(first.items), ids(all.slice(0, 1)));
+    assert.ok(first.next);
+    assert.deepEqual(ids(await list({ after: first.next })), ids(all.slice(1)));
+    // Times here are whole milliseconds; the API keeps finer ones.
+    const after = new Date(paused.at.getTime() + 1);
+    const later = all.filter((event) => event.at >= after);
+    assert.deepEqual(ids(await list({ start: after })), ids(later));
+    assert.deepEqual(
+      ids(await list({ end: paused.at })),
+      ids(all.filter((event) => event.at < paused.at)),
+    );
+    assert.deepEqual(ids(await list({ start: after, includePrevious: true })), [
+      paused.id,
+      ...ids(later),
+    ]);
+  },
+);
 
 e2e("activity says null where there is nothing to say", async (t) => {
   const sandbox = await t.sandbox();
