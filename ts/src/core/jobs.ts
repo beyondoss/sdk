@@ -479,8 +479,8 @@ async function startOrStop(
   signal.throwIfAborted();
   const id = options.id ?? newJobId();
   const idempotencyKey = crypto.randomUUID();
-  const watch = guest.watch(idempotencyKey);
   const give = new AbortController();
+  const watch = guest.watch(idempotencyKey, give.signal);
   const unknown = (cause: unknown) =>
     failWith(
       "outcome_unknown",
@@ -497,6 +497,8 @@ async function startOrStop(
     (job) => ({ job, error: undefined }),
     (error: unknown) => ({ job: undefined, error }),
   );
+  // Watched for as long as the engine may still send it.
+  void outcome.then(() => watch.done());
   const listening = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -540,7 +542,6 @@ async function startOrStop(
   } finally {
     clearTimeout(timer);
     listening.abort();
-    watch.done();
   }
 }
 

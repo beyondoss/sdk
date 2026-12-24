@@ -28,6 +28,11 @@ export interface Owner {
   readonly read: (signal: AbortSignal | undefined) => Promise<SandboxState>;
 }
 
+interface Watched {
+  readonly givenUp: AbortSignal;
+  sent: boolean;
+}
+
 export class Guest {
   readonly id: string;
   readonly #http: Http;
@@ -35,8 +40,8 @@ export class Guest {
   readonly #owner: Owner;
   #transport: HttpTransport | undefined;
   #refused: BeyondError | undefined;
-  /** By idempotency key: whether the request may have reached the sandbox. */
-  readonly #watched = new Map<string, boolean>();
+  /** By idempotency key: what is known of a request that may be given up. */
+  readonly #watched = new Map<string, Watched>();
 
   constructor(http: Http, id: string, access: ExecAccess, owner: Owner) {
     this.id = id;
@@ -62,13 +67,19 @@ export class Guest {
   }
 
   /**
-   * Watch the request with this idempotency key: `sent` says whether it may
-   * have run, which a request refused or never made did not.
+   * Watch the request with this idempotency key until `done`. `sent` says
+   * whether it may have run, which a request refused or never made did not.
+   * Once `givenUp` aborts, it is not sent: the engine waits for a token or a
+   * sandbox without a signal, and would send it after its caller was told no.
    */
-  watch(key: string): { sent: () => boolean; done: () => void } {
-    this.#watched.set(key, false);
+  watch(
+    key: string,
+    givenUp: AbortSignal,
+  ): { sent: () => boolean; done: () => void } {
+    const watched: Watched = { givenUp, sent: false };
+    this.#watched.set(key, watched);
     return {
-      sent: () => this.#watched.get(key) === true,
+      sent: () => watched.sent,
       done: () => {
         this.#watched.delete(key);
       },
@@ -195,18 +206,19 @@ export class Guest {
       url.pathname = asked.pathname;
       url.search = asked.search;
       const watched = key === null ? undefined : this.#watched.get(key);
-      if (key !== null && watched !== undefined) {
+      const sentBefore = watched?.sent === true;
+      if (watched !== undefined) {
+        if (watched.givenUp.aborted) {
+          return this.#refuse(new BeyondError("conflict", "Given up."));
+        }
         signal?.throwIfAborted();
-        this.#watched.set(key, true);
+        watched.sent = true;
       }
       response = await this.#http.direct(url, { ...init, headers });
       const { status } = response;
       // Refused before it could run: it is as sent as it was before.
-      if (
-        key !== null && watched !== undefined
-        && [401, 403, 503].includes(status)
-      ) {
-        this.#watched.set(key, watched);
+      if (watched !== undefined && [401, 403, 503].includes(status)) {
+        watched.sent = sentBefore;
       }
       if (!replayable) return response;
       if (status === 401 && !reminted) {
