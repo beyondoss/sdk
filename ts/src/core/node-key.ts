@@ -50,7 +50,12 @@ function alreadyThere(error: unknown): boolean {
 
 /** One file per API address, so writers never rewrite each other's. */
 function pinPath(address: string): string | undefined {
-  const home = homedir();
+  let home: string;
+  try {
+    home = homedir();
+  } catch {
+    return undefined;
+  }
   if (!isAbsolute(home)) return undefined;
   const name = createHash("sha256").update(address).digest("hex");
   return join(home, ".beyond", "node-keys", name);

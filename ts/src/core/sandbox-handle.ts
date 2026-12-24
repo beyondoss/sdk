@@ -518,7 +518,8 @@ export class SandboxHandle implements Sandbox {
   }
 
   get env(): SandboxEnv {
-    return sandboxEnv(this.#core, { id: this.id, appId: this.#state.appId });
+    const { appId, tenantId } = this.#state;
+    return sandboxEnv(this.#core, { id: this.id, appId, tenantId });
   }
 
   get connections(): SandboxConnections {

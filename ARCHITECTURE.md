@@ -53,8 +53,8 @@ ExecAccess ── command token of one sandbox ───┘
 
 Built: the client, errors, retries, paging, `beyond.api`, sandbox create,
 connect, list, lifecycle, update, URLs, tokens and SSH certificates, fork,
-snapshots, limits, metrics and events. Everything else in the public shape
-throws `not_implemented`: variables and secrets, commands, files, jobs, logs,
+snapshots, limits, metrics and events, and variables and secrets. Everything
+else in the public shape throws `not_implemented`: commands, files, jobs, logs,
 terminals, connections, builds and templates.
 
 **One door** (`core/http.ts`). Every API request passes it. The key goes to the
@@ -90,6 +90,47 @@ address whose first label is the sandbox's ID and command port, over HTTPS.
 **Secrets in print.** Tokens are `Redacted` values and clients keep the key in
 private fields.
 
+### Variables and secrets
+
+Every value is encrypted on the caller's machine to the deployment's public key
+(`core/seal.ts`: HPKE, bound to the workspace, name, version number, hosts,
+`secret` and `inUrl`). The API stores what it cannot read. The package exports
+no way to encrypt or decrypt by hand.
+
+| File                 | Holds                                                |
+| -------------------- | ---------------------------------------------------- |
+| `core/env-rules.ts`  | What is refused before anything is sent              |
+| `core/env-seal.ts`   | Turning checked variables into what the API takes    |
+| `core/node-key.ts`   | Fetching the public key and checking it did not move |
+| `core/env.ts`        | `sandbox.env`                                        |
+| `core/env-groups.ts` | `beyond.envGroups`                                   |
+
+- **Refused first.** A call with a mistake sends nothing. No message repeats a
+  value, or a field or host that could be one.
+- **A setting that looks like a key** is refused only for a recognised format
+  (provider prefixes, AWS access key IDs, private keys, JWTs, connection strings
+  with a password). A long random string is as often a commit, a digest or an ID.
+- **Which key.** With `nodeKey` or `BEYOND_NODE_KEY`, only that whole key.
+  Otherwise the first one seen for an API address is kept in
+  `~/.beyond/node-keys/`, one owner-only file per address, and another is
+  refused. A file that exists but cannot be trusted is an error. Where no file
+  can be written, the client remembers the key while it lives: nothing checks
+  the first one.
+- **Same bytes on retry.** Encrypting twice gives different bytes, which the API
+  treats as a different request. One call's retries resend one body, and a
+  client keeps the sealed values of its last 64 idempotency keys. Another process
+  cannot repeat them.
+- **Version numbers** are `bigint`. The API's JSON integers are read and written
+  digit for digit (`parseExact`, `encodeJson`).
+- **Env writes are not retried** after a lost reply: the repeat would be refused
+  although the write happened. The error says the reply was lost; read `list()`.
+- **When it applies.** Only a secret the sandbox already had keeps its
+  placeholder, so only that reaches a running program. A new name and any
+  setting wait for a restart.
+
+Limits: a compromised program can still use a secret on its allowed hosts, and
+root on the machine running the sandbox can read it.
+
 A handle from `list` has no URLs or traffic token, because the API's list leaves
 them out; reading one throws until `refresh()`.
 
@@ -106,9 +147,12 @@ publish date of each locked version.
 
 At run time:
 
-| Package             | Why                                                                  |
-| ------------------- | -------------------------------------------------------------------- |
-| `@beyond.dev/execd` | The engine inside a sandbox: its types now, commands and files next. |
+| Package                  | Why                                                                      |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `@beyond.dev/execd`      | The engine inside a sandbox: its types now, commands and files next.     |
+| `@hpke/core`             | HPKE (RFC 9180) with X25519 and HKDF on WebCrypto.                       |
+| `@hpke/chacha20poly1305` | The cipher, which WebCrypto on Node 22 does not have.                    |
+| `tr46`                   | Judges `xn--` host names the same way on every runtime, as the API does. |
 
 Our own `@beyond.dev/*` packages are exempt from the three day age rule.
 For development:
@@ -120,5 +164,6 @@ For development:
 | `oxlint`             | `ts`                | Linter that can refuse `any` and type assertions.               |
 | `oxlint-tsgolint`    | `ts`                | Lets it see types, to catch `any` that leaks in from a library. |
 | `@types/node` 22     | `ts`, generator     | Types for the oldest Node we support.                           |
+| `@types/tr46`        | `ts`                | `tr46` ships no types.                                          |
 | `openapi-typescript` | `ts/tools/generate` | Turns an OpenAPI document into types.                           |
 | `typescript` 5       | `ts/tools/generate` | The generator does not run on 7, so it has its own lockfile.    |

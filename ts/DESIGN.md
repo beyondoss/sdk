@@ -67,7 +67,8 @@ key-shaped setting is still refused.
 `sleeping` and `starting` for the API's `inactive` and `created`. `logs()` reads every scope.
 One default job scope. `beyond.api` in `snake_case`. One `BeyondError`. `connect`, no `get`.
 Key pinning takes the whole public key (`nodeKey`, `BEYOND_NODE_KEY`), and the remembered value
-is the whole key too; with neither, nothing is claimed. `update` checks no version unless asked.
+is the whole key too; with neither, nothing is claimed. A variable refused by the API keeps its
+code on create, fork and group writes, where the API puts it at the start of the message. `update` checks no version unless asked.
 
 ## Where everything is
 

@@ -86,14 +86,6 @@ void test("an ID cannot lead a path somewhere else", async () => {
 
 void test("what is not built says so and sends nothing", async () => {
   const count = requests.length;
-  await assert.rejects(
-    beyond.sandboxes.create({
-      ...owned,
-      envVars: { PORT: { value: "1", secret: false } },
-    }),
-    unbuilt,
-  );
-  assert.throws(() => beyond.envGroups.list("app"), unbuilt);
   assert.throws(() => beyond.templates.list(), unbuilt);
   assert.equal(requests.length, count);
 });

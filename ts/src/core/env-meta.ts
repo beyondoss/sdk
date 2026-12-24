@@ -48,6 +48,7 @@ function entryOf(wire: unknown): EnvEntry {
 }
 
 export function varsOf(wire: unknown): Readonly<Record<string, EnvEntry>> {
+  if (typeof wire !== "object" || wire === null) throw unreadable();
   return Object.fromEntries(
     Object.entries(record(wire)).map(([name, meta]) => [name, entryOf(meta)]),
   );

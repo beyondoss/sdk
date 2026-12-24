@@ -15,16 +15,20 @@ import { checkName, type Plan, planVars } from "./env-rules.js";
 import { refuseSecretRefs, sealPlan, withCurrentKey } from "./env-seal.js";
 import { encodeJson, record, text } from "./json.js";
 
+function unreadable(): BeyondError {
+  return new BeyondError(
+    "protocol",
+    "The API's answer about a group is not in the expected shape.",
+  );
+}
+
 function summaryOf(wire: unknown): EnvGroupSummary {
   const group = record(wire);
   const id = text(group["id"]);
   const appId = text(group["app_id"]);
   const name = text(group["name"]);
   if (id === undefined || appId === undefined || name === undefined) {
-    throw new BeyondError(
-      "protocol",
-      "The API's answer about a group is not in the expected shape.",
-    );
+    throw unreadable();
   }
   return { id, appId, name };
 }
@@ -111,7 +115,8 @@ export function envGroups(core: Core): EnvGroups {
         params: { path: { app_id: appId } },
         signal: options.signal,
       });
-      return Array.isArray(wire) ? wire.map(summaryOf) : [];
+      if (!Array.isArray(wire)) throw unreadable();
+      return wire.map(summaryOf);
     },
     get: (appId: string, name: string, options: CallOptions = {}) =>
       getGroup(core, appId, name, options.signal),

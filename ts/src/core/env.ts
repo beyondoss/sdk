@@ -20,6 +20,7 @@ import { encodeJson, record } from "./json.js";
 export interface EnvOwner {
   readonly id: string;
   readonly appId: string;
+  readonly tenantId: string;
 }
 
 export async function listEnv(
@@ -89,6 +90,7 @@ async function write(
       plan,
       (name) => next ?? (current.vars[name]?.generation ?? 0n) + 1n,
       signal,
+      owner.tenantId,
     );
     return await core.http.send({
       method: single === undefined ? "PATCH" : "PUT",

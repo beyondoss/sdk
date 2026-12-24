@@ -1,6 +1,6 @@
 // Turns checked variables into what the API takes: sealed here, never in clear.
 import { createHash } from "node:crypto";
-import { isBeyondError } from "../errors.js";
+import { BeyondError, isBeyondError } from "../errors.js";
 import type { Core } from "./core.js";
 import { type Plan, type PlannedVar, refuse } from "./env-rules.js";
 import { encodeJson, record, withGeneration } from "./json.js";
@@ -55,11 +55,20 @@ export async function sealPlan(
   plan: Plan,
   generationOf: GenerationOf,
   signal: AbortSignal | undefined,
+  /** The workspace the variables are going to, when known. */
+  tenantId?: string,
 ): Promise<WireVars> {
   const entries = await Promise.all(
     [...plan].map(async ([name, planned]): Promise<[string, WireVar]> => {
       if (planned.kind === "from") return [name, { from: planned.from }];
       const key = await core.keys.get(signal);
+      // Sealed for another workspace, the value would be stored and never open.
+      if (tenantId !== undefined && key.tenantId !== tenantId) {
+        throw new BeyondError(
+          "bad_input",
+          "That sandbox is in another workspace than the one your key seals for. Pass its workspace as tenantId.",
+        );
+      }
       return [name, await sealVar(key, name, planned, generationOf(name))];
     }),
   );
