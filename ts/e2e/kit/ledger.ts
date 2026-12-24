@@ -85,6 +85,8 @@ export class Ledger {
   /** Names a build or a snapshot was asked to go under, and templates seen. */
   readonly #named = new Set<string>();
   readonly #templates = new Set<string>();
+  /** Names a volume was asked to have: its own, a mount's or a rename's. */
+  readonly #volumes = new Set<string>();
 
   constructor(
     test: string,
@@ -167,9 +169,18 @@ export class Ledger {
       ) this.#refuse("A sandbox needs this test's labels. Spread `owned`.");
       const count = field(body, "count");
       const asked = typeof count === "number" ? count : 1;
+      const mounts = field(body, "volumes");
+      for (const mount of Array.isArray(mounts) ? mounts : []) {
+        const named = field(mount, "name");
+        if (named !== undefined) this.#volumeName(named);
+      }
       this.#claim(key, asked);
       await this.#rates.creates.take(asked, signal);
     }
+    if (
+      (method === "POST" && path.endsWith("/v1/volumes"))
+      || (method === "PATCH" && /\/v1\/volumes\/[^/]+$/.test(path))
+    ) this.#volumeName(field(body, "name"));
     if (method === "POST" && path.endsWith("/v1/builds")) {
       this.#ownName(field(body, "template"), "A build's template");
     }
@@ -192,10 +203,20 @@ export class Ledger {
   }
 
   #ownName(name: unknown, what: string): void {
+    const own = this.#marked(name, what);
+    if (what !== "A group") this.#named.add(own);
+  }
+
+  /** Noted before it is sent, so a lost answer is swept too. */
+  #volumeName(name: unknown): void {
+    this.#volumes.add(this.#marked(name, "A volume"));
+  }
+
+  #marked(name: unknown, what: string): string {
     if (typeof name !== "string" || !name.startsWith(PREFIX)) {
       this.#refuse(`${what} needs a name from \`name("…")\`, to be found.`);
     }
-    if (what !== "A group") this.#named.add(name);
+    return name;
   }
 
   #claim(key: string, asked: number): void {
@@ -313,6 +334,12 @@ export class Ledger {
         if (t.name === name) await deleteTemplate(this.#janitor, t.id);
       }
     }
+    // After the sandboxes, which hold them. An unnamed copy goes with its own.
+    for (const name of this.#volumes) {
+      for await (const v of this.#janitor.volumes.list({ name })) {
+        await deleteVolume(this.#janitor, v.id);
+      }
+    }
     if (!this.#lostSnapshot) return;
     for (const sandboxId of this.#sources) {
       for await (const s of this.#janitor.snapshots.list({ sandboxId })) {
@@ -352,6 +379,14 @@ export async function deleteSnapshot(
       if (!isBeyondError(error, "not_found")) throw error;
     }
   }, { within: 90_000, every: 1000 });
+}
+
+/** The sandbox that had it takes a moment to be gone. */
+export async function deleteVolume(beyond: Beyond, id: string): Promise<void> {
+  await eventually(() => beyond.volumes.delete(id), {
+    within: 90_000,
+    every: 1000,
+  });
 }
 
 /** A running build is stopped first; sandboxes made from it take a moment. */

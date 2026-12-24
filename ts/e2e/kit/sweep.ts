@@ -10,6 +10,7 @@ import {
   deleteSandbox,
   deleteSnapshot,
   deleteTemplate,
+  deleteVolume,
 } from "./ledger.ts";
 import { PREFIX, RUN_LABEL } from "./names.ts";
 
@@ -52,6 +53,11 @@ for await (const sandbox of beyond.sandboxes.list()) {
       `sandbox ${sandbox.id}`,
       deleteSandbox(beyond, sandbox.id),
     );
+  }
+}
+for await (const volume of beyond.volumes.list()) {
+  if (volume.name !== null && stale(volume.name)) {
+    await remove(`volume ${volume.name}`, deleteVolume(beyond, volume.id));
   }
 }
 for await (const snapshot of beyond.snapshots.list()) {
