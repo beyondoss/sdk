@@ -5,8 +5,9 @@ import {
   Sandbox,
 } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { inspect } from "node:util";
-import { e2e, setting } from "./kit/index.ts";
+import { changed, e2e, setting } from "./kit/index.ts";
 
 const none = { sandboxes: 0 };
 const missing = "zzzzzzzzzzzz";
@@ -113,3 +114,105 @@ e2e(
     });
   },
 );
+
+/** A `fetch` that asks for real and answers with what `change` makes of it. */
+const answering =
+  (
+    change: (response: Response) => Response | Promise<Response>,
+  ): typeof fetch =>
+  async (input, init) => await change(await fetch(input, init));
+
+for (
+  const [status, code] of [
+    [401, "unauthenticated"],
+    [403, "forbidden"],
+    [404, "not_found"],
+    [429, "rate"],
+    [503, "unavailable"],
+    [504, "timeout"],
+  ] as const
+) {
+  e2e(`a ${status} that says nothing else is ${code}`, none, async (t) => {
+    const client = t.client({
+      maxRetries: 0,
+      fetch: answering(() => new Response("<html>", { status })),
+    });
+    await assert.rejects(
+      client.limits.list(),
+      (e) => isBeyondError(e, code) && e.status === status,
+    );
+  });
+}
+
+e2e("an answer that is not as expected is protocol", none, async (t) => {
+  const wrong = t.client({
+    fetch: answering((response) => changed(response, () => ({ name: 5 }))),
+  });
+  await assert.rejects(
+    wrong.limits.get("max_snapshots"),
+    (e) => isBeyondError(e, "protocol") && e.message.includes("name"),
+  );
+  const notJson = t.client({
+    fetch: answering(() => new Response("<html>")),
+  });
+  await assert.rejects(
+    notJson.limits.list(),
+    (e) => isBeyondError(e, "protocol") && e.message.includes("not JSON"),
+  );
+});
+
+e2e("a request that takes too long is given up", none, async (t) => {
+  const slow = t.client({
+    maxRetries: 0,
+    requestTimeoutMs: 1000,
+    fetch: async (input, init) => {
+      await fetch(input, init);
+      await sleep(30_000, undefined, { signal: init?.signal ?? undefined });
+      throw new Error("not given up");
+    },
+  });
+  const began = Date.now();
+  await assert.rejects(
+    slow.limits.list(),
+    (e) => isBeyondError(e, "timeout"),
+  );
+  assert.ok(Date.now() - began < 10_000);
+});
+
+for (
+  const [what, after] of [
+    ["in seconds", () => "2"],
+    ["as a date", () => new Date(Date.now() + 3000).toUTCString()],
+  ] as const
+) {
+  e2e(`a Retry-After ${what} is waited out`, none, async (t) => {
+    let asked = 0;
+    const client = t.client({
+      fetch: answering((response) =>
+        ++asked === 1
+          ? new Response("{}", {
+            status: 429,
+            headers: { "retry-after": after() },
+          })
+          : response
+      ),
+    });
+    const began = Date.now();
+    assert.ok((await client.limits.list()).length > 0);
+    assert.equal(asked, 2);
+    assert.ok(Date.now() - began >= 1900);
+  });
+}
+
+e2e("a sandbox's 429 is rate", async (t) => {
+  const sandbox = await t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const response = await fetch(input, init);
+      return url.pathname === "/v1/exec"
+        ? new Response("", { status: 429 })
+        : response;
+    },
+  }).sandboxes.create(t.owned);
+  await assert.rejects(sandbox.exec("true"), (e) => isBeyondError(e, "rate"));
+});

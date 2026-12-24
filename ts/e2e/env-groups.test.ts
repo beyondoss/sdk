@@ -1,7 +1,7 @@
 // Variables shared across a project.
 import { type EnvEvent, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import { e2e, output, ready } from "./kit/index.ts";
+import { changed, e2e, output, ready } from "./kit/index.ts";
 import { defaultApp, made, received, secret } from "./kit/variables.ts";
 
 e2e("a sandbox takes a group's secrets and settings", async (t) => {
@@ -66,13 +66,13 @@ e2e(
       B: { value: "b", secret: false },
     });
     await beyond.envGroups.set(group, "A", secret());
-    const changed = await beyond.envGroups.get(group);
-    assert.equal(changed.vars["A"]?.generation, 2n);
-    assert.equal(changed.vars["B"]?.secret, false);
+    const read = await beyond.envGroups.get(group);
+    assert.equal(read.vars["A"]?.generation, 2n);
+    assert.equal(read.vars["B"]?.secret, false);
     assert.ok(
       (await beyond.envGroups.list()).some((g) => g.name === group),
     );
-    assert.ok(!JSON.stringify(changed, (_, v) => String(v)).includes(key));
+    assert.ok(!JSON.stringify(read, (_, v) => String(v)).includes(key));
     await beyond.envGroups.unset(group, "B");
     const left = await beyond.envGroups.get(group);
     assert.deepEqual(Object.keys(left.vars), ["A"]);
@@ -135,5 +135,51 @@ e2e(
     const url = vars["IN_URL"];
     assert.ok(url?.secret === true && url.inUrl);
     assert.deepEqual(vars["SELF"]?.refs, ["self.PORT"]);
+  },
+);
+
+e2e(
+  "a default project that cannot be found is said, and looked up again",
+  { sandboxes: 0 },
+  async (t) => {
+    let asked = 0;
+    const stop = new AbortController();
+    const reason = new Error("enough");
+    const client = t.client({
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const response = await fetch(input, init);
+        if (url.pathname !== "/v1/apps/default") return response;
+        asked++;
+        // What the API says of a key with no access to the project.
+        if (asked === 1) {
+          return Response.json(
+            {
+              error: { code: "unauthorized", message: "no" },
+              code: "unauthorized",
+            },
+            { status: 403 },
+          );
+        }
+        if (asked === 2) return await changed(response, () => ({ id: 5 }));
+        stop.abort(reason);
+        return response;
+      },
+    });
+    await assert.rejects(
+      client.envGroups.list(),
+      (e) => isBeyondError(e, "not_found") && e.message.includes("appId"),
+    );
+    await assert.rejects(
+      client.envGroups.list(),
+      (e) => isBeyondError(e, "protocol"),
+    );
+    await assert.rejects(
+      client.envGroups.list({ signal: stop.signal }),
+      (e) => e === reason,
+    );
+    // Giving up did not end the lookup.
+    await client.envGroups.list();
+    assert.equal(asked, 3);
   },
 );

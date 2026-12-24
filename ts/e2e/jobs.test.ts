@@ -570,3 +570,203 @@ e2e("an abort whose stop is not confirmed names the job", async (t) => {
     },
   );
 });
+
+e2e("a job says its process and mark, and prints as its name", async (t) => {
+  const sandbox = await t.sandbox();
+  const job = await sandbox.jobs.start("sh", ["-c", "echo $$; sleep 60"], {
+    id: "shown",
+  });
+  await job.waitForOutput("\n", { timeoutMs: 20_000 });
+  assert.equal(await textOfFirstLine(job), `${job.pid}`);
+  assert.equal(
+    JSON.stringify(job),
+    JSON.stringify({ id: "shown", scope: "default" }),
+  );
+  // The same ID started again is another job, with another mark.
+  const { mark } = job;
+  assert.ok(mark);
+  await job.kill({ remove: true });
+  const again = await sandbox.jobs.start("true", [], { id: "shown" });
+  assert.notEqual(again.mark, mark);
+});
+
+e2e("what a person was shown is remembered with the job", async (t) => {
+  const sandbox = await t.sandbox();
+  const job = await sandbox.jobs.start("sh", ["-c", "echo shown; sleep 60"]);
+  await job.waitForOutput("shown", { timeoutMs: 20_000 });
+  await job.keep({ seen: 0 });
+  await job.markSeen(6);
+  assert.equal((await (await sandbox.jobs.get(job.id)).info()).seen, 6);
+});
+
+e2e("ended jobs can be removed, or all of them wiped", async (t) => {
+  const sandbox = await t.sandbox();
+  const { jobs } = sandbox;
+  await (await jobs.start("true", [], { id: "done" })).wait();
+  await jobs.start("sleep", ["60"], { id: "running" });
+  const ids = async () => (await jobs.list()).map((j) => j.id);
+  await jobs.removeEnded();
+  assert.deepEqual(await ids(), ["running"]);
+  const pid = (await sandbox.shell("pgrep -x sleep")).stdout.trim();
+  assert.ok(pid);
+  assert.deepEqual(await jobs.wipe({ graceMs: 1000 }), []);
+  assert.deepEqual(await ids(), []);
+  assert.equal((await sandbox.exec("kill", ["-0", pid])).exitCode, 1);
+});
+
+e2e("input can be placed by position, and stops at its end", async (t) => {
+  const sandbox = await t.sandbox();
+  const job = await sandbox.jobs.start("cat", [], { stdin: true });
+  await job.stdin.write("one ");
+  assert.equal(await job.stdin.position(), 4);
+  // Writing again what was applied changes nothing.
+  await job.stdin.writeAt(0, "one two");
+  await assert.rejects(
+    job.stdin.writeAt(100, "far"),
+    (e) => isBeyondError(e, "gap") && e.written === 7,
+  );
+  await job.stdin.end();
+  await assert.rejects(
+    job.stdin.write("late"),
+    (e) => isBeyondError(e, "stdin_closed") && e.written === 7,
+  );
+  const { stdout } = await job.collect({ encoding: "utf8" });
+  assert.equal(stdout, "one two");
+});
+
+e2e("collect can start partway and remove the job", async (t) => {
+  const sandbox = await t.sandbox();
+  const job = await sandbox.jobs.start("sh", ["-c", "printf abcdef"]);
+  await job.wait();
+  const got = await job.collect({ encoding: "utf8", from: 2, remove: true });
+  assert.equal(got.stdout, "cdef");
+  await assert.rejects(
+    sandbox.jobs.get(job.id),
+    (e) => isBeyondError(e, "job_not_found"),
+  );
+});
+
+e2e(
+  "a failed job whose output cannot be read still throws how it ended",
+  async (t) => {
+    let broken = false;
+    const { sandbox } = await watched(
+      t,
+      (sent, response) =>
+        broken && isOutput(sent)
+          ? new Response("broken", { status: 500 })
+          : response,
+    );
+    const job = await sandbox.jobs.start("sh", ["-c", "echo why; exit 3"]);
+    await job.wait();
+    broken = true;
+    await assert.rejects(job.wait({ check: true }), (error) => {
+      assert.ok(isBeyondError(error, "command_failed"), String(error));
+      assert.equal(error.exitCode, 3);
+      assert.equal(error.outputTail, undefined);
+      return true;
+    });
+  },
+);
+
+const isStart = (input: string | URL | Request, init?: RequestInit) =>
+  init?.method === "POST"
+  && new URL(input instanceof Request ? input.url : input).pathname
+    === "/v1/jobs";
+
+e2e("a start with a signal nobody aborts is an ordinary start", async (t) => {
+  const sandbox = await t.sandbox();
+  const { signal } = new AbortController();
+  const job = await sandbox.jobs.start("true", [], { id: "once", signal });
+  assert.equal(job.id, "once");
+  await assert.rejects(
+    sandbox.jobs.start("true", [], { id: "once", signal }),
+    (e) => isBeyondError(e, "job_exists"),
+  );
+});
+
+e2e(
+  "a start aborted before it left, or refused, throws your reason",
+  async (t) => {
+    const reason = new Error("enough");
+    let stop = new AbortController();
+    let at: "mint" | "answer" | undefined;
+    let starts = 0;
+    const sandbox = await t.client({
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        if (at === "mint" && url.pathname.endsWith("/exec-token")) {
+          stop.abort(reason);
+        }
+        const response = await fetch(input, init);
+        if (isStart(input, init)) {
+          starts++;
+          if (at === "answer") stop.abort(reason);
+        }
+        return response;
+      },
+    }).sandboxes.create(t.owned);
+    await sandbox.jobs.start("sleep", ["60"], { id: "taken" });
+    // No token, so the start waits for one and is aborted before it leaves.
+    await sandbox.revokeExecTokens();
+    at = "mint";
+    await assert.rejects(
+      sandbox.jobs.start("sleep", ["60"], { signal: stop.signal }),
+      (e) => e === reason,
+    );
+    assert.equal(starts, 1);
+    // Refused, so there is nothing to stop.
+    stop = new AbortController();
+    at = "answer";
+    await assert.rejects(
+      sandbox.jobs.start("sleep", ["60"], {
+        id: "taken",
+        signal: stop.signal,
+      }),
+      (e) => e === reason,
+    );
+    assert.equal(starts, 2);
+    assert.deepEqual(
+      (await sandbox.jobs.list()).map((j) => [j.id, j.state]),
+      [["taken", "running"]],
+    );
+  },
+);
+
+for (
+  const [what, answer] of [
+    ["is lost", async (response: Response) => await lost(response)],
+    [
+      "never comes",
+      async (_: Response, signal: AbortSignal | null | undefined) =>
+        await sleep(60_000, undefined, { signal: signal ?? undefined })
+          .then(() => new Response()),
+    ],
+  ] as const
+) {
+  e2e(
+    `an aborted start whose answer ${what} is outcome_unknown`,
+    async (t) => {
+      const stop = new AbortController();
+      const sandbox = await t.client({
+        fetch: async (input, init) => {
+          const response = await fetch(input, init);
+          if (!isStart(input, init)) return response;
+          stop.abort();
+          return await answer(response, init?.signal);
+        },
+      }).sandboxes.create(t.owned);
+      await assert.rejects(
+        sandbox.jobs.start("sleep", ["60"], { signal: stop.signal }),
+        (e) => isBeyondError(e, "outcome_unknown") && e.jobId !== undefined,
+      );
+    },
+  );
+}
+
+async function textOfFirstLine(job: Job): Promise<string> {
+  for await (const chunk of job.output({ from: 0, encoding: "utf8" })) {
+    return chunk.data.split("\n")[0] ?? "";
+  }
+  return "";
+}

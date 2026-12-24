@@ -1,7 +1,16 @@
 import { type Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
-import { e2e, eventually, gone, inside, output, proxy } from "./kit/index.ts";
+import {
+  changed,
+  e2e,
+  eventually,
+  gone,
+  inside,
+  output,
+  proxy,
+  type TestContext,
+} from "./kit/index.ts";
 import { field } from "./kit/ledger.ts";
 
 // /dev/shm is memory: it survives a memory copy and not a filesystem one.
@@ -150,5 +159,58 @@ e2e(
     assert.ok(child.expiresAt);
     const life = child.expiresAt.getTime() - child.state.createdAt.getTime();
     assert.ok(Math.abs(life - 1_200_000) < 30_000, `${life} ms`);
+  },
+);
+
+/** A client to which deleting any sandbox but `kept` seems to fail. */
+function undeletable(t: TestContext, kept: string, childFails: boolean) {
+  return t.client({
+    maxRetries: 0,
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const response = await fetch(input, init);
+      const one = /^\/v1\/sandboxes\/([^/]+)$/.exec(url.pathname)?.[1];
+      if (one === undefined || one === kept) return response;
+      if (init?.method === "DELETE") {
+        return new Response("", { status: 500 });
+      }
+      return childFails && response.ok
+        ? await changed(response, () => ({
+          status: "failed",
+          error_message: "the copy was lost",
+        }))
+        : response;
+    },
+  });
+}
+
+e2e(
+  "a fork that cannot delete its failed child names it",
+  { sandboxes: 2 },
+  async (t) => {
+    const source = await t.sandbox();
+    const here = await undeletable(t, source.id, true).sandboxes.connect(
+      source.id,
+    );
+    await assert.rejects(here.fork({ ttlSeconds: 600 }), (error) => {
+      assert.ok(isBeyondError(error, "fork_failed"), String(error));
+      assert.deepEqual(field(error, "sandboxIds"), [error.sandboxId]);
+      assert.ok(error.message.includes(error.sandboxId), error.message);
+      return true;
+    });
+  },
+);
+
+e2e(
+  "leaving the scope of a fork throws what could not be deleted",
+  { sandboxes: 2 },
+  async (t) => {
+    const source = await t.sandbox();
+    const here = await undeletable(t, source.id, false).sandboxes.connect(
+      source.id,
+    );
+    await assert.rejects(async () => {
+      await using _ = await here.fork({ ttlSeconds: 600 });
+    }, (e) => isBeyondError(e, "internal"));
   },
 );

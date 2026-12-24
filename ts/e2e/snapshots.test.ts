@@ -1,7 +1,8 @@
 import { isBeyondError, type ListSnapshotsFilter } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { e2e, eventually, inside, output } from "./kit/index.ts";
+import { inspect } from "node:util";
+import { changed, e2e, eventually, inside, output } from "./kit/index.ts";
 
 e2e("a snapshot can be named, tagged, found and listed", async (t) => {
   const source = await t.sandbox();
@@ -88,6 +89,42 @@ e2e(
     assert.equal(await output(copy, "curl -s -m 2 localhost:3000/at"), "up");
   },
 );
+
+e2e("a snapshot says what it holds, and prints it", async (t) => {
+  const sandbox = await t.sandbox();
+  const snapshot = await sandbox.snapshot();
+  const { vcpus, memoryMb, appId } = sandbox.state;
+  assert.deepEqual(
+    [snapshot.appId, snapshot.sandboxId, snapshot.vcpus, snapshot.memoryMb],
+    [appId, sandbox.id, vcpus, memoryMb],
+  );
+  assert.ok(Date.now() - snapshot.createdAt.getTime() < 120_000);
+  const printed = inspect(snapshot);
+  assert.ok(printed.includes(snapshot.id), printed);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(snapshot)),
+    JSON.parse(
+      JSON.stringify({
+        id: snapshot.id,
+        appId,
+        sandboxId: sandbox.id,
+        createdAt: snapshot.createdAt,
+        state: snapshot.state,
+        mode: snapshot.mode,
+        restores: snapshot.restores,
+        vcpus,
+        memoryMb,
+        tags: [],
+      }),
+    ),
+  );
+  // A status newer than this SDK.
+  const newer = await t.client({
+    fetch: async (input, init) =>
+      await changed(await fetch(input, init), () => ({ status: "frozen" })),
+  }).snapshots.get(snapshot.id);
+  assert.deepEqual(newer.state, { status: "unknown", apiStatus: "frozen" });
+});
 
 e2e("a snapshot is creating until ready, and get waits", async (t) => {
   const source = await t.sandbox();

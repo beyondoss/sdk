@@ -2,6 +2,7 @@ import { isBeyondError, type LogEntry, type Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import {
+  changed,
   cut,
   e2e,
   eventually,
@@ -275,3 +276,49 @@ e2e(
     assert.equal(unread?.raw["job"], "app");
   },
 );
+
+e2e("logs say where to go on from, and sum a field", async (t) => {
+  const sandbox = await withApp(t);
+  const logs = sandbox.logs({ tail: 2 });
+  // `tail` counts lines, and gives the other entries among them too.
+  assert.equal(lines(await all(logs)).length, 2);
+  assert.ok(logs.cursor);
+  assert.ok(logs.before);
+  assert.equal(logs.truncated, false);
+  assert.equal(logs.skippedLongLines, 0);
+  const counts = await sandbox.countLogs({
+    start: new Date(Date.now() - 600_000),
+    end: new Date(Date.now() + 60_000),
+    granularitySeconds: 60,
+    calculations: [{ op: "sum", field: "status" }],
+  });
+  const [series] = counts.series;
+  assert.deepEqual(series?.calculation, { op: "sum", field: "status" });
+  assert.equal(series?.total, 700);
+});
+
+e2e("a field that was two types is mixed", async (t) => {
+  const sandbox = await t.sandbox();
+  await ran(
+    sandbox,
+    `echo '{"v":1}'; echo '{"v":"one"}'; echo '{"v":"one"}'`,
+  );
+  const fields = await sandbox.logFields();
+  const v = fields.find((f) => f.name === "v");
+  assert.equal(v?.type, "mixed");
+  assert.equal(v?.commonValues[0], "one");
+  // More is said to be left, with no way to get it.
+  const stuck = await t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const response = await fetch(input, init);
+      return url.pathname === "/v1/logs/fields"
+        ? await changed(response, () => ({ more: true, cursor: null }))
+        : response;
+    },
+  }).sandboxes.connect(sandbox.id);
+  await assert.rejects(
+    stuck.logFields(),
+    (e) => isBeyondError(e, "protocol"),
+  );
+});

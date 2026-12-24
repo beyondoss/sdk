@@ -1,6 +1,16 @@
 import { isBeyondError, type Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import { e2e, eventually, gone, inside, output, ready } from "./kit/index.ts";
+import {
+  all,
+  changed,
+  e2e,
+  eventually,
+  gone,
+  inside,
+  output,
+  ready,
+  type TestContext,
+} from "./kit/index.ts";
 
 const outdated = (e: unknown) => isBeyondError(e, "version_conflict");
 
@@ -143,14 +153,14 @@ e2e("a change made since you read is refused, and does nothing", async (t) => {
 
 e2e("cpu, ports and the idle limit can be changed", async (t) => {
   const sandbox = await t.sandbox({ publicTraffic: true, httpPorts: [3000] });
-  const changed = await sandbox.update({
+  const updated = await sandbox.update({
     vcpus: 1,
     httpPorts: [3001],
     idleTtlSeconds: 7200,
   });
-  assert.deepEqual(changed.httpPorts, [3001]);
-  assert.equal(changed.idleTtlSeconds, 7200);
-  assert.equal(changed.needsRestart, true);
+  assert.deepEqual(updated.httpPorts, [3001]);
+  assert.equal(updated.idleTtlSeconds, 7200);
+  assert.equal(updated.needsRestart, true);
   assert.equal(sandbox.url(3000), null);
   await sandbox.restart();
   await ready(sandbox);
@@ -204,4 +214,101 @@ e2e("a call cut by a delete says not_found, as the next does", async (t) => {
   await sandbox.delete();
   await Promise.all(following);
   await cut(() => sandbox.exec("true"));
+});
+
+e2e("a sandbox from a list runs commands", async (t) => {
+  await t.sandbox();
+  const [listed] = await all(
+    t.beyond.sandboxes.list({ labels: t.owned.labels }),
+  );
+  assert.ok(listed);
+  assert.equal((await listed.exec("echo", ["ok"])).stdout, "ok\n");
+});
+
+e2e("two pauses at once both succeed", async (t) => {
+  const sandbox = await t.sandbox();
+  const other = await t.client().sandboxes.connect(sandbox.id);
+  await Promise.all([sandbox.pause(), other.pause()]);
+  assert.equal((await sandbox.refresh()).status, "paused");
+});
+
+/** A connected handle whose reads of the sandbox `change` rewrites once on. */
+async function misread(
+  t: TestContext,
+  id: string,
+  change: () => object,
+): Promise<Sandbox> {
+  let asked = false;
+  return await t.client({
+    fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      if (init?.method === "POST") asked = true;
+      return asked && init?.method === "GET" && response.ok
+        ? await changed(response, change)
+        : response;
+    },
+  }).sandboxes.connect(id);
+}
+
+e2e(
+  "an action that did not happen, or failed, is action_refused",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    // The API says it is done with the pause, and the sandbox still runs.
+    const unmoved = await misread(t, sandbox.id, () => ({
+      status: "active",
+      pending_action: undefined,
+    }));
+    await assert.rejects(
+      unmoved.pause(),
+      (e) =>
+        isBeyondError(e, "action_refused") && e.operation === "pause"
+        && e.message.includes("active"),
+    );
+    // The pause was real: it is waited out before the resume.
+    await eventually(async () => {
+      await sandbox.refresh();
+      assert.equal(sandbox.state.status, "paused");
+      assert.equal(sandbox.state.pendingAction, undefined);
+    });
+    await sandbox.resume();
+    const failed = await misread(t, sandbox.id, () => ({
+      last_failure: {
+        operation: "pause",
+        message: "the node said no",
+        at: new Date().toISOString(),
+      },
+    }));
+    await assert.rejects(
+      failed.pause(),
+      (e) =>
+        isBeyondError(e, "action_refused")
+        && e.message.includes("the node said no"),
+    );
+    assert.equal(failed.state.lastFailure?.operation, "pause");
+    assert.equal(failed.state.lastFailure?.message, "the node said no");
+  },
+);
+
+e2e("a change that was saved and not applied says what", async (t) => {
+  const made = await t.sandbox();
+  const sandbox = await t.client({
+    fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      return init?.method === "PATCH"
+        ? Response.json(
+          {
+            error: { code: "node_unavailable", message: "no node" },
+            code: "node_unavailable",
+          },
+          { status: 503 },
+        )
+        : response;
+    },
+  }).sandboxes.connect(made.id);
+  await assert.rejects(
+    sandbox.update({ memoryMb: 1024 }),
+    (e) =>
+      isBeyondError(e, "change_not_applied") && e.saved.join() === "memoryMb",
+  );
 });

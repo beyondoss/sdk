@@ -4,7 +4,7 @@ import { isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { EventEmitter, once } from "node:events";
-import { e2e, eventually, output, ready } from "./kit/index.ts";
+import { changed, e2e, eventually, output, ready } from "./kit/index.ts";
 import { ECHO, made, received, recorder, secret } from "./kit/variables.ts";
 
 e2e("a secret is a placeholder inside, and real at its host", async (t) => {
@@ -101,13 +101,15 @@ e2e("inUrl reaches the path and the query, and never a body", async (t) => {
 e2e("a secret does not travel over plain HTTP", async (t) => {
   const token = made();
   const sandbox = await t.sandbox({ envVars: { TOKEN: secret(token) } });
-  const status = await output(
+  const answer = await output(
     sandbox,
-    `curl -s -m 20 -o /dev/null -w '%{http_code}' -u "u:$TOKEN" http://${ECHO}/basic-auth/u/${token} || true`,
+    `curl -s -m 20 -w ' %{http_code}' -u "u:$TOKEN" http://${ECHO}/basic-auth/u/${token} || true`,
   );
-  // The echo site's answer for a wrong password: it was reached, and what
-  // arrived was not the secret.
-  assert.equal(status, "401");
+  // Refused on the way out: the host never got the request.
+  assert.equal(
+    answer.trim(),
+    `https_required: ${ECHO} is reached over HTTPS only 403`,
+  );
 });
 
 e2e("every form of allowed host works", async (t) => {
@@ -366,4 +368,24 @@ e2e("sealed values never cross the wire in the clear", async (t) => {
     assert.ok(!bodies.includes(value));
     assert.ok(!bodies.includes(Buffer.from(value).toString("base64")));
   }
+});
+
+e2e("a warning this version does not know is passed on", async (t) => {
+  const source = await t.sandbox();
+  const sandbox = await t.client({
+    fetch: async (input, init) => {
+      const response = await fetch(input, init);
+      return init?.method === "PATCH"
+        ? await changed(response, () => ({
+          warnings: [{ code: "new_word", key: "A", message: "new advice" }],
+        }))
+        : response;
+    },
+  }).sandboxes.connect(source.id);
+  const { warnings } = await sandbox.env.setAll({
+    A: { value: "1", secret: false },
+  });
+  assert.deepEqual(warnings, [
+    { code: "unknown", apiCode: "new_word", key: "A", message: "new advice" },
+  ]);
 });

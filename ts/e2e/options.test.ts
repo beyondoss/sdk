@@ -231,3 +231,21 @@ e2e("BEYOND_BASE_URL is checked like baseUrl", none, async () => {
     withBaseUrl("ftp://a", () => new Beyond({ baseUrl: "http://localhost:1" }))
   );
 });
+
+e2e("a cwd or env of the wrong type is refused", async (t) => {
+  const s = await t.sandbox();
+  const before = t.requests.length;
+  for (
+    const [name, work] of [
+      ["cwd", () => call(s, "exec", "true", [], { cwd: 5 })],
+      ["env", () => call(s, "exec", "true", [], { env: { A: 1 } })],
+      ["env", () => call(s, "exec", "true", [], { env: null })],
+    ] as const
+  ) {
+    await assert.rejects(
+      async () => await work(),
+      (e) => isBeyondError(e, "bad_input") && e.message.startsWith(name),
+    );
+  }
+  assert.equal(t.requests.length, before);
+});

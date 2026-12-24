@@ -1,7 +1,15 @@
 import { isBeyondError, type ListSandboxesFilter } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
-import { e2e, eventually, gone, inside, output, setting } from "./kit/index.ts";
+import {
+  changed,
+  e2e,
+  eventually,
+  gone,
+  inside,
+  output,
+  setting,
+} from "./kit/index.ts";
 import { defaultApp } from "./kit/variables.ts";
 
 const REPO = "https://github.com/octocat/Hello-World";
@@ -247,3 +255,24 @@ e2e(
     );
   },
 );
+
+e2e("a start that fails throws the reason", async (t) => {
+  const failing = t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const response = await fetch(input, init);
+      return /^\/v1\/sandboxes(\/[^/]+)?$/.test(url.pathname) && response.ok
+        ? await changed(response, () => ({
+          status: "failed",
+          error_message: "no room on any node",
+        }))
+        : response;
+    },
+  });
+  await assert.rejects(
+    failing.sandboxes.create(t.owned),
+    (e) =>
+      isBeyondError(e, "start_failed")
+      && e.message.includes("no room on any node"),
+  );
+});

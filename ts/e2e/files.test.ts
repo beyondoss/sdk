@@ -725,3 +725,59 @@ e2e("a local path that is not there is said to be local", async (t) => {
     return true;
   });
 });
+
+e2e(
+  "a write or delete answered by a gateway never came back",
+  async (t) => {
+    const made = await t.sandbox();
+    const sandbox = await t.client({
+      maxRetries: 0,
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const response = await fetch(input, init);
+        return url.pathname === "/v1/files" && init?.method !== "GET"
+          ? new Response("", { status: 502 })
+          : response;
+      },
+    }).sandboxes.connect(made.id);
+    for (
+      const work of [
+        () => sandbox.files.write("/tmp/g", "x"),
+        () => sandbox.files.delete("/tmp/g"),
+      ]
+    ) {
+      await assert.rejects(
+        work(),
+        (e) =>
+          isBeyondError(e, "transport") && e.status === 502
+          && e.message.includes("/tmp/g"),
+      );
+    }
+  },
+);
+
+e2e("a stream left early, either way, is closed", async (t) => {
+  const sandbox = await t.sandbox();
+  await inside(sandbox, "head -c 4000000 /dev/zero > /tmp/big");
+  const reader = (await sandbox.files.readStream("/tmp/big")).getReader();
+  assert.ok((await reader.read()).value);
+  await reader.cancel();
+  assert.equal((await sandbox.files.stat("/tmp/big"))?.size, 4_000_000);
+
+  // Never taken: the sandbox is paused before a byte is sent.
+  await sandbox.pause();
+  let closed = false;
+  const source = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(1));
+    },
+    cancel() {
+      closed = true;
+    },
+  });
+  await assert.rejects(
+    sandbox.files.write("/tmp/never", source),
+    (e) => isBeyondError(e, "paused"),
+  );
+  await eventually(() => assert.ok(closed));
+});

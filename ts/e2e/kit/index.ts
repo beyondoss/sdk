@@ -2,6 +2,7 @@
 export { all } from "./all.ts";
 export { setting } from "./env.ts";
 export { eventually } from "./eventually.ts";
+export { gate } from "./gate.ts";
 export { gone, inside, output, ready } from "./inside.ts";
 export { field } from "./ledger.ts";
 export {

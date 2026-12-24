@@ -1,5 +1,5 @@
 // What is refused before anything is sent, and what a repeated create sends.
-import { isBeyondError } from "@beyond.dev/sdk";
+import { Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { e2e, output } from "./kit/index.ts";
@@ -188,3 +188,66 @@ e2e("a repeated create sends the same bytes", async (t) => {
   assert.equal(creates[0]?.body, creates[1]?.body);
   assert.equal(await output(second, "printf %s \"$PORT\""), "8080");
 });
+
+e2e("a setting cannot be built from a secret already stored", async (t) => {
+  const sandbox = await t.sandbox({ envVars: { KEY: secret() } });
+  const leak = { value: "${{ self.KEY }}", secret: false } as const;
+  await assert.rejects(
+    sandbox.env.set("LEAK", leak),
+    (e) =>
+      isBeyondError(e, "invalid_env_var") && e.reason === "secret_in_setting",
+  );
+});
+
+e2e(
+  "a reference to what is not there is the API's to refuse",
+  { sandboxes: 1 },
+  async (t) => {
+    for (
+      const ref of ["self.NOPE", `groups.${t.name("missing")}.NOPE`]
+    ) {
+      await assert.rejects(
+        t.sandbox({
+          envVars: { K: { value: `\${{ ${ref} }}`, secret: false } },
+        }),
+        (e) => isBeyondError(e) && e.status !== undefined,
+      );
+    }
+  },
+);
+
+e2e(
+  "the last 64 keys send the same bytes again, and no more are kept",
+  { sandboxes: 0 },
+  async () => {
+    const bodies: string[] = [];
+    // The connection fails before the API hears of it, so nothing is made.
+    const client = new Beyond({
+      maxRetries: 0,
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        if (init?.method !== "POST") return await fetch(input, init);
+        assert.equal(url.pathname, "/v1/sandboxes");
+        bodies.push(typeof init.body === "string" ? init.body : "");
+        throw new TypeError("fetch failed");
+      },
+    });
+    const envVars = { KEY: secret() };
+    const send = async (idempotencyKey: string) => {
+      await assert.rejects(
+        client.sandboxes.create({
+          name: "never-made",
+          envVars,
+          idempotencyKey,
+        }),
+        (e) => isBeyondError(e, "transport"),
+      );
+      return bodies.at(-1);
+    };
+    const first = await send("key-0");
+    for (let i = 1; i < 64; i++) await send(`key-${i}`);
+    assert.equal(await send("key-0"), first);
+    await send("key-64");
+    assert.notEqual(await send("key-0"), first);
+  },
+);

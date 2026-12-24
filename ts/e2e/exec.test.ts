@@ -8,9 +8,9 @@ import {
   isMint,
   lost,
   recording,
+  setting,
   text,
   toSandbox,
-  setting,
 } from "./kit/index.ts";
 
 const lines = (stdout: string) => stdout.split("\n").filter((l) => l !== "");

@@ -1,14 +1,18 @@
 import { type Beyond, type Build, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
+import { inspect } from "node:util";
 import {
   all,
+  changed,
   e2e,
   eventually,
+  gate,
   inside,
   loseFirstReply,
   proxy,
   recording,
   severable,
+  type TestContext,
 } from "./kit/index.ts";
 
 /** A builder counts as a sandbox of its test: declare one per running build. */
@@ -71,6 +75,26 @@ e2e(
     assert.equal(first.output.visible, false); // A list carries none.
     await first.refresh();
     assert.ok(first.output.visible);
+
+    assert.ok(build.completedAt);
+    assert.ok(build.createdAt < build.completedAt);
+    assert.ok(Date.now() - build.createdAt.getTime() < 600_000);
+    // Printed: the facts, and neither the setup commands nor the output.
+    for (const printed of [inspect(build), JSON.stringify(build)]) {
+      assert.ok(printed.includes(build.id) && printed.includes(name), printed);
+      assert.ok(!printed.includes("apt-get"), printed);
+    }
+
+    // A status newer than this SDK.
+    const newer = await t.client({
+      fetch: async (input, init) =>
+        await changed(await fetch(input, init), () => ({ status: "queued" })),
+    }).builds.get(build.id);
+    assert.deepEqual(newer.state, { status: "unknown", apiStatus: "queued" });
+    await assert.rejects(
+      newer.wait(),
+      (e) => isBeyondError(e, "protocol") && e.message.includes("queued"),
+    );
   },
 );
 
@@ -327,5 +351,180 @@ e2e(
       await all(t.beyond.templates.list({ search: name })),
       [],
     );
+  },
+);
+
+/**
+ * A client that follows a build until `leave` takes its stream away, and then
+ * cannot reach the builder until that is gone, so what is left comes from the
+ * stored copy.
+ */
+function leaving(
+  t: TestContext,
+  first: (response: Response) => Response,
+): { beyond: Beyond; gone: () => void } {
+  const away = gate();
+  let streams = 0;
+  const beyond = t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (!url.pathname.endsWith("/v1/jobs/setup/output")) {
+        return await fetch(input, init);
+      }
+      if (streams++ > 0) await away.opened;
+      const response = await fetch(input, init);
+      return streams === 1 ? first(response) : response;
+    },
+  });
+  return { beyond, gone: away.open };
+}
+
+/**
+ * Resolves once `build` is over and its builder gone. A builder that is still
+ * booting cannot be reached either, so the build's end comes first.
+ */
+const builderGone = (t: TestContext, build: Build) =>
+  eventually(async () => {
+    const { state } = await t.beyond.builds.get(build.id);
+    assert.notEqual(state.status, "building");
+    await assert.rejects(t.beyond.sandboxes.connect(build.id));
+  }, { within: 180_000, every: 1000 });
+
+const numbers = (output: string) =>
+  output.split("\n").filter((line) => /^\d+$/.test(line));
+
+/** The output of `following`, severing its stream once `text` holds `mark`. */
+async function followed(
+  following: AsyncIterable<string>,
+  mark: string,
+  sever: () => void,
+): Promise<string> {
+  let text = "";
+  let severed = false;
+  for await (const chunk of following) {
+    text += chunk;
+    if (!severed && text.includes(mark)) {
+      severed = true;
+      sever();
+    }
+  }
+  return text;
+}
+
+e2e(
+  "output cut at its end joins the stored copy, and says when it cannot",
+  { sandboxes: 1 },
+  async (t) => {
+    let sever: (() => void) | undefined;
+    const near = leaving(t, (response) => {
+      const one = severable(response);
+      sever = one.sever;
+      return one.response;
+    });
+    // Gone before the stored 64 KiB begin, so nothing is in common.
+    let leave: (() => void) | undefined;
+    const far = leaving(t, (response) => {
+      const one = severable(response);
+      leave = one.sever;
+      return one.response;
+    });
+    // Over 64 KiB in all: the stored copy starts partway through.
+    const started = await t.beyond.builds.start(t.name("joined"), {
+      setup: "seq 1 100; sleep 20; seq 101 12000; sleep 15; seq 12001 15000",
+    });
+    const [one, two] = await Promise.all([
+      near.beyond.builds.get(started.id),
+      far.beyond.builds.get(started.id),
+    ]);
+    const joined = followed(one.follow(), "\n12000\n", () => sever?.());
+    const apart = followed(two.follow(), "\n100\n", () => leave?.());
+    await builderGone(t, started);
+    near.gone();
+    far.gone();
+
+    const whole = await joined;
+    assert.ok(!whole.includes("[beyond:"));
+    assert.deepEqual(numbers(whole), count(15_000).map((l) => l.slice(5)));
+
+    const seamed = await apart;
+    assert.ok(seamed.includes("[beyond:"), "no seam");
+    const { output } = await t.beyond.builds.get(started.id);
+    assert.ok(output.visible && output.truncated);
+    assert.ok(seamed.endsWith(output.text));
+  },
+);
+
+e2e(
+  "a short output cut mid-line goes on from the stored copy, exactly",
+  { sandboxes: 1 },
+  async (t) => {
+    let sever: (() => void) | undefined;
+    const gone = leaving(t, (response) => {
+      const one = severable(response);
+      sever = one.sever;
+      return one.response;
+    });
+    const started = await t.beyond.builds.start(t.name("midline"), {
+      // Tracing is off, so that nothing comes between the two halves.
+      setup:
+        "{ set +x; } 2>/dev/null; printf 'one\\nha'; sleep 12; printf 'lf\\ntwo\\n'",
+    });
+    const build = await gone.beyond.builds.get(started.id);
+    const text = followed(build.follow(), "one\nha", () => sever?.());
+    await builderGone(t, started);
+    gone.gone();
+    const followedText = await text;
+    const { output } = await t.beyond.builds.get(started.id);
+    assert.ok(output.visible);
+    assert.equal(followedText, output.text);
+    assert.match(output.text, /one\nhalf\ntwo\n/);
+  },
+);
+
+e2e(
+  "output that cannot be followed warns and the build goes on; aborting stops it",
+  { sandboxes: 1 },
+  async (t) => {
+    const warnings: Error[] = [];
+    const listen = (warning: Error) => warnings.push(warning);
+    process.on("warning", listen);
+    t.defer(() => process.off("warning", listen));
+    const beyond = t.client({
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const response = await fetch(input, init);
+        return /^\/v1\/sandboxes\/[^/]+$/.test(url.pathname)
+          ? Response.json(
+            { error: { code: "bad_input", message: "no" }, code: "bad_input" },
+            { status: 400 },
+          )
+          : response;
+      },
+    });
+    const build = await beyond.builds.start(t.name("unheard"), {
+      setup: "echo unheard; sleep 8",
+    });
+    let heard = "";
+    const ready = await build.wait({ onOutput: (text) => heard += text });
+    assert.equal(ready.state.status, "ready");
+    assert.equal(heard, "");
+    await eventually(() =>
+      assert.ok(
+        warnings.some((w) =>
+          w.name === "BeyondOutputWarning" && w.message.includes(build.id)
+        ),
+      )
+    );
+
+    const long = await t.beyond.builds.start(t.name("aborted"), {
+      setup: "echo up; sleep 120",
+    });
+    const stop = new AbortController();
+    const reason = new Error("enough");
+    await assert.rejects(
+      long.wait({ signal: stop.signal, onOutput: () => stop.abort(reason) }),
+      (e) => e === reason,
+    );
+    await long.delete();
   },
 );

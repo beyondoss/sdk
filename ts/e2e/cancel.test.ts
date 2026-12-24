@@ -250,3 +250,58 @@ e2e(
     assert.deepEqual(Object.keys(reason), []);
   },
 );
+
+e2e(
+  "a cancelled create whose answer never comes warns how to find it",
+  async (t) => {
+    const controller = new AbortController();
+    let silent = true;
+    let asked = 0;
+    const beyond = t.client({
+      maxRetries: 0,
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        const url = new URL(input instanceof Request ? input.url : input);
+        if (!silent || init?.method !== "POST" || !CREATE.test(url.pathname)) {
+          return response;
+        }
+        asked++;
+        controller.abort(reason);
+        await sleep(60_000, undefined, { signal: init.signal ?? undefined });
+        return response;
+      },
+    });
+    const warnings: Error[] = [];
+    const listen = (warning: Error) => warnings.push(warning);
+    process.on("warning", listen);
+    t.defer(() => process.off("warning", listen));
+    const options = {
+      ...t.owned,
+      idempotencyKey: t.name("silent"),
+      name: t.name("silent"),
+    };
+    const began = Date.now();
+    await assert.rejects(
+      beyond.sandboxes.create({ ...options, signal: controller.signal }),
+      itsReason,
+    );
+    const took = Date.now() - began;
+    assert.ok(took >= 10_000 && took < 15_000, `${took}`);
+    assert.equal(asked, 1);
+    const warning = await eventually(() => {
+      const found = warnings.find((w) =>
+        field(w, "idempotencyKey") === options.idempotencyKey
+      );
+      assert.ok(found, "no warning");
+      return found;
+    });
+    assert.equal(warning.name, "BeyondCleanupWarning");
+    assert.equal(field(warning, "sandboxName"), options.name);
+    // What the warning says to do finds it.
+    silent = false;
+    const found = await beyond.sandboxes.create(options);
+    assert.equal(found.name, options.name);
+    await found.delete();
+    await nothingLeft(t);
+  },
+);

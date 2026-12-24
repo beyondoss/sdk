@@ -2,7 +2,7 @@
 // each runs alone.
 import { type Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import { webcrypto } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import {
   chmod,
   readdir,
@@ -13,7 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { e2e, type TestContext } from "./kit/index.ts";
+import { changed, e2e, gate, type TestContext } from "./kit/index.ts";
 import { freshHome, recorder, secret } from "./kit/variables.ts";
 
 const alone = { sandboxes: 0, exclusive: true };
@@ -22,6 +22,15 @@ const alone = { sandboxes: 0, exclusive: true };
 async function sealSomething(using: Beyond, group: string): Promise<void> {
   await using.envGroups.replace(group, { K: secret() });
   await using.envGroups.delete(group);
+}
+
+/**
+ * Writes one secret to a sandbox: the API refuses a value sealed to a key that
+ * is not its own there, which it does not for a group.
+ */
+async function sealToSandbox(using: Beyond, id: string): Promise<void> {
+  const sandbox = await using.sandboxes.connect(id);
+  await sandbox.env.set("K", secret());
 }
 
 /** The key the API serves, and the workspace it names. */
@@ -191,5 +200,128 @@ e2e("where nothing can be saved, a named key is checked", alone, async (t) => {
   await assert.rejects(
     sealSomething(t.client(), group),
     (e) => isBeyondError(e, "bad_input"),
+  );
+});
+
+/** A `GET /v1/node-key` answer that names `publicKey` instead. */
+function naming(response: Response, publicKey: string): Promise<Response> {
+  const bytes = Buffer.from(publicKey, "base64");
+  const id = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+  return changed(response, () => ({ public_key: publicKey, key_id: id }));
+}
+
+/** A `fetch` whose first answer about the node key names `publicKey`. */
+function firstKey(publicKey: string): typeof fetch {
+  let asked = 0;
+  return async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const response = await fetch(input, init);
+    return url.pathname === "/v1/node-key" && ++asked === 1
+      ? await naming(response, publicKey)
+      : response;
+  };
+}
+
+const withSandbox = { sandboxes: 1, exclusive: true };
+
+e2e(
+  "a key replaced since it was fetched is fetched and checked again",
+  withSandbox,
+  async (t) => {
+    const { id } = await t.beyond.sandboxes.create(t.owned);
+    await freshHome(t);
+    const stale = await anotherKey();
+    await sealToSandbox(
+      t.client({ fetch: firstKey(stale), acceptNewNodeKey: true }),
+      id,
+    );
+    assert.equal(
+      t.requests.filter((r) => r === "GET /v1/node-key").length,
+      2,
+    );
+  },
+);
+
+const unwritable: readonly (readonly [
+  string,
+  (home: string) => Promise<string>,
+])[] = [
+  ["cannot be written", async (home) => {
+    await chmod(home, 0o500);
+    return home;
+  }],
+  ["is not there and cannot be made", async () => "/proc/no-home"],
+  ["is not a full path", async () => "not/absolute"],
+];
+
+for (const [what, spoil] of unwritable) {
+  e2e(
+    `with a home that ${what}, the client remembers while it lives`,
+    withSandbox,
+    async (t) => {
+      const { id } = await t.beyond.sandboxes.create(t.owned);
+      const home = await freshHome(t);
+      // Deferred after the home's removal, so it runs before it.
+      t.defer(() => chmod(home, 0o700));
+      process.env["HOME"] = await spoil(home);
+      const { served } = await offered(t);
+      const first = await anotherKey();
+      // It remembers the first key; the API refuses it; the real one differs.
+      await assert.rejects(
+        sealToSandbox(t.client({ fetch: firstKey(first) }), id),
+        (e) =>
+          isBeyondError(e, "node_key_changed") && e.expectedKey === first
+          && e.offeredKey === served,
+      );
+      await assert.rejects(stat(join(home, ".beyond")), { code: "ENOENT" });
+    },
+  );
+}
+
+e2e(
+  "two clients saving a key at once remember one, and refuse the other",
+  alone,
+  async (t) => {
+    const home = await freshHome(t);
+    const group = t.name("pin");
+    const { served, tenant } = await offered(t);
+    const other = await anotherKey();
+    let waiting = 0;
+    const together = gate();
+    // Both hear of their key in the same moment, so both find no file.
+    const client = (publicKey: string) =>
+      t.client({
+        fetch: async (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : input);
+          const response = await fetch(input, init);
+          if (url.pathname !== "/v1/node-key") return response;
+          if (++waiting === 2) together.open();
+          await together.opened;
+          return await naming(response, publicKey);
+        },
+      });
+    const results = await Promise.allSettled([
+      sealSomething(client(served), `${group}-a`),
+      sealSomething(client(other), `${group}-b`),
+    ]);
+    const folder = join(home, ".beyond", "node-keys");
+    const [file = "", ...more] = await readdir(folder);
+    assert.deepEqual(more, []);
+    const saved = await readFile(join(folder, file), "utf8");
+    assert.ok([pin(served, tenant), pin(other, tenant)].includes(saved));
+    const [real, fake] = results;
+    // Whoever lost the race is told what the winner saved.
+    const lost = saved === pin(served, tenant) ? fake : real;
+    assert.ok(lost.status === "rejected");
+    assert.ok(isBeyondError(lost.reason, "node_key_changed"));
+  },
+);
+
+e2e("a key nothing can be encrypted to is protocol", alone, async (t) => {
+  await freshHome(t);
+  const zero = Buffer.alloc(32).toString("base64");
+  await assert.rejects(
+    sealSomething(t.client({ fetch: firstKey(zero) }), t.name("pin")),
+    (e) => isBeyondError(e, "protocol") && e.message.includes("encrypted"),
   );
 });

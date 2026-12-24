@@ -1,6 +1,17 @@
+import { isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { e2e, eventually, inside } from "./kit/index.ts";
+import {
+  changed,
+  e2e,
+  eventually,
+  holdReply,
+  inside,
+  isMint,
+  recording,
+  type Sent,
+  toSandbox,
+} from "./kit/index.ts";
 
 /** A length-prefixed field of the SSH wire format. */
 function field(bytes: Buffer): Buffer {
@@ -176,3 +187,87 @@ e2e(
     assert.equal((await sandbox.exec("echo", ["ok"])).stdout, "ok\n");
   },
 );
+
+e2e("a token the sandbox refuses is replaced, once", async (t) => {
+  let mints = 0;
+  let spoil = 1;
+  // A 503 is a sandbox not reachable yet, which is waited out.
+  const reached: Sent[] = [];
+  const traffic = recording(async (sent, response) => {
+    if (response.status !== 503) reached.push(sent);
+    if (!isMint(sent) || ++mints > spoil) return response;
+    return await changed(response, () => ({ token: "not.a.token" }));
+  });
+  const sandbox = await t.client({ fetch: traffic.fetch }).sandboxes.create(
+    t.owned,
+  );
+  assert.equal((await sandbox.exec("echo", ["ok"])).stdout, "ok\n");
+  assert.equal(mints, 2);
+  const toIt = () => reached.filter((s) => toSandbox(s, sandbox.id)).length;
+  assert.equal(toIt(), 2);
+  // Refused again with a new one: the refusal is yours, after two tries.
+  spoil = Number.POSITIVE_INFINITY;
+  await sandbox.revokeExecTokens();
+  const before = toIt();
+  await assert.rejects(
+    sandbox.exec("true"),
+    (e) =>
+      isBeyondError(e, "unauthorized") || isBeyondError(e, "unauthenticated"),
+  );
+  assert.equal(toIt(), before + 2);
+});
+
+e2e("a traffic token that changed is read again", async (t) => {
+  let stale = true;
+  const statuses: number[] = [];
+  const sandbox = await t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const response = await fetch(input, init);
+      if (url.pathname === "/v1/exec") {
+        statuses.push(response.status);
+        if (response.status === 403) stale = false;
+        return response;
+      }
+      return stale && /^\/v1\/sandboxes(\/[^/]+)?$/.test(url.pathname)
+          && response.ok
+        ? await changed(response, () => ({ traffic_access_token: "stale" }))
+        : response;
+    },
+  }).sandboxes.create(t.owned);
+  assert.equal((await sandbox.exec("echo", ["ok"])).stdout, "ok\n");
+  assert.deepEqual(statuses.filter((s) => s !== 503), [403, 200]);
+});
+
+e2e("a token request that never answers holds nothing up", async (t) => {
+  let mints = 0;
+  const held = holdReply(/\/exec-token$/, 60_000);
+  const began = Date.now();
+  const sandbox = await t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      return url.pathname.endsWith("/exec-token") && ++mints === 1
+        ? await held(input, init)
+        : await fetch(input, init);
+    },
+  }).sandboxes.create(t.owned);
+  assert.equal((await sandbox.exec("echo", ["ok"])).stdout, "ok\n");
+  assert.ok(Date.now() - began < 30_000);
+  assert.equal(mints, 2);
+});
+
+e2e("onRequest and onResponse see a sandbox's own requests", async (t) => {
+  const asked: string[] = [];
+  const answered: number[] = [];
+  const sandbox = await t.client({
+    onRequest: ({ url }) => asked.push(url),
+    onResponse: ({ url, status }) => {
+      if (url.endsWith("/v1/exec")) answered.push(status);
+    },
+  }).sandboxes.create(t.owned);
+  await sandbox.exec("true");
+  const { execUrl } = await sandbox.execToken();
+  assert.ok(asked.includes(new URL("v1/exec", execUrl).href));
+  // A 503 is a sandbox not reachable yet, which is waited out.
+  assert.deepEqual(answered.filter((s) => s !== 503), [200]);
+});
