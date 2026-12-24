@@ -372,15 +372,26 @@ e2e("a volume create whose reply was lost makes one", none, async (t) => {
   assert.deepEqual(await named(t, name), [volume.id]);
 });
 
-e2e("a rename whose reply was lost is made", none, async (t) => {
-  const client = await losing(t, "PATCH", oneVolume);
-  const name = t.name("before");
-  const { id } = await t.beyond.volumes.create({ name });
-  const renamed = t.name("after");
-  await (await client.volumes.get(id)).update({ name: renamed });
-  assert.deepEqual(await named(t, renamed), [id]);
-  assert.deepEqual(await named(t, name), []);
-});
+// A change is never sent twice: by then someone else may have made a newer one.
+e2e(
+  "a rename whose reply was lost says so, and is made once",
+  none,
+  async (t) => {
+    const client = await losing(t, "PATCH", oneVolume);
+    const name = t.name("before");
+    const { id } = await t.beyond.volumes.create({ name });
+    const renamed = t.name("after");
+    const volume = await client.volumes.get(id);
+    await assert.rejects(
+      volume.update({ name: renamed }),
+      (error) =>
+        isBeyondError(error, "transport")
+        && /whether a change took effect/.test(error.hint ?? ""),
+    );
+    assert.deepEqual(await named(t, renamed), [id]);
+    assert.deepEqual(await named(t, name), []);
+  },
+);
 
 e2e("a volume delete whose reply was lost is made", none, async (t) => {
   const client = await losing(t, "DELETE", oneVolume);
