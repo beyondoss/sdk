@@ -1,0 +1,81 @@
+// Removes what a killed run left: only what carries this repo's test marks, and
+// only once it is an hour old. `--run <id>` removes that one run's at any age.
+//
+//   mise run e2e:sweep -- [--run <id>]
+import { Beyond } from "@beyond.dev/sdk";
+import { existsSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { setting } from "./env.ts";
+import { deleteGroup, deleteSandbox, deleteSnapshot } from "./ledger.ts";
+import { PREFIX, RUN_LABEL } from "./names.ts";
+
+if (existsSync(".env")) process.loadEnvFile(".env");
+
+const { values } = parseArgs({ options: { run: { type: "string" } } });
+const beyond = new Beyond({ baseUrl: setting("BEYOND_BASE_URL") });
+const hourAgo = Date.now() - 3_600_000;
+
+/** A name starts `e2e-<run's second, base 36>-<luck>-`. */
+function stale(name: string): boolean {
+  if (!name.startsWith(PREFIX)) return false;
+  if (values.run !== undefined) {
+    return name.startsWith(`${PREFIX}${values.run}-`);
+  }
+  const second = Number.parseInt(name.slice(PREFIX.length), 36);
+  return second * 1000 < hourAgo;
+}
+
+const failed: unknown[] = [];
+async function remove(what: string, work: Promise<void>): Promise<void> {
+  try {
+    await work;
+    console.log(`removed ${what}`);
+  } catch (error) {
+    failed.push(error);
+    console.error(`could not remove ${what}:`, error);
+  }
+}
+
+// Sandboxes first: they hold on to snapshots and groups.
+for await (const sandbox of beyond.sandboxes.list()) {
+  const run = sandbox.state.labels[RUN_LABEL];
+  if (run === undefined) continue;
+  const old = values.run === undefined
+    ? sandbox.state.createdAt.getTime() < hourAgo
+    : run === values.run;
+  if (old) {
+    await remove(
+      `sandbox ${sandbox.id}`,
+      deleteSandbox(beyond, sandbox.id),
+    );
+  }
+}
+for await (const snapshot of beyond.snapshots.list()) {
+  if (snapshot.template !== undefined && stale(snapshot.template)) {
+    await remove(
+      `snapshot ${snapshot.id}`,
+      deleteSnapshot(beyond, snapshot.id),
+    );
+  }
+}
+async function* apps() {
+  let after: string | undefined;
+  do {
+    const page = await beyond.api.GET("/v1/apps", {
+      params: { query: after === undefined ? {} : { after } },
+    });
+    yield* page.data;
+    after = page.has_more ? page.next_page : undefined;
+  } while (after !== undefined);
+}
+for await (const app of apps()) {
+  for (const group of await beyond.envGroups.list(app.id)) {
+    if (stale(group.name)) {
+      await remove(
+        `group ${group.name}`,
+        deleteGroup(beyond, app.id, group.name),
+      );
+    }
+  }
+}
+if (failed.length > 0) process.exitCode = 1;

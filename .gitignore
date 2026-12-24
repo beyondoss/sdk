@@ -8,6 +8,9 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# End-to-end run reports
+e2e-report.json
+
 # Python
 __pycache__/
 *.py[cod]

@@ -125,6 +125,16 @@ export function operations(path: string): Map<string, Operation> {
   return found;
 }
 
+/** The operations of one spec that have a handwritten method. */
+export function methodsOf(spec: "platform" | "guest"): Set<string> {
+  const listed = object(read("specs/coverage.json")[spec]);
+  return new Set(
+    Object.entries(listed)
+      .filter(([, entry]) => typeof object(entry)["name"] === "string")
+      .map(([name]) => name),
+  );
+}
+
 function check(): void {
   const coverage = read("specs/coverage.json");
   const shapes = object(coverage["shapes"]);

@@ -1,7 +1,17 @@
-// Runs the end-to-end tests. A missing key or an empty test folder is a
-// failure, so this can never pass without having tested anything.
-import { spawnSync } from "node:child_process";
-import { existsSync, globSync } from "node:fs";
+// Runs the end-to-end tests in one process, writes e2e-report.json and says
+// which operations no test called. A missing key or no test is a failure, so
+// this can never pass without having tested anything.
+//
+//   node scripts/e2e.mts [file words…] [--name <pattern>]… [--seed <n>]
+import { execFileSync } from "node:child_process";
+import { existsSync, globSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
+import { run } from "node:test";
+import { spec } from "node:test/reporters";
+import { parseArgs } from "node:util";
+import { run as runId } from "../ts/e2e/kit/names.ts";
+import { records } from "../ts/e2e/kit/report.ts";
+import { coverageGaps, operationsCalled } from "./e2e-coverage.mts";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
@@ -10,18 +20,103 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-if (!process.env["BEYOND_API_KEY"]) {
-  fail(
-    "BEYOND_API_KEY is not set. Copy .env.example to .env and add your key.",
-  );
-}
-const tests = globSync("ts/e2e/**/*.test.ts");
-if (tests.length === 0) fail("There are no end-to-end tests in ts/e2e yet.");
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    name: { type: "string", multiple: true },
+    seed: { type: "string" },
+  },
+});
 
-// One file at a time: each keeps to a few sandboxes, and the account is shared.
-const { status } = spawnSync(
-  process.execPath,
-  ["--test", "--test-concurrency=1", ...tests],
-  { stdio: "inherit" },
-);
-process.exit(status ?? 1);
+for (const name of ["BEYOND_API_KEY", "BEYOND_BASE_URL"]) {
+  if (!process.env[name]) {
+    fail(`${name} is not set. Copy .env.example to .env and fill it in.`);
+  }
+}
+if (values.seed !== undefined) process.env["BEYOND_E2E_SEED"] = values.seed;
+
+const files = globSync("ts/e2e/**/*.test.ts")
+  .filter((file) =>
+    positionals.length === 0
+    || positionals.some((word) => basename(file).includes(word))
+  )
+  .toSorted();
+if (files.length === 0) fail("No test file in ts/e2e matches.");
+const whole = positionals.length === 0 && values.name === undefined;
+
+function git(...args: string[]): string {
+  return execFileSync("git", args, { encoding: "utf8" }).trim();
+}
+
+function commit(): string {
+  const dirty = git("status", "--porcelain") === "" ? "" : "-dirty";
+  return git("rev-parse", "HEAD") + dirty;
+}
+
+/** The version of the SDK under test. */
+function sdkVersion(): string {
+  const manifest: unknown = JSON.parse(
+    readFileSync("ts/package.json", "utf8"),
+  );
+  if (
+    typeof manifest !== "object" || manifest === null
+    || !("version" in manifest) || typeof manifest.version !== "string"
+  ) fail("ts/package.json has no version.");
+  return manifest.version;
+}
+
+console.log(`run ${runId}`);
+const startedAt = new Date();
+const stream = run({
+  files: files.map((file) => resolve(file)),
+  isolation: "none",
+  // Every test starts at once; the kit lets them in as sandboxes free up.
+  concurrency: 10_000,
+  ...(values.name === undefined ? {} : { testNamePatterns: values.name }),
+});
+let passed = false;
+stream.on("test:summary", (summary) => {
+  passed = summary.success;
+});
+stream.on("end", () => {
+  const tests = records.map(({ calls, ...record }) => ({
+    ...record,
+    operations: operationsCalled(calls),
+  }));
+  writeFileSync(
+    "e2e-report.json",
+    `${
+      JSON.stringify(
+        {
+          sdk: sdkVersion(),
+          commit: commit(),
+          run: runId,
+          startedAt,
+          ms: Date.now() - startedAt.getTime(),
+          whole,
+          tests,
+        },
+        null,
+        2,
+      )
+    }\n`,
+  );
+  const gaps = coverageGaps(new Set(tests.flatMap((t) => t.operations)));
+  console.log(
+    `\nOperations no test called (${gaps.uncalled.length}):\n  ${
+      gaps.uncalled.join("\n  ")
+    }`,
+  );
+  if (gaps.required.length > 0) {
+    console.log(
+      `\nThe SDK has a method for these and no test called it:\n  ${
+        gaps.required.join("\n  ")
+      }`,
+    );
+  }
+  const ok = passed && records.length > 0
+    && (!whole || gaps.required.length === 0);
+  if (records.length === 0) console.error("No test ran.");
+  process.exitCode = ok ? 0 : 1;
+});
+stream.compose(spec).pipe(process.stdout);

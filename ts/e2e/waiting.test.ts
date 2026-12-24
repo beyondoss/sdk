@@ -1,0 +1,112 @@
+// Time limits: huge and endless ones hold, nonsense is refused before anything
+// is sent, and giving up still tells you what was made.
+import { type ErrorOf, isBeyondError } from "@beyond.dev/sdk";
+import assert from "node:assert/strict";
+import { e2e, slowReply } from "./kit/index.ts";
+
+const badInput = (error: unknown) => isBeyondError(error, "bad_input");
+
+for (
+  const value of [Number.NaN, 0, -1, Number.NEGATIVE_INFINITY]
+) {
+  e2e(
+    `a time limit of ${value} is refused before anything is sent`,
+    { sandboxes: 0 },
+    async (t) => {
+      await assert.rejects(
+        t.beyond.sandboxes.create({ ...t.owned, waitTimeoutMs: value }),
+        badInput,
+      );
+      await assert.rejects(
+        t.beyond.sandboxes.connect("zzzzzzzzzzzz", { waitTimeoutMs: value }),
+        badInput,
+      );
+      assert.throws(() => t.client({ requestTimeoutMs: value }), badInput);
+      assert.deepEqual(t.requests, []);
+    },
+  );
+}
+
+for (const value of [Number.NaN, -1, 1.5]) {
+  e2e(`maxRetries of ${value} is refused`, { sandboxes: 0 }, async (t) => {
+    assert.throws(() => t.client({ maxRetries: value }), badInput);
+  });
+}
+
+for (const value of [Number.POSITIVE_INFINITY, 2 ** 31, 2 ** 40]) {
+  e2e(`a time limit of ${value} holds`, async (t) => {
+    const patient = t.client({ requestTimeoutMs: value, maxRetries: 0 });
+    await patient.limits.get("max_snapshots");
+    const sandbox = await patient.sandboxes.create({
+      ...t.owned,
+      waitTimeoutMs: value,
+    });
+    assert.equal(sandbox.state.status, "active");
+  });
+}
+
+e2e("endless retries are allowed", { sandboxes: 0 }, async (t) => {
+  await t.client({ maxRetries: Number.POSITIVE_INFINITY }).limits.list();
+});
+
+const LIMIT_MS = 6000;
+
+async function gaveUp(
+  work: Promise<unknown>,
+): Promise<ErrorOf<"wait_timeout">> {
+  try {
+    await work;
+  } catch (error) {
+    if (isBeyondError(error, "wait_timeout")) return error;
+    throw error;
+  }
+  throw new Error("it did not time out");
+}
+
+e2e("giving up on create says which sandbox exists", async (t) => {
+  const slow = t.client({ fetch: slowReply(/^\/v1\/sandboxes$/, LIMIT_MS) });
+  const error = await gaveUp(
+    slow.sandboxes.create({ ...t.owned, waitTimeoutMs: LIMIT_MS }),
+  );
+  const [id] = error.sandboxIds;
+  assert.ok(id);
+  assert.ok(error.message.includes(id), error.message);
+  assert.match(error.message, /still exists.*connect\(.*delete\(\)/);
+  assert.equal((await t.beyond.sandboxes.connect(id)).id, id);
+});
+
+e2e(
+  "giving up on fork says which children exist",
+  { sandboxes: 3 },
+  async (t) => {
+    const source = await t.sandbox();
+    const slow = t.client({ fetch: slowReply(/\/fork$/, LIMIT_MS) });
+    const here = await slow.sandboxes.connect(source.id);
+    const error = await gaveUp(
+      here.fork({ count: 2, ttlSeconds: 600, waitTimeoutMs: LIMIT_MS }),
+    );
+    assert.equal(error.sandboxIds.length, 2);
+    assert.ok(error.snapshotId);
+    for (const child of error.sandboxIds) {
+      assert.ok(error.message.includes(child), error.message);
+      assert.equal((await t.beyond.sandboxes.connect(child)).id, child);
+    }
+  },
+);
+
+e2e("giving up on snapshot says which one exists", async (t) => {
+  const source = await t.sandbox();
+  const slow = t.client({ fetch: slowReply(/^\/v1\/snapshots$/, LIMIT_MS) });
+  const here = await slow.sandboxes.connect(source.id);
+  const error = await gaveUp(
+    here.snapshot({
+      template: t.name("slow"),
+      waitTimeoutMs: LIMIT_MS,
+    }),
+  );
+  assert.ok(error.snapshotId);
+  assert.deepEqual(error.sandboxIds, [source.id]);
+  assert.ok(error.message.includes(error.snapshotId), error.message);
+  const found = await t.beyond.snapshots.get(error.snapshotId);
+  assert.equal(found.sandboxId, source.id);
+});

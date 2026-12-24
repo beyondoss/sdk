@@ -47,3 +47,8 @@ run = "dprint fmt"
 description = "End-to-end tests against real Beyond (uses billable resources)"
 depends = ["build:ts"]
 run = "node scripts/e2e.mts"
+
+[tasks."e2e:sweep"]
+description = "Delete what a killed test run left behind (only the tests' own, over an hour old)"
+depends = ["build:ts"]
+run = "node ts/e2e/kit/sweep.ts"

@@ -33,11 +33,48 @@ Tests run in your own Beyond account and **use real, billable resources**. Copy
 short-lived key if you can. Run only the tests your change affects.
 
 ```sh
-mise run test:e2e:ts
+mise run test:e2e:ts                        # everything
+mise run test:e2e:ts -- fork snapshots      # files whose name has a word
+mise run test:e2e:ts -- --name "lost reply" # tests whose name matches
+mise run test:e2e:ts -- --seed 7            # in another order
+mise run e2e:sweep                          # delete what a killed run left
 ```
 
-It fails if there is no key or there are no tests. Tests live in `ts/e2e/`; how
-to write them is in [AGENTS.md](AGENTS.md#testing).
+It fails if there is no key or there are no tests. Each run writes
+`e2e-report.json` (no keys or tokens) and lists the operations no test called; a
+whole run fails when the SDK has a method for one of them. It holds at most
+`BEYOND_E2E_SANDBOXES` sandboxes at once (default 3).
+
+## Writing tests
+
+The rules are the same in every language; [AGENTS.md](AGENTS.md#testing) has the
+reasons.
+
+- A test is a sentence saying what is true, in a file named after its feature.
+  A matrix is a table with one test per row.
+- Nothing is shared between tests: each has its own client, labels and sandboxes.
+  It passes alone, in any order and beside any other.
+- Declare the most sandboxes it holds at once (default 1). It starts when all of
+  them are free. Asking for more fails.
+- Cleanup is automatic for sandboxes, snapshots and groups. `defer` the rest.
+  Sandboxes need `owned` in their options; templates and groups need `name(…)`.
+- Compose plain functions that take a sandbox or a client. No base classes,
+  global setup or shared fixtures.
+- Wait with `eventually`, never a sleep or a loop of your own. Never retry a test.
+- A network fault is a proxy in front of the real API. Never a mock.
+- A test that changes the process (its environment) is `exclusive`.
+
+```ts
+e2e("a filesystem fork keeps only files", { sandboxes: 2 }, async (t) => {
+  const source = await t.sandbox();
+  await inside(source, "echo disk > /root/disk");
+  await using forks = await source.fork({
+    mode: "filesystem",
+    ttlSeconds: 600,
+  });
+  assert.equal(await output(forks[0], "cat /root/disk"), "disk");
+});
+```
 
 Git ignores `.env`. Never commit it, print a key or paste one into an issue or
 pull request.
