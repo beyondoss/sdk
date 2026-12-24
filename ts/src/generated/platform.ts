@@ -868,6 +868,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/connections/{connection_id}/webhook-secret": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set a connection's webhook secret
+     * @description Save the secret a provider signs its webhooks with, for a connection whose install returned an endpoint_url and no secret. Add that URL as a webhook at the provider, then save the secret it gives you here. Events start arriving once both are done. Saving again replaces the secret. It is never returned.
+     */
+    put: operations["Connections/SetWebhookSecret"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/connectors": {
     parameters: {
       query?: never;
@@ -1660,7 +1680,7 @@ export interface paths {
     post?: never;
     /**
      * Delete a sandbox
-     * @description Delete a sandbox by ID in the selected tenant. A 204 with no body means deletion was accepted, is already in progress, or the ID is absent from this tenant. Cleanup is asynchronous. While draining or deleting, the sandbox may still be visible and existing connections or grants may still work until teardown. Retry the same DELETE after a lost response or a 409 conflict caused by concurrent status changes. A sandbox already being deleted answers 204 whatever `If-Match` says.
+     * @description Delete a sandbox by ID in the selected tenant. A 204 with no body means deletion was accepted, is already in progress, or the ID is absent from this tenant. Cleanup is asynchronous. While draining or deleting, the sandbox may still be visible and existing connections or grants may still work until teardown. Its named volumes stay, with their files. A copy a fork made that nobody named is deleted with it. Pausing or restarting deletes no volume. Retry the same DELETE after a lost response or a 409 conflict caused by concurrent status changes. A sandbox already being deleted answers 204 whatever `If-Match` says.
      */
     delete: operations["Sandboxes/Delete"];
     options?: never;
@@ -1791,7 +1811,7 @@ export interface paths {
     put?: never;
     /**
      * Fork a sandbox
-     * @description Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the default) each child resumes where the source was: its files and its running processes. With `filesystem` each child boots from the source's files only. The source keeps its ID and keeps running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the first time a node forks from a given base, and its open connections drop. Runs asynchronously: returns 202 Accepted with the children `created` (their IDs are valid at once; get each to see it `active`) and the `snapshot_id` of the copy the fork made. That snapshot is billed and counted like any, is not in the snapshot list, and is deleted when its last child is. Children are in the source's app, with its shape, `http_ports`, `public_traffic`, private networking, labels, `repo` and environment variables, the last copied as the sealed values they are (`labels` is a merge patch over the source's, `env_vars` is merged over its own by key); a child of a sandbox created with `repo` has the same access to that repository while the source has it, and is not cloned again; each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds` are not inherited. One request admits all of its children or none: over a limit is refused and nothing is made. If the copy cannot be made, every child is released and reads as a deleted sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to retrieve the remaining children of that fork. A retry includes each child's reported restore mode in `source.restored` once known. After the last child is deleted a matching retry returns 404 `not_found` while the capture is pending or its snapshot still holds the key. A failed capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing a free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409 `resources_pending` while the sandbox has a changed size that has not booted: restart it first, or use `mode: filesystem`, which never pauses the source. Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant.
+     * @description Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the default) each child resumes where the source was: its files and its running processes. With `filesystem` each child boots from the source's files only. The source keeps its ID and keeps running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the first time a node forks from a given base, and its open connections drop. Runs asynchronously: returns 202 Accepted with the children `created` (their IDs are valid at once; get each to see it `active`) and the `snapshot_id` of the copy the fork made. That snapshot is billed and counted like any, is not in the snapshot list, and is deleted when its last child is. Children are in the source's app, with its shape, `http_ports`, `public_traffic`, private networking, labels, `repo` and environment variables, the last copied as the sealed values they are (`labels` is a merge patch over the source's, `env_vars` is merged over its own by key); a child of a sandbox created with `repo` has the same access to that repository while the source has it, and is not cloned again; each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds` are not inherited. One request admits all of its children or none: over a limit is refused and nothing is made. If the copy cannot be made, every child is released and reads as a deleted sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to retrieve the remaining children of that fork. A retry includes each child's reported restore mode in `source.restored` once known. After the last child is deleted a matching retry returns 404 `not_found` while the capture is pending or its snapshot still holds the key. A failed capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing a free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409 `resources_pending` while the sandbox has a changed size that has not booted: restart it first, or use `mode: filesystem`, which never pauses the source. Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant. A child's copy has no name and is deleted with the child. Name it (PATCH /v1/volumes/{volume_id}) to keep it.
      */
     post: operations["Sandboxes/Fork"];
     delete?: never;
@@ -2318,6 +2338,58 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/v1/volumes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List volumes
+     * @description List a workspace's volumes, newest first, a fork's unnamed copies among them. Names repeat across apps: filter with `app_id`, and link by ID. To see which sandbox has a volume, list sandboxes with `volume_id`. Pass next_page as after with the same filters. An API key needs `volume.list`.
+     */
+    get: operations["Volumes/List"];
+    put?: never;
+    /**
+     * Create a volume
+     * @description Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was already there, so a retry is safe. A name is unique within one app: a volume of the same name in another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name, path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. At `max_volumes` or `max_volume_gib` it is 403 `plan_limit` (`cause`: `{"limit": "max_volumes", "max": 20, "used": 20}`). An API key needs `volume.create`, and `app.get` with `app_id`.
+     */
+    post: operations["Volumes/Create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/volumes/{volume_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get a volume
+     * @description Get a volume by its ID. A volume of another tenant and one that never existed answer alike: 404. An API key needs `volume.list`.
+     */
+    get: operations["Volumes/Get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete a volume
+     * @description Delete a volume and its files for good. While a sandbox has it, in any state until its delete has finished, it is 409 `volume_in_use` with that sandbox's ID. Copies made by forks are their own volumes and stay. A volume that is already gone is 204. Its name is free at once. An API key needs `volume.delete`.
+     */
+    delete: operations["Volumes/Delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Update a volume
+     * @description Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed copy keeps it when its sandbox is deleted. A name another volume in the app has is 409 `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy at `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
+     */
+    patch: operations["Volumes/Update"];
     trace?: never;
   };
   "/v1/ws": {
@@ -3453,6 +3525,32 @@ export interface components {
       /** @description The name of the org */
       name: string;
     };
+    CreatedVolume: {
+      /** @description The app the volume is in. Only that app's sandboxes can mount it. */
+      app_id: string;
+      /**
+       * Format: date-time
+       * @description The time the volume was created
+       */
+      created_at: string;
+      /** @description The ID of the volume */
+      id: string;
+      /** @description Whether a sandbox has the volume, in any state until its delete has finished. List sandboxes with `volume_id` to see which. */
+      in_use: boolean;
+      /** @description The volume's name. Absent on a copy a fork made that nobody has named: it is deleted with its sandbox. */
+      name?: string;
+      /** @enum {string} */
+      outcome: "created" | "existing";
+      /** @description Whether many sandboxes can mount the volume at once. Otherwise one at a time. */
+      shared: boolean;
+      /**
+       * Format: int64
+       * @description What the volume stores, as last measured while mounted. 0 before the first measurement. Deleting files does not lower it yet.
+       */
+      size_bytes: number;
+      /** @description The volume this one was copied from by a fork. Absent when it was not, or when that volume is gone. */
+      source_volume_id?: string;
+    };
     /** @description Describes a payment intent for adding credits. */
     CreditPaymentIntent: {
       /** @description The amount in USD. */
@@ -3959,7 +4057,9 @@ export interface components {
         | "comment"
         | "message"
         | "check"
+        | "commit"
         | "document"
+        | "alert"
         | "unknown";
       /** @description A one-line description */
       title?: string;
@@ -5115,6 +5215,8 @@ export interface components {
        * @description Rises by one each time the sandbox changes, whoever changed it. A response with one sandbox also carries it as `ETag: "<version>"`. Send that value in `If-Match` to change or delete the sandbox only if it has not changed since you read it.
        */
       version: number;
+      /** @description The volumes the sandbox mounts. Empty when it has none. Absent only when they could not be read: get the sandbox again. */
+      volumes?: components["schemas"]["SandboxVolume"][];
     };
     /** @description A credential for a sandbox's exec endpoint. */
     SandboxExecToken: {
@@ -5177,6 +5279,24 @@ export interface components {
       restored?: "filesystem" | "memory";
       /** @description The snapshot the sandbox was created from. */
       snapshot_id: string;
+    };
+    /** @description A volume a sandbox mounts. */
+    SandboxVolume: {
+      /** @description The volume's name. Absent on a copy a fork made that nobody has named. */
+      name?: string;
+      /** @description Where it is mounted */
+      path: string;
+      /** @description The volume's ID */
+      volume_id: string;
+    };
+    /** @description A volume to mount, by exactly one of `name` and `volume_id`. */
+    SandboxVolumeInput: {
+      /** @description The app's volume of this name, made if there is none. */
+      name?: string;
+      /** @description Where to mount it: an absolute path, not `/` and not under /proc, /sys, /dev or /run. No two volumes at one path or one inside another. */
+      path: string;
+      /** @description A volume that exists, in the sandbox's app. 404 otherwise: an ID never makes one. */
+      volume_id?: string;
     };
     /** @description An HPKE-sealed value (RFC 9180; DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305). See GET /v1/node-key. */
     SealedBlob: {
@@ -5656,7 +5776,7 @@ export interface components {
        */
       updated_at: string;
     };
-    /** @description Sandbox and snapshot limits are entitlements. Admission checks current usage separately. */
+    /** @description Sandbox, snapshot and volume limits are entitlements. Admission checks current usage separately. */
     TenantFlagMap: {
       chat_support: boolean;
       log_integrations: boolean;
@@ -5676,6 +5796,10 @@ export interface components {
       max_team_member_invites: number;
       /** Format: int64 */
       max_team_members: number;
+      /** Format: int64 */
+      max_volume_gib: number;
+      /** Format: int64 */
+      max_volumes: number;
       notification_integrations: string;
       notification_webhooks: string;
       /** Format: int64 */
@@ -5828,6 +5952,16 @@ export interface components {
       max_snapshots: number;
       /**
        * Format: int64
+       * @description What all volumes store, unnamed copies included, rounded down to whole GiB.
+       */
+      max_volume_gib: number;
+      /**
+       * Format: int64
+       * @description Named volumes. A fork's unnamed copy is not counted: it is deleted with its sandbox.
+       */
+      max_volumes: number;
+      /**
+       * Format: int64
        * @description Sandbox creates counted by admission in the preceding minute, including failed and deleted services
        */
       sandbox_creates_per_minute: number;
@@ -5897,6 +6031,44 @@ export interface components {
       role: "owner" | "admin" | "member";
       /** @description The tenant ID to look up */
       tenant_id?: string;
+    };
+    /** @description A disk that outlives the sandboxes that mount it. */
+    Volume: {
+      /** @description The app the volume is in. Only that app's sandboxes can mount it. */
+      app_id: string;
+      /**
+       * Format: date-time
+       * @description The time the volume was created
+       */
+      created_at: string;
+      /** @description The ID of the volume */
+      id: string;
+      /** @description Whether a sandbox has the volume, in any state until its delete has finished. List sandboxes with `volume_id` to see which. */
+      in_use: boolean;
+      /** @description The volume's name. Absent on a copy a fork made that nobody has named: it is deleted with its sandbox. */
+      name?: string;
+      /** @description Whether many sandboxes can mount the volume at once. Otherwise one at a time. */
+      shared: boolean;
+      /**
+       * Format: int64
+       * @description What the volume stores, as last measured while mounted. 0 before the first measurement. Deleting files does not lower it yet.
+       */
+      size_bytes: number;
+      /** @description The volume this one was copied from by a fork. Absent when it was not, or when that volume is gone. */
+      source_volume_id?: string;
+    };
+    /** @description A sandbox has the volume. */
+    VolumeInUse: {
+      cause: components["schemas"]["VolumeInUseCause"];
+      /** @description volume_in_use */
+      code: string;
+      message: string;
+    };
+    VolumeInUseCause: {
+      /** @description The sandbox that has it */
+      sandbox_id: string;
+      /** @description The volume */
+      volume_id: string;
     };
   };
   responses: never;
@@ -13537,6 +13709,127 @@ export interface operations {
       };
     };
   };
+  "Connections/SetWebhookSecret": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The connection ID */
+        connection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @description The secret the provider shows for the webhook */
+          secret: string;
+        };
+      };
+    };
+    responses: {
+      /** @description No Content response. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthorized: Forbidden response. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description conflict: Conflict response. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
   "Connectors/List": {
     parameters: {
       query?: never;
@@ -15665,7 +15958,9 @@ export interface operations {
           | "max_sandbox_memory_mb"
           | "max_snapshots"
           | "max_snapshot_gib"
-          | "snapshot_creates_per_minute";
+          | "snapshot_creates_per_minute"
+          | "max_volumes"
+          | "max_volume_gib";
       };
       cookie?: never;
     };
@@ -18584,6 +18879,8 @@ export interface operations {
         app_id?: string;
         /** @description Only sandboxes created from this snapshot, including fork children and failed restores. Use source.restored to see the reported restore mode after boot. */
         snapshot_id?: string;
+        /** @description Only the sandbox that has this volume, in any state until its delete has finished. */
+        volume_id?: string;
         /** @description Exact sandbox name. Different apps can have the same name. Use the returned ID for operations. */
         name?: string;
         /** @description Only sandboxes in one of these lifecycle states. Repeat to include multiple states. */
@@ -18761,6 +19058,8 @@ export interface operations {
            * @description Virtual CPUs, from 1 to your plan's maximum. Defaults to your plan's maximum, which is a limit billed on use, not a reservation. Lower it now or later with PATCH; it applies at the next restart (a resume keeps the shape the sandbox was paused at).
            */
           vcpus?: number;
+          /** @description Volumes to mount, up to 8. A volume outlives the sandbox. One sandbox has a volume at a time: one that another sandbox has is 409 `volume_in_use`, with that sandbox's ID, and nothing is made. If that sandbox is being deleted, the create is accepted and starts once it is gone. With `snapshot_id` or `template`, a volume you mount takes the place of the snapshot's at the same path, and the sandbox starts from the snapshot's files, not its memory (`source.restored` is `filesystem`). Making a volume at the workspace's `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key also needs `volume.create`. */
+          volumes?: components["schemas"]["SandboxVolumeInput"][];
         };
       };
     };
@@ -24159,6 +24458,624 @@ export interface operations {
         };
       };
       /** @description timeout: The request deadline elapsed. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Volumes/List": {
+    parameters: {
+      query?: {
+        /** @description Only this app's volumes. */
+        app_id?: string;
+        /** @description Only volumes with exactly this name. */
+        name?: string;
+        /** @description A base64 encoded cursor that can be used to paginate results. */
+        after?: string;
+        /** @description The maximum number of results to return. */
+        limit?: number;
+      };
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @description An array of results. */
+            data: components["schemas"]["Volume"][];
+            /** @description Whether there are more results available. */
+            has_more: boolean;
+            /** @description The cursor for the next page of results as a base64 encoded string. */
+            next_page?: string;
+          };
+        };
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description plan_limit: The workspace is at one of its volume limits (`cause`: `limit`, `max`, `used`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description volume_in_use: A sandbox has the volume */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Volumes/Create": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @description The app the volume is in. Omit to use the tenant's default app, where a sandbox created without `app_id` goes. */
+          app_id?: string;
+          /** @description Unique among the app's volumes. A lowercase letter, then lowercase letters, digits and `-`, up to 63 characters. */
+          name: string;
+          /**
+           * @description Whether many sandboxes can mount the volume at once. Fixed when the volume is made. Only `false` is available today: `true` is 400.
+           * @default false
+           */
+          shared?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description The app already had a volume of this name. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Volume"];
+        };
+      };
+      /** @description The volume was made. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Volume"];
+        };
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description plan_limit: The workspace is at one of its volume limits (`cause`: `limit`, `max`, `used`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description volume_in_use: A sandbox has the volume */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Volumes/Get": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The volume ID */
+        volume_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Volume"];
+        };
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description plan_limit: The workspace is at one of its volume limits (`cause`: `limit`, `max`, `used`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description volume_in_use: A sandbox has the volume */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Volumes/Delete": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The volume ID */
+        volume_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content response. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description plan_limit: The workspace is at one of its volume limits (`cause`: `limit`, `max`, `used`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description volume_in_use: A sandbox has the volume */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Volumes/Update": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The volume ID */
+        volume_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @description Unique among the app's volumes. A lowercase letter, then lowercase letters, digits and `-`, up to 63 characters. */
+          name: string;
+        };
+      };
+    };
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Volume"];
+        };
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description plan_limit: The workspace is at one of its volume limits (`cause`: `limit`, `max`, `used`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description volume_in_use: A sandbox has the volume */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
       504: {
         headers: {
           [name: string]: unknown;

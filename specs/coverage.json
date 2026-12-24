@@ -26,7 +26,8 @@
       "repo.connection_id repo.path repo.ref repo.url resources_pending",
       "source.restored=filesystem|memory source.snapshot_id",
       "status=created|active|degraded|inactive|failed|paused|stopping|draining|deleting|deleted",
-      "tenant_id traffic_access_token vcpus version"
+      "tenant_id traffic_access_token vcpus version",
+      "volumes.name volumes.path volumes.volume_id"
     ],
     "Snapshot": [
       "app_id created_at error_message id memory_mb",
@@ -44,6 +45,9 @@
       "app_id id name vars.*.allowed_hosts vars.*.from vars.*.generation",
       "vars.*.in_url vars.*.refs vars.*.revoked vars.*.secret",
       "vars.*.updated_at"
+    ],
+    "Volume": [
+      "app_id created_at id in_use name shared size_bytes source_volume_id"
     ],
     "Template": [
       "app_id build_count default_build.id default_build.number",
@@ -72,6 +76,35 @@
     ]
   },
   "platform": {
+    "POST /v1/volumes": {
+      "name": "CreateVolume",
+      "in": "app_id name",
+      "out": "@Volume",
+      "skip": {
+        "shared": "only false is taken today, which is the default"
+      }
+    },
+    "GET /v1/volumes": {
+      "name": "ListVolumes",
+      "in": "query:app_id query:name query:after query:limit",
+      "out": "data.@Volume has_more next_page"
+    },
+    "GET /v1/volumes/{volume_id}": {
+      "name": "GetVolume",
+      "in": "path:volume_id",
+      "out": "@Volume"
+    },
+    "PATCH /v1/volumes/{volume_id}": {
+      "name": "UpdateVolume",
+      "in": "path:volume_id name",
+      "out": "@Volume"
+    },
+    "DELETE /v1/volumes/{volume_id}": {
+      "name": "DeleteVolume",
+      "in": "path:volume_id",
+      "out": ""
+    },
+    "PUT /v1/connections/{connection_id}/webhook-secret": "api",
     "GET /v1/templates": {
       "name": "ListTemplates",
       "in": "query:app_id query:search query:after query:limit",
@@ -305,6 +338,8 @@
         "flags.max_team_member_invites flags.max_team_members",
         "flags.notification_integrations flags.notification_webhooks",
         "flags.sandbox_creates_per_minute flags.snapshot_creates_per_minute",
+        "flags.max_volume_gib flags.max_volumes",
+        "used.max_volume_gib used.max_volumes",
         "used.max_live_sandboxes used.max_snapshot_gib",
         "used.max_snapshots used.sandbox_creates_per_minute",
         "used.snapshot_creates_per_minute"
@@ -318,6 +353,8 @@
         "defaults.max_sandbox_vcpus": "the values in use are listed; the plan defaults are not shown",
         "defaults.max_snapshot_gib": "the values in use are listed; the plan defaults are not shown",
         "defaults.max_snapshots": "the values in use are listed; the plan defaults are not shown",
+        "defaults.max_volume_gib": "the values in use are listed; the plan defaults are not shown",
+        "defaults.max_volumes": "the values in use are listed; the plan defaults are not shown",
         "defaults.max_team_member_invites": "the values in use are listed; the plan defaults are not shown",
         "defaults.max_team_members": "the values in use are listed; the plan defaults are not shown",
         "defaults.notification_integrations": "the values in use are listed; the plan defaults are not shown",
@@ -329,7 +366,7 @@
     },
     "GET /v1/flags/{flag}": {
       "name": "GetLimit",
-      "in": "path:flag=max_apps|max_team_members|max_team_member_invites|notification_integrations|notification_webhooks|log_integrations|chat_support|max_live_sandboxes|sandbox_creates_per_minute|max_sandbox_vcpus|max_sandbox_memory_mb|max_snapshots|max_snapshot_gib|snapshot_creates_per_minute",
+      "in": "path:flag=max_apps|max_team_members|max_team_member_invites|notification_integrations|notification_webhooks|log_integrations|chat_support|max_live_sandboxes|sandbox_creates_per_minute|max_sandbox_vcpus|max_sandbox_memory_mb|max_snapshots|max_snapshot_gib|snapshot_creates_per_minute|max_volumes|max_volume_gib",
       "out": "@Flag",
       "skip": {
         "default": "the value in use is `value`; the plan default is not shown",
@@ -465,7 +502,7 @@
     "GET /v1/sandboxes": {
       "name": "ListSandboxes",
       "in": [
-        "query:label query:app_id query:snapshot_id query:name",
+        "query:label query:app_id query:snapshot_id query:volume_id query:name",
         "query:status=created|active|degraded|inactive|failed|paused|stopping|draining|deleting|deleted",
         "query:after query:limit",
         "query:sort_by=created_at|-created_at|+created_at"
@@ -500,7 +537,8 @@
         "http_ports idle_ttl_seconds labels.* memory_mb name outbound.allow",
         "outbound.mode=allow_all|deny_all|allow_list private_networking",
         "public_traffic repo.connection_id repo.path repo.ref repo.url",
-        "snapshot_id template ttl_seconds vcpus"
+        "snapshot_id template ttl_seconds vcpus",
+        "volumes.name volumes.path volumes.volume_id"
       ],
       "out": "@Sandbox"
     },

@@ -23,6 +23,8 @@ const names: Words<
   max_sandbox_memory_mb: true,
   max_snapshots: true,
   max_snapshot_gib: true,
+  max_volumes: true,
+  max_volume_gib: true,
   snapshot_creates_per_minute: true,
   notification_integrations: true,
   notification_webhooks: true,

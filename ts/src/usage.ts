@@ -127,6 +127,8 @@ export type LimitName =
   | "max_sandbox_vcpus"
   | "max_sandbox_memory_mb"
   | "max_snapshots"
+  | "max_volumes"
+  | "max_volume_gib"
   | "max_snapshot_gib"
   | "snapshot_creates_per_minute"
   | "notification_integrations"
