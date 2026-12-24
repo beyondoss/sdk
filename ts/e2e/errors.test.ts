@@ -84,7 +84,7 @@ e2e("an ID cannot lead a path somewhere else", none, async (t) => {
 
 e2e("what is not built says so and sends nothing", none, async (t) => {
   assert.throws(
-    () => t.beyond.templates.list(),
+    () => t.beyond.repos.branches("any"),
     (e) => isBeyondError(e, "not_implemented") && /not built/.test(e.message),
   );
   assert.deepEqual(t.requests, []);

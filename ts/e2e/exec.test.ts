@@ -10,6 +10,7 @@ import {
   recording,
   text,
   toSandbox,
+  setting,
 } from "./kit/index.ts";
 
 const lines = (stdout: string) => stdout.split("\n").filter((l) => l !== "");
@@ -90,11 +91,16 @@ e2e(
     const asked: unknown = JSON.parse(mints[0]?.body ?? "{}");
     const lifetime = Date.parse(text(asked, "expires_at")) - Date.now();
     assert.ok(lifetime > 8 * 60_000 && lifetime < 11 * 60_000, `${lifetime}`);
-    // No API key goes to a sandbox.
-    for (const sent of traffic.sent) {
-      if (toSandbox(sent, sandbox.id)) {
-        assert.equal(sent.headers.get("x-api-key"), null);
-      }
+    // No API key goes to a sandbox: in no header, address or body.
+    const key = setting("BEYOND_API_KEY");
+    const inside = traffic.sent.filter((s) => toSandbox(s, sandbox.id));
+    assert.ok(inside.length >= 100);
+    for (const { url, headers, body } of inside) {
+      // A fixed message: a failure must not print the key.
+      assert.ok(
+        ![url.href, body, ...[...headers].flat()].some((s) => s.includes(key)),
+        "the API key went to a sandbox",
+      );
     }
   },
 );

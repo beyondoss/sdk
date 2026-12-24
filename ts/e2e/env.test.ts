@@ -105,7 +105,9 @@ e2e("a secret does not travel over plain HTTP", async (t) => {
     sandbox,
     `curl -s -m 20 -o /dev/null -w '%{http_code}' -u "u:$TOKEN" http://${ECHO}/basic-auth/u/${token} || true`,
   );
-  assert.notEqual(status, "200");
+  // The echo site's answer for a wrong password: it was reached, and what
+  // arrived was not the secret.
+  assert.equal(status, "401");
 });
 
 e2e("every form of allowed host works", async (t) => {
