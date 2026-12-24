@@ -17,6 +17,11 @@ depends = ["install:ts"]
 dir = "ts"
 run = "node_modules/.bin/tsdown"
 
+[tasks."pack:ts"]
+description = "Pack @beyond.dev/sdk and check what is in it. Publishes nothing"
+depends = ["build:ts"]
+run = "node scripts/pack.mts"
+
 [tasks."check:ts"]
 description = "Types, mistakes that must not compile, lint, ignore comments, generated code and spec coverage"
 depends = ["install:ts"]
