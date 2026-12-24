@@ -1,0 +1,46 @@
+import type { CallOptions } from "./common.js";
+import type { EnvVars } from "./env.js";
+import type { OwnedSandbox } from "./sandbox.js";
+
+/**
+ * Options of `sandbox.fork()`.
+ *
+ * `memory` (default): each child carries on where the source is, programs and
+ * all, at the same size. The source pauses a few seconds and its open
+ * connections drop. `filesystem`: files only, children boot, size can change,
+ * data volumes are not copied.
+ *
+ * Children keep the source's variables; a key given in `envVars` replaces
+ * that one. They do not keep connections, and each gets its own 20 minutes
+ * unless you set `ttlSeconds`.
+ *
+ * @example
+ * await using attempts = await sandbox.fork({ count: 3 });
+ */
+export type ForkOptions =
+  & CallOptions
+  & {
+    /** 1 to 20. Default 1. */
+    count?: number | undefined;
+    envVars?: EnvVars | undefined;
+    /** Set a string, or remove with `null`. */
+    labels?: Readonly<Record<string, string | null>> | undefined;
+    ttlSeconds?: number | null | undefined;
+    idleTtlSeconds?: number | null | undefined;
+    waitTimeoutMs?: number | undefined;
+    idempotencyKey?: string | undefined;
+  }
+  & (
+    | { mode?: "memory" | undefined; vcpus?: never; memoryMb?: never }
+    | { mode: "filesystem"; vcpus?: number | undefined; memoryMb?: number | undefined }
+  );
+
+/**
+ * The children of a fork, all `active`. `await using` deletes them all. A
+ * child that fails to start makes `fork` throw `fork_failed` with the real
+ * reason, after deleting the others.
+ *
+ * @example
+ * const [copy] = await sandbox.fork();
+ */
+export type Forks = readonly [OwnedSandbox, ...OwnedSandbox[]] & AsyncDisposable;

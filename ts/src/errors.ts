@@ -1,0 +1,192 @@
+import type { SandboxError as EngineError } from "@beyond.dev/execd";
+import type { ExecResult } from "./exec.js";
+import type { LifecycleOperation } from "./sandbox.js";
+import type { BuildErrorCode } from "./builds.js";
+
+/** Codes that carry nothing beyond the common fields. */
+type PlainCode =
+  // Any call
+  | "bad_input"
+  | "unauthenticated"
+  | "forbidden"
+  | "unauthorized"
+  | "not_found"
+  | "conflict"
+  | "rate"
+  | "unavailable"
+  | "overloaded"
+  | "timeout"
+  | "internal"
+  | "not_implemented"
+  | "idempotency_conflict"
+  // Sandboxes
+  | "paused"
+  | "not_ready"
+  | "not_supported"
+  | "node_unavailable"
+  | "version_conflict"
+  | "create_rate"
+  | "already_public"
+  | "repo_connection_ambiguous"
+  | "repo_not_with_snapshot"
+  | "shape_fixed_by_snapshot"
+  | "ports_invalid"
+  | "ports_not_applied"
+  | "public_traffic_not_applied"
+  | "outbound_mode_conflict"
+  | "outbound_mode_invalid"
+  | "outbound_empty_allow_list"
+  | "outbound_entry_invalid"
+  | "outbound_private_range"
+  | "outbound_too_many"
+  | "outbound_needs_isolated"
+  | "outbound_unsupported"
+  | "outbound_not_applied"
+  // Snapshots and templates
+  | "has_volumes"
+  | "resources_pending"
+  | "snapshot_not_ready"
+  | "snapshot_failed"
+  | "snapshot_limit"
+  | "snapshot_rate"
+  | "template_required"
+  | "template_fixed"
+  // Variables and secrets
+  | "env_name_reserved"
+  | "env_too_large"
+  | "refs_invalid"
+  | "from_with_fields"
+  | "secret_in_setting"
+  | "value_not_sealed"
+  | "allowed_hosts_invalid"
+  | "allowed_hosts_required"
+  | "in_url_invalid"
+  | "generation_invalid"
+  | "generation_required"
+  | "would_expose"
+  | "host_conflict"
+  | "host_has_credential"
+  | "session_sandbox_env"
+  | "key_changed"
+  | "outside_retention"
+  | "cursor_query_mismatch"
+  // Commands and files (`precondition_failed` is a guarded write that lost)
+  | "outcome_unknown"
+  | "output_too_large"
+  | "precondition_failed"
+  | "is_directory"
+  | "not_a_directory"
+  | "permission_denied"
+  | "directory_not_empty"
+  | "disk_full"
+  | "invalid_archive";
+
+/** Codes that carry more. */
+interface RichDetails {
+  plan_limit: { readonly limit: string | undefined; readonly max: number | undefined; readonly used: number | undefined };
+  /** A create or restart failed. The sandbox exists and is `failed`. */
+  start_failed: { readonly sandboxId: string };
+  fork_failed: { readonly sandboxId: string };
+  action_refused: { readonly operation: LifecycleOperation };
+  action_timed_out: { readonly operation: LifecycleOperation };
+  /** Part of an `update` was saved and the rest was not applied. */
+  change_not_applied: { readonly saved: readonly string[] };
+  wait_timeout: { readonly waitedMs: number };
+  snapshot_in_use: { readonly sandboxes: number };
+  snapshot_tagged: { readonly tags: readonly string[] };
+  /** Waiting for main, with builds. */
+  build_in_progress: { readonly builds: number };
+  build_failed: { readonly reason: BuildErrorCode; readonly buildId: string; readonly exitCode: number | undefined; readonly outputTail: string | undefined };
+  /** Refused before anything was sent. */
+  invalid_env_var: {
+    readonly key: string;
+    readonly reason: "no_allowed_hosts" | "hosts_on_setting" | "in_url_on_setting" | "bare_string" | "key_shaped_setting" | "secret_in_setting" | "invalid_host" | "from_with_fields";
+  };
+  generation_conflict: { readonly key: string; readonly nextGeneration: bigint | undefined };
+  node_key_changed: { readonly expectedKeyId: string; readonly offeredKeyId: string };
+  command_failed: { readonly result: ExecResult };
+  command_timeout: { readonly timeoutMs: number; readonly stdout: string; readonly stderr: string };
+  invalid_query: { readonly at: number | undefined };
+  /** A code newer than this SDK. */
+  unknown: { readonly apiCode: string };
+}
+
+/**
+ * The fields each error code carries. Codes are the API's own, plus those the
+ * SDK makes for waits, commands and checks it runs before sending.
+ *
+ * @example
+ * type Limit = ErrorDetails["plan_limit"];
+ */
+export type ErrorDetails = RichDetails & Record<PlainCode, Record<never, never>>;
+
+/**
+ * Every code an error can carry.
+ *
+ * @example
+ * const code: ErrorCode = "paused";
+ */
+export type ErrorCode = keyof ErrorDetails;
+
+/**
+ * Every failure the SDK throws. A failing command is not one, unless you asked
+ * with `check: true`.
+ *
+ * @example
+ * try {
+ *   await sandbox.exec("true");
+ * } catch (error) {
+ *   if (isBeyondError(error, "paused")) await sandbox.resume();
+ *   else throw error;
+ * }
+ */
+export declare class BeyondError extends Error {
+  readonly code: ErrorCode;
+  /** What to do next. */
+  readonly hint: string;
+  /** Whether the same call can simply be made again. */
+  readonly retryable: boolean;
+  /** The HTTP status, when an answer caused it. */
+  readonly status: number | undefined;
+}
+
+/**
+ * The error with this code, and its fields.
+ *
+ * @example
+ * const report = (error: ErrorOf<"command_failed">) => error.result.stderr;
+ */
+export type ErrorOf<C extends ErrorCode> = BeyondError & { readonly code: C } & ErrorDetails[C];
+
+/**
+ * Any SDK error. Switching on `code` narrows it.
+ *
+ * @example
+ * if (isBeyondError(error) && error.code === "plan_limit") console.log(error.max);
+ */
+export type AnyBeyondError = { [C in ErrorCode]: ErrorOf<C> }[ErrorCode];
+
+/**
+ * @example
+ * if (isBeyondError(error)) console.error(error.code, error.hint);
+ */
+export declare function isBeyondError(error: unknown): error is AnyBeyondError;
+export declare function isBeyondError<C extends ErrorCode>(error: unknown, code: C): error is ErrorOf<C>;
+
+/**
+ * Jobs, terminals and `logs()` run in the engine, whose errors carry `kind`
+ * and `detail`. They gain `code` and `hint` when the engine does (not yet).
+ */
+export type { EngineError };
+export type {
+  ConnectError,
+  DiskFullError,
+  JobExistsError,
+  JobGoneError,
+  JobRunningError,
+  KeyConflictError,
+  OutputLostError,
+  SearchBusyError,
+  StdinClosedError,
+  StdinGapError,
+} from "@beyond.dev/execd";

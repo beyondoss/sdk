@@ -1,0 +1,400 @@
+import type { Sandbox as Engine, Frame } from "@beyond.dev/execd";
+import type { CallOptions, Labels, PageOptions, Paginated, Redacted, WaitingOptions } from "./common.js";
+import type { EnvVars, SandboxEnv } from "./env.js";
+import type { ExecOptions, ExecResult } from "./exec.js";
+import type { Files, Transfer, UploadOptions } from "./files.js";
+import type { ForkOptions, Forks } from "./forks.js";
+import type { Jobs } from "./jobs.js";
+import type { LogCountOptions, LogCounts, LogField, Logs, LogsOptions, StoredLogFilter, StoredLogRow } from "./logs.js";
+import type { Outbound, OutboundState, PreviewLink, PreviewOptions, SandboxConnections } from "./network.js";
+import type { ReadySnapshot, SnapshotOptions } from "./snapshots.js";
+import type { Metrics, MetricsOptions, StatusEvent, StatusEventsOptions } from "./usage.js";
+
+/**
+ * A GitHub repository cloned before `create` returns.
+ *
+ * @example
+ * await Sandbox.create({ repo: { url: "https://github.com/acme/app", ref: "v2" } });
+ */
+export interface RepoSpec {
+  /** `https://<host>/<owner>/<name>`. */
+  url: string;
+  /** Branch, tag or full commit sha. */
+  ref?: string | undefined;
+  /** Default `/workspace/<name>`. */
+  path?: string | undefined;
+  /** Needed when two connections can reach it (`repo_connection_ambiguous`). */
+  connectionId?: string | undefined;
+}
+
+/**
+ * What the sandbox starts from: at most one.
+ *
+ * @example
+ * await Sandbox.create({ template: "checkout-api:prod" });
+ */
+export type SandboxSourceOptions =
+  | { snapshotId?: never; template?: never; repo?: RepoSpec | undefined }
+  | { snapshotId: string; template?: never; repo?: never }
+  /** `name` is the newest ready build, `name:tag` the tagged one. */
+  | { template: string; snapshotId?: never; repo?: never };
+
+/**
+ * Options of `Sandbox.create()`. Everything is optional.
+ *
+ * @example
+ * await Sandbox.create({ memoryMb: 2048, ttlSeconds: 3600, labels: { run: "nightly" } });
+ */
+export type CreateSandboxOptions =
+  & WaitingOptions
+  & SandboxSourceOptions
+  & {
+    /** Lower-case letters, digits and dashes. Generated when omitted. */
+    name?: string | undefined;
+    /** The project. Default: your default project. */
+    appId?: string | undefined;
+    labels?: Labels | undefined;
+    /** A limit billed on use, not a reservation. Default: your plan's most. */
+    vcpus?: number | undefined;
+    /** A multiple of 512. Disk size can't be set. */
+    memoryMb?: number | undefined;
+    envVars?: EnvVars | undefined;
+    /** The first serves `sandbox.url()`. Default `[8080]`; `[]` publishes none. */
+    httpPorts?: readonly number[] | undefined;
+    /**
+     * Deleted after this long, even while busy or paused. Default 1200
+     * (20 minutes). `null`: no deadline.
+     */
+    ttlSeconds?: number | null | undefined;
+    /** Deleted after this long idle (3600 at least). Default off. */
+    idleTtlSeconds?: number | null | undefined;
+    /** Reach the other sandboxes of the project. Default false. */
+    privateNetworking?: boolean | undefined;
+    /** Open the ports to anyone. Default false. */
+    publicTraffic?: boolean | undefined;
+    outbound?: Outbound | undefined;
+    idempotencyKey?: string | undefined;
+  };
+
+/**
+ * Which sandboxes to list.
+ *
+ * @example
+ * Sandbox.list({ status: ["paused"], order: "oldest" });
+ */
+export interface ListSandboxesFilter extends PageOptions {
+  labels?: Labels | undefined;
+  appId?: string | undefined;
+  snapshotId?: string | undefined;
+  name?: string | undefined;
+  status?: readonly Exclude<SandboxStatus, "unknown">[] | undefined;
+  order?: "newest" | "oldest" | undefined;
+}
+
+/**
+ * A change to a sandbox that runs after it is accepted.
+ *
+ * @example
+ * if (sandbox.state.pendingAction === "pause") await sandbox.refresh();
+ */
+export type LifecycleOperation = "pause" | "resume" | "restart" | "resize" | "delete" | "stop" | "outbound_push" | "unknown";
+
+/**
+ * A change the API accepted and the sandbox then refused or never did.
+ *
+ * @example
+ * console.log(sandbox.state.lastFailure?.message);
+ */
+export interface LastFailure {
+  readonly operation: LifecycleOperation;
+  readonly message: string;
+  readonly at: Date;
+}
+
+interface SandboxFacts {
+  readonly appId: string;
+  readonly tenantId: string;
+  readonly createdAt: Date;
+  /** `null`: no deadline. */
+  readonly expiresAt: Date | null;
+  readonly labels: Labels;
+  readonly vcpus: number | undefined;
+  readonly memoryMb: number | undefined;
+  readonly httpPorts: readonly number[];
+  readonly idleTtlSeconds: number;
+  readonly privateNetworking: boolean;
+  readonly publicTraffic: boolean;
+  readonly outbound: OutboundState | undefined;
+  readonly region: string | undefined;
+  readonly repo: (RepoSpec & { readonly connectionId: string }) | undefined;
+  /** `restored: "filesystem"` means memory was not brought back. */
+  readonly source: { readonly snapshotId: string; readonly restored: "memory" | "filesystem" | undefined } | undefined;
+  /** Changes on every update. Pass to `update` as `ifVersion`. */
+  readonly version: number;
+  /** A size change waits for a restart. */
+  readonly needsRestart: boolean;
+  /** A change still in flight. */
+  readonly pendingAction: LifecycleOperation | undefined;
+  /** A change that got no answer. It may still happen. */
+  readonly actionTimedOut: boolean;
+  readonly lastFailure: LastFailure | undefined;
+}
+
+/**
+ * The sandbox as last read. `sleeping` wakes on any request; `paused` never
+ * wakes until `resume()`.
+ *
+ * @example
+ * const state = await sandbox.refresh();
+ * if (state.status === "failed") console.log(state.errorMessage);
+ */
+export type SandboxState =
+  & SandboxFacts
+  & (
+    | { readonly status: "starting" | "active" | "degraded" | "sleeping" | "paused" | "stopping" | "draining" | "deleting" | "deleted" }
+    | { readonly status: "failed"; readonly errorMessage: string }
+    /** A status newer than this SDK. */
+    | { readonly status: "unknown"; readonly apiStatus: string }
+  );
+
+/**
+ * A sandbox's status. `unknown` is one newer than this SDK.
+ *
+ * @example
+ * const statuses: SandboxStatus[] = ["active", "sleeping"];
+ */
+export type SandboxStatus = SandboxState["status"];
+
+/**
+ * Options of `update`.
+ *
+ * @example
+ * await sandbox.update({ vcpus: 2 }, { ifVersion: sandbox.state.version });
+ */
+export interface UpdateOptions extends CallOptions {
+  /** Refuse with `version_conflict` if the sandbox changed since you read it. */
+  ifVersion?: number | undefined;
+}
+
+/**
+ * Changes to a sandbox. What you leave out stays.
+ *
+ * @example
+ * const { needsRestart } = await sandbox.update({ memoryMb: 4096 });
+ */
+export interface SandboxChanges {
+  labels?: Readonly<Record<string, string | null>> | undefined;
+  vcpus?: number | undefined;
+  memoryMb?: number | undefined;
+  httpPorts?: readonly number[] | undefined;
+  publicTraffic?: boolean | undefined;
+  outbound?: Outbound | undefined;
+  /** A new deadline, counted from now. `null`: none. */
+  ttlSeconds?: number | null | undefined;
+  idleTtlSeconds?: number | null | undefined;
+}
+
+/**
+ * Whether the sandbox has been doing anything.
+ *
+ * @example
+ * const { state, lastActiveAt } = await sandbox.activity();
+ */
+export interface Activity {
+  readonly state: "active" | "idle" | "unknown";
+  readonly lastActiveAt: Date;
+  /** When idle deletion could take it. */
+  readonly eligibleAt: Date;
+  readonly observedAt: Date;
+}
+
+/**
+ * A root command token for this sandbox. Prints as redacted.
+ *
+ * @example
+ * const { token, execUrl } = await sandbox.execToken();
+ */
+export interface ExecToken {
+  /** Runs commands as root. */
+  readonly token: Redacted;
+  readonly execUrl: string;
+  readonly expiresAt: Date;
+}
+
+/**
+ * A short-lived certificate for your own SSH key.
+ *
+ * @example
+ * await sandbox.sshCertificate({ publicKey });
+ */
+export interface SshCertificate {
+  readonly certificate: string;
+  readonly principal: string;
+  readonly validUntil: Date;
+}
+
+/**
+ * A sandbox. Commands, files, jobs and logs go straight to it: one request
+ * each, with a token the SDK fetches and renews for you.
+ *
+ * A handle from `connect` or `list` cannot be used with `await using`, so
+ * leaving a scope never deletes a sandbox you did not create.
+ *
+ * @example
+ * const sandbox = await Sandbox.connect(id);
+ * await sandbox.exec("git", ["pull"], { cwd: "/workspace/app", check: true });
+ */
+export interface Sandbox {
+  readonly id: string;
+  readonly name: string;
+  /** As of the last call that read it. `refresh()` reads again. */
+  readonly state: SandboxState;
+  /** `state.expiresAt`. Pausing does not stop this clock. */
+  readonly expiresAt: Date | null;
+  refresh(options?: CallOptions): Promise<SandboxState>;
+
+  /**
+   * Run a program with arguments; nothing is parsed by a shell, so untrusted
+   * text is safe as an argument. A `sleeping` sandbox wakes; a `paused` one
+   * throws `paused`.
+   *
+   * @example
+   * await sandbox.exec("ls", ["-la", userPath]);
+   */
+  exec(command: string, args?: readonly string[], options?: ExecOptions): Promise<ExecResult>;
+  /**
+   * Run a shell line (`sh -c`). Never build it from untrusted text.
+   *
+   * @example
+   * await sandbox.shell("ls | wc -l");
+   */
+  shell(script: string, options?: ExecOptions): Promise<ExecResult>;
+  /**
+   * A command's output as it arrives. Leaving the loop kills the command.
+   *
+   * @example
+   * for await (const frame of sandbox.stream("make")) {
+   *   if (frame.type === "stdout") process.stdout.write(frame.data);
+   * }
+   */
+  stream(command: string, args?: readonly string[], options?: Omit<ExecOptions, "check" | "stdin">): AsyncIterable<Frame>;
+
+  /** Background jobs, including terminals. See {@link Jobs}. */
+  readonly jobs: Jobs;
+  readonly files: Files;
+  /** Copy local files or folders in. A failed upload can leave part of them. */
+  upload(sources: string | string[], remoteDir: string, options?: UploadOptions): Promise<Transfer>;
+  /** Copy a folder out. Archive entries that would escape `localDir` are refused. */
+  download(remotePath: string, localDir: string): Promise<Transfer>;
+
+  /**
+   * Output of background jobs, in every scope (the engine alone reads one).
+   * Output of `exec` and `shell` is returned to you and is not logged. Reading
+   * wakes a sleeping sandbox. An empty answer means no job wrote anything.
+   *
+   * @example
+   * for await (const e of sandbox.logs({ since: "10m" })) if (e.type === "line") console.log(e.line);
+   */
+  logs(options?: LogsOptions): Logs;
+  /** Counts over the same live logs. Needs an engine release. */
+  countLogs(options: LogCountOptions): Promise<LogCounts>;
+  /** The fields your JSON log lines carry. Needs an engine release. */
+  logFields(options?: CallOptions): Promise<readonly LogField[]>;
+  storedLogs(filter?: StoredLogFilter): Paginated<StoredLogRow>;
+  metrics(options: MetricsOptions): Promise<Metrics>;
+  events(options: StatusEventsOptions): Paginated<StatusEvent>;
+
+  readonly env: SandboxEnv;
+  readonly connections: SandboxConnections;
+
+  /** A port's URL, or `null` if it isn't published. Private ports need `trafficAccessToken`. */
+  url(port?: number): string | null;
+  previewUrl(options?: PreviewOptions): Promise<PreviewLink>;
+  /**
+   * Sent as `Beyond-Traffic-Access-Token` to reach a private port from code.
+   * It lasts as long as the sandbox and cannot be revoked: if it leaks,
+   * delete the sandbox.
+   */
+  readonly trafficAccessToken: Redacted | null;
+
+  /** Refused, timed out and unfinished changes throw different codes. */
+  update(changes: SandboxChanges, options?: UpdateOptions): Promise<SandboxState>;
+  /**
+   * Stop compute, keep memory and disk. Returns once paused. Only `resume()`
+   * brings it back.
+   *
+   * @example
+   * await sandbox.pause();
+   */
+  pause(options?: WaitingOptions): Promise<void>;
+  /**
+   * Returns once `active`. If memory could not be saved, the sandbox starts
+   * from its files and programs are gone. The API does not say which happened.
+   */
+  resume(options?: WaitingOptions): Promise<void>;
+  /** Running programs and the job list are lost. */
+  restart(options?: WaitingOptions): Promise<void>;
+  /** Returns once accepted; cleanup follows. Deleting a gone sandbox is not an error. */
+  delete(options?: CallOptions): Promise<void>;
+  activity(options?: CallOptions): Promise<Activity>;
+
+  /** See {@link ForkOptions}. */
+  fork(options?: ForkOptions): Promise<Forks>;
+  /** Returns once the snapshot is ready. */
+  snapshot(options?: SnapshotOptions): Promise<ReadySnapshot>;
+
+  /**
+   * The sandbox engine underneath (`@beyond.dev/execd`), already authorised.
+   * Your own helpers can use `engine.transport` just as ours do.
+   *
+   * @example
+   * const caps = await sandbox.engine.capabilities();
+   */
+  readonly engine: Engine;
+
+  /** A command token for another program. Default and most: 24 hours. */
+  execToken(options?: CallOptions & { expiresAt?: Date | undefined }): Promise<ExecToken>;
+  /** Cancel every command token. Takes a moment; preview links are not cancelled. */
+  revokeExecTokens(options?: CallOptions): Promise<void>;
+  sshCertificate(options: CallOptions & { publicKey: string; ttlSeconds?: number | undefined }): Promise<SshCertificate>;
+}
+
+/**
+ * A sandbox this program created. `await using` deletes it, even after an error.
+ *
+ * @example
+ * await using sandbox: OwnedSandbox = await Sandbox.create();
+ */
+export interface OwnedSandbox extends Sandbox, AsyncDisposable {}
+
+/**
+ * Create, find and list sandboxes.
+ *
+ * @example
+ * const sandbox = await new Beyond({ apiKey }).sandboxes.create();
+ */
+export interface Sandboxes {
+  /**
+   * Returns once the sandbox is `active`. A failed start throws
+   * `start_failed` with the reason. No arguments needed.
+   *
+   * @example
+   * await using sandbox = await Sandbox.create();
+   */
+  create(options?: CreateSandboxOptions): Promise<OwnedSandbox>;
+  /**
+   * A sandbox by ID. Waits if it is still starting. Never wakes or resumes it.
+   *
+   * @example
+   * const sandbox = await Sandbox.connect(id);
+   */
+  connect(id: string, options?: WaitingOptions): Promise<Sandbox>;
+  /**
+   * @example
+   * for await (const s of Sandbox.list({ labels: { run: "nightly" } })) await s.delete();
+   */
+  list(filter?: ListSandboxesFilter): Paginated<Sandbox>;
+}
+
+/** See {@link Sandboxes}. Uses `BEYOND_API_KEY`; use `new Beyond()` to set anything else. */
+export declare const Sandbox: Sandboxes;

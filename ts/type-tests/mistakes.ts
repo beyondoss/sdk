@@ -1,0 +1,133 @@
+// Every mistake here must fail to compile, once, for the reason its `expect`
+// line gives. `check.ts` compares them. Each block is checked on its own, so a
+// mistake that starts compiling, or fails for another reason, is reported.
+import { beyond, type EnvVar, isBeyondError, Sandbox, type SandboxState } from "@beyond.dev/sdk";
+
+declare const sandbox: Sandbox;
+declare const state: SandboxState;
+declare const key: string;
+
+// mistake: secret-without-hosts
+// expect: TS2322 Property 'secret' is missing
+export const a: EnvVar = { value: key };
+// The fix compiles:
+export const a2: EnvVar = { value: key, allowedHosts: ["a.example"] };
+
+// mistake: secret-with-empty-hosts
+// expect: TS2322 Source has 0 element(s) but target requires 1
+export const b: EnvVar = { value: key, allowedHosts: [] };
+// The fix compiles:
+export const b2: EnvVar = { value: key, secret: true, allowedHosts: ["a.example"] };
+
+// mistake: secret-marked-without-hosts
+// expect: TS2322 Property 'allowedHosts' is missing
+export const a3: EnvVar = { value: key, secret: true };
+
+// mistake: hosts-on-a-setting
+// expect: TS2322 Type 'string[]' is not assignable to type 'readonly [string, ...string[]]'
+export const c: EnvVar = { value: "8080", secret: false, allowedHosts: ["a.example"] };
+// The fix compiles:
+export const c2: EnvVar = { value: "8080", secret: false };
+
+// mistake: plain-string-as-variable
+// expect: TS2322 Type 'string' is not assignable to type 'EnvVar'
+export const d = Sandbox.create({ envVars: { PORT: "8080" } });
+// The fix compiles:
+export const d2 = Sandbox.create({ envVars: { PORT: { value: "8080", secret: false } } });
+
+// mistake: from-with-other-fields
+// expect: TS2322 is not assignable to type 'undefined'
+export const e: EnvVar = { from: "groups.ai.KEY", secret: false };
+// The fix compiles:
+export const e2: EnvVar = { from: "groups.ai.KEY" };
+
+// mistake: cpu-size-on-a-memory-fork
+// expect: TS2345 Property 'mode' is missing
+export const f = sandbox.fork({ vcpus: 2 });
+// The fix compiles:
+export const f2 = sandbox.fork({ mode: "filesystem", vcpus: 2 });
+
+// mistake: snapshot-and-template
+// expect: TS2322 Type 'string' is not assignable to type 'undefined'
+export const g = Sandbox.create({ snapshotId: "s", template: "web" });
+// The fix compiles:
+export const g2 = Sandbox.create({ template: "web" });
+
+// mistake: unknown-option
+// expect: TS2353 'timeoutMs' does not exist
+export const h = Sandbox.create({ timeoutMs: 60_000 });
+// The fix compiles:
+export const h2 = Sandbox.create({ waitTimeoutMs: 60_000 });
+
+// mistake: wrong-type
+// expect: TS2322 Type 'string' is not assignable to type 'number'
+export const i = Sandbox.create({ memoryMb: "4GB" });
+// The fix compiles:
+export const i2 = Sandbox.create({ memoryMb: 4096 });
+
+// mistake: wrong-unit
+// expect: TS2353 'timeoutSeconds' does not exist
+export const j = sandbox.exec("make", [], { timeoutSeconds: 60 });
+// The fix compiles:
+export const j2 = sandbox.exec("make", [], { timeoutMs: 60_000 });
+
+// mistake: field-of-another-state
+// expect: TS2339 Property 'errorMessage' does not exist
+export const k = state.errorMessage;
+// The fix compiles:
+export const k2 = state.status === "failed" ? state.errorMessage : undefined;
+
+// mistake: unhandled-new-status
+// expect: TS2322 Type '"unknown"' is not assignable to type 'never'
+export function label(s: SandboxState): string {
+  switch (s.status) {
+    case "starting":
+    case "active":
+    case "degraded":
+    case "sleeping":
+    case "paused":
+    case "failed":
+    case "stopping":
+    case "draining":
+    case "deleting":
+    case "deleted":
+      return s.status;
+    default: {
+      const unreachable: never = s.status;
+      return unreachable;
+    }
+  }
+}
+
+// mistake: field-of-another-error
+// expect: TS2339 Property 'result' does not exist
+export function m(error: unknown): number | undefined {
+  return isBeyondError(error, "paused") ? error.result.exitCode : undefined;
+}
+
+// mistake: dispose-a-sandbox-you-only-connected-to
+// expect: TS2851 must be either an object with a '[Symbol.asyncDispose]()'
+export async function n(): Promise<void> {
+  await using other = await Sandbox.connect("id");
+  void other;
+}
+
+// mistake: tags-without-a-template
+// expect: TS2345 Property 'template' is missing
+export const o = sandbox.snapshot({ tags: ["prod"] });
+// The fix compiles:
+export const o2 = sandbox.snapshot({ template: "web", tags: ["prod"] });
+
+// mistake: repository-with-a-snapshot
+// expect: TS2322 Type '{ url: string; }' is not assignable to type 'undefined'
+export const p = Sandbox.create({ snapshotId: "s", repo: { url: "https://github.com/a/b" } });
+// The fix compiles:
+export const p2 = Sandbox.create({ repo: { url: "https://github.com/a/b" } });
+
+// mistake: raising-a-limit-without-a-key
+// expect: TS2554 Expected 2 arguments, but got 1
+export const q = beyond.limits.increase("max_live_sandboxes");
+// The fix compiles:
+export const q2 = beyond.limits.increase("max_live_sandboxes", { idempotencyKey: "a" });
+
+// end

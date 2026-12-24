@@ -1,0 +1,107 @@
+import type { CallOptions, Paginated } from "./common.js";
+
+/**
+ * What code in the sandbox may connect to. The list takes IP addresses and
+ * CIDRs, not host names (`outbound_entry_invalid`). A secret's `allowedHosts`
+ * takes names, and its requests work whatever this says.
+ *
+ * @example
+ * await Sandbox.create({ outbound: { mode: "allow_list", allow: ["203.0.113.0/24"] } });
+ */
+export type Outbound =
+  | { mode: "allow_all" | "deny_all"; allow?: never }
+  | { mode: "allow_list"; allow: readonly [string, ...string[]] };
+
+/**
+ * A secret or connection the sandbox can use, and where. No values.
+ *
+ * @example
+ * const names = sandbox.state.outbound?.brokered.map((b) => b.name);
+ */
+export interface Brokered {
+  readonly source: "secret" | "connection" | "unknown";
+  readonly name: string;
+  readonly hosts: readonly string[];
+  readonly connectionId?: string;
+}
+
+/**
+ * The network rules in force.
+ *
+ * @example
+ * if (sandbox.state.outbound?.pending) await sandbox.refresh();
+ */
+export interface OutboundState {
+  readonly mode: "allow_all" | "deny_all" | "allow_list" | "unknown";
+  readonly allow: readonly string[];
+  /** True until the sandbox has applied the rules. */
+  readonly pending: boolean;
+  readonly brokered: readonly Brokered[];
+}
+
+/**
+ * A browser link to a private port. Anyone holding it can use the app until
+ * `expiresAt`, and it cannot be revoked. A public sandbox answers with its
+ * public URL and no expiry.
+ *
+ * @example
+ * const { url } = await sandbox.previewUrl({ port: 3000 });
+ */
+export interface PreviewLink {
+  readonly url: string;
+  readonly expiresAt: Date | null;
+}
+
+/**
+ * Which port to link to, and for how long.
+ *
+ * @example
+ * await sandbox.previewUrl({ port: 3000, ttlSeconds: 600 });
+ */
+export interface PreviewOptions extends CallOptions {
+  /** A port in `httpPorts`. Default: the first. */
+  port?: number | undefined;
+  /** Shorter than the sandbox's deadline. Extending the sandbox later does not extend it. */
+  ttlSeconds?: number | undefined;
+}
+
+/**
+ * A linked account, such as GitHub. A fork or a start from a snapshot does not
+ * keep it.
+ *
+ * @example
+ * for await (const c of beyond.connections.list()) console.log(c.displayName, c.status);
+ */
+export interface Connection {
+  readonly id: string;
+  readonly connector: string;
+  readonly displayName: string;
+  /** `needs_reauth` and `revoked` connections don't work until signed in again. */
+  readonly status: "active" | "needs_reauth" | "revoked" | "unknown";
+  readonly scopes: readonly string[];
+  readonly sandboxIds: readonly string[];
+  readonly createdAt: Date;
+}
+
+/**
+ * Read your connections.
+ *
+ * @example
+ * const connection = await beyond.connections.get(id);
+ */
+export interface Connections {
+  list(filter?: { sandboxId?: string | undefined }): Paginated<Connection>;
+  get(id: string, options?: CallOptions): Promise<Connection>;
+}
+
+/**
+ * The connections one sandbox may use.
+ *
+ * @example
+ * await sandbox.connections.link(connectionId);
+ */
+export interface SandboxConnections {
+  list(): Paginated<Connection>;
+  link(connectionId: string, options?: CallOptions): Promise<void>;
+  unlink(connectionId: string, options?: CallOptions): Promise<void>;
+}

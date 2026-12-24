@@ -1,0 +1,145 @@
+import type { CallOptions, Paginated } from "./common.js";
+
+export type {
+  LogEntry,
+  LogExited,
+  LogGap,
+  LogLine,
+  Logs,
+  LogsOptions,
+  LogStarted,
+} from "@beyond.dev/execd";
+
+/**
+ * A calculation over matching lines. Every `op` but `count` needs a `field`.
+ *
+ * @example
+ * const p95: LogCalculation = { op: "p95", field: "duration_ms" };
+ */
+export type LogCalculation =
+  | { op: "count"; field?: never }
+  | {
+    op: "count_distinct" | "sum" | "avg" | "min" | "max" | "p50" | "p75" | "p90" | "p95" | "p99" | "p999";
+    field: string;
+  };
+
+/**
+ * Counts over time.
+ *
+ * @example
+ * await sandbox.countLogs({
+ *   start: new Date(Date.now() - 3_600_000), end: new Date(), granularitySeconds: 60,
+ *   query: "level:error", calculations: [{ op: "count" }],
+ * });
+ */
+export interface LogCountOptions extends CallOptions {
+  start: Date;
+  end: Date;
+  granularitySeconds?: number | undefined;
+  query?: string | undefined;
+  calculations: readonly LogCalculation[];
+  breakdowns?: readonly string[] | undefined;
+  /** Go on with a cut count, from `LogCounts.cursor`. */
+  cursor?: string | undefined;
+}
+
+/**
+ * One line of a chart: a calculation for one group.
+ *
+ * @example
+ * for (const series of counts.series) console.log(series.group, series.values);
+ */
+export interface LogSeries {
+  readonly calculation: LogCalculation;
+  readonly group: Readonly<Record<string, string>>;
+  readonly total?: number;
+  readonly values: readonly number[];
+}
+
+/**
+ * The answer to a count.
+ *
+ * @example
+ * const counts = await sandbox.countLogs(options);
+ */
+export interface LogCounts {
+  readonly timestamps: readonly Date[];
+  readonly series: readonly LogSeries[];
+  /**
+   * False when the search was cut: counts and sums of the pages add up,
+   * averages, distinct counts and percentiles do not.
+   */
+  readonly complete: boolean;
+  readonly cursor?: string;
+  /** Set when older output was already dropped: the answer starts here. */
+  readonly reachesFrom?: Date;
+}
+
+/**
+ * A field the program's JSON log lines carry. At most 200 are reported.
+ *
+ * @example
+ * const fields = await sandbox.logFields();
+ */
+export interface LogField {
+  readonly name: string;
+  readonly type: "string" | "number" | "boolean" | "mixed" | "unknown";
+  readonly commonValues: readonly string[];
+}
+
+/**
+ * A search of the logs Beyond keeps (90 days). Job output is only stored on
+ * plans with log export, and without it the answer is just empty (the API does
+ * not say why). Live output is `sandbox.logs()`.
+ *
+ * @example
+ * for await (const row of sandbox.storedLogs({ query: "level:error" })) console.log(row.message);
+ */
+export interface StoredLogFilter extends CallOptions {
+  start?: Date | undefined;
+  /** Not included. */
+  end?: Date | undefined;
+  query?: string | undefined;
+  sources?: readonly string[] | undefined;
+  executionId?: string | undefined;
+  order?: "newest" | "oldest" | undefined;
+}
+
+/**
+ * One stored line.
+ *
+ * @example
+ * if (row.level === "error") console.log(row.timestamp, row.message);
+ */
+export interface StoredLogRow {
+  readonly timestamp: Date;
+  readonly message: string;
+  readonly level: "" | "trace" | "debug" | "info" | "warn" | "error" | "fatal" | "unknown";
+  readonly stream: "" | "stdout" | "stderr" | "unknown";
+  readonly target: string;
+  readonly serviceId: string;
+  readonly executionId?: string;
+  readonly fields?: string;
+}
+
+/**
+ * Whose stored logs, for `beyond.logs`: exactly one.
+ *
+ * @example
+ * const subject: LogSubject = { sandboxId: sandbox.id };
+ */
+export type LogSubject =
+  | { sandboxId: string; appId?: never; serviceId?: never }
+  | { appId: string; sandboxId?: never; serviceId?: never }
+  | { serviceId: string; sandboxId?: never; appId?: never };
+
+/**
+ * Stored logs of a sandbox, an app or a service.
+ *
+ * @example
+ * for await (const row of beyond.logs.search({ appId })) console.log(row.message);
+ */
+export interface StoredLogs {
+  search(subject: LogSubject, filter?: StoredLogFilter): Paginated<StoredLogRow>;
+  count(subject: LogSubject, options: LogCountOptions): Promise<LogCounts>;
+}

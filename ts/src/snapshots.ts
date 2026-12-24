@@ -1,0 +1,131 @@
+import type { CallOptions, PageOptions, Paginated, WaitingOptions } from "./common.js";
+
+/**
+ * Start a program and wait until it answers, before capturing.
+ *
+ * @example
+ * await sandbox.snapshot({ startup: { command: "npm start", readyCommand: "curl -f localhost:3000" } });
+ */
+export interface Startup {
+  command: string;
+  /** Run until it exits 0. */
+  readyCommand: string;
+  timeoutSeconds?: number | undefined;
+}
+
+/**
+ * Options of `sandbox.snapshot()`.
+ *
+ * `memory` (default) keeps running programs; `filesystem` keeps files only.
+ * A memory snapshot is refused with attached data volumes (`has_volumes`) or a
+ * size change not yet booted (`resources_pending`). A paused sandbox throws
+ * `paused`. `tags` need a `template`; `latest` is not a tag.
+ *
+ * @example
+ * const snapshot = await sandbox.snapshot({
+ *   startup: { command: "npm start", readyCommand: "curl -f localhost:3000" },
+ * });
+ */
+export type SnapshotOptions =
+  & WaitingOptions
+  & {
+    mode?: "memory" | "filesystem" | undefined;
+    startup?: Startup | undefined;
+    /** Re-running your program with the same key returns the first snapshot. */
+    idempotencyKey?: string | undefined;
+  }
+  & (
+    | { template?: never; tags?: never }
+    | { template: string; tags?: readonly string[] | undefined }
+  );
+
+/**
+ * Where a snapshot is.
+ *
+ * @example
+ * if (snapshot.state.status === "ready") console.log(snapshot.state.sizeBytes);
+ */
+export type SnapshotState =
+  | { readonly status: "creating" }
+  | { readonly status: "ready"; readonly sizeBytes: number; readonly storedAt: Date | undefined }
+  | { readonly status: "failed"; readonly errorMessage: string }
+  | { readonly status: "unknown"; readonly apiStatus: string };
+
+/**
+ * A saved copy of a sandbox. Start from it with
+ * `Sandbox.create({ snapshotId })`: the new sandbox has no `envVars` and no
+ * connections, so send them again.
+ *
+ * @example
+ * const snapshot = await Snapshot.get(id);
+ * await snapshot.addTag("prod");
+ */
+export interface Snapshot {
+  readonly id: string;
+  readonly appId: string;
+  readonly sandboxId: string | undefined;
+  readonly createdAt: Date;
+  readonly state: SnapshotState;
+  /** What was asked for. */
+  readonly mode: "memory" | "filesystem" | "unknown";
+  /** What a start from it restores; `filesystem` if the memory was lost. */
+  readonly restores: "memory" | "filesystem" | "unknown";
+  readonly vcpus: number;
+  readonly memoryMb: number;
+  readonly template: string | undefined;
+  readonly tags: readonly string[];
+  refresh(options?: CallOptions): Promise<SnapshotState>;
+  /**
+   * Add or move one tag, keeping this snapshot's others. It reads then writes,
+   * so two people tagging the same snapshot at once can still lose one.
+   */
+  addTag(tag: string, options?: CallOptions): Promise<void>;
+  removeTag(tag: string, options?: CallOptions): Promise<void>;
+  /** Replace the whole list. */
+  setTags(tags: readonly string[], options?: CallOptions): Promise<void>;
+  /** Name it as a version of a template. */
+  setTemplate(template: string, options?: CallOptions & { tags?: readonly string[] | undefined }): Promise<void>;
+  /** Refused while sandboxes use it (`snapshot_in_use`) or it is tagged (`snapshot_tagged`). */
+  delete(options?: CallOptions): Promise<void>;
+}
+
+/**
+ * A snapshot that can be started from.
+ *
+ * @example
+ * const saved: ReadySnapshot = await sandbox.snapshot();
+ */
+export type ReadySnapshot = Snapshot & {
+  readonly state: Extract<SnapshotState, { status: "ready" }>;
+};
+
+/**
+ * Which snapshots to list. `tag` needs a `template`.
+ *
+ * @example
+ * Snapshot.list({ template: "web", tag: "prod" });
+ */
+export type ListSnapshotsFilter =
+  & PageOptions
+  & {
+    sandboxId?: string | undefined;
+    status?: readonly ("creating" | "ready" | "failed")[] | undefined;
+  }
+  & (
+    | { template?: never; tag?: never }
+    | { template: string; tag?: string | undefined }
+  );
+
+/**
+ * Get and list snapshots.
+ *
+ * @example
+ * for await (const s of Snapshot.list({ sandboxId })) console.log(s.id);
+ */
+export interface Snapshots {
+  get(id: string, options?: WaitingOptions): Promise<Snapshot>;
+  list(filter?: ListSnapshotsFilter): Paginated<Snapshot>;
+}
+
+/** See {@link Snapshot}. `Snapshot.get` and `Snapshot.list` use `BEYOND_API_KEY`. */
+export declare const Snapshot: Snapshots;
