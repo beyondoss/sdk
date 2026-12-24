@@ -58,6 +58,7 @@ import { redact } from "./redacted.js";
 import { sandboxState, wireOutbound } from "./sandbox-state.js";
 import { takeSnapshot } from "./snapshot-handle.js";
 import { storedLogs } from "./stored-logs.js";
+import { abortable } from "./time.js";
 import {
   type Keyed,
   type Known,
@@ -198,10 +199,11 @@ export class SandboxHandle implements Sandbox {
 
   async #reach(signal: AbortSignal | undefined): Promise<Reach> {
     if (this.#listed || this.#execUrl === undefined) {
-      this.#detail ??= this.read(signal).finally(() => {
+      // Shared, so no caller's signal ends it for the others.
+      this.#detail ??= this.read(undefined).finally(() => {
         this.#detail = undefined;
       });
-      await this.#detail;
+      await abortable(this.#detail, signal);
     }
     return {
       execUrl: this.#execUrl,

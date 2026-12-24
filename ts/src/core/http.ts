@@ -107,14 +107,36 @@ function parseBase(baseUrl: string): URL {
 }
 
 /** A value that can go in a header. The message never repeats it. */
-function headerValue(name: string, value: string): string {
-  if (!/^[\x21-\x7e]+$/.test(value)) {
+function headerValue(
+  name: string,
+  value: string,
+  allowed = /^[\x21-\x7e]+$/,
+): string {
+  if (!allowed.test(value)) {
     throw new BeyondError(
       "bad_input",
       `${name} has spaces, line breaks or other characters it cannot have.`,
     );
   }
   return value;
+}
+
+/** The option that becomes this header, for what an error says. */
+const optionOf: Readonly<Record<string, string>> = {
+  "idempotency-key": "idempotencyKey",
+  "x-tenant-id": "tenantId",
+};
+
+/** A call's own headers. Spaces may stand inside a value, not around it. */
+function headersOf(own: HttpRequest["headers"]): Headers {
+  for (const [name, value] of Object.entries(own ?? {})) {
+    headerValue(
+      optionOf[name.toLowerCase()] ?? name,
+      value,
+      /^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/,
+    );
+  }
+  return new Headers(own);
 }
 
 function retries(count: number): number {
@@ -206,7 +228,7 @@ export class Http {
   /** The parsed body of a 2xx answer, or a thrown BeyondError. */
   async send(request: HttpRequest): Promise<unknown> {
     const url = this.#url(request);
-    const headers = new Headers(request.headers);
+    const headers = headersOf(request.headers);
     headers.set("x-api-key", this.#apiKey);
     // A call may name its own workspace.
     if (this.#tenantId !== undefined && !headers.has("x-tenant-id")) {
@@ -225,6 +247,10 @@ export class Http {
       if (!("error" in result)) return result.body;
       const { error, retryAfterMs } = result;
       const status = error.status;
+      // An earlier attempt deleted it, and its answer was lost.
+      if (request.method === "DELETE" && unanswered && status === 404) {
+        return undefined;
+      }
       const refused = refusedBefore(request.method, error);
       const lost = status === undefined || status === 429
         || (status >= 500 && status !== 501);

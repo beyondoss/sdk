@@ -1,7 +1,7 @@
 // Variables shared across a project.
 import { type EnvEvent, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import { changed, e2e, output, ready } from "./kit/index.ts";
+import { changed, e2e, lost, output, ready } from "./kit/index.ts";
 import { defaultApp, made, received, secret } from "./kit/variables.ts";
 
 e2e("a sandbox takes a group's secrets and settings", async (t) => {
@@ -54,6 +54,30 @@ e2e("a shared group in use cannot be deleted", async (t) => {
     return true;
   });
 });
+
+e2e(
+  "a delete whose answer is lost still says it worked",
+  { sandboxes: 0 },
+  async (t) => {
+    const group = t.name("env");
+    let tries = 0;
+    const beyond = t.client({
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        if (init?.method !== "DELETE") return response;
+        tries++;
+        return tries === 1 ? await lost(response) : response;
+      },
+    });
+    await beyond.envGroups.replace(group, { A: secret() });
+    await beyond.envGroups.delete(group);
+    assert.equal(tries, 2);
+    await assert.rejects(
+      beyond.envGroups.delete(group),
+      (e) => isBeyondError(e, "not_found"),
+    );
+  },
+);
 
 e2e(
   "a group can be read, changed and removed, never its values",

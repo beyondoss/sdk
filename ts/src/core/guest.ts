@@ -13,8 +13,8 @@ import { sleep } from "./time.js";
 export const PLACEHOLDER = "https://sandbox.invalid/";
 /** How long a 503, which ran nothing, is asked again. */
 const RETRY_FOR_MS = 30_000;
-/** The route is usually there within a second of the sandbox. */
-const LONGEST_PAUSE_MS = 1000;
+/** The first command waits for this, so it bounds what waiting adds to it. */
+const LONGEST_PAUSE_MS = 250;
 /** While it keeps answering 503, how often to ask the API why. */
 const ASK_EVERY_MS = 5000;
 /** Marks the code of an answer the door made up. */

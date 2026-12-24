@@ -219,6 +219,24 @@ e2e("BEYOND_BASE_URL is where requests go", none, async (t) => {
   assert.deepEqual(through.seen.map((r) => r.path), ["/v1/flags"]);
 });
 
+e2e("an idempotencyKey a header cannot hold is bad_input", async (t) => {
+  for (const idempotencyKey of ["a\nb", " a", "", "naïve ✓"]) {
+    await assert.rejects(
+      t.beyond.sandboxes.create({ ...t.owned, idempotencyKey }),
+      (e) =>
+        isBeyondError(e, "bad_input") && e.message.includes("idempotencyKey"),
+      JSON.stringify(idempotencyKey),
+    );
+  }
+  const idempotencyKey = `${t.name("import")} run 5`;
+  const made = await t.sandbox({ idempotencyKey });
+  const again = await t.beyond.sandboxes.create({
+    ...t.owned,
+    idempotencyKey,
+  });
+  assert.equal(again.id, made.id);
+});
+
 e2e("BEYOND_BASE_URL is checked like baseUrl", none, async () => {
   for (const value of ["", "http://api.example.com", "https://u:p@a.example"]) {
     assert.throws(

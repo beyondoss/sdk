@@ -112,6 +112,30 @@ e2e("revoking cancels every command token", async (t) => {
   assert.equal(await run(), 401);
 });
 
+e2e("one caller's abort does not fail another's token", async (t) => {
+  const { id } = await t.sandbox();
+  const controller = new AbortController();
+  const reason = new Error("not needed");
+  const beyond = t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.pathname === `/v1/sandboxes/${id}`) controller.abort(reason);
+      return await fetch(input, init);
+    },
+  });
+  // A listed sandbox has no address yet: both calls wait for one read of it.
+  for await (
+    const listed of beyond.sandboxes.list({ labels: t.owned.labels })
+  ) {
+    if (listed.id !== id) continue;
+    const first = listed.execToken({ signal: controller.signal });
+    const second = listed.execToken();
+    await assert.rejects(first, (e) => e === reason);
+    assert.ok((await second).token.reveal());
+  }
+  assert.ok(controller.signal.aborted);
+});
+
 e2e("an SSH certificate is signed for the key given", async (t) => {
   const sandbox = await t.sandbox();
   const certificate = await sandbox.sshCertificate({
