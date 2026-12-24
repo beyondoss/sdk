@@ -459,6 +459,11 @@ export interface Sandbox {
   /**
    * Running programs are stopped. The job list stays, with how each job ended
    * and its output.
+   *
+   * It never counts a restart that is already going on as its own, since that
+   * one lacks what you changed since it began: it waits for it, then sends its
+   * own, all within your one `waitTimeoutMs` and `signal`. `pause` and
+   * `resume` do join one already on its way.
    */
   restart(options?: RestartOptions): Promise<void>;
   /** Returns once accepted; cleanup follows. Deleting a gone sandbox is not an error. */

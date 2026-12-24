@@ -60,6 +60,7 @@ import { storedLogs } from "./stored-logs.js";
 import {
   type Keyed,
   type Known,
+  outlast,
   poll,
   sendKeyed,
   settle,
@@ -306,37 +307,40 @@ export class SandboxHandle implements Sandbox {
     return this.#state;
   }
 
-  async #request(
+  #send(
     operation: Transition,
     signal: AbortSignal,
     known: Known,
     options: RestartOptions,
-  ): Promise<WireSandbox | undefined> {
+  ): () => Promise<WireSandbox> {
     const { idempotencyKey, ifVersion } = options;
     const params = { path: this.#path(), header: ifMatch(ifVersion) };
-    try {
-      if (operation === "pause") {
-        return answers.sandbox(
+    if (operation === "pause") {
+      return async () =>
+        answers.sandbox(
           await this.#core.api.POST("/v1/sandboxes/{sandbox_id}/pause", {
             params,
             signal,
           }),
         );
-      }
-      if (operation === "resume") {
-        return answers.sandbox(
+    }
+    if (operation === "resume") {
+      return async () =>
+        answers.sandbox(
           await this.#core.api.POST("/v1/sandboxes/{sandbox_id}/resume", {
             params,
             signal,
           }),
         );
-      }
-      const keyed: Keyed = {
-        call: "restart",
-        idempotencyKey: idempotencyKey ?? crypto.randomUUID(),
-        given: idempotencyKey !== undefined,
-      };
-      return await sendKeyed(
+    }
+    // One key for the call, however often it has to be sent.
+    const keyed: Keyed = {
+      call: "restart",
+      idempotencyKey: idempotencyKey ?? crypto.randomUUID(),
+      given: idempotencyKey !== undefined,
+    };
+    return () =>
+      sendKeyed(
         known,
         keyed,
         signal,
@@ -353,13 +357,54 @@ export class SandboxHandle implements Sandbox {
           }),
         answers.sandbox,
       );
-    } catch (error) {
-      if (!isBeyondError(error, "conflict")) throw error;
-      // Already there, or already on the way, is not a failure.
-      const now = await this.read(signal);
-      if (reached(operation, now)) return undefined;
-      if (now.pending_action !== operation) throw error;
-      return now;
+  }
+
+  /**
+   * The API's answer to the change, or `undefined` when there is nothing to do.
+   * A pause or resume already on its way is this call's too: they are states.
+   * A restart is an event, and one that began earlier lacks what the caller
+   * changed since, so it is waited out and this call's is sent after it.
+   */
+  async #request(
+    operation: Transition,
+    signal: AbortSignal,
+    known: Known,
+    options: RestartOptions,
+  ): Promise<WireSandbox | undefined> {
+    const send = this.#send(operation, signal, known, options);
+    const read = () => outlast(signal, () => this.read(signal));
+    for (let resent = false;;) {
+      try {
+        return await send();
+      } catch (error) {
+        if (!isBeyondError(error, "conflict")) throw error;
+        // Already there, or already on the way, is not a failure.
+        let now = await read();
+        if (reached(operation, now)) return undefined;
+        if (operation !== "restart") {
+          if (now.pending_action !== operation) throw error;
+          return now;
+        }
+        if (now.pending_action === undefined) {
+          // What refused it may have ended before the read: once more.
+          if (resent) throw error;
+          resent = true;
+          continue;
+        }
+        // A timed-out restart may be replaced: the API has just said no.
+        if (
+          now.pending_action !== "restart" || now.action_timed_out === true
+        ) throw error;
+        resent = false;
+        known.change = "waiting_to_send";
+        await poll(signal, async () => {
+          now = await read();
+          return now.pending_action === "restart"
+              && now.action_timed_out !== true
+            ? undefined
+            : { value: undefined };
+        });
+      }
     }
   }
 
@@ -388,9 +433,15 @@ export class SandboxHandle implements Sandbox {
         if (accepted === undefined) return;
         // Its answer came: what fails from here is the waiting.
         known.lost = undefined;
+        known.change = "accepted";
         const before = accepted.last_failure?.at;
         await poll(signal, async () => {
-          const now = await this.read(signal);
+          const now = await outlast(signal, () => this.read(signal));
+          // While it is pending, a `last_failure` of its own only says that
+          // the node is being asked again. What it came to replaces that.
+          if (
+            now.pending_action === operation && now.action_timed_out !== true
+          ) return undefined;
           const failure = newFailure(now, before, [operation]);
           if (failure !== undefined) {
             throw failWith("action_refused", failure.message, { operation });
@@ -402,7 +453,6 @@ export class SandboxHandle implements Sandbox {
               { operation },
             );
           }
-          if (now.pending_action === operation) return undefined;
           if (operation === "restart") {
             await this.started(signal, true);
             return { value: undefined };
@@ -458,10 +508,11 @@ export class SandboxHandle implements Sandbox {
       || (outbound !== undefined && wire.outbound?.pending === true
         && (wire.status === "active" || wire.status === "degraded"));
     const what = `update of sandbox ${this.id}`;
+    const known: Known = { sandboxIds: [this.id] };
     await withDeadline(
       options,
       what,
-      { sandboxIds: [this.id] },
+      known,
       async (signal) => {
         let accepted: WireSandbox;
         try {
@@ -496,10 +547,11 @@ export class SandboxHandle implements Sandbox {
           );
         }
         this.#absorb(accepted);
+        known.change = "accepted";
         const before = accepted.last_failure?.at;
         if (!unfinished(accepted)) return;
         await poll(signal, async () => {
-          const now = await this.read(signal);
+          const now = await outlast(signal, () => this.read(signal));
           const failure = newFailure(now, before, ["resize", "outbound_push"]);
           const operation: LifecycleOperation = outbound === undefined
             ? "resize"

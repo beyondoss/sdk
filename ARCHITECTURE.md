@@ -102,12 +102,20 @@ A `PATCH` answered `node_unavailable` is the exception: a new size was already
 saved, so it is not resent and the error is `change_not_applied`.
 
 A generated sandbox name is derived from the idempotency key, so running a
-program again with its own key sends the same request.
+program again with its own key sends the same request. Not with `envVars`: each
+client seals them afresh, and the API hashes the sealed bytes
+(`idempotency_conflict`). Within one client the sealed bytes are kept.
 
 **Waiting.** Create, connect, snapshot and fork use the API's `wait=`; pause,
-resume, restart and update poll, from 200 ms up to 2 s. Every wait has a limit,
+resume, restart and update poll, from 200 ms up to 2 s. A pause or resume that
+is already pending is this call's too; a pending restart is not, since it lacks
+what changed after it began, so `restart` waits it out and sends its own, under
+the same limit. Every wait has a limit,
 10 minutes unless `waitTimeoutMs` says otherwise (`Infinity`: none), and then
 throws `wait_timeout` with the sandbox and snapshot IDs known by then.
+While a pause, resume or restart is pending,
+a `last_failure` for it is the API's note that the node is being asked again, not
+an outcome, so it is read once the action has ended or timed out.
 `fork_failed` is never turned into it. A failed fork deletes every child, whether
 or not the reason can be read, and names in `sandboxIds` only those it could not. A time
 limit that is not above 0 is `bad_input` before anything is sent. A refusal is `action_refused` and a missed confirmation is
@@ -266,7 +274,9 @@ thrown; anything short of that is `outcome_unknown` with `jobId`.
 
 **While waiting.** A read that gets no answer (a lost connection, 429 or 5xx)
 says nothing about the sandbox, so `outlast` (`core/wait.ts`) reads on, and gives
-up only when none was answered for a minute.
+up only when none was answered for a minute. Every wait for something the API
+has accepted reads this way (create, fork, snapshot, build, pause, resume,
+restart, update), and its error says that the work carries on.
 
 **When the answer is lost.** A create, fork, snapshot or restart that fails
 without saying nothing was done carries `idempotencyKey` (create also

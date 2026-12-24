@@ -141,3 +141,30 @@ export function holdReply(path: RegExp, ms: number): typeof fetch {
     return response;
   };
 }
+
+/**
+ * A `fetch` that answers 502 to every GET for `ms` from the first one after a
+ * change was accepted (a POST or PATCH answered). `served` counts them.
+ */
+export function readsDown(
+  ms: number,
+): { readonly fetch: typeof fetch; readonly served: () => number } {
+  let changed = false;
+  let until: number | undefined;
+  let served = 0;
+  return {
+    served: () => served,
+    fetch: async (input, init) => {
+      if (changed && init?.method === "GET") {
+        until ??= Date.now() + ms;
+        if (Date.now() < until) {
+          served++;
+          return new Response("bad gateway", { status: 502 });
+        }
+      }
+      const response = await fetch(input, init);
+      changed ||= init?.method !== "GET" && response.ok;
+      return response;
+    },
+  };
+}

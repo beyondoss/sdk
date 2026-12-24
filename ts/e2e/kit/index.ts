@@ -10,6 +10,7 @@ export {
   listen,
   loseFirstReply,
   proxy,
+  readsDown,
   slowReply,
 } from "./network.ts";
 export {
