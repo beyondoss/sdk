@@ -55,7 +55,7 @@ export interface WaitForOutputOptions extends CallOptions {
  * Options of `wait`.
  *
  * @example
- * await build.wait({ check: true, timeoutMs: 600_000 });
+ * await job.wait({ check: true, timeoutMs: 600_000 });
  */
 export interface JobWaitOptions extends EngineWaitOptions {
   /**

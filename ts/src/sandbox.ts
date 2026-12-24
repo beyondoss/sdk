@@ -487,7 +487,7 @@ export interface Sandbox {
    * raw engine: what it throws is its own `SandboxError`, not `BeyondError`.
    *
    * @example
-   * const caps = await sandbox.engine.capabilities();
+   * const fields = await sandbox.engine.logFields();
    */
   readonly engine: Engine;
 
