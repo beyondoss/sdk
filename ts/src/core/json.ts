@@ -38,12 +38,25 @@ export function defined(value: object): object {
   );
 }
 
+/**
+ * Words of the API, each once. Typed from the generated types, so that a word
+ * the spec adds does not compile until it is here.
+ */
+export type Words<K extends string> = Readonly<Record<K, true>>;
+
+export function isWord<K extends string>(
+  known: Words<K>,
+  value: string,
+): value is K {
+  return Object.hasOwn(known, value);
+}
+
 /** `value` when it is one of the words we know, otherwise `unknown`. */
-export function oneOf<const K extends string>(
-  known: readonly K[],
+export function oneOf<K extends string>(
+  known: Words<K>,
   value: string,
 ): K | "unknown" {
-  return known.find((word) => word === value) ?? "unknown";
+  return isWord(known, value) ? value : "unknown";
 }
 
 const exactGenerations = new WeakMap<object, bigint>();

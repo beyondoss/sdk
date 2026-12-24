@@ -72,14 +72,16 @@ e2e("inUrl reaches the path and the query, and never a body", async (t) => {
   assert.equal(await path("TOKEN", token), "401");
 
   const bytes = await fetch(`https://${ECHO}/bytes/16?seed=${number}`);
+  // An error page has a digest too: both answers must be the site's bytes.
+  assert.equal(bytes.status, 200);
   const digest = createHash("sha256")
     .update(new Uint8Array(await bytes.arrayBuffer())).digest("hex");
   assert.equal(
     await output(
       sandbox,
-      `curl -s -m 20 "https://${ECHO}/bytes/16?seed=$SEED" | sha256sum | cut -d' ' -f1`,
+      `curl -s -m 20 -o /tmp/bytes -w '%{http_code} ' "https://${ECHO}/bytes/16?seed=$SEED"; sha256sum < /tmp/bytes | cut -d' ' -f1`,
     ),
-    digest,
+    `200 ${digest}`,
   );
 
   // Responses are masked, so the body is sent as bytes: the site answers with

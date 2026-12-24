@@ -1,10 +1,13 @@
 // Templates: build one, find them, delete one.
 import type { BuildOptions } from "../builds.js";
 import type { CallOptions, PageOptions, Paginated } from "../common.js";
+import { BeyondError, isBeyondError } from "../errors.js";
+import type * as api from "../generated/names.js";
 import type { ListTemplatesFilter, Template, Templates } from "../templates.js";
 import { startBuild } from "./builds.js";
 import type { Core } from "./core.js";
-import { defined, oneOf } from "./json.js";
+import { hinted } from "./fail.js";
+import { defined, oneOf, type Words } from "./json.js";
 import { callKeys, checkOptions, type Keys, pageKeys } from "./options.js";
 import { paginated } from "./pages.js";
 import type { WireTemplate } from "./wire.js";
@@ -16,7 +19,9 @@ const listKeys: Keys<ListTemplatesFilter> = {
   search: true,
 };
 
-const statuses = ["building", "capturing", "ready", "failed"] as const;
+const statuses: Words<
+  NonNullable<api.GetTemplateResponse["latest_build"]>["status"]
+> = { building: true, capturing: true, ready: true, failed: true };
 
 function templateOf(wire: WireTemplate): Template {
   const { default_build: ready, latest_build: latest } = wire;
@@ -44,12 +49,32 @@ async function get(
   options: CallOptions,
 ): Promise<Template> {
   checkOptions("templates.get()", options, callKeys);
-  return templateOf(answers.template(
-    await core.api.GET("/v1/templates/{template_id}", {
-      params: { path: { template_id: id } },
-      signal: options.signal,
+  try {
+    return templateOf(answers.template(
+      await core.api.GET("/v1/templates/{template_id}", {
+        params: { path: { template_id: id } },
+        signal: options.signal,
+      }),
+    ));
+  } catch (error) {
+    throw notAnId(error, id);
+  }
+}
+
+/** A name given where the ID goes: say where the ID is found. */
+function notAnId(error: unknown, id: string): unknown {
+  if (
+    !isBeyondError(error, "bad_input")
+    || !error.message.startsWith("template_id ")
+  ) return error;
+  return hinted(
+    new BeyondError("bad_input", `"${id}" is not a template ID.`, {
+      status: error.status,
+      requestId: error.requestId,
+      cause: error.cause,
     }),
-  ));
+    "Find the ID with Template.list({ search }), where search is the name.",
+  );
 }
 
 function list(
@@ -102,10 +127,14 @@ export function templates(core: Core): Templates {
     list: (filter: ListTemplatesFilter = {}) => list(core, filter),
     delete: async (id: string, options: CallOptions = {}) => {
       checkOptions("templates.delete()", options, callKeys);
-      await core.api.DELETE("/v1/templates/{template_id}", {
-        params: { path: { template_id: id } },
-        signal: options.signal,
-      });
+      try {
+        await core.api.DELETE("/v1/templates/{template_id}", {
+          params: { path: { template_id: id } },
+          signal: options.signal,
+        });
+      } catch (error) {
+        throw notAnId(error, id);
+      }
     },
   });
 }

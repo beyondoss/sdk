@@ -1,19 +1,25 @@
 // `sandbox.files`, `upload` and `download`: the engine's file calls through the
 // sandbox's door, with our names, checked options and errors.
 import {
-  ConnectError,
   download as engineDownload,
   Files as EngineFiles,
   NotADirectoryError,
   NotFoundError,
-  ProtocolError,
   SandboxError,
-  TimeoutError,
-  TransportError,
   upload as engineUpload,
 } from "@beyond.dev/execd";
+import { randomUUID } from "node:crypto";
+import {
+  type FileHandle,
+  mkdir,
+  open as openFile,
+  rename,
+  rm,
+  stat as statLocal,
+} from "node:fs/promises";
+import { dirname, join, posix } from "node:path";
 import type { CallOptions } from "../common.js";
-import { BeyondError } from "../errors.js";
+import { BeyondError, isBeyondError } from "../errors.js";
 import type {
   Files,
   FileStat,
@@ -24,7 +30,8 @@ import type {
   Transfer,
   WriteFileOptions,
 } from "../files.js";
-import { doorError, engine, fromEngine } from "./engine-errors.js";
+import { changeError, engine, fromEngine } from "./engine-errors.js";
+import { hinted } from "./fail.js";
 import type { Guest } from "./guest.js";
 import { callKeys, checkOptions, type Keys } from "./options.js";
 
@@ -120,36 +127,6 @@ function fileStat<T extends Pick<EngineStat, "mtime">>(
     );
   }
   return { ...rest, modifiedAt };
-}
-
-/**
- * A text or bytes write, or a delete, that the gateway answered in the
- * sandbox's place: the answer never came, as for a cut connection.
- */
-function lostAtGateway(error: unknown, what: string): BeyondError | undefined {
-  if (!(error instanceof SandboxError) || !answerLost(error)) return undefined;
-  const status = error.wire?.status ?? error.status;
-  if (status === undefined) return undefined;
-  return new BeyondError(
-    "transport",
-    `The answer to ${what} never came: it may or may not have been done.`,
-    { status, cause: error },
-  );
-}
-
-/** Whether a write that failed so may still have been carried out. */
-function answerLost(error: unknown): boolean {
-  if (
-    !(error instanceof SandboxError) || error instanceof ConnectError
-    || doorError(error) !== undefined
-  ) return false;
-  // A stream's body that never left whole cannot have changed the file.
-  if (error.nothingWritten) return false;
-  const status = error.wire?.status ?? error.status;
-  // A gateway's answer says nothing about what the sandbox did.
-  if (status !== undefined) return status === 502 || status === 504;
-  return error instanceof TransportError || error instanceof TimeoutError
-    || error instanceof ProtocolError;
 }
 
 /** A missing path, as the sandbox says it: not a sandbox that is gone. */
@@ -293,20 +270,19 @@ async function write(
   } catch (error) {
     signal?.throwIfAborted();
     if (tapped?.seen.failed !== undefined) throw tapped.seen.failed.error;
-    // Without a condition, text and bytes can just be sent again. A stream
-    // cannot, so its caller must know that the file may have changed.
-    const guarded = createOnly === true || ifUnchanged !== undefined;
-    if ((guarded || streamed) && answerLost(error)) {
-      throw new BeyondError(
-        "outcome_unknown",
-        `The answer for a ${
-          guarded ? "guarded" : "streamed"
-        } write to ${path} never came: it may or may not have been written. Read the file before writing again.`,
-        { cause: error },
-      );
-    }
-    throw lostAtGateway(error, `a write to ${path}`)
-      ?? fromEngine(error, guest);
+    const failure = changeError(
+      guest,
+      error,
+      `the write to ${path}`,
+      streamed || createOnly === true || ifUnchanged !== undefined
+        ? "Read the file before writing again."
+        : "Write it again: the result is the same.",
+    );
+    // Text or bytes with no condition can simply be sent again.
+    throw !streamed && createOnly !== true && ifUnchanged === undefined
+        && isBeyondError(failure, "outcome_unknown")
+      ? Object.assign(failure, { retryable: true })
+      : failure;
   } finally {
     // The engine closes what it took. What it never got is closed here.
     if (tapped && !tapped.stream.locked) {
@@ -442,8 +418,15 @@ export function filesOf(guest: Guest): Files {
       } catch (error) {
         signal?.throwIfAborted();
         if (!isMissing(error, path)) {
-          throw lostAtGateway(error, `the delete of ${path}`)
-            ?? fromEngine(error, guest);
+          const failure = changeError(
+            guest,
+            error,
+            `the delete of ${path}`,
+            "Delete it again: a path already gone is success.",
+          );
+          throw isBeyondError(failure, "outcome_unknown")
+            ? Object.assign(failure, { retryable: true })
+            : failure;
         }
       }
     },
@@ -463,13 +446,59 @@ export async function upload(
   checkPath("remoteDir", remoteDir);
   const { signal } = options;
   signal?.throwIfAborted();
+  // A file is a list of one, as `cp` reads it. A folder stays its contents,
+  // and what is not there is the engine's to say.
+  const from = typeof sources !== "string"
+    ? [...sources]
+    : await localKind(sources) === "file"
+    ? [sources]
+    : sources;
   const transport = transportFor(guest, signal);
-  return await transferred(guest, signal, () =>
-    engineUpload(
-      transport,
-      typeof sources === "string" ? sources : [...sources],
-      remoteDir,
-    ));
+  return await transferred(
+    guest,
+    signal,
+    () => engineUpload(transport, from, remoteDir),
+  );
+}
+
+/** What is at `path` on this machine, links followed. */
+async function localKind(
+  path: string,
+): Promise<"file" | "directory" | undefined> {
+  try {
+    const found = await statLocal(path);
+    return found.isFile()
+      ? "file"
+      : found.isDirectory()
+      ? "directory"
+      : undefined;
+  } catch {
+    // What then uses the path says why it cannot be.
+    return undefined;
+  }
+}
+
+const localHint = (path: string) =>
+  `Check ${path} on this machine: that it is there, is the right kind, and that this program may use it.`;
+
+/** A failure to write `path` here, under the code a folder's copy gives it. */
+function localFailure(path: string, error: unknown): unknown {
+  if (
+    !(error instanceof Error && "syscall" in error && "code" in error)
+  ) return error;
+  const code = error.code === "ENOENT"
+    ? "not_found"
+    : error.code === "EACCES" || error.code === "EPERM"
+    ? "permission_denied"
+    : error.code === "ENOTDIR" || error.code === "EEXIST"
+    ? "not_a_directory"
+    : error.code === "EISDIR"
+    ? "is_directory"
+    : "io";
+  return hinted(
+    new BeyondError(code, error.message, { cause: error }),
+    localHint(path),
+  );
 }
 
 /**
@@ -501,28 +530,80 @@ async function transferred<T>(
     const path = localPath(error);
     throw path === undefined || !(made instanceof BeyondError)
       ? made
-      : Object.assign(made, {
-        hint:
-          `Check ${path} on this machine: that it is there, is the right kind, and that this program may use it.`,
-      });
+      : hinted(made, localHint(path));
   }
+}
+
+/**
+ * One file, written beside its place and then moved there: a cut copy leaves
+ * nothing, and a link standing there is replaced, not written through. Only the
+ * bytes and the mode are the sandbox's to say, never a name.
+ */
+async function downloadFile(
+  guest: Guest,
+  remotePath: string,
+  found: FileStat,
+  local: string,
+  signal: AbortSignal | undefined,
+): Promise<Transfer> {
+  const source = open(guest, signal).readStream(remotePath);
+  const next = () => engine(guest, signal, () => source.next());
+  // Read once before anything is made here.
+  let chunk = await next();
+  const into = local.endsWith("/") || await localKind(local) === "directory";
+  const target = into ? join(local, posix.basename(remotePath)) : local;
+  const staged = join(dirname(target), `.download-${randomUUID()}`);
+  let file: FileHandle | undefined;
+  let bytes = 0;
+  try {
+    await mkdir(dirname(target), { recursive: true });
+    file = await openFile(staged, "wx", 0o600);
+    while (chunk.done !== true) {
+      await file.writeFile(chunk.value);
+      bytes += chunk.value.length;
+      chunk = await next();
+    }
+    await file.chmod(Number.parseInt(found.mode, 8) & 0o777);
+    await file.utimes(found.modifiedAt, found.modifiedAt);
+    await file.close();
+    await rename(staged, target);
+  } catch (error) {
+    await source.return(undefined);
+    // The first failure is the one to report.
+    await file?.close().catch(() => {});
+    await rm(staged, { force: true }).catch(() => {});
+    throw localFailure(target, error);
+  }
+  return { files: 1, dirs: 0, links: 0, bytes };
 }
 
 export async function download(
   guest: Guest,
   remotePath: string,
-  localDir: string,
+  local: string,
   options: CallOptions = {},
 ): Promise<Transfer> {
   checkOptions("download()", options, callKeys);
   checkPath("remotePath", remotePath);
-  checkPath("localDir", localDir);
+  checkPath("local", local);
   const { signal } = options;
-  signal?.throwIfAborted();
+  const found = await statOf(guest)(remotePath, { signal });
+  if (found === null) {
+    throw hinted(
+      new BeyondError(
+        "not_found",
+        `download ${remotePath}: no such file or directory`,
+      ),
+      "Check the path in the sandbox: files.stat says what is there.",
+    );
+  }
+  if (found.kind === "file") {
+    return await downloadFile(guest, remotePath, found, local, signal);
+  }
   const transport = transportFor(guest, signal);
   return await transferred(
     guest,
     signal,
-    () => engineDownload(transport, remotePath, localDir),
+    () => engineDownload(transport, remotePath, local),
   );
 }

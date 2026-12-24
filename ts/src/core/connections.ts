@@ -1,13 +1,14 @@
 // Linked accounts: read them, and choose which sandbox may use each.
 import type { CallOptions, Paginated } from "../common.js";
 import { BeyondError } from "../errors.js";
+import type * as api from "../generated/names.js";
 import type {
   Connection,
   Connections,
   SandboxConnections,
 } from "../network.js";
 import type { Core } from "./core.js";
-import { defined, oneOf } from "./json.js";
+import { defined, oneOf, type Words } from "./json.js";
 import { callKeys, checkOptions, type Keys } from "./options.js";
 import { paginated } from "./pages.js";
 import * as answers from "./wire.js";
@@ -17,12 +18,18 @@ const listKeys: Keys<NonNullable<Parameters<Connections["list"]>[0]>> = {
   sandboxId: true,
 };
 
+const statuses: Words<api.GetConnectionResponse["status"]> = {
+  active: true,
+  needs_reauth: true,
+  revoked: true,
+};
+
 function connectionOf(wire: answers.WireConnection): Connection {
   return {
     id: wire.id,
     connector: wire.connector,
     displayName: wire.display_name,
-    status: oneOf(["active", "needs_reauth", "revoked"], wire.status),
+    status: oneOf(statuses, wire.status),
     scopes: wire.scopes ?? [],
     sandboxIds: wire.sandbox_ids,
     createdAt: new Date(wire.created_at),

@@ -6,6 +6,7 @@ import type {
   WaitingOptions,
 } from "../common.js";
 import { BeyondError, isBeyondError } from "../errors.js";
+import type * as api from "../generated/names.js";
 import type {
   ListSnapshotsFilter,
   ReadySnapshot,
@@ -17,7 +18,7 @@ import type {
 } from "../snapshots.js";
 import type { Core } from "./core.js";
 import { failWith } from "./fail.js";
-import { defined, oneOf } from "./json.js";
+import { defined, oneOf, type Words } from "./json.js";
 import {
   callKeys,
   checkOptions,
@@ -64,13 +65,29 @@ const listKeys: Keys<ListSnapshotsFilter> = {
 const templateKeys: Keys<NonNullable<Parameters<Snapshot["setTemplate"]>[1]>> =
   { ...callKeys, tags: true };
 
-const modes = ["memory", "filesystem"] as const;
+type Wire = api.GetSnapshotResponse;
+
+const statuses: Words<Wire["status"]> = {
+  creating: true,
+  ready: true,
+  failed: true,
+};
+
+const modes: Words<NonNullable<Wire["mode"]>> = {
+  memory: true,
+  filesystem: true,
+};
+
+const restores: Words<NonNullable<Wire["restore"]>> = {
+  memory: true,
+  filesystem: true,
+};
 
 function stateOf(wire: WireSnapshot): SnapshotState {
-  const apiStatus = wire.status;
-  switch (apiStatus) {
+  const status = oneOf(statuses, wire.status);
+  switch (status) {
     case "creating":
-      return { status: "creating" };
+      return { status };
     case "failed":
       return { status: "failed", errorMessage: wire.error_message ?? "" };
     case "ready":
@@ -82,7 +99,8 @@ function stateOf(wire: WireSnapshot): SnapshotState {
           : new Date(wire.stored_at),
       };
     default:
-      return { status: "unknown", apiStatus };
+      // A word listed above and not handled here does not compile.
+      return { status: status satisfies "unknown", apiStatus: wire.status };
   }
 }
 
@@ -114,7 +132,7 @@ class SnapshotHandle implements Snapshot {
     return oneOf(modes, this.#wire.mode ?? "");
   }
   get restores() {
-    return oneOf(modes, this.#wire.restore ?? "");
+    return oneOf(restores, this.#wire.restore ?? "");
   }
   get vcpus() {
     return this.#wire.vcpus;

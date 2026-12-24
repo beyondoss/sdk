@@ -43,8 +43,8 @@ it came from the API, a job, a terminal, logs or files.
 
 - Each engine error has `code`, `hint` and `retryable`.
 - The SDK wraps what `jobs`, `stream` and `logs()` return, including their async iterators, and
-  turns each engine error into a `BeyondError` with the same three, the code's fields, the HTTP
-  status, and the engine error as `cause`. The engine's classes are not exported.
+  turns each engine error into a `BeyondError` with its code and `retryable`, our hint, the code's
+  fields, the HTTP status, and the engine error as `cause`. The engine's classes are not exported.
 - One code per meaning: the engine's `invalid_request` is `bad_input`, its `auth` is
   `unauthorized`, its connect and transport errors are `transport` (`retryable` tells them apart).
 - When the answer to a create, fork, snapshot or restart never came, the error carries

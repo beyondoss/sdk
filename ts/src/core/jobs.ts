@@ -2,7 +2,6 @@
 // reconnects, with the SDK's errors and checks around it.
 import {
   type Chunk,
-  ConnectError,
   Job as EngineJob,
   type JobEnd,
   Jobs as EngineJobs,
@@ -12,10 +11,8 @@ import {
   type OutputOptions,
   PtyJob as EnginePtyJob,
   type PtyStartOptions,
-  SandboxError,
   type SignalName,
   TimeoutError,
-  TransportError,
 } from "@beyond.dev/execd";
 import { BeyondError, isBeyondError } from "../errors.js";
 import type {
@@ -28,8 +25,15 @@ import type {
   PtyJob,
   WaitForOutputOptions,
 } from "../jobs.js";
-import { doorError, engine, fromEngine, translated } from "./engine-errors.js";
-import { failWith, TAIL_BYTES, tailOf } from "./fail.js";
+import {
+  changeError,
+  engine,
+  fromEngine,
+  mayHaveRun,
+  shellHint,
+  translated,
+} from "./engine-errors.js";
+import { failWith, hinted, TAIL_BYTES, tailOf } from "./fail.js";
 import type { Guest } from "./guest.js";
 import { checkCommand, checkOptions, type Keys } from "./options.js";
 
@@ -86,11 +90,14 @@ const collectKeys: Keys<CollectOptions> = {
 const COLLECT_BYTES = 16 * 1024 * 1024;
 
 function tooMuchOutput(jobId: string, maxBytes: number, cause?: unknown) {
-  return failWith(
-    "output_too_large",
-    `Job ${jobId} wrote more than the ${maxBytes} bytes collect() holds. The job is untouched. Raise maxBytes, or read it in pieces with output({ from: 0 }).`,
-    { jobId },
-    { cause },
+  return hinted(
+    failWith(
+      "output_too_large",
+      `Job ${jobId} wrote more than the ${maxBytes} bytes collect() holds. The job is untouched.`,
+      { jobId },
+      { cause },
+    ),
+    "Raise maxBytes, or read it in pieces with output({ from: 0 }).",
   );
 }
 
@@ -105,36 +112,19 @@ const keepKeys: Keys<KeepOptions> = {
 
 const wipeKeys: Keys<{ graceMs?: number }> = { graceMs: true };
 
-/** A request that acts and is never sent again: was it carried out? */
+/** A request that changes a job and is not sent again by the SDK. */
 async function once<T>(
   guest: Guest,
   jobId: string,
   what: string,
+  hint: string,
   call: () => Promise<T>,
 ): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    const unknown = error instanceof TimeoutError
-      || (error instanceof TransportError && !(error instanceof ConnectError))
-      // The gateway's: it says nothing about what the sandbox did.
-      || (error instanceof SandboxError
-        && (error.status === 502 || error.status === 504));
-    const made = fromEngine(error, guest);
-    // What the door threw, before sending, keeps its own code.
-    if (!unknown || !isWrapped(made, error)) throw made;
-    throw failWith(
-      "outcome_unknown",
-      `The answer to ${what} never came: it may or may not have been done. Read the job before sending it again.`,
-      { jobId },
-      { cause: error },
-    );
+    throw changeError(guest, error, what, hint, { jobId });
   }
-}
-
-/** Whether `made` is the translation of `error`, not an error of its own. */
-function isWrapped(made: unknown, error: unknown): boolean {
-  return made instanceof BeyondError && made.cause === error;
 }
 
 /** As `engine`, where running out of `timeoutMs` is `wait_timeout`. */
@@ -150,15 +140,18 @@ async function waiting<T>(
   } catch (error) {
     options.signal?.throwIfAborted();
     if (error instanceof TimeoutError && options.timeoutMs !== undefined) {
-      throw failWith(
-        "wait_timeout",
-        `Gave up waiting for ${what}. The job carries on.`,
-        {
-          waitedMs: Date.now() - started,
-          sandboxIds: [guest.id],
-          snapshotId: undefined,
-        },
-        { cause: error },
+      throw hinted(
+        failWith(
+          "wait_timeout",
+          `Gave up waiting for ${what}.`,
+          {
+            waitedMs: Date.now() - started,
+            sandboxIds: [guest.id],
+            snapshotId: undefined,
+          },
+          { cause: error },
+        ),
+        "The job carries on: wait again with a longer timeoutMs, or read info().",
       );
     }
     throw fromEngine(error, guest);
@@ -217,13 +210,20 @@ abstract class JobHandle implements Omit<PipedJob, "terminal"> {
   constructor(guest: Guest, job: EngineJob) {
     this.#guest = guest;
     this.#job = job;
-    const call = <T>(work: () => Promise<T>) => engine(guest, undefined, work);
+    const change = <T>(work: () => Promise<T>) =>
+      once(
+        guest,
+        job.id,
+        `the input for job ${job.id}`,
+        "Ask stdin.position() how much arrived before writing again.",
+        work,
+      );
     this.stdin = {
-      write: (data) => call(() => written(job, data)),
-      end: () => call(() => job.stdin.end()),
-      position: () => call(() => job.stdin.position()),
+      write: (data) => change(() => written(job, data)),
+      end: () => change(() => job.stdin.end()),
+      position: () => engine(guest, undefined, () => job.stdin.position()),
       writeAt: (at, data, options) =>
-        call(() => job.stdin.writeAt(at, data, options)),
+        change(() => job.stdin.writeAt(at, data, options)),
     };
   }
 
@@ -428,6 +428,7 @@ abstract class JobHandle implements Omit<PipedJob, "terminal"> {
       this.#guest,
       this.id,
       `the stop of job ${this.id}`,
+      "Read the job with info() before stopping it again.",
       () => this.#job.kill(options),
     );
   }
@@ -437,6 +438,7 @@ abstract class JobHandle implements Omit<PipedJob, "terminal"> {
       this.#guest,
       this.id,
       `the ${name} sent to job ${this.id}`,
+      "Check what the signal does in that job before sending it again.",
       () => this.#job.signal(name),
     );
   }
@@ -479,20 +481,19 @@ function handleFor(guest: Guest, job: EngineJob): Job {
 /** How long an aborted start is heard out, to stop what it began. */
 const STOP_WITHIN_MS = 10_000;
 
-/** Whether a failed start proves that nothing was started. */
-function startedNothing(error: unknown): boolean {
-  if (!(error instanceof SandboxError)) return true;
-  if (doorError(error) !== undefined || error instanceof ConnectError) {
-    return true;
-  }
-  const status = error.wire?.status ?? error.status;
-  return error.kind === "invalid_request" || error.kind === "not_offered"
-    || (status !== undefined
-      && ((status >= 400 && status < 500) || status === 503));
-}
-
 function newJobId(): string {
   return crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+}
+
+/** A failed start: `outcome_unknown` with the job's ID if it may have begun. */
+function startError(guest: Guest, error: unknown, id: string): unknown {
+  return changeError(
+    guest,
+    error,
+    `the start of job ${id}`,
+    `Look for it with jobs.get("${id}") before starting it again.`,
+    { jobId: id },
+  );
 }
 
 /**
@@ -503,24 +504,26 @@ function newJobId(): string {
 async function startOrStop(
   guest: Guest,
   signal: AbortSignal,
-  options: JobStartOptions | PtyStartOptions,
+  options: (JobStartOptions | PtyStartOptions) & { readonly id: string },
   send: (options: JobStartOptions | PtyStartOptions) => Promise<EngineJob>,
 ): Promise<EngineJob> {
   signal.throwIfAborted();
-  const id = options.id ?? newJobId();
+  const { id } = options;
   const idempotencyKey = crypto.randomUUID();
   const give = new AbortController();
   const watch = guest.watch(idempotencyKey, give.signal);
   const unknown = (cause: unknown) =>
-    failWith(
-      "outcome_unknown",
-      `The start of job ${id} was aborted, and it could not be confirmed that the job is stopped. Stop it with jobs.get("${id}").`,
-      { jobId: id },
-      { cause },
+    hinted(
+      failWith(
+        "outcome_unknown",
+        `The start of job ${id} was aborted, and it could not be confirmed that the job is stopped.`,
+        { jobId: id },
+        { cause },
+      ),
+      `Look for it with jobs.get("${id}"), and kill() it if it is there.`,
     );
   const outcome = send({
     ...options,
-    id,
     idempotencyKey,
     signal: give.signal,
   }).then(
@@ -541,7 +544,7 @@ async function startOrStop(
     let settled = await Promise.race([outcome, aborted]);
     if (!signal.aborted) {
       if (settled?.job !== undefined) return settled.job;
-      throw fromEngine(settled?.error, guest);
+      throw startError(guest, settled?.error, id);
     }
     if (settled === undefined && !watch.sent()) {
       give.abort();
@@ -559,7 +562,7 @@ async function startOrStop(
     }
     const { job, error } = settled;
     if (job === undefined) {
-      throw startedNothing(error) ? signal.reason : unknown(error);
+      throw mayHaveRun(error) ? unknown(error) : signal.reason;
     }
     let survivors;
     try {
@@ -605,16 +608,32 @@ export function jobsOf(guest: Guest, scope?: string): Jobs {
     const { signal } = options;
     const send = (given: JobStartOptions | PtyStartOptions) =>
       jobs.start(command, [...args], given);
-    // The job of a caller's own key may be one an earlier call started.
-    const started = signal === undefined || options.idempotencyKey !== undefined
-      ? await engine(guest, signal, () => send(options))
-      : await startOrStop(guest, signal, options, send);
-    return handleFor(guest, started);
+    // Chosen here, so that a start with no answer can name its job.
+    const id = options.id ?? newJobId();
+    const plain = async () => {
+      try {
+        return await send({ ...options, id });
+      } catch (error) {
+        signal?.throwIfAborted();
+        throw startError(guest, error, id);
+      }
+    };
+    try {
+      // The job of a caller's own key may be one an earlier call started.
+      const started =
+        signal === undefined || options.idempotencyKey !== undefined
+          ? await plain()
+          : await startOrStop(guest, signal, { ...options, id }, send);
+      return handleFor(guest, started);
+    } catch (error) {
+      throw isBeyondError(error, "spawn_failed")
+        ? shellHint(error, command)
+        : error;
+    }
   }
 
   return Object.freeze({
     name: jobs.name,
-    transport: jobs.transport,
     start,
     get: async (id: string) => handleFor(guest, await call(() => jobs.get(id))),
     resume: async (cursor: string) =>

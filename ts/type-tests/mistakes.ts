@@ -210,6 +210,34 @@ export async function v(job: Job): Promise<Uint8Array> {
   return (await job.collect({ encoding: "utf8" })).stdout;
 }
 
+// mistake: output-callback-on-a-build-start
+// expect: TS2322 is not assignable to type 'undefined'
+export const w = beyond.builds.start("web", {
+  setup: "true",
+  onOutput: (text: string) => void text,
+});
+// The fix compiles:
+export const w2 = beyond.builds.start("web", { setup: "true" });
+
+// mistake: cursor-on-a-stored-log-count
+// expect: TS2322 Type 'string' is not assignable to type 'never'
+export const x = beyond.logs.count(
+  { appId: "a" },
+  {
+    start: new Date(0),
+    end: new Date(),
+    calculations: [{ op: "count" }],
+    cursor: "c",
+  },
+);
+
+// mistake: unknown-option-of-a-job-start
+// expect: TS2769 'bogus' does not exist
+export async function y(): Promise<string> {
+  const job = await sandbox.jobs.start("make", [], { bogus: 1 });
+  return job.id;
+}
+
 // end
 
 // mistake: note-without-a-template

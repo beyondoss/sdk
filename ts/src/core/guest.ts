@@ -4,7 +4,7 @@ import { HttpTransport } from "@beyond.dev/execd";
 import { BeyondError } from "../errors.js";
 import type { SandboxState } from "../sandbox.js";
 import type { ExecAccess, Reach, ReachOf } from "./access.js";
-import { failWith } from "./fail.js";
+import { failWith, hinted } from "./fail.js";
 import type { Http } from "./http.js";
 import { record, text } from "./json.js";
 import { sleep } from "./time.js";
@@ -124,8 +124,7 @@ export class Guest {
     if (state.status === "paused" && state.pendingAction !== "resume") {
       return new BeyondError(
         "paused",
-        // Also said to a call that was already running, so nothing about that.
-        `Sandbox ${this.id} is paused. Call resume() first.`,
+        `Sandbox ${this.id} is paused.`,
       );
     }
     // Only a delete drains a sandbox: it is on its way out.
@@ -133,7 +132,10 @@ export class Guest {
       state.status === "draining" || state.status === "deleting"
       || state.status === "deleted"
     ) {
-      return new BeyondError("not_found", `Sandbox ${this.id} is deleted.`);
+      return hinted(
+        new BeyondError("not_found", `Sandbox ${this.id} is deleted.`),
+        "Create another sandbox: this one stays gone.",
+      );
     }
     if (state.status === "failed") {
       return failWith(

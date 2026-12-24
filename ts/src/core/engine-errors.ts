@@ -1,5 +1,7 @@
 // The one place an engine error becomes a `BeyondError`.
 import {
+  ConnectError,
+  DiskFullError,
   EndedBeforeOutputError,
   InvalidQueryError,
   JobExistsError,
@@ -7,16 +9,19 @@ import {
   JobRunningError,
   KeyConflictError,
   OutputLostError,
+  ProtocolError,
   SandboxError,
   SandboxGoneError,
   SessionEndedError,
   StdinClosedError,
   StdinGapError,
+  TimeoutError,
   TooLargeError,
+  TransportError,
 } from "@beyond.dev/execd";
 import { BeyondError, type ErrorCode } from "../errors.js";
 import type { GuestErrorCode } from "../generated/guest-errors.js";
-import { failWith } from "./fail.js";
+import { failWith, hinted } from "./fail.js";
 import { type Guest, PLACEHOLDER } from "./guest.js";
 import { hints } from "./hints.js";
 
@@ -83,6 +88,13 @@ function isRenamed(code: string): code is keyof typeof renamed {
 /** The gateway lost the answer: unlike a 503, the request may have run. */
 const ANSWER_LOST_HINT =
   "It may have run: check the effect before repeating a change.";
+
+/** A `not_found` from a sandbox itself is a path: a job has its own code. */
+const MISSING_PATH_HINT =
+  "Check the path with files.list() on its folder; files.stat() gives null for a missing one.";
+
+/** The body of a streamed write never left whole, so nothing changed. */
+const NOTHING_WRITTEN_HINT = "Write it again, with a new stream.";
 
 function codeOfStatus(status: number | undefined): ErrorCode {
   if (status === undefined) return "endpoint";
@@ -156,15 +168,29 @@ function converted(
 }
 
 /**
- * What to throw for `error`. An engine error keeps its code, hint, whether it
- * is retryable and itself as `cause`; anything else is returned as it is.
+ * The next step where the code's own is not it. The engine's hints are not
+ * used: they name fields that our errors do not have.
+ */
+function nextStep(
+  error: SandboxError,
+  code: ErrorCode,
+  status: number | undefined,
+): string | undefined {
+  if (error.nothingWritten) return NOTHING_WRITTEN_HINT;
+  if (status === 502 || status === 504) return ANSWER_LOST_HINT;
+  return code === "not_found" ? MISSING_PATH_HINT : undefined;
+}
+
+/**
+ * What to throw for `error`. An engine error keeps its code, whether it is
+ * retryable and itself as `cause`; anything else is returned as it is.
  */
 export function fromEngine(error: unknown, guest: Guest): unknown {
   if (error instanceof BeyondError) return error;
   if (!(error instanceof SandboxError)) return error;
   const wrapped = doorError(error);
   if (wrapped !== undefined) return wrapped;
-  const status = error.wire?.status ?? error.status;
+  const status = statusOf(error);
   const refused = status === 403 ? guest.refused(error.code) : undefined;
   if (refused !== undefined) return refused;
   const said = error.detail.replaceAll(
@@ -176,12 +202,72 @@ export function fromEngine(error: unknown, guest: Guest): unknown {
     ? `${said.replace(/\.$/, "")}. Nothing was written.`
     : said;
   const made = converted(error, message, { status, cause: error });
-  const hint = error.hint
-    ?? (status === 502 || status === 504 ? ANSWER_LOST_HINT : undefined);
-  return Object.assign(made, {
-    retryable: error.retryable,
-    ...(hint === undefined ? {} : { hint }),
-  });
+  const hint = nextStep(error, made.code, status);
+  return Object.assign(
+    hint === undefined ? made : hinted(made, hint),
+    { retryable: error.retryable },
+  );
+}
+
+function statusOf(error: SandboxError): number | undefined {
+  return error.wire?.status ?? error.status;
+}
+
+/**
+ * Whether what failed so may still have been carried out: the one answer for
+ * every operation. No only when something proves it: the door refused it, no
+ * connection was made, the request is not valid or not offered, a 4xx or a 503,
+ * or the sandbox's own word that no process started or no byte fit.
+ */
+export function mayHaveRun(error: unknown): boolean {
+  if (
+    !(error instanceof SandboxError) || error instanceof ConnectError
+    || error.kind === "invalid_request" || error.kind === "not_offered"
+    // A stream's body that never left whole cannot have changed the file.
+    || error.nothingWritten || doorError(error) !== undefined
+  ) return false;
+  const status = statusOf(error);
+  // With no answer, only these leave it open: the rest never left this side.
+  if (status === undefined) {
+    return error instanceof TransportError || error instanceof TimeoutError
+      || error instanceof ProtocolError;
+  }
+  return !(status >= 400 && status < 500) && status !== 503
+    && error.code !== "spawn_failed" && !(error instanceof DiskFullError);
+}
+
+/**
+ * What to throw when a change failed: `outcome_unknown` whenever it may have
+ * been made, saying what to look at before sending it again.
+ */
+export function changeError(
+  guest: Guest,
+  error: unknown,
+  what: string,
+  hint: string,
+  fields: { readonly jobId?: string } = {},
+): unknown {
+  if (!(error instanceof SandboxError) || !mayHaveRun(error)) {
+    return fromEngine(error, guest);
+  }
+  return hinted(
+    failWith(
+      "outcome_unknown",
+      `No answer says whether ${what} was carried out: it may or may not have been.`,
+      fields,
+      { status: statusOf(error), cause: error },
+    ),
+    hint,
+  );
+}
+
+/** A program that was not found, named with a space, was meant for a shell. */
+export function shellHint(error: unknown, command: string): unknown {
+  if (!(error instanceof BeyondError) || !command.includes(" ")) return error;
+  return hinted(
+    error,
+    "The command is one program, not a shell line: run \"sh\" with [\"-c\", line], or use shell().",
+  );
 }
 
 /** An iterator whose errors are translated. Leaving the loop leaves it too. */

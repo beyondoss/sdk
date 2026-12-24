@@ -398,7 +398,7 @@ export interface Sandbox {
   readonly jobs: Jobs;
   readonly files: Files;
   /**
-   * Copy a local folder's contents, or a list of files and folders, into
+   * Copy a local file, a folder's contents, or a list of files and folders, into
    * `remoteDir`. Files of the same name are replaced; the rest stay. It is all
    * or nothing, unless the error says the upload was being applied.
    */
@@ -408,13 +408,22 @@ export interface Sandbox {
     options?: CallOptions,
   ): Promise<Transfer>;
   /**
-   * Copy a folder's contents, or one file, out into `localDir`. Archive entries
-   * that would escape `localDir` are refused. A copy that fails throws; what had
-   * arrived by then stays in `localDir`.
+   * Copy one file, or a folder's contents, out of the sandbox, as `cp` would.
+   *
+   * A file becomes the file `local`, or goes into `local` under its own name
+   * when that is a folder or ends in `/`. It arrives whole or not at all, and a
+   * link standing where it lands is replaced, not written through.
+   *
+   * A folder's contents go into the folder `local`. The sandbox decides what
+   * arrives, so give what untrusted code made a folder of its own. Entries and
+   * links that would lead out of it are refused. A copy that fails throws; what
+   * had arrived by then stays.
+   *
+   * A missing `remotePath` throws `not_found` and makes nothing here.
    */
   download(
     remotePath: string,
-    localDir: string,
+    local: string,
     options?: CallOptions,
   ): Promise<Transfer>;
 

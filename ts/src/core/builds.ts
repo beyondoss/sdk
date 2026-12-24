@@ -13,10 +13,11 @@ import type {
 } from "../builds.js";
 import type { CallOptions, PageOptions, Paginated } from "../common.js";
 import { BeyondError, isBeyondError } from "../errors.js";
+import type * as api from "../generated/names.js";
 import { Given, SEAM } from "./build-output.js";
 import type { Core } from "./core.js";
-import { failWith } from "./fail.js";
-import { defined, oneOf } from "./json.js";
+import { failWith, hinted } from "./fail.js";
+import { defined, oneOf, type Words } from "./json.js";
 import {
   callKeys,
   checkOptions,
@@ -65,16 +66,30 @@ const retryKeys: Keys<NonNullable<Parameters<Build["retry"]>[0]>> = {
 
 const listKeys: Keys<ListBuildsFilter> = { ...pageKeys, search: true };
 
-const sources = ["repo", "setup", "sandbox"] as const;
-const errorCodes = [
-  "builder_failed",
-  "sandbox_limit",
-  "builder_refused",
-  "checkout_failed",
-  "setup_failed",
-  "setup_timeout",
-  "capture_failed",
-] as const;
+type Wire = api.GetBuildResponse;
+
+const statuses: Words<Wire["status"]> = {
+  building: true,
+  capturing: true,
+  ready: true,
+  failed: true,
+};
+
+const sources: Words<Wire["source"]> = {
+  repo: true,
+  setup: true,
+  sandbox: true,
+};
+
+const errorCodes: Words<NonNullable<Wire["error_code"]>> = {
+  builder_failed: true,
+  sandbox_limit: true,
+  builder_refused: true,
+  checkout_failed: true,
+  setup_failed: true,
+  setup_timeout: true,
+  capture_failed: true,
+};
 
 /** The builder runs the setup commands as this job. */
 const SETUP_JOB = "setup";
@@ -82,11 +97,11 @@ const SETUP_JOB = "setup";
 const TAIL = 4096;
 
 function stateOf(wire: WireBuild): BuildState {
-  const apiStatus = wire.status;
-  switch (apiStatus) {
+  const status = oneOf(statuses, wire.status);
+  switch (status) {
     case "building":
     case "capturing":
-      return { status: apiStatus };
+      return { status };
     case "ready": {
       const snapshotId = wire.snapshot_id;
       if (snapshotId === undefined) {
@@ -105,7 +120,8 @@ function stateOf(wire: WireBuild): BuildState {
         exitCode: wire.exit_code,
       };
     default:
-      return { status: "unknown", apiStatus };
+      // A word listed above and not handled here does not compile.
+      return { status: status satisfies "unknown", apiStatus: wire.status };
   }
 }
 
@@ -383,9 +399,12 @@ class BuildHandle implements Build {
     const { setup } = this.#wire;
     const { repo, source } = this;
     if (source === "sandbox") {
-      throw new BeyondError(
-        "bad_input",
-        `Build ${this.id} was saved from a sandbox, so there is nothing to run again: take a new snapshot().`,
+      throw hinted(
+        new BeyondError(
+          "bad_input",
+          `Build ${this.id} was saved from a sandbox, so there is nothing to run again.`,
+        ),
+        "Take a new snapshot() of a sandbox instead.",
       );
     }
     if (source === "setup" && setup === undefined) {
@@ -550,8 +569,12 @@ function list(
 
 export function builds(core: Core): Builds {
   return Object.freeze({
-    start: async (template: string, options: BuildOptions) => {
-      if (options.onOutput !== undefined) {
+    start: async (
+      template: string,
+      options: BuildOptions & { onOutput?: never },
+    ) => {
+      // Untyped code can still pass it.
+      if (Reflect.get(options, "onOutput") !== undefined) {
         throw new BeyondError(
           "bad_input",
           "builds.start() returns at once: pass onOutput to wait().",

@@ -266,6 +266,7 @@ e2e("job: stop paying while idle", async (t) => {
   await sandbox.resume();
   const { stdout } = await sandbox.exec("cat", ["/tmp/state"]);
 
+  assert.equal(sandbox.state.idleTtlSeconds, 3600);
   assert.equal(paused, "paused");
   assert.equal(refused, "paused");
   assert.equal(stdout, "ready\n");
@@ -402,8 +403,10 @@ e2e("job: limit what code can reach", async (t) => {
   assert.equal(allowed.exitCode, 0, "the allowed address");
   assert.notEqual(refused.exitCode, 0, "an address not listed");
   assert.notEqual(after.exitCode, 0, "after deny_all");
-  const memory = await sandbox.shell("nproc; grep MemTotal /proc/meminfo");
-  assert.match(memory.stdout, /^2\n/);
+  const cpus = await sandbox.shell("nproc");
+  assert.equal(cpus.stdout, "2\n");
+  // Not /proc/meminfo: memory is added as it is used, so that reads less.
+  assert.equal(sandbox.state.memoryMb, 2048);
 });
 
 e2e("job: show a running app", async (t) => {

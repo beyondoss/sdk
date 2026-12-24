@@ -1,5 +1,6 @@
 // Create, connect and list.
 import type { PageOptions, Paginated, WaitingOptions } from "../common.js";
+import { BeyondError, isBeyondError } from "../errors.js";
 import type {
   CreateSandboxOptions,
   ListSandboxesFilter,
@@ -18,7 +19,7 @@ import {
   type WireVars,
   withCurrentKey,
 } from "./env-seal.js";
-import { failWith } from "./fail.js";
+import { failWith, hinted } from "./fail.js";
 import { defined } from "./json.js";
 import { readableName } from "./name.js";
 import {
@@ -112,6 +113,35 @@ function namesGroup(plan: Plan): boolean {
   );
 }
 
+/** The API says only "No such snapshot.": say what was asked for. */
+function noSource(
+  error: unknown,
+  { template, snapshotId }: CreateSandboxOptions,
+): unknown {
+  if (
+    !isBeyondError(error, "not_found") || !error.message.includes("snapshot")
+  ) return error;
+  const options = {
+    status: error.status,
+    requestId: error.requestId,
+    cause: error.cause,
+  };
+  if (template !== undefined) {
+    return hinted(
+      new BeyondError(
+        "not_found",
+        `No template "${template}" with a ready build was found.`,
+        options,
+      ),
+      "Check the name with Template.list({ search }) and appId; a build of it must be ready.",
+    );
+  }
+  return snapshotId === undefined ? error : hinted(
+    error,
+    "Find the snapshot with Snapshot.list(): a deleted or expired one stays gone.",
+  );
+}
+
 async function create(
   core: Core,
   options: CreateSandboxOptions,
@@ -170,6 +200,8 @@ async function create(
           wire.sandbox,
           cancel,
         );
+      }).catch((error: unknown) => {
+        throw noSource(error, options);
       });
       known.sandboxIds = [made.id];
       known.made = true;
@@ -181,10 +213,13 @@ async function create(
       if (
         status === "draining" || status === "deleting" || status === "deleted"
       ) {
-        throw failWith(
-          "start_failed",
-          `That idempotencyKey made sandbox ${made.id}, which has since been deleted. Use a new key to make another.`,
-          { sandboxId: made.id },
+        throw hinted(
+          failWith(
+            "start_failed",
+            `That idempotencyKey made sandbox ${made.id}, which has since been deleted.`,
+            { sandboxId: made.id },
+          ),
+          "Create again with a new idempotencyKey.",
         );
       }
       // The first command then has its token already.

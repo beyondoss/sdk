@@ -169,11 +169,11 @@ export type SearchFilesResult = Truncation & {
  * a server failure can lose a write that was answered. Paths show up in logs,
  * so keep secrets out of them.
  *
- * A `write` of text or bytes, or a `delete`, whose answer never came throws
- * `transport` or `timeout`. Without a guard, doing it again ends the same way, so just call it
- * again. A guarded `write` throws `outcome_unknown` instead: a second try would
- * be refused by the change the first one made, so `stat` or `read` first. So
- * does a `write` of a stream, which cannot be sent again.
+ * A `write` or `delete` that may have been carried out, with no answer to say
+ * so, throws `outcome_unknown`. Without a guard, doing a write of text or bytes,
+ * or a delete, again ends the same way, so it is `retryable`. A guarded `write`
+ * would be refused by the change the first one made, so `stat` or `read` first.
+ * A `write` of a stream needs a new stream.
  *
  * A sandbox's disk is not a backup: if the server under it fails, files
  * written shortly before can be lost. Copy out what you need to keep

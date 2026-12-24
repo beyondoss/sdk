@@ -179,8 +179,8 @@ most five times.
 **Jobs** (`core/jobs.ts`) are the engine's, one scope at a time (`"default"`).
 The engine follows output, reconnects, matches `waitForOutput` and places stdin.
 The SDK adds `BeyondError` on every call and iterator, stdin of any size sent as
-128 KiB writes in order, and `outcome_unknown` when the reply to a signal or a
-stop is lost, which is never sent again. A handle says `terminal`, so that a job
+128 KiB writes in order, and `outcome_unknown` when a start, stop, signal or input
+may have happened; a stop or signal is never sent again. A handle says `terminal`, so that a job
 from `get` or `resume` narrows to one that can be resized.
 
 `collect` as text is read through the engine's text reader, one decoder per
@@ -238,9 +238,7 @@ The edge asks for 5 s after its own 503, but a new or resumed sandbox's route is
 there within a second or so, and the first command is waiting for it.
 
 **Commands** (`core/exec.ts`). `exec` is one request. `killed` is the engine's
-`background`, empty when an older sandbox reports none. Only a 4xx, 429, 503
-or a connection that was never made means the command did not run; any other
-failure is `outcome_unknown`. With `env`, the first such command of a sandbox
+`background`, empty when an older sandbox reports none. With `env`, the first such command of a sandbox
 also asks once whether the sandbox takes it.
 
 **Files** (`core/files.ts`) are the engine's calls, with options checked, our
@@ -260,19 +258,39 @@ its options are accepted. The engine says when the body never left whole; the
 error then says nothing was written. That relies on the sandbox never being
 handed a cut body as a whole one, which an end-to-end test holds.
 
-| Lost answer of                    | Error             | Doing it again                        |
-| --------------------------------- | ----------------- | ------------------------------------- |
-| a write with a guard              | `outcome_unknown` | would be refused by its own change    |
-| a write of a stream               | `outcome_unknown` | needs a stream the call already used  |
-| a write of text or bytes          | `transport`       | ends the same way: the file replaced  |
-| `delete`                          | `transport`       | ends the same way: missing is success |
-| `upload`, which is all or nothing | the engine's      | ends the same way                     |
+**May it have run?** (`mayHaveRun` in `core/engine-errors.ts`). One answer for
+`exec`, `jobs.start`, a job's `kill`, `signal` and stdin writes, and
+`files.write` and `delete`. No only when something proves it: the door refused
+it, no connection was made, the request is not valid or not offered, a 4xx or a
+503, `spawn_failed` (no process started), `disk_full` (nothing fit), or a
+streamed body that never left whole. Everything else, a 500, 502, 504, a cut
+connection or an unreadable answer, is `outcome_unknown`, with `jobId` for a
+job. Its hint says what to look at. It is `retryable` only where sending it
+again ends the same way: a `delete`, and a write of text or bytes with no guard.
+`upload` is all or nothing, and keeps the engine's code.
+
+**Copies.** `download` asks `stat` first. A file is `readStream` into a new
+file beside its place, renamed over it when whole, so a cut copy leaves nothing,
+a link standing there is replaced and the sandbox names nothing on this machine.
+A folder is the engine's archive copy, which refuses members and link targets
+that would leave the folder. `upload` of a string that is a file sends a list of
+one.
 
 **Errors** (`core/engine-errors.ts`). The one place an engine error becomes a
 `BeyondError`, iterators included. Every code the sandbox's spec lists
 (`generated/guest-errors.ts`), and the gateway's, has a name of ours or the types
 do not check. A 502 or 504 in the sandbox's place is `unavailable`, not
 retryable: the request may have run.
+
+Every code has a hint (`core/hints.ts`); the type refuses a missing or empty
+one. The engine's hints are not used. Where one code covers different things, the
+place that knows says which: a `not_found` by the resource in the API's path
+(`http.ts`) or as a path inside the sandbox, a template that is not there, a port
+that is not published, a shell line given as a program.
+
+**Words of the API** (states, sources, build errors, levels and the rest) are
+records typed from the generated types (`Words` in `core/json.ts`), so a word the
+spec adds does not compile until it is named.
 
 **Aborting `jobs.start`** (`core/jobs.ts`). The job's ID and idempotency key are
 chosen before the request. The door says whether it left. If not, nothing is

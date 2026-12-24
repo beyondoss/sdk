@@ -1,6 +1,5 @@
 // `exec`, `shell` and `stream`: one request each, never sent twice.
 import {
-  ConnectError,
   type ExecResult as EngineResult,
   type Frame,
   Sandbox as EngineSandbox,
@@ -9,8 +8,8 @@ import {
 } from "@beyond.dev/execd";
 import { BeyondError } from "../errors.js";
 import type { ExecOptions, ExecResult } from "../exec.js";
-import { doorError, fromEngine } from "./engine-errors.js";
-import { failWith, tailOf } from "./fail.js";
+import { fromEngine, mayHaveRun, shellHint } from "./engine-errors.js";
+import { failWith, hinted, tailOf } from "./fail.js";
 import type { Guest } from "./guest.js";
 import { callKeys, checkCommand, checkOptions, type Keys } from "./options.js";
 import { duration } from "./time.js";
@@ -58,32 +57,33 @@ function wireOptions(options: StreamOptions) {
   };
 }
 
-/**
- * A command's failure. Whatever does not prove that it did not run is
- * `outcome_unknown`: a refusal (4xx, 429, 503) does, and so does a connection
- * that was never made, or an error from before anything was sent.
- */
-function commandError(error: unknown, guest: Guest): unknown {
+/** A command's failure: `outcome_unknown` whenever it may have run. */
+function commandError(
+  error: unknown,
+  guest: Guest,
+  command: string,
+): unknown {
   if (error instanceof BeyondError || !(error instanceof SandboxError)) {
     return error;
   }
   if (error instanceof TooLargeError) {
     return new BeyondError(
       "output_too_large",
-      "The command ran, and its output was too large to return. Use a job for it.",
+      "The command ran, and its output was too large to return.",
       { status: error.status, cause: error },
     );
   }
-  const status = error.wire?.status ?? error.status;
-  const ranNothing = doorError(error) !== undefined
-    || error instanceof ConnectError || error.kind === "invalid_request"
-    || error.kind === "not_offered"
-    || (status !== undefined
-      && ((status >= 400 && status < 500) || status === 503));
-  return ranNothing ? fromEngine(error, guest) : new BeyondError(
-    "outcome_unknown",
-    `The answer for a command on sandbox ${guest.id} never came: it may or may not have run. Check what it changed before running it again.`,
-    { status, cause: error },
+  if (!mayHaveRun(error)) {
+    const made = fromEngine(error, guest);
+    return error.code === "spawn_failed" ? shellHint(made, command) : made;
+  }
+  return hinted(
+    new BeyondError(
+      "outcome_unknown",
+      `The answer for a command on sandbox ${guest.id} never came: it may or may not have run.`,
+      { status: error.wire?.status ?? error.status, cause: error },
+    ),
+    "Check what it changed before running it again.",
   );
 }
 
@@ -110,7 +110,7 @@ export async function exec(
     });
   } catch (error) {
     signal?.throwIfAborted();
-    throw commandError(error, guest);
+    throw commandError(error, guest, command);
   }
   const result: ExecResult = {
     exitCode: ran.exitCode,
@@ -125,7 +125,7 @@ export async function exec(
     throw timedOut(command, timeoutMs, result);
   }
   if (check === true && result.exitCode !== 0) {
-    throw failWith(
+    const failure = failWith(
       "command_failed",
       `${command} exited with code ${result.exitCode}.`,
       {
@@ -140,6 +140,8 @@ export async function exec(
         jobId: undefined,
       },
     );
+    // 127: there is no such program.
+    throw result.exitCode === 127 ? shellHint(failure, command) : failure;
   }
   return result;
 }
@@ -191,7 +193,7 @@ export function stream(
       }
     } catch (error) {
       signal?.throwIfAborted();
-      throw commandError(error, guest);
+      throw commandError(error, guest, command);
     }
   }
   return frames();

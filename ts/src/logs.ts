@@ -200,5 +200,8 @@ export interface StoredLogs {
     subject: LogSubject,
     filter?: StoredLogFilter,
   ): Paginated<StoredLogRow, StoredLogPage>;
-  count(subject: LogSubject, options: LogCountOptions): Promise<LogCounts>;
+  count(
+    subject: LogSubject,
+    options: LogCountOptions & { cursor?: never },
+  ): Promise<LogCounts>;
 }

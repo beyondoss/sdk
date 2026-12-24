@@ -162,7 +162,7 @@ export type Job = PipedJob | PtyJob;
  * for (const job of await sandbox.jobs.list()) console.log(job.id, job.state);
  */
 export interface Jobs
-  extends Omit<EngineJobs, "start" | "get" | "resume" | "scope">
+  extends Omit<EngineJobs, "start" | "get" | "resume" | "scope" | "transport">
 {
   /**
    * Start a job. Aborting `signal` leaves nothing running: a request already
@@ -172,10 +172,15 @@ export interface Jobs
    * stopped, because an earlier call may have started the job: start again with
    * the same key to get it.
    */
-  start(
+  // Generic, so that TypeScript recovers from a wrong option with one of these
+  // results, not with `never` (all of them at once). The `Record` still refuses
+  // an option it does not know.
+  start<Options extends PtyStartOptions>(
     command: string,
     args: readonly string[],
-    options: PtyStartOptions,
+    options:
+      & Options
+      & Record<Exclude<keyof Options, keyof PtyStartOptions>, never>,
   ): Promise<PtyJob>;
   start(
     command: string,

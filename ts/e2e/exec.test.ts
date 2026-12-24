@@ -195,7 +195,7 @@ e2e("output over 16 MiB says the command ran, once", async (t) => {
   await assert.rejects(
     sandbox.shell("echo run >> /tmp/runs; head -c 17000000 /dev/zero"),
     (error) =>
-      isBeyondError(error, "output_too_large") && /job/.test(error.message),
+      isBeyondError(error, "output_too_large") && /job/.test(error.hint),
   );
   const runs = await sandbox.exec("cat", ["/tmp/runs"]);
   assert.deepEqual(lines(runs.stdout), ["run"]);

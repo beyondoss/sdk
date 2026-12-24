@@ -212,7 +212,10 @@ export interface Builds {
    * Returns as soon as the build exists; `onOutput` belongs to `wait()` and
    * `Template.build`. `waitTimeoutMs` limits the request only.
    */
-  start(template: string, options: BuildOptions): Promise<Build>;
+  start(
+    template: string,
+    options: BuildOptions & { onOutput?: never },
+  ): Promise<Build>;
   get(id: string, options?: CallOptions): Promise<Build>;
   /** Highest number first. */
   list(templateId: string, filter?: ListBuildsFilter): Paginated<Build>;

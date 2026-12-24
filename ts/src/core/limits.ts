@@ -1,6 +1,8 @@
 import type { CallOptions } from "../common.js";
+import type { paths } from "../generated/platform.js";
 import type { Limit, LimitName, Limits } from "../usage.js";
 import type { Core } from "./core.js";
+import { oneOf, type Words } from "./json.js";
 import { callKeys, checkOptions, type Keys } from "./options.js";
 import * as answers from "./wire.js";
 
@@ -9,8 +11,9 @@ const increaseKeys: Keys<Parameters<Limits["increase"]>[1]> = {
   idempotencyKey: true,
 };
 
-// A record, so that a new name in the type fails to compile until it is here.
-const names: Readonly<Record<LimitName, true>> = {
+const names: Words<
+  paths["/v1/flags/{flag}"]["get"]["parameters"]["path"]["flag"]
+> = {
   max_apps: true,
   max_team_members: true,
   max_team_member_invites: true,
@@ -27,10 +30,6 @@ const names: Readonly<Record<LimitName, true>> = {
   chat_support: true,
 };
 
-function isName(value: string): value is LimitName {
-  return Object.hasOwn(names, value);
-}
-
 function limit(
   apiName: string,
   value: number | boolean | string,
@@ -39,7 +38,7 @@ function limit(
   increaseCost?: string,
 ): Limit {
   return {
-    name: isName(apiName) ? apiName : "unknown",
+    name: oneOf(names, apiName),
     apiName,
     value,
     ...(used === undefined ? {} : { used }),

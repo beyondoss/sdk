@@ -1,5 +1,6 @@
 // The logs Beyond keeps, from the API.
 import { BeyondError } from "../errors.js";
+import type * as api from "../generated/names.js";
 import type {
   LogCalculation,
   LogCountOptions,
@@ -11,11 +12,28 @@ import type {
   StoredLogs,
 } from "../logs.js";
 import type { Core } from "./core.js";
-import { defined, oneOf } from "./json.js";
+import { defined, oneOf, type Words } from "./json.js";
 import { checkDate, checkRange, countKeys } from "./logs.js";
 import { callKeys, checkOptions, type Keys } from "./options.js";
 import { paginated } from "./pages.js";
 import * as answers from "./wire.js";
+
+type WireRow = api.SearchStoredLogsResponse["data"][number];
+
+/** The empty word, for a line that has none, is read apart. */
+const levels: Words<Exclude<WireRow["level"], "">> = {
+  trace: true,
+  debug: true,
+  info: true,
+  warn: true,
+  error: true,
+  fatal: true,
+};
+
+const streams: Words<Exclude<NonNullable<WireRow["stream"]>, "">> = {
+  stdout: true,
+  stderr: true,
+};
 
 const subjectKeys: Keys<LogSubject> = {
   sandboxId: true,
@@ -98,12 +116,13 @@ export function storedLogs(core: Core): StoredLogs {
 
     async count(
       subject: LogSubject,
-      options: LogCountOptions,
+      options: LogCountOptions & { cursor?: never },
     ): Promise<LogCounts> {
       const named = subjectOf("logs.count()", subject);
       checkOptions("logs.count()", options, countKeys);
       checkRange(options);
-      if (options.cursor !== undefined) {
+      // Untyped code can still pass it.
+      if (Reflect.get(options, "cursor") !== undefined) {
         throw new BeyondError(
           "bad_input",
           "A count of stored logs is never cut, so it takes no cursor.",
@@ -155,11 +174,11 @@ function asked(
 function row(wire: answers.WireStoredLogRow): StoredLogRow {
   const level: StoredLogRow["level"] = wire.level === ""
     ? ""
-    : oneOf(["trace", "debug", "info", "warn", "error", "fatal"], wire.level);
+    : oneOf(levels, wire.level);
   const stream: StoredLogRow["stream"] =
     wire.stream === undefined || wire.stream === ""
       ? ""
-      : oneOf(["stdout", "stderr"], wire.stream);
+      : oneOf(streams, wire.stream);
   return defined({
     timestamp: new Date(wire.timestamp),
     message: wire.message,

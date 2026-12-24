@@ -170,20 +170,25 @@ e2e(
     process.on("warning", listen);
     t.defer(() => process.off("warning", listen));
     const controller = new AbortController();
-    let answered = 0;
+    const earlier = await t.sandbox({ idempotencyKey });
+    const second = Math.floor(earlier.state.createdAt.getTime() / 1000) * 1000;
     const beyond = t.client({
       fetch: async (input, init) => {
         const response = await fetch(input, init);
         const url = new URL(input instanceof Request ? input.url : input);
         if (init?.method === "POST" && CREATE.test(url.pathname)) {
-          answered = Date.parse(response.headers.get("date") ?? "");
           controller.abort(reason);
         }
-        return response;
+        // The SDK reads the API's clock from the answers. It is set to the
+        // second of the first create, as when both calls are made within it.
+        const headers = new Headers(response.headers);
+        headers.set("date", new Date(second).toUTCString());
+        return new Response(response.body, {
+          status: response.status,
+          headers,
+        });
       },
     });
-    await intoSecond(0);
-    const earlier = await t.sandbox({ idempotencyKey });
     await assert.rejects(
       beyond.sandboxes.create({
         ...t.owned,
@@ -192,9 +197,6 @@ e2e(
       }),
       itsReason,
     );
-    // Without this the two calls are told apart by the clock alone.
-    const second = Math.floor(earlier.state.createdAt.getTime() / 1000);
-    assert.equal(answered / 1000, second, "not made within one second");
     assert.equal((await earlier.refresh()).status, "active");
     assert.ok(!t.requests.some((r) => r.startsWith("DELETE ")));
     await eventually(() => {

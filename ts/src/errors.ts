@@ -212,8 +212,8 @@ interface RichDetails {
       | { readonly jobId: string; readonly result: undefined }
     );
   /**
-   * The request may or may not have been carried out. `jobId` is set by an
-   * aborted `jobs.start` and by a job's `kill` and `signal`.
+   * The request may or may not have been carried out. `jobId` is set by
+   * `jobs.start` and by a job's `kill`, `signal` and stdin writes.
    */
   outcome_unknown: { readonly jobId?: string };
   command_timeout: {

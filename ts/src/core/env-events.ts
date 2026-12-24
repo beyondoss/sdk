@@ -1,11 +1,22 @@
 // Who changed or used a variable.
 import type { EnvEvent, EnvEvents } from "../env.js";
 import { BeyondError } from "../errors.js";
+import type * as api from "../generated/names.js";
 import type { Core } from "./core.js";
-import { defined, oneOf } from "./json.js";
+import { defined, oneOf, type Words } from "./json.js";
 import { checkOptions, type Keys, pageKeys } from "./options.js";
 import { paginated } from "./pages.js";
 import * as answers from "./wire.js";
+
+const actions: Words<
+  api.ListEnvEventsResponse["data"][number]["action"]
+> = {
+  set: true,
+  rotate: true,
+  delete: true,
+  refused: true,
+  used: true,
+};
 
 const subjectKeys: Keys<Parameters<EnvEvents["list"]>[0]> = {
   groupId: true,
@@ -60,10 +71,7 @@ export function envEvents(core: Core): EnvEvents {
               defined({
                 id: event.id,
                 at: new Date(event.at),
-                action: oneOf(
-                  ["set", "rotate", "delete", "refused", "used"],
-                  event.action,
-                ),
+                action: oneOf(actions, event.action),
                 key: event.key,
                 actorId: event.actor_id,
                 host: event.host,

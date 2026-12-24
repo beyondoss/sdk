@@ -205,7 +205,7 @@ e2e("a write whose answer is lost says what can be known", async (t) => {
   lose = 1;
   await assert.rejects(
     through.files.write("/tmp/lost", "plain"),
-    is("transport"),
+    (e) => isBeyondError(e, "outcome_unknown") && e.retryable,
   );
   // A stream is spent, so without a guard too its caller has to know.
   lose = 1;
@@ -386,6 +386,22 @@ e2e("a long list or search says it was cut", async (t) => {
     some.entries.map((e) => e.path),
     [".gitignore", "f1", "f2", "f3", "f4"].map((n) => `/tmp/cut/${n}`),
   );
+  const globbed = await files.list("/tmp/cut", { glob: "f[12]" });
+  assert.deepEqual(
+    globbed.entries.map((e) => e.path),
+    ["/tmp/cut/f1", "/tmp/cut/f2"],
+  );
+  const within = await files.search("needle", {
+    path: "/tmp/cut",
+    glob: "f3",
+  });
+  assert.deepEqual(within.matches.map((m) => m.path), ["/tmp/cut/f3"]);
+  await files.write("/tmp/around/a", "one\ntwo\n");
+  const around = await files.search("two", {
+    path: "/tmp/around",
+    before: 1,
+  });
+  assert.deepEqual(around.matches.map((m) => m.text), ["one", "two"]);
   const found = await files.search("needle", { path: "/tmp/cut" });
   assert.equal(found.truncated, false);
   assert.equal(found.skippedUnreadable, 0);
@@ -477,6 +493,119 @@ e2e("a whole folder goes up and comes back as it was", async (t) => {
   );
 });
 
+e2e("a download of one file makes that file, and only it", async (t) => {
+  const sandbox = await t.sandbox();
+  const script = "#!/bin/sh\necho ran\n";
+  await sandbox.files.write("/tmp/one/run.sh", script);
+  await inside(sandbox, "chmod 755 /tmp/one/run.sh");
+  const there = await sandbox.files.stat("/tmp/one/run.sh");
+  assert.ok(there);
+  const base = await local(t);
+  const traffic = recording();
+  const through = await t.client({ fetch: traffic.fetch }).sandboxes.connect(
+    sandbox.id,
+  );
+  const got = async (to: string, path: string) => {
+    assert.deepEqual(await through.download("/tmp/one/run.sh", to), {
+      files: 1,
+      dirs: 0,
+      links: 0,
+      bytes: script.length,
+    });
+    const made = await lstat(path);
+    assert.ok(made.isFile(), path);
+    assert.equal(made.mode & 0o777, 0o755);
+    assert.ok(Math.abs(made.mtimeMs - there.modifiedAt.getTime()) < 1000);
+    assert.equal(await readFile(path, "utf8"), script);
+  };
+  // To a name, whose folders are made; into a folder; into one not there yet.
+  const named = join(base, "made/deeper/got.sh");
+  await got(named, named);
+  assert.deepEqual(await readdir(join(base, "made/deeper")), ["got.sh"]);
+  const folder = join(base, "folder");
+  await mkdir(folder);
+  await got(folder, join(folder, "run.sh"));
+  const fresh = join(base, "fresh");
+  await got(`${fresh}/`, join(fresh, "run.sh"));
+  assert.deepEqual(await readdir(fresh), ["run.sh"]);
+  // A link standing where the file lands is replaced, never written through.
+  const kept = join(base, "kept");
+  await writeFile(kept, "kept");
+  await symlink(kept, join(base, "at"));
+  await got(join(base, "at"), join(base, "at"));
+  await rm(join(folder, "run.sh"));
+  await symlink(kept, join(folder, "run.sh"));
+  await got(folder, join(folder, "run.sh"));
+  assert.equal(await readFile(kept, "utf8"), "kept");
+  assert.deepEqual(await readdir(folder), ["run.sh"]);
+  const before = await readdir(base);
+  await assert.rejects(
+    through.download("/tmp/one/none", join(base, "no/where")),
+    is("not_found"),
+  );
+  assert.deepEqual(await readdir(base), before);
+  assert.ok(!traffic.sent.some((s) => s.url.pathname.endsWith("/archive")));
+});
+
+e2e("an upload of one file puts that file in the folder", async (t) => {
+  const sandbox = await t.sandbox();
+  const from = await tree(t);
+  const sent = await sandbox.upload(join(from, "run.sh"), "/tmp/single");
+  assert.equal(sent.files, 1);
+  assert.equal(await output(sandbox, "ls -A /tmp/single"), "run.sh");
+  assert.equal(await output(sandbox, "/tmp/single/run.sh"), "ran");
+});
+
+e2e(
+  "a download refuses a link that leads out of its folder, and keeps one inside",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    await inside(
+      sandbox,
+      "mkdir -p /tmp/links/d && echo x > /tmp/links/f"
+        + " && ln -s ../f /tmp/links/d/up",
+    );
+    const to = await local(t);
+    await sandbox.download("/tmp/links", to);
+    assert.equal(await readlink(join(to, "d/up")), "../f");
+    assert.equal(await readFile(join(to, "d/up"), "utf8"), "x\n");
+    for (const target of ["/etc/passwd", "../outside", "d/../../outside"]) {
+      await inside(sandbox, `ln -sfn ${target} /tmp/links/leads`);
+      const into = await local(t);
+      await assert.rejects(sandbox.download("/tmp/links", into), (e) => {
+        assert.ok(isBeyondError(e, "protocol"), String(e));
+        assert.match(e.message, /unsafe archive member/);
+        assert.ok(e.message.includes("leads"), e.message);
+        assert.ok(e.message.includes(target), e.message);
+        return true;
+      });
+      await assert.rejects(lstat(join(into, "leads")), { code: "ENOENT" });
+    }
+  },
+);
+
+/** The error has `code`, and its message is words rather than JSON. */
+const worded =
+  (code: "spawn_failed" | "job_exists", says: RegExp) => (error: unknown) => {
+    assert.ok(isBeyondError(error, code), `not ${code}: ${String(error)}`);
+    assert.match(error.message, says);
+    assert.ok(!error.message.includes("{"), error.message);
+    return true;
+  };
+
+e2e("an error from the sandbox says its message, not its JSON", async (t) => {
+  const sandbox = await t.sandbox();
+  await assert.rejects(
+    sandbox.jobs.start("nope-cmd"),
+    worded("spawn_failed", /nope-cmd: command not found/),
+  );
+  await sandbox.jobs.start("true", [], { id: "twice" });
+  await assert.rejects(
+    sandbox.jobs.start("true", [], { id: "twice" }),
+    worded("job_exists", /twice/),
+  );
+});
+
 e2e("a copy cut half way is an error in both directions", async (t) => {
   const sandbox = await t.sandbox();
   const from = await tree(t);
@@ -504,11 +633,23 @@ e2e("a copy cut half way is an error in both directions", async (t) => {
     receiving.download("/tmp/cut-down", to),
     is("transport"),
   );
-  await assert.rejects(
-    receiving.files.readBytes("/tmp/cut-down/zz-large").then(() => {
-      throw new Error("the whole file arrived");
-    }),
+  // One file cut half way leaves what was there, and nothing beside it.
+  const halved = recording((sent, response) =>
+    sent.method === "GET" && sent.url.pathname === "/v1/files"
+      ? cut(response, 3 * 1024 * 1024)
+      : response
   );
+  const one = await t.client({ fetch: halved.fetch }).sandboxes.connect(
+    sandbox.id,
+  );
+  const kept = await local(t);
+  await writeFile(join(kept, "zz-large"), "old");
+  await assert.rejects(
+    one.download("/tmp/cut-down/zz-large", kept),
+    is("transport"),
+  );
+  assert.deepEqual(await readdir(kept), ["zz-large"]);
+  assert.equal(await readFile(join(kept, "zz-large"), "utf8"), "old");
 });
 
 e2e("a read cut half way is an error, not a short file", async (t) => {
@@ -724,10 +865,21 @@ e2e("a local path that is not there is said to be local", async (t) => {
     assert.ok(error.hint.includes(missing), error.hint);
     return true;
   });
+  await sandbox.files.write("/tmp/from", "x");
+  const file = join(await local(t), "file");
+  await writeFile(file, "x");
+  await assert.rejects(
+    sandbox.download("/tmp/from", join(file, "below")),
+    (error) => {
+      assert.ok(isBeyondError(error, "not_a_directory"), String(error));
+      assert.match(error.hint, /this machine/);
+      return true;
+    },
+  );
 });
 
 e2e(
-  "a write or delete answered by a gateway never came back",
+  "a write or delete answered by a gateway may have happened",
   async (t) => {
     const made = await t.sandbox();
     const sandbox = await t.client({
@@ -749,7 +901,7 @@ e2e(
       await assert.rejects(
         work(),
         (e) =>
-          isBeyondError(e, "transport") && e.status === 502
+          isBeyondError(e, "outcome_unknown") && e.status === 502
           && e.message.includes("/tmp/g"),
       );
     }

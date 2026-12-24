@@ -10,6 +10,11 @@ export function failWith<C extends ErrorCode>(
   return Object.assign(new BeyondError(code, message, options), fields);
 }
 
+/** `error` with the next step of this case, where its code's is too broad. */
+export function hinted(error: BeyondError, hint: string): BeyondError {
+  return Object.assign(error, { hint });
+}
+
 /** How much of the end of its output a failed command's error carries. */
 export const TAIL_BYTES = 4096;
 

@@ -18,7 +18,7 @@ import {
   str,
   time,
 } from "./answer.js";
-import { defined, oneOf } from "./json.js";
+import { defined, oneOf, type Words } from "./json.js";
 
 /** A number, or the digits `parseExact` keeps for a long one. */
 export const generation: Check<bigint> = (value, at) => {
@@ -75,9 +75,15 @@ type Warning = NonNullable<
 
 const wireWarning = object<Warning>({ code: str, key: str, message: str });
 
+/** The spec lists no words for these, so the public type is the list. */
+const warningCodes: Words<Exclude<EnvWarning["code"], "unknown">> = {
+  in_url_enabled: true,
+  allowed_hosts_widened: true,
+};
+
 const warning: Check<EnvWarning> = (value, at) => {
   const { code: apiCode, key, message } = wireWarning(value, at);
-  const code = oneOf(["in_url_enabled", "allowed_hosts_widened"], apiCode);
+  const code = oneOf(warningCodes, apiCode);
   return code === "unknown"
     ? { code, apiCode, key, message }
     : { code, key, message };

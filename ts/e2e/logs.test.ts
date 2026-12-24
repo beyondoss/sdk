@@ -295,6 +295,13 @@ e2e("logs say where to go on from, and sum a field", async (t) => {
   const [series] = counts.series;
   assert.deepEqual(series?.calculation, { op: "sum", field: "status" });
   assert.equal(series?.total, 700);
+  await ran(sandbox, "echo to-stderr >&2", "err");
+  const errors = await all(sandbox.logs({ stream: "stderr" }));
+  assert.deepEqual(lines(errors), ["to-stderr"]);
+  const [last] = errors.flatMap((e) => e.type === "line" ? [e] : []);
+  assert.ok(last);
+  const earlier = lines(await all(sandbox.logs({ until: last.t })));
+  assert.equal(earlier.length, 4);
 });
 
 e2e("a field that was two types is mixed", async (t) => {

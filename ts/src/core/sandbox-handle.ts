@@ -6,6 +6,7 @@ import { BeyondError, isBeyondError } from "../errors.js";
 import type { Engine, ExecOptions, ExecResult, Frame } from "../exec.js";
 import type { Files, Transfer } from "../files.js";
 import type { ForkOptions, Forks } from "../forks.js";
+import type * as api from "../generated/names.js";
 import type { Jobs } from "../jobs.js";
 import type {
   LogCountOptions,
@@ -39,13 +40,13 @@ import { sandboxConnections } from "./connections.js";
 import type { Core } from "./core.js";
 import { sandboxEnv } from "./env.js";
 import { exec, shell, stream } from "./exec.js";
-import { failWith } from "./fail.js";
+import { failWith, hinted } from "./fail.js";
 import { download, filesOf, upload } from "./files.js";
 import { forkSandbox } from "./fork.js";
 import { Guest } from "./guest.js";
 import { sandboxEvents, sandboxMetrics } from "./history.js";
 import { jobsOf } from "./jobs.js";
-import { defined, oneOf } from "./json.js";
+import { defined, oneOf, type Words } from "./json.js";
 import { checkDate, countLogs, liveLogs, logFields } from "./logs.js";
 import {
   callKeys,
@@ -55,7 +56,7 @@ import {
   waitingKeys,
 } from "./options.js";
 import { redact } from "./redacted.js";
-import { sandboxState, wireOutbound } from "./sandbox-state.js";
+import { operationOf, sandboxState, wireOutbound } from "./sandbox-state.js";
 import { takeSnapshot } from "./snapshot-handle.js";
 import { storedLogs } from "./stored-logs.js";
 import { abortable } from "./time.js";
@@ -72,6 +73,12 @@ import type { WireSandbox } from "./wire.js";
 import * as answers from "./wire.js";
 
 type Transition = "pause" | "resume" | "restart";
+
+const activityStates: Words<api.GetSandboxActivityResponse["state"]> = {
+  active: true,
+  idle: true,
+  unknown: true,
+};
 
 /** A `PATCH` answered with one of these was saved. */
 const changeNotApplied = [
@@ -561,7 +568,7 @@ export class SandboxHandle implements Sandbox {
             : "outbound_push";
           if (failure !== undefined) {
             throw failWith("action_refused", failure.message, {
-              operation: oneOf(["resize", "outbound_push"], failure.operation),
+              operation: operationOf(failure.operation),
             });
           }
           if (now.action_timed_out === true) {
@@ -605,7 +612,7 @@ export class SandboxHandle implements Sandbox {
       ),
     );
     return {
-      state: oneOf(["active", "idle"], wire.state),
+      state: oneOf(activityStates, wire.state),
       freshnessSeconds: wire.freshness_seconds,
       staleAfterSeconds: wire.stale_after_seconds,
       lastActiveAt: dateOf(wire.last_active_at),
@@ -616,9 +623,12 @@ export class SandboxHandle implements Sandbox {
 
   #loaded(): void {
     if (this.#listed) {
-      throw new BeyondError(
-        "bad_input",
-        `A listed sandbox has no URLs or traffic token. Call refresh() on ${this.id} first.`,
+      throw hinted(
+        new BeyondError(
+          "bad_input",
+          `A listed sandbox has no URLs or traffic token: ${this.id}.`,
+        ),
+        "Call refresh() on it first.",
       );
     }
   }
@@ -663,12 +673,41 @@ export class SandboxHandle implements Sandbox {
           : new Date(wire.expires_at),
       };
     } catch (error) {
+      if (isBeyondError(error, "bad_input") && options.port !== undefined) {
+        throw await this.#unpublished(error, options.port, options.signal);
+      }
       if (!isBeyondError(error, "already_public")) throw error;
       await this.read(options.signal);
       const url = this.url(options.port);
       if (url === null) throw error;
       return { url, expiresAt: null };
     }
+  }
+
+  /** The API's refusal, or what is published when the port is not. */
+  async #unpublished(
+    error: BeyondError,
+    port: number,
+    signal: AbortSignal | undefined,
+  ): Promise<BeyondError> {
+    await this.read(signal);
+    const ports = this.#state.httpPorts;
+    if (ports.includes(port)) return error;
+    const published = ports.length === 0 ? "none" : ports.join(", ");
+    return hinted(
+      new BeyondError(
+        "bad_input",
+        `Port ${port} is not published. Published: ${published}.`,
+        {
+          status: error.status,
+          requestId: error.requestId,
+          cause: error.cause,
+        },
+      ),
+      `Publish it with update({ httpPorts: [${
+        [...ports, port].join(", ")
+      }] }) first.`,
+    );
   }
 
   async execToken(
@@ -792,10 +831,10 @@ export class SandboxHandle implements Sandbox {
 
   download(
     remotePath: string,
-    localDir: string,
+    local: string,
     options?: CallOptions,
   ): Promise<Transfer> {
-    return download(this.#guest, remotePath, localDir, options);
+    return download(this.#guest, remotePath, local, options);
   }
 
   logs(options?: LogsOptions): Logs {

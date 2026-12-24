@@ -99,14 +99,50 @@ const { matches } = await files.search("port", {
 });
 console.log(text, bytes.length, stat?.size, entries.length, matches[0]?.path);
 
-// Folders between your machine and the sandbox.
+// Between your machine and the sandbox. Both take a file or a folder.
 const local = await mkdtemp(join(tmpdir(), "site-"));
 await writeFile(join(local, "index.html"), "<h1>Hi</h1>\n");
-await sandbox.upload(local, "/workspace/site");
+await sandbox.upload(local, "/workspace/site"); // the folder's contents
 await sandbox.download("/workspace/site", join(local, "copy"));
+await sandbox.download("/workspace/site/index.html", join(local, "one.html"));
 
 await files.delete("/workspace/site", { recursive: true });
 ```
+
+A downloaded file arrives whole or not at all. A downloaded folder holds whatever
+the sandbox put there, so give untrusted output a folder of its own. Links that
+lead out of that folder are refused, and the download throws. A Python virtual
+environment has such links: leave it out.
+
+For a file too big for memory, stream it. To avoid overwriting someone else's
+change, say which version you read:
+
+```ts
+import { isBeyondError, Sandbox } from "@beyond.dev/sdk";
+import { openAsBlob } from "node:fs";
+
+await using sandbox = await Sandbox.create();
+const { files } = sandbox;
+
+const big = await openAsBlob(process.execPath);
+await files.write("/workspace/big", big.stream());
+let size = 0;
+for await (const chunk of await files.readStream("/workspace/big")) {
+  size += chunk.length;
+}
+console.log(size === big.size); // true
+
+const { etag } = await files.write("/workspace/plan.md", "v1");
+await files.write("/workspace/plan.md", "v2", { ifUnchanged: etag });
+try {
+  await files.write("/workspace/plan.md", "v3", { ifUnchanged: etag });
+} catch (error) {
+  if (!isBeyondError(error, "precondition_failed")) throw error;
+  console.log("changed since you read it: read it again");
+}
+```
+
+`createOnly: true` writes only if there is no file yet.
 
 A relative path starts at `/root`, as commands do. `read` of a missing file
 throws `not_found`. `search` skips what `.gitignore` names; `list` does not.
@@ -153,11 +189,14 @@ const response = await fetch(sandbox.url(3000)!, {
   },
 });
 console.log(response.status);
+
+await server.kill(); // stops it and what it started
 ```
 
 Ports are private unless you create with `publicTraffic: true`. A running or
 listening job keeps the sandbox awake, and billed. A job keeps at most 8 MiB of
-output, for up to 24 hours after it ends.
+output, for up to 24 hours after it ends. `collect()` waits for the end and
+returns the output; more than 16 MiB throws `output_too_large`.
 
 A terminal is a job with a `pty`:
 
@@ -326,6 +365,11 @@ const job = await sandbox.jobs.get("import");
 const { stdout, end } = await job.collect({ encoding: "utf8" }); // waits
 console.log(end.status, stdout);
 
+// Reading as it goes? Save `job.cursor`, and go on from there after a crash.
+const saved = job.cursor;
+const resumed = await sandbox.jobs.resume(saved);
+for await (const chunk of resumed.output()) process.stdout.write(chunk.data);
+
 // Lost the ID: find it by label.
 for await (const found of Sandbox.list({ labels: { task: "import" } })) {
   console.log(found.id, found.state.status, found.expiresAt);
@@ -427,6 +471,11 @@ try {
 When a create, fork, snapshot or restart gets no answer, the error carries
 `idempotencyKey`. Repeat the call on the same client with that key to get what
 was made instead of a second one.
+
+A command, a job call or a file change whose answer is lost throws
+`outcome_unknown`. When `retryable` is `true`, as for a plain `files.write` or
+`files.delete`, just call it again: the result is the same. A lost `jobs.start`
+carries `jobId`, so `sandbox.jobs.get(jobId)` says whether it runs.
 
 ## Cancel
 

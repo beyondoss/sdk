@@ -1,5 +1,6 @@
 // A sandbox's metrics and status events.
 import type { Paginated } from "../common.js";
+import type * as api from "../generated/names.js";
 import type {
   MetricName,
   Metrics,
@@ -8,7 +9,7 @@ import type {
   StatusEventsOptions,
 } from "../usage.js";
 import type { Core } from "./core.js";
-import { defined, oneOf } from "./json.js";
+import { defined, oneOf, type Words } from "./json.js";
 import { checkDate } from "./logs.js";
 import { callKeys, checkOptions, type Keys, pageKeys } from "./options.js";
 import { paginated } from "./pages.js";
@@ -29,7 +30,7 @@ const eventsKeys: Keys<StatusEventsOptions> = {
 };
 
 // A record, so that a new name in the type fails to compile until it is here.
-const names: Readonly<Record<MetricName, true>> = {
+const names: Words<MetricName> = {
   running_seconds: true,
   cpu_utilization: true,
   cpu_utilization_max: true,
@@ -49,9 +50,28 @@ const names: Readonly<Record<MetricName, true>> = {
   disk_total_bytes: true,
 };
 
-function isName(value: string): value is MetricName {
-  return Object.hasOwn(names, value);
-}
+const units: Words<api.GetMetricsResponse["metrics"][number]["unit"]> = {
+  count: true,
+  bytes: true,
+  microseconds: true,
+  hours: true,
+  gb_hours: true,
+  ratio: true,
+  seconds: true,
+};
+
+const eventTypes: Words<
+  api.ListInstanceEventsResponse["data"][number]["type"]
+> = {
+  create: true,
+  delete: true,
+  sleep: true,
+  stop: true,
+  restart: true,
+  start: true,
+  wake: true,
+  state_changed: true,
+};
 
 export async function sandboxMetrics(
   core: Core,
@@ -77,20 +97,9 @@ export async function sandboxMetrics(
   return {
     timestamps: wire.timestamps.map((at) => new Date(at)),
     metrics: wire.metrics.map((metric) => ({
-      name: isName(metric.name) ? metric.name : "unknown",
+      name: oneOf(names, metric.name),
       apiName: metric.name,
-      unit: oneOf(
-        [
-          "count",
-          "bytes",
-          "microseconds",
-          "hours",
-          "gb_hours",
-          "ratio",
-          "seconds",
-        ],
-        metric.unit,
-      ),
+      unit: oneOf(units, metric.unit),
       values: metric.values,
       ...(metric.total === undefined ? {} : { total: metric.total }),
     })),
@@ -128,19 +137,7 @@ export function sandboxEvents(
           id: event.id,
           instanceId: event.instance_id,
           at: new Date(event.timestamp),
-          type: oneOf(
-            [
-              "create",
-              "delete",
-              "sleep",
-              "stop",
-              "restart",
-              "start",
-              "wake",
-              "state_changed",
-            ],
-            event.type,
-          ),
+          type: oneOf(eventTypes, event.type),
           ...(event.status === undefined ? {} : { status: event.status }),
         })),
         next: wire.has_more ? wire.next_page : undefined,

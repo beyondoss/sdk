@@ -2,6 +2,8 @@
 import type { ClientOptions } from "../client.js";
 import { BeyondError } from "../errors.js";
 import { apiError } from "./api-error.js";
+import { hinted } from "./fail.js";
+import { missingHint } from "./hints.js";
 import { parseExact } from "./json.js";
 import { after, duration, sleep } from "./time.js";
 
@@ -370,8 +372,12 @@ export class Http {
       parsed = undefined;
     }
     if (response.ok) return { body: parsed };
+    const error = apiError(status, parsed, requestId);
+    const hint = error.code === "not_found"
+      ? missingHint(url.pathname)
+      : undefined;
     return {
-      error: apiError(status, parsed, requestId),
+      error: hint === undefined ? error : hinted(error, hint),
       retryAfterMs: retryAfter(response.headers),
     };
   }

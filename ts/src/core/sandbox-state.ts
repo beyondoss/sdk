@@ -1,33 +1,55 @@
 // What the API says about a sandbox, in the SDK's words.
+import type * as api from "../generated/names.js";
 import type { Outbound, OutboundState } from "../network.js";
 import type {
   LifecycleOperation,
   SandboxState,
   SandboxStatus,
 } from "../sandbox.js";
-import { oneOf } from "./json.js";
+import { isWord, oneOf, type Words } from "./json.js";
 import type { WireSandbox } from "./wire.js";
 
-const statuses = [
-  "active",
-  "inactive",
-  "degraded",
-  "paused",
-  "stopping",
-  "draining",
-  "deleting",
-  "deleted",
-] as const;
+type Wire = api.GetSandboxResponse;
+type WireOutboundState = NonNullable<Wire["outbound"]>;
 
-const operations = [
-  "pause",
-  "resume",
-  "restart",
-  "resize",
-  "delete",
-  "stop",
-  "outbound_push",
-] as const;
+/** `created` and `failed` are read apart, below. */
+const statuses: Words<Exclude<Wire["status"], "created" | "failed">> = {
+  active: true,
+  inactive: true,
+  degraded: true,
+  paused: true,
+  stopping: true,
+  draining: true,
+  deleting: true,
+  deleted: true,
+};
+
+const operations: Words<
+  | NonNullable<Wire["pending_action"]>
+  | NonNullable<Wire["last_failure"]>["operation"]
+> = {
+  pause: true,
+  resume: true,
+  restart: true,
+  resize: true,
+  delete: true,
+  stop: true,
+  outbound_push: true,
+};
+
+const modes: Words<WireOutboundState["mode"]> = {
+  allow_all: true,
+  deny_all: true,
+  allow_list: true,
+};
+
+const brokers: Words<
+  NonNullable<WireOutboundState["brokered"]>[number]["source"]
+> = { secret: true, connection: true };
+
+const restores: Words<
+  NonNullable<NonNullable<Wire["source"]>["restored"]>
+> = { memory: true, filesystem: true };
 
 export function operationOf(value: string): LifecycleOperation {
   return oneOf(operations, value);
@@ -50,11 +72,11 @@ export function wireOutbound(outbound: Outbound) {
 function outboundOf(wire: WireSandbox["outbound"]): OutboundState | undefined {
   if (wire === undefined) return undefined;
   return {
-    mode: oneOf(["allow_all", "deny_all", "allow_list"], wire.mode),
+    mode: oneOf(modes, wire.mode),
     allow: wire.allow,
     pending: wire.pending,
     brokered: (wire.brokered ?? []).map((entry) => ({
-      source: oneOf(["secret", "connection"], entry.source),
+      source: oneOf(brokers, entry.source),
       name: entry.name,
       hosts: entry.hosts,
       ...(entry.connection_id === undefined
@@ -91,7 +113,8 @@ export function sandboxState(wire: WireSandbox): SandboxState {
     source: source === undefined ? undefined : {
       snapshotId: source.snapshot_id,
       // A kind of restore newer than this SDK is one it cannot name.
-      restored: source.restored === "memory" || source.restored === "filesystem"
+      restored: source.restored !== undefined
+          && isWord(restores, source.restored)
         ? source.restored
         : undefined,
     },
