@@ -1,5 +1,6 @@
 import { isBeyondError, type LogEntry, type Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { inspect } from "node:util";
 import {
   changed,
@@ -49,8 +50,13 @@ e2e(
   async (t) => {
     const sandbox = await t.sandbox();
     await sandbox.shell("echo one-off");
-    assert.deepEqual(await all(sandbox.logs()), []);
+    const none = sandbox.logs();
+    assert.deepEqual(await all(none), []);
+    assert.match(none.hint ?? "", /not of exec.*jobs\.start/);
     await ran(sandbox, "echo mine");
+    const some = sandbox.logs();
+    await all(some);
+    assert.equal(some.hint, undefined);
     const other = await t.client().sandboxes.connect(sandbox.id);
     const theirs = await other.jobs.scope("elsewhere").start("echo", [
       "theirs",
@@ -327,4 +333,140 @@ e2e("a field that was two types is mixed", async (t) => {
     stuck.logFields(),
     (e) => isBeyondError(e, "protocol"),
   );
+});
+
+e2e("logs can be narrowed to a job, a run, a time and a stream", async (t) => {
+  const sandbox = await t.sandbox();
+  const named = async (name: string, script: string) => {
+    const job = await sandbox.jobs.start("sh", ["-c", script], { name });
+    await job.wait();
+  };
+  await named("web", "echo web-1");
+  await named("web", "echo web-2; echo web-2-err >&2");
+  await named("db", "echo db-1");
+  const got = async (options: Parameters<Sandbox["logs"]>[0]) =>
+    lines(await all(sandbox.logs(options))).toSorted();
+  assert.deepEqual(await got({ job: "db" }), ["db-1"]);
+  assert.deepEqual(await got({ job: "web", run: 1 }), ["web-1"]);
+  assert.deepEqual(await got({ job: "web", stream: "stdout" }), [
+    "web-1",
+    "web-2",
+  ]);
+  assert.deepEqual(await got({ job: "web", run: 2, stream: "both" }), [
+    "web-2",
+    "web-2-err",
+  ]);
+  const every = (await all(sandbox.logs()))
+    .flatMap((e) => e.type === "line" ? [e] : []);
+  const db = every.find((e) => e.line === "db-1");
+  assert.ok(db);
+  assert.deepEqual(await got({ since: db.t }), ["db-1"]);
+  const last = sandbox.logs({ tail: 1 });
+  assert.deepEqual(lines(await all(last)), ["db-1"]);
+  assert.ok(last.before !== undefined);
+  assert.deepEqual(await got({ before: last.before }), [
+    "web-1",
+    "web-2",
+    "web-2-err",
+  ]);
+  assert.equal((await got({ limit: 2 })).length, 2);
+});
+
+e2e("counts take every calculation, a breakdown and a range", async (t) => {
+  const sandbox = await withApp(t);
+  const range = {
+    start: new Date(Date.now() - 600_000),
+    end: new Date(Date.now() + 60_000),
+    granularitySeconds: 3600,
+  };
+  const of = "status";
+  const percentiles = ["p50", "p75", "p90", "p95", "p99", "p999"] as const;
+  // At most 8 in one request.
+  const calculated = async (
+    ops: readonly (
+      | typeof percentiles[number]
+      | "count_distinct"
+      | "avg"
+      | "min"
+      | "max"
+    )[],
+  ) =>
+    (await sandbox.countLogs({
+      ...range,
+      calculations: ops.map((op) => ({ op, field: of })),
+    })).series.map((s) =>
+      // Only counts and sums have a total: the lines are in one bucket.
+      [s.calculation.op, s.values.find((v) => v > 0)] as const
+    );
+  const total = new Map(
+    await calculated(["count_distinct", "avg", "min", "max"]),
+  );
+  const ops = ["count_distinct", "avg", "min", "max"] as const;
+  assert.deepEqual(ops.map((op) => total.get(op)), [2, 350, 200, 500]);
+  // Enough values that each percentile has its own: 1 to 100.
+  await ran(sandbox, `seq 1 100 | sed 's/.*/{"n":&}/'`);
+  const ranks = (await sandbox.countLogs({
+    ...range,
+    calculations: percentiles.map((op) => ({ op, field: "n" })),
+  })).series.map((s) => s.values.find((v) => v > 0) ?? 0);
+  // Estimates, within 3 of the rank asked for.
+  for (const [i, rank] of [50, 75, 90, 95, 99, 100].entries()) {
+    const value = ranks[i] ?? 0;
+    assert.ok(Math.abs(value - rank) <= 3, `${percentiles[i]} is ${value}`);
+  }
+  const by = await sandbox.countLogs({
+    ...range,
+    breakdowns: ["level"],
+    calculations: [{ op: "count" }],
+  });
+  const levels = by.series.map((s) => [s.group["level"], s.total]);
+  assert.ok(levels.some(([l, n]) => l === "error" && n === 1), String(levels));
+  assert.ok(levels.some(([l, n]) => l === "info" && n === 1), String(levels));
+  const later = await sandbox.countLogs({
+    start: new Date(Date.now() + 3_600_000),
+    end: new Date(Date.now() + 7_200_000),
+    calculations: [{ op: "count" }],
+  });
+  assert.ok(later.series.every((s) => s.values.every((v) => v === 0)));
+});
+
+e2e("a follow with nothing to say goes on, and shows a gap", async (t) => {
+  const sandbox = await t.sandbox();
+  await ran(sandbox, "echo old");
+  const read = sandbox.logs();
+  await all(read);
+  assert.ok(read.cursor !== undefined);
+  const seen: string[] = [];
+  const stop = new AbortController();
+  const reason = new Error("seen enough");
+  const following = assert.rejects(async () => {
+    for await (
+      const entry of sandbox.logs({
+        follow: true,
+        cursor: read.cursor ?? "",
+        signal: stop.signal,
+      })
+    ) {
+      seen.push(entry.type === "line" ? entry.line : entry.type);
+      if (seen.includes("after-quiet")) stop.abort(reason);
+    }
+  }, (e) => e === reason);
+  // Nothing to give for a while.
+  await sleep(5000);
+  assert.equal(seen.length, 0);
+  await ran(sandbox, "echo after-quiet");
+  await following;
+  assert.ok(!seen.includes("old"));
+
+  // From the same place, after more than a job keeps: what is gone is said.
+  await ran(sandbox, "yes 0123456789012345678901234567890 | head -c 10485760");
+  let gap = false;
+  for await (
+    const entry of sandbox.logs({ follow: true, cursor: read.cursor })
+  ) {
+    if (entry.type !== "gap") continue;
+    gap = true;
+    break;
+  }
+  assert.ok(gap);
 });

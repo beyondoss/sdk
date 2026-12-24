@@ -8,6 +8,18 @@ import { recorder, secret, untyped } from "./kit/variables.ts";
 const value = "ZZ-never-repeated";
 const host = `"allowedHosts":["api.example.com"]`;
 
+/** What each refusal tells the caller to do instead. */
+const fixes = {
+  no_allowed_hosts: /pass secret: false/,
+  hosts_on_setting: /Remove secret: false/,
+  in_url_on_setting: /inUrl is only for a secret/,
+  bare_string: /write \{ value, allowedHosts \}.*secret: false/,
+  key_shaped_setting: /Give it allowedHosts.*allowKeyShaped: true/,
+  secret_in_setting: /secret/,
+  invalid_host: /allowedHosts entry 1 /,
+  from_with_fields: /no other field/,
+} as const;
+
 for (
   const [what, reason, variable] of [
     ["a secret with no hosts", "no_allowed_hosts", `{"value":"${value}"}`],
@@ -75,6 +87,7 @@ for (
           assert.ok(isBeyondError(error, "invalid_env_var"), String(error));
           assert.equal(error.key, "K");
           assert.equal(error.reason, reason);
+          assert.match(error.message, fixes[reason]);
           assert.ok(!error.message.includes(value), error.message);
           return true;
         },
@@ -90,6 +103,7 @@ for (
     ["a misspelled field", `{"value":"${value}","allowed_hosts":["a.com"]}`],
     ["secret as text", `{"value":"${value}","secret":"false",${host}}`],
     ["a number as a value", `{"value":8080,"secret":false}`],
+    ["a new host list without the value", `{"allowedHosts":["a.example"]}`],
   ] as const
 ) {
   e2e(
@@ -147,7 +161,9 @@ e2e("known keys are caught in a setting", async (t) => {
       sandbox.env.set("K", { value: caught, secret: false }),
       (e) =>
         isBeyondError(e, "invalid_env_var")
-        && e.reason === "key_shaped_setting" && !e.message.includes(caught),
+        && e.reason === "key_shaped_setting"
+        && /Give it allowedHosts.*allowKeyShaped: true/.test(e.message)
+        && !e.message.includes(caught),
     );
   }
 });

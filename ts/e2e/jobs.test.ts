@@ -61,7 +61,10 @@ e2e("jobs started by another client are found, scope by scope", async (t) => {
   assert.equal((await sandbox.jobs.get("theirs")).id, "theirs");
   await assert.rejects(
     sandbox.jobs.get("other"),
-    (e) => isBeyondError(e, "job_not_found") && e.jobId === "other",
+    // Told where else to look.
+    (e) =>
+      isBeyondError(e, "job_not_found") && e.jobId === "other"
+      && e.hint.includes("jobs.scope(name)"),
   );
   await assert.rejects(
     sandbox.jobs.start("sleep", ["1"], { id: "theirs" }),
@@ -248,6 +251,13 @@ e2e(
     assert.ok(
       !inspect(await sandbox.jobs.list(), { depth: 9 }).includes(token),
     );
+    // Nor in what any job printed, the receiver's request log included.
+    let logged = 0;
+    for await (const entry of sandbox.logs()) {
+      logged++;
+      assert.ok(!JSON.stringify(entry).includes(token), "token in the logs");
+    }
+    assert.ok(logged > 0);
     await assert.rejects(
       job.keep({ notify: { url: "http://example.com/", token } }),
       (error) => {
@@ -806,3 +816,138 @@ async function textOfFirstLine(job: Job): Promise<string> {
   }
   return "";
 }
+
+e2e("a job takes its variables, name, label and output budget", async (t) => {
+  const sandbox = await t.sandbox();
+  const size = 10 * 1024 * 1024;
+  const job = await sandbox.jobs.start(
+    "sh",
+    ["-c", `head -c ${size} /dev/zero; printf %s "$WHO" > /tmp/who`],
+    {
+      env: { WHO: "me" },
+      name: "builder",
+      label: "the build",
+      retainBytes: 2 * size,
+    },
+  );
+  await job.wait();
+  const info = await job.info();
+  assert.deepEqual([info.name, info.label], ["builder", "the build"]);
+  // More than the 8 MiB a job keeps by itself, and none of it dropped.
+  assert.deepEqual([info.outputStart, info.outputEnd], [0, size]);
+  assert.equal(await read(sandbox, "/tmp/who"), "me");
+});
+
+/** A job that takes a second to tidy up when asked to stop. */
+const tidy = (path: string) => [
+  "-c",
+  `trap 'sleep 1; echo clean > ${path}; exit 0' TERM; touch ${path}.up; while :; do sleep 0.1; done`,
+];
+
+async function up(sandbox: Sandbox, path: string): Promise<void> {
+  await eventually(async () => {
+    await sandbox.exec("test", ["-e", `${path}.up`], { check: true });
+  });
+}
+
+for (const remove of [false, true]) {
+  const how = remove ? "removing" : "stopping";
+  e2e(
+    `${how} a job gives it the grace asked for, in its scope only`,
+    async (t) => {
+      const sandbox = await t.sandbox();
+      const mine = sandbox.jobs.scope("mine");
+      const start = async (path: string) => {
+        const job = await mine.start("sh", tidy(path), { id: path.slice(5) });
+        await up(sandbox, path);
+        return job;
+      };
+      // The same ID in another scope, which nothing here may touch.
+      await sandbox.jobs.start("sleep", ["60"], { id: "slow" });
+      const slow = await start("/tmp/slow");
+      const fast = await start("/tmp/fast");
+      await slow.kill({ graceMs: 10_000, remove });
+      await fast.kill({ graceMs: 0, remove });
+      // Longer than the tidying takes: what was killed at once never did it.
+      await sleep(1500);
+      assert.equal(await read(sandbox, "/tmp/slow"), "clean\n");
+      assert.equal(await read(sandbox, "/tmp/fast"), "");
+      assert.equal((await mine.list()).length, remove ? 0 : 2);
+      assert.equal(
+        (await (await sandbox.jobs.get("slow")).info()).state,
+        "running",
+      );
+    },
+  );
+}
+
+e2e("wiping a scope gives its jobs the grace, and no other", async (t) => {
+  const sandbox = await t.sandbox();
+  const mine = sandbox.jobs.scope("mine");
+  await sandbox.jobs.start("sleep", ["60"], { id: "kept" });
+  await mine.start("sh", tidy("/tmp/a"));
+  await up(sandbox, "/tmp/a");
+  assert.deepEqual(await mine.wipe({ graceMs: 10_000 }), []);
+  assert.equal(await read(sandbox, "/tmp/a"), "clean\n");
+  await mine.start("sh", tidy("/tmp/b"));
+  await up(sandbox, "/tmp/b");
+  assert.deepEqual(await mine.wipe({ graceMs: 0 }), []);
+  await sleep(1500);
+  assert.equal(await read(sandbox, "/tmp/b"), "");
+  assert.deepEqual(await mine.list(), []);
+  assert.deepEqual((await sandbox.jobs.list()).map((j) => j.state), [
+    "running",
+  ]);
+});
+
+e2e("every signal reaches the program as itself", async (t) => {
+  const sandbox = await t.sandbox();
+  const names = ["HUP", "INT", "QUIT", "USR1", "USR2", "TERM"] as const;
+  const job = await sandbox.jobs.scope("signals").start("sh", [
+    "-c",
+    `for s in ${
+      names.join(" ")
+    }; do trap "echo $s >> /tmp/got" $s; done; touch /tmp/x.up; while :; do sleep 0.1; done`,
+  ]);
+  await up(sandbox, "/tmp/x");
+  let expected = "";
+  for (const name of names) {
+    await job.signal(`SIG${name}`);
+    expected += `${name}\n`;
+    await eventually(async () => {
+      assert.equal(await read(sandbox, "/tmp/got"), expected);
+    });
+  }
+  await job.signal("SIGKILL");
+  assert.equal((await job.wait()).signal, "SIGKILL");
+});
+
+e2e(
+  "a job's number, kind and input are kept in its own scope",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const mine = sandbox.jobs.scope("mine");
+    const start = () => mine.start("cat", [], { id: "one", stdin: true });
+    const job = await start();
+    await job.keep({ num: 7, kind: "server" });
+    const info = await (await mine.get("one")).info();
+    assert.deepEqual([info.num, info.kind], [7, "server"]);
+    assert.ok(job.stdin);
+    await job.stdin.write("in scope");
+    await job.stdin.end();
+    const { stdout } = await job.collect({ encoding: "utf8" });
+    assert.equal(stdout, "in scope");
+    // Another job under the ID: the old handle changes and stops nothing.
+    await job.kill({ remove: true });
+    const now = await start();
+    await assert.rejects(job.keep({ num: 9 }), isBeyondError);
+    for (const remove of [false, true]) {
+      // It may answer that there is nothing left of its own to stop.
+      await job.kill({ graceMs: 0, remove }).catch((e: unknown) => {
+        assert.ok(isBeyondError(e), String(e));
+      });
+    }
+    const left = await now.info();
+    assert.deepEqual([left.state, left.num], ["running", null]);
+  },
+);

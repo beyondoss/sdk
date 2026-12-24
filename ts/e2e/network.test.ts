@@ -3,6 +3,7 @@
 import { type AnyBeyondError, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { inspect } from "node:util";
 import {
   downAfter,
   e2e,
@@ -260,4 +261,73 @@ for (const status of [301, 302, 303, 307, 308]) {
     assert.equal(asked, 1);
     assert.deepEqual(reached, []);
   });
+}
+
+for (const status of [301, 307]) {
+  e2e(
+    `a ${status} redirect from a sandbox's address is refused, not followed`,
+    async (t) => {
+      const reached: string[] = [];
+      await using elsewhere = await listen(
+        createServer((request, response) => {
+          reached.push(request.url ?? "");
+          response.end("{}");
+        }),
+      );
+      await using redirecting = await listen(
+        createServer((request, response) => {
+          request.resume();
+          response.writeHead(status, {
+            location: elsewhere.url + request.url,
+          });
+          response.end();
+        }),
+      );
+      const { id } = await t.sandbox();
+      // What the sandbox's address answers, as a program on its port could. The
+      // request goes on as the SDK made it, `redirect` included.
+      let sent = 0;
+      const sandbox = await t.client({
+        maxRetries: 0,
+        fetch: async (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : input);
+          if (!url.hostname.startsWith(`${id}-`)) {
+            return await fetch(input, init);
+          }
+          sent++;
+          return await fetch(redirecting.url + url.pathname, init);
+        },
+      }).sandboxes.connect(id);
+      const signal = AbortSignal.timeout(30_000);
+      const calls = [
+        () => sandbox.exec("true", [], { signal }),
+        () => sandbox.jobs.start("true", [], { signal }),
+        () => sandbox.files.read("/etc/hostname", { signal }),
+        () => sandbox.files.write("/tmp/a", "a", { signal }),
+        async () => {
+          for await (const _ of sandbox.logs({ signal })) continue;
+        },
+        () => sandbox.countLogs({
+          start: new Date(0),
+          end: new Date(),
+          calculations: [{ op: "count" }],
+          signal,
+        }),
+        () => sandbox.download("/etc", "/tmp/never-made", { signal }),
+      ];
+      for (const call of calls) {
+        const before = sent;
+        await assert.rejects(call(), (error) => {
+          assert.ok(isBeyondError(error), `${String(call)}: ${String(error)}`);
+          assert.ok(
+            !inspect(error, { depth: 10, showHidden: true })
+              .includes("Bearer"),
+          );
+          return true;
+        }, String(call));
+        assert.ok(sent > before, String(call));
+      }
+      assert.deepEqual(reached, []);
+    },
+  );
 }

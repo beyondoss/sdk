@@ -181,13 +181,15 @@ e2e("a program left running is reported as killed", async (t) => {
   );
   assert.equal(result.stdout, "ok\n");
   assert.deepEqual(result.killed.map((p) => p.argv0), ["sleep"]);
+  assert.match(result.hint ?? "", /jobs\.start/);
   const [left] = result.killed;
   assert.ok(left);
   assert.equal(
     (await sandbox.exec("kill", ["-0", `${left.pid}`])).exitCode,
     1,
   );
-  assert.deepEqual((await sandbox.exec("true")).killed, []);
+  const clean = await sandbox.exec("true");
+  assert.deepEqual([clean.killed, clean.hint], [[], undefined]);
 });
 
 e2e("output over 16 MiB says the command ran, once", async (t) => {
@@ -195,7 +197,9 @@ e2e("output over 16 MiB says the command ran, once", async (t) => {
   await assert.rejects(
     sandbox.shell("echo run >> /tmp/runs; head -c 17000000 /dev/zero"),
     (error) =>
-      isBeyondError(error, "output_too_large") && /job/.test(error.hint),
+      isBeyondError(error, "output_too_large")
+      && error.message.startsWith("The command ran")
+      && /job/.test(error.hint),
   );
   const runs = await sandbox.exec("cat", ["/tmp/runs"]);
   assert.deepEqual(lines(runs.stdout), ["run"]);

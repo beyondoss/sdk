@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import {
+  changed,
   cut,
   cutUpload,
   e2e,
@@ -371,6 +372,7 @@ e2e("a long list or search says it was cut", async (t) => {
   const all = await files.list("/tmp/cut");
   assert.equal(all.truncated, false);
   assert.equal(all.skippedUnreadable, 0);
+  assert.equal(all.skippedIgnored, false);
   const names = all.entries.map((e) => e.path);
   for (const name of [".git", ".gitignore", "f1", "hidden"]) {
     assert.ok(
@@ -382,6 +384,7 @@ e2e("a long list or search says it was cut", async (t) => {
   assert.equal(short.entries.length, 2);
   assert.ok(short.truncated && short.truncatedBy === "limit");
   const some = await files.list("/tmp/cut", { ignore: true });
+  assert.equal(some.skippedIgnored, true);
   assert.deepEqual(
     some.entries.map((e) => e.path),
     [".gitignore", "f1", "f2", "f3", "f4"].map((n) => `/tmp/cut/${n}`),
@@ -405,6 +408,8 @@ e2e("a long list or search says it was cut", async (t) => {
   const found = await files.search("needle", { path: "/tmp/cut" });
   assert.equal(found.truncated, false);
   assert.equal(found.skippedUnreadable, 0);
+  // `hidden` holds the needle too: its absence below is said.
+  assert.equal(found.skippedIgnored, true);
   assert.deepEqual(
     found.matches.map((m) => m.path),
     ["f1", "f2", "f3", "f4"].map((n) => `/tmp/cut/${n}`),
@@ -422,6 +427,17 @@ e2e("a long list or search says it was cut", async (t) => {
     literal: true,
   });
   assert.ok(every.matches.some((m) => m.path === "/tmp/cut/hidden"));
+  assert.equal(every.skippedIgnored, false);
+  const after = await files.search("one", { path: "/tmp/around", after: 1 });
+  assert.deepEqual(
+    after.matches.map((m) => [m.text, m.isMatch]),
+    [["one", true], ["two", false]],
+  );
+  await files.write("/tmp/deep/a/b/c", "x");
+  const depthOf = async (depth: number) =>
+    (await files.list("/tmp/deep", { depth })).entries.map((e) => e.path);
+  assert.deepEqual(await depthOf(1), ["/tmp/deep/a"]);
+  assert.deepEqual(await depthOf(2), ["/tmp/deep/a", "/tmp/deep/a/b"]);
 });
 
 e2e("a search counts what it could not read", async (t) => {
@@ -946,4 +962,30 @@ e2e("a stream left early, either way, is closed", async (t) => {
     (e) => isBeyondError(e, "paused"),
   );
   await eventually(() => assert.ok(closed));
+});
+
+e2e("an oversized reply is refused, not held", async (t) => {
+  const sandbox = await t.sandbox();
+  await sandbox.files.write("/tmp/big/a", "x");
+  await sandbox.jobs.start("true", [], { id: "small" });
+  // The sandbox's own answer, padded past what an answer may be (16 MiB for a
+  // job's, 64 MiB for a file's): a hostile program controls what it says.
+  const traffic = recording(async (sent, response) =>
+    response.ok && /\/v1\/(jobs|files\/list)$/.test(sent.url.pathname)
+      ? await changed(response, () => ({
+        pad: "x".repeat(
+          (sent.url.pathname.endsWith("/jobs") ? 17 : 65) * 1024 * 1024,
+        ),
+      }))
+      : response
+  );
+  const through = await t.client({ fetch: traffic.fetch }).sandboxes.connect(
+    sandbox.id,
+  );
+  for (
+    const call of [
+      () => through.jobs.list(),
+      () => through.files.list("/tmp/big"),
+    ]
+  ) await assert.rejects(call(), is("too_large"), String(call));
 });

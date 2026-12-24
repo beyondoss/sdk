@@ -4,8 +4,10 @@ import { isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { EventEmitter, once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
 import { changed, e2e, eventually, output, ready } from "./kit/index.ts";
 import {
+  defaultApp,
   ECHO,
   made,
   OTHER,
@@ -236,6 +238,8 @@ e2e("a deleted name can be set again", async (t) => {
   const sandbox = await t.sandbox({ envVars: { PORTED: secret() } });
   await sandbox.env.delete("PORTED");
   await sandbox.env.delete("NEVER_SET");
+  // Still listed, as deleted.
+  assert.equal((await sandbox.env.list()).vars["PORTED"]?.revoked, true);
   const change = await sandbox.env.set("PORTED", secret());
   assert.deepEqual(change.appliesAtRestart, ["PORTED"]);
   const stored = (await sandbox.env.list()).vars["PORTED"];
@@ -395,3 +399,116 @@ e2e("a warning this version does not know is passed on", async (t) => {
     { code: "unknown", apiCode: "new_word", key: "A", message: "new advice" },
   ]);
 });
+
+e2e("version numbers above 2^53 stay exact", async (t) => {
+  const sandbox = await t.sandbox({
+    envVars: { PORT: { value: "1", secret: false } },
+  });
+  // Odd and above 2^53: it has no exact double.
+  const big = 9_007_199_254_740_993n;
+  const bodies: string[] = [];
+  // The API only takes the next number, so it cannot be made to store a large
+  // one. Its real answers are given large numbers, as text so as not to round.
+  const through = await t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const env = url.pathname.endsWith("/env/PORT")
+        || url.pathname.endsWith("/env");
+      if (typeof init?.body === "string" && env) bodies.push(init.body);
+      const response = await fetch(input, init);
+      if (!env) return response;
+      const body = await response.text();
+      return new Response(
+        body
+          .replace(/"generation":1(?![0-9])/, `"generation":${big - 1n}`)
+          .replace(/"next_generation":"2"/, `"next_generation":"${big + 2n}"`),
+        response,
+      );
+    },
+  }).sandboxes.connect(sandbox.id);
+  assert.equal((await through.env.list()).vars["PORT"]?.generation, big - 1n);
+  await assert.rejects(
+    through.env.set("PORT", { value: "2", secret: false }),
+    (e) =>
+      isBeyondError(e, "generation_conflict")
+      && e.nextGeneration === big + 2n,
+  );
+  assert.ok(bodies.at(-1)?.includes(`"generation":${big}}`), bodies.at(-1));
+});
+
+e2e(
+  "a running sandbox's own writes take a group value, a reference and a URL secret",
+  async (t) => {
+    const appId = await defaultApp(t.beyond);
+    const group = t.name("env");
+    const shared = made();
+    await t.beyond.envGroups.replace(
+      group,
+      { SHARED: secret(shared) },
+      { appId },
+    );
+    const inUrl = made();
+    const sandbox = await t.sandbox({
+      appId,
+      envVars: { PORT: { value: "8080", secret: false } },
+    });
+    // Several at once, then one at a time: two different routes.
+    await sandbox.env.setAll({
+      TEAM: { from: `groups.${group}.SHARED` },
+      SELF: { value: "port-${{ self.PORT }}", secret: false },
+      IN_URL: { ...secret(inUrl), inUrl: true },
+    });
+    await sandbox.env.set("ONE_TEAM", { from: `groups.${group}.SHARED` });
+    await sandbox.env.set("ONE_SELF", {
+      value: "one-${{ self.PORT }}",
+      secret: false,
+    });
+    await sandbox.env.set("ONE_URL", { ...secret(), inUrl: true });
+    const { vars } = await sandbox.env.list();
+    for (const name of ["IN_URL", "ONE_URL"]) {
+      const url = vars[name];
+      assert.ok(url?.secret === true && url.inUrl, name);
+    }
+    for (const name of ["SELF", "ONE_SELF"]) {
+      assert.deepEqual(vars[name]?.refs, ["self.PORT"], name);
+    }
+    for (const name of ["TEAM", "ONE_TEAM"]) {
+      assert.match(vars[name]?.from ?? "", /^groups\.[a-z0-9]+\.SHARED$/);
+    }
+    await sandbox.restart();
+    await ready(sandbox);
+    assert.equal(
+      await output(sandbox, `printf '%s|%s' "$SELF" "$ONE_SELF"`),
+      "port-8080|one-8080",
+    );
+    assert.equal(await received(sandbox, "TEAM", shared), "200");
+    assert.equal(await received(sandbox, "ONE_TEAM", shared), "200");
+    assert.equal(
+      await output(
+        sandbox,
+        `curl -s -m 20 -o /dev/null -w '%{http_code}' -u u:${inUrl} "https://${ECHO}/basic-auth/u/$IN_URL"`,
+      ),
+      "200",
+    );
+  },
+);
+
+e2e(
+  "a program that was already running uses a rotated secret on its next request",
+  async (t) => {
+    const first = made();
+    const second = made();
+    const sandbox = await t.sandbox({ envVars: { TOKEN: secret(first) } });
+    // It holds its environment from before the change, and asks once.
+    const job = await sandbox.jobs.start("sh", [
+      "-c",
+      `while [ ! -e /tmp/go ]; do sleep 0.2; done; curl -s -m 20 -o /dev/null -w '%{http_code}' -u "u:$TOKEN" https://${ECHO}/basic-auth/u/${second}`,
+    ]);
+    await sandbox.env.set("TOKEN", secret(second));
+    // The documented time for a change to reach a running sandbox.
+    await sleep(10_000);
+    await sandbox.files.write("/tmp/go", "");
+    const { stdout } = await job.collect({ encoding: "utf8" });
+    assert.equal(stdout, "200");
+  },
+);

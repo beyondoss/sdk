@@ -97,9 +97,50 @@ e2e(
       (await beyond.envGroups.list()).some((g) => g.name === group),
     );
     assert.ok(!JSON.stringify(read, (_, v) => String(v)).includes(key));
+    // Each write route takes a URL secret and a reference between settings,
+    // and counts its own version.
+    await beyond.envGroups.setAll(group, {
+      U: { ...secret(), inUrl: true },
+      R: { value: "r-${{ self.B }}", secret: false },
+    });
+    await beyond.envGroups.setAll(group, {
+      U: { ...secret(), inUrl: true },
+    });
+    await beyond.envGroups.set(group, "V", { ...secret(), inUrl: true });
+    await beyond.envGroups.set(group, "S", {
+      value: "s-${{ self.B }}",
+      secret: false,
+    });
+    const more = (await beyond.envGroups.get(group)).vars;
+    for (const each of ["U", "V"]) {
+      const url = more[each];
+      assert.ok(url?.secret === true && url.inUrl, each);
+    }
+    assert.deepEqual(
+      [more["U"]?.generation, more["R"]?.refs, more["S"]?.refs],
+      [2n, ["self.B"], ["self.B"]],
+    );
+    const other = name("whole");
+    const made2 = await beyond.envGroups.replace(other, {
+      U: { ...secret(), inUrl: true },
+      B: { value: "b", secret: false },
+      R: { value: "r-${{ self.B }}", secret: false },
+    });
+    const url = made2.vars["U"];
+    assert.ok(url?.secret === true && url.inUrl);
+    assert.deepEqual(made2.vars["R"]?.refs, ["self.B"]);
+    await beyond.envGroups.delete(other);
+    for (const extra of ["U", "R", "V", "S"]) {
+      await beyond.envGroups.unset(group, extra);
+    }
+
     await beyond.envGroups.unset(group, "B");
     const left = await beyond.envGroups.get(group);
-    assert.deepEqual(Object.keys(left.vars), ["A"]);
+    // A secret that was removed stays listed, as deleted.
+    assert.deepEqual(
+      Object.entries(left.vars).filter(([, v]) => !v.revoked).map(([k]) => k),
+      ["A"],
+    );
     await assert.rejects(
       beyond.envGroups.set(group, "C", {
         value: "${{ self.A }}",
