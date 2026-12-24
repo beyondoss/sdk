@@ -51,8 +51,9 @@ void test("create returns a running sandbox, fetches one token, and await using 
       inspect(beyond, { depth: 10, showHidden: true }),
       JSON.stringify(beyond),
     ]) {
-      assert.ok(!printed.includes(traffic.reveal()), printed);
-      assert.ok(!printed.includes(token.token.reveal()), printed);
+      // Fixed messages: a failure must not print the value it found.
+      assert.ok(!printed.includes(traffic.reveal()), "traffic token shown");
+      assert.ok(!printed.includes(token.token.reveal()), "exec token shown");
       assert.ok(!printed.includes(process.env["BEYOND_API_KEY"] ?? "?"));
     }
   }

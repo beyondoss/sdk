@@ -36,7 +36,7 @@ void test("an invalid key is refused and never printed", async () => {
       inspect(wrong, { depth: 10, showHidden: true }),
       JSON.stringify(error),
       String(error),
-    ]) assert.ok(!printed.includes(key), printed);
+    ]) assert.ok(!printed.includes(key), "key shown");
     return true;
   });
 });
