@@ -40,11 +40,12 @@ void test("create returns a running sandbox, fetches one token, and await using 
     const traffic = sandbox.trafficAccessToken;
     assert.ok(traffic);
     const token = await sandbox.execToken();
+    const anything: unknown = traffic;
     for (const printed of [
       inspect(sandbox, { depth: 10, showHidden: true }),
       JSON.stringify(sandbox),
       // What `String()` and template strings call.
-      String.prototype.concat.call("", traffic),
+      String(anything),
       inspect(traffic),
       JSON.stringify({ traffic, token }),
       inspect(token, { depth: 5 }),

@@ -128,7 +128,8 @@ export class Http {
     const url = this.#url(request);
     const headers = new Headers(request.headers);
     headers.set("x-api-key", this.#apiKey);
-    if (this.#tenantId !== undefined) {
+    // A call may name its own workspace.
+    if (this.#tenantId !== undefined && !headers.has("x-tenant-id")) {
       headers.set("x-tenant-id", this.#tenantId);
     }
     if (request.body !== undefined) {
@@ -163,8 +164,11 @@ export class Http {
 
   #url(request: HttpRequest): URL {
     const base = this.#base.href.replace(/\/$/, "");
-    const url = new URL(base + request.path);
-    if (!request.path.startsWith("/") || url.origin !== this.#base.origin) {
+    // Without the slash, a path could name another host: `@example.com`.
+    const url = request.path.startsWith("/")
+      ? new URL(base + request.path)
+      : undefined;
+    if (url?.origin !== this.#base.origin) {
       throw new BeyondError("bad_input", "That path leaves the API's host.");
     }
     if (request.query !== undefined) url.search = request.query.toString();

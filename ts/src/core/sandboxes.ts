@@ -89,7 +89,7 @@ async function connect(
     `start of sandbox ${id}`,
     async (signal) => {
       const wire = await core.api.GET("/v1/sandboxes/{sandbox_id}", {
-        params: { path: { sandbox_id: id }, query: { wait: "active" } },
+        params: { path: { sandbox_id: id } },
         signal,
       });
       const sandbox = new SandboxHandle(core, wire);
