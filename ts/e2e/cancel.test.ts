@@ -6,6 +6,7 @@ import {
   e2e,
   eventually,
   holdReply,
+  intoSecond,
   proxy,
   type TestContext,
 } from "./kit/index.ts";
@@ -130,6 +131,95 @@ e2e("cancelling never deletes what an earlier call made", async (t) => {
   assert.ok(!t.requests.some((r) => r.startsWith("DELETE ")));
   assert.equal((await earlier.refresh()).status, "active");
 });
+
+e2e("your own key is deleted though the second turned over", async (t) => {
+  const controller = new AbortController();
+  const beyond = t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      // The first wait: a later second's answer is heard, then the abort.
+      if (
+        init?.method === "GET" && /\/v1\/sandboxes\/[^/]+$/.test(url.pathname)
+      ) {
+        await intoSecond(50);
+        await beyond.limits.get("max_snapshots");
+        controller.abort(reason);
+      }
+      return await fetch(input, init);
+    },
+  });
+  // Late in a second, so that the API's clock reads earlier than it is.
+  await intoSecond(800);
+  await assert.rejects(
+    beyond.sandboxes.create({
+      ...t.owned,
+      idempotencyKey: t.name("turned"),
+      signal: controller.signal,
+    }),
+    itsReason,
+  );
+  await nothingLeft(t);
+});
+
+e2e(
+  "what an earlier call made in the same second is kept, and named",
+  async (t) => {
+    const idempotencyKey = t.name("twice");
+    const warnings: Error[] = [];
+    const listen = (warning: Error) => warnings.push(warning);
+    process.on("warning", listen);
+    t.defer(() => process.off("warning", listen));
+    const controller = new AbortController();
+    let answered = 0;
+    const beyond = t.client({
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        const url = new URL(input instanceof Request ? input.url : input);
+        if (init?.method === "POST" && CREATE.test(url.pathname)) {
+          answered = Date.parse(response.headers.get("date") ?? "");
+          controller.abort(reason);
+        }
+        return response;
+      },
+    });
+    await intoSecond(0);
+    const earlier = await t.sandbox({ idempotencyKey });
+    await assert.rejects(
+      beyond.sandboxes.create({
+        ...t.owned,
+        idempotencyKey,
+        signal: controller.signal,
+      }),
+      itsReason,
+    );
+    // Without this the two calls are told apart by the clock alone.
+    const second = Math.floor(earlier.state.createdAt.getTime() / 1000);
+    assert.equal(answered / 1000, second, "not made within one second");
+    assert.equal((await earlier.refresh()).status, "active");
+    assert.ok(!t.requests.some((r) => r.startsWith("DELETE ")));
+    await eventually(() => {
+      const warning = warnings.find((w) => w.message.includes(earlier.id));
+      assert.ok(warning, "no warning names the sandbox");
+      assert.equal(warning.name, "BeyondCleanupWarning");
+      assert.deepEqual(field(warning, "sandboxIds"), [earlier.id]);
+    });
+  },
+);
+
+e2e(
+  "a fork with your own key is deleted when cancelled",
+  { sandboxes: 2 },
+  async (t) => {
+    const source = await t.sandbox();
+    const { beyond, signal } = abortOnAnswer(t, FORK);
+    const here = await beyond.sandboxes.connect(source.id);
+    await assert.rejects(
+      here.fork({ idempotencyKey: t.name("fork"), ttlSeconds: 600, signal }),
+      itsReason,
+    );
+    await nothingLeft(t, source.id);
+  },
+);
 
 e2e("a create with your own key is deleted when cancelled", async (t) => {
   const { beyond, signal } = abortOnAnswer(t, CREATE);

@@ -61,6 +61,22 @@ e2e("printing a sandbox or a client shows no token or key", async (t) => {
   }
 });
 
+e2e(
+  "a key whose sandbox was deleted says so",
+  { sandboxes: 2 },
+  async (t) => {
+    const idempotencyKey = t.name("deleted");
+    const first = await t.sandbox({ idempotencyKey });
+    await first.delete();
+    await assert.rejects(
+      t.sandbox({ idempotencyKey }),
+      (error) =>
+        isBeyondError(error, "start_failed") && error.sandboxId === first.id
+        && error.message.includes("has since been deleted"),
+    );
+  },
+);
+
 e2e("a create aborted before it starts sends nothing", async (t) => {
   const reason = new Error("stop");
   await assert.rejects(

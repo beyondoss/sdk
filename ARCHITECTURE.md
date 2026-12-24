@@ -161,8 +161,11 @@ most five times.
 - Asking again can make the sandbox for the first time. It is then deleted. So is
   one made by a retry of a request the API had refused.
 - Only what this call made is deleted. The caller's own key can answer with a
-  sandbox an earlier call made: it is older than this call by the API's clock
-  (`Date`), and is kept.
+  sandbox an earlier call made. The API does not say which it was, and its clock
+  (`Date`) is read to the second: one made before this call's second is kept;
+  one of that second or later is deleted only if the answer showed it never
+  started (`created`), so that it can hold no work, and is otherwise kept and
+  named in a `BeyondCleanupWarning`.
 - The promise rejects when the deletes are accepted, or 10 s after the abort,
   when every request of the cleanup is cut off. Nothing runs after it.
 - The reason is the caller's object and is left alone. A delete that failed, or

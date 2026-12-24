@@ -115,6 +115,12 @@ export type CreateSandboxOptions =
     /** Open the ports to anyone. Default false. */
     publicTraffic?: boolean | undefined;
     outbound?: Outbound | undefined;
+    /**
+     * Makes `create` safe to repeat: the same key and options give the same
+     * sandbox. With `envVars` that holds only on the same client: they are
+     * encrypted anew by each one, and the API then throws
+     * `idempotency_conflict`.
+     */
     idempotencyKey?: string | undefined;
   };
 
@@ -537,7 +543,10 @@ export interface Sandboxes {
    * could not be deleted, or is still unknown by then, is reported as a process
    * warning named `BeyondCleanupWarning`. Running out of `waitTimeoutMs` is
    * not a cancel: the sandbox is kept and the error names it. So is one that
-   * your own `idempotencyKey` found and an earlier call had made.
+   * your own `idempotencyKey` found and an earlier call had made. The API's
+   * clock is read to the second: one of this call's own second that had
+   * already started when the API answered is kept too, and the warning names
+   * it.
    *
    * @example
    * await using sandbox = await Sandbox.create();

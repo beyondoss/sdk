@@ -16,12 +16,19 @@ function again(error: unknown): boolean {
 
 interface Left {
   readonly id: string;
-  readonly error: unknown;
+  /** `undefined`: it is not known whether this call made it. */
+  readonly error?: unknown;
+}
+
+/** One sandbox the API answered with. */
+interface Made {
+  readonly sandbox: OwnedSandbox;
+  /** It had not started when the API answered, so it can hold no work. */
+  readonly neverRan: boolean;
 }
 
 export class Cancel {
-  /** What the API answered with. */
-  made: readonly OwnedSandbox[] = [];
+  #made: readonly Made[] = [];
   readonly #caller: AbortSignal | undefined;
   /** Aborts when the time to clean up is over. */
   readonly #limit = new AbortController();
@@ -36,6 +43,14 @@ export class Cancel {
     this.#http = http;
     this.#keyed = keyed;
     this.#caller = caller;
+  }
+
+  /** Takes what the API answered with, before anything reads it again. */
+  answered(sandboxes: readonly OwnedSandbox[]): void {
+    this.#made = sandboxes.map((sandbox) => ({
+      sandbox,
+      neverRan: sandbox.state.status === "starting",
+    }));
   }
 
   /**
@@ -88,12 +103,14 @@ export class Cancel {
   }
 
   /**
-   * Whether this call made it. The caller's own key also answers with what an
-   * earlier call made, which may hold their work: that one is older than this
-   * call, by the API's clock.
+   * Whether to delete it. The caller's own key also answers with what an
+   * earlier call made, which may hold their work. One made before this call, by
+   * the API's clock, is left without a word. The API's clock is read to the
+   * second, so one of this call's second may be either's: it is deleted only if
+   * it had never run, and is otherwise `unknown`.
    */
-  #isOurs(sandbox: OwnedSandbox): boolean {
-    if (!this.#keyed.given) return true;
+  #verdict({ sandbox, neverRan }: Made): "delete" | "keep" | "unknown" {
+    if (!this.#keyed.given) return "delete";
     const started = this.#http.serverTime(this.#started);
     if (started === undefined) {
       throw new BeyondError(
@@ -101,7 +118,9 @@ export class Cancel {
         "The API's answer has no Date, so it is not known whether this call made the sandbox.",
       );
     }
-    return sandbox.state.createdAt.getTime() >= started;
+    const second = Math.floor(started / 1000) * 1000;
+    if (sandbox.state.createdAt.getTime() < second) return "keep";
+    return neverRan ? "delete" : "unknown";
   }
 
   /**
@@ -109,23 +128,28 @@ export class Cancel {
    * what could not be done is a process warning.
    */
   async cleanUp(known: Known): Promise<void> {
-    if (this.made.length === 0) {
+    if (this.#made.length === 0) {
       if (known.lost !== undefined) warnUnknown(this.#keyed.call, known);
       return;
     }
     const signal = this.#limit.signal;
     const results = await Promise.all(
-      this.made.map(async (sandbox): Promise<Left | undefined> => {
+      this.#made.map(async (one): Promise<Left | undefined> => {
+        const { id } = one.sandbox;
         try {
-          if (this.#isOurs(sandbox)) await sandbox.delete({ signal });
-          return undefined;
+          const verdict = this.#verdict(one);
+          if (verdict === "delete") await one.sandbox.delete({ signal });
+          return verdict === "unknown" ? { id } : undefined;
         } catch (error) {
-          return { id: sandbox.id, error };
+          return { id, error };
         }
       }),
     );
     const left = results.filter((one) => one !== undefined);
-    if (left.length > 0) warnLeft(this.#keyed.call, left);
+    const failed = left.filter((one) => one.error !== undefined);
+    const unknown = left.filter((one) => one.error === undefined);
+    if (failed.length > 0) warnLeft(this.#keyed.call, failed);
+    if (unknown.length > 0) warnEither(this.#keyed.call, unknown);
   }
 
   /** Lets go of the caller's signal and the timer. */
@@ -153,6 +177,17 @@ function warnLeft(call: string, left: readonly Left[]): void {
     }. connect() to each and delete() it.`,
     { sandboxIds },
     left[0]?.error,
+  );
+}
+
+function warnEither(call: string, left: readonly Left[]): void {
+  const sandboxIds = left.map((one) => one.id);
+  warn(
+    `${call}() was cancelled, and these were left, as it is not known whether this call or an earlier one with the same idempotencyKey made them: ${
+      sandboxIds.join(", ")
+    }. connect() to each, and delete() it if you don't need it.`,
+    { sandboxIds },
+    undefined,
   );
 }
 

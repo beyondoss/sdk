@@ -21,7 +21,8 @@ const second = [
 
 /**
  * A readable sandbox name, the same for the same idempotency key, so that
- * running a program again with its key sends the same request.
+ * running a program again with its key sends the same request. Not with
+ * `envVars`: they are encrypted afresh in each process, so the request differs.
  */
 export async function readableName(key: string): Promise<string> {
   const hash = new Uint8Array(
