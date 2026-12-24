@@ -10,4 +10,14 @@ export {
   proxy,
   slowReply,
 } from "./network.ts";
+export {
+  changed,
+  cut,
+  isMint,
+  lost,
+  recording,
+  type Sent,
+  text,
+  toSandbox,
+} from "./sandbox-traffic.ts";
 export { e2e, type TestContext } from "./test.ts";

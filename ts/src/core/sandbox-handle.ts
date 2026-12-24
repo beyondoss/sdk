@@ -1,9 +1,9 @@
 // One sandbox: what was last read of it, and the calls on it.
 import { Sandbox as EngineSandbox } from "@beyond.dev/execd";
 import type { CallOptions, Redacted, WaitingOptions } from "../common.js";
-import type { Engine } from "../exec.js";
 import type { SandboxEnv } from "../env.js";
 import { BeyondError, isBeyondError } from "../errors.js";
+import type { Engine, ExecOptions, ExecResult, Frame } from "../exec.js";
 import type { Files } from "../files.js";
 import type { ForkOptions, Forks } from "../forks.js";
 import type { Jobs } from "../jobs.js";
@@ -27,6 +27,7 @@ import type { Metrics, MetricsOptions, StatusEventsOptions } from "../usage.js";
 import { ExecAccess, mintToken, type Reach } from "./access.js";
 import type { Core } from "./core.js";
 import { sandboxEnv } from "./env.js";
+import { exec, shell, stream } from "./exec.js";
 import { failWith, notBuilt } from "./fail.js";
 import { forkSandbox } from "./fork.js";
 import { Guest } from "./guest.js";
@@ -674,16 +675,24 @@ export class SandboxHandle implements Sandbox {
     return this.#engine ??= new EngineSandbox(this.#guest.transport);
   }
 
-  async exec(): Promise<never> {
-    return notBuilt("sandbox.exec()");
+  exec(
+    command: string,
+    args?: readonly string[],
+    options?: ExecOptions,
+  ): Promise<ExecResult> {
+    return exec(this.#guest, command, args, options);
   }
 
-  async shell(): Promise<never> {
-    return notBuilt("sandbox.shell()");
+  shell(script: string, options?: ExecOptions): Promise<ExecResult> {
+    return shell(this.#guest, script, options);
   }
 
-  stream(): never {
-    return notBuilt("sandbox.stream()");
+  stream(
+    command: string,
+    args?: readonly string[],
+    options?: Parameters<Sandbox["stream"]>[2],
+  ): AsyncIterable<Frame> {
+    return stream(this.#guest, command, args, options);
   }
 
   async upload(): Promise<never> {

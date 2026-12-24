@@ -49,12 +49,15 @@ Beyond ── sandboxes, snapshots, limits, api ──┐
 SandboxHandle ── lifecycle, fork, history ────┼─> api-client ─> Http ─> Beyond API
                                               │   (spec types)   (one door)
 ExecAccess ── command token of one sandbox ───┘
+
+exec, shell, stream, engine ─> @beyond.dev/execd ─> Guest ─> the sandbox
+                               (the protocol)       (one door)
 ```
 
 Built: the client, errors, retries, paging, `beyond.api`, sandbox create,
 connect, list, lifecycle, update, URLs, tokens and SSH certificates, fork,
-snapshots, limits, metrics and events, and variables and secrets. Everything
-else in the public shape throws `not_implemented`: commands, files, jobs, logs,
+snapshots, limits, metrics and events, variables and secrets, and commands.
+Everything else in the public shape throws `not_implemented`: files, jobs, logs,
 terminals, connections, builds and templates.
 
 **One door** (`core/http.ts`). Every API request passes it. The key goes to the
@@ -125,9 +128,42 @@ address answers: until then it replies 503 and runs nothing.
 
 **Command tokens** (`core/access.ts`). Create asks for a 10 minute token while
 it waits: one attempt, given up after 5 s or when the sandbox is deleted, so that
-it does not hold a finished program open. A token in use is renewed 2 minutes before it ends, one request at a
-time, by a timer that never keeps the program alive. It is sent only to an
-address whose first label is the sandbox's ID and command port, over HTTPS.
+it does not hold a finished program open. A token in use is renewed 2 minutes
+before it ends, one request at a time, by a timer that never keeps the program
+alive; commands go on with the old token meanwhile. Expiry is counted on the
+API's clock (`Date`).
+
+**Address check.** A token is sent only to `https://{id}-{port}.{edge domain}/`
+where the whole address is the one the sandbox itself reports as `exec_url`, the
+port is not one of `httpPorts`, and the domain is the preview URL's. The edge
+domain is what the API says it is: the SDK has no other source for it. Anything
+else is `protocol`, and nothing is sent.
+
+**The sandbox's door** (`core/guest.ts`). One per sandbox handle. The engine is
+given a placeholder address; the door puts in the real one, the token and, for a
+private sandbox, the traffic token. The API key is never among them, and a
+redirect is not followed. It sends a request again only when the answer proves
+nothing ran:
+
+| Answer                           | What happens                                       |
+| -------------------------------- | -------------------------------------------------- |
+| 401                              | one new token, one more try                        |
+| 403, and the traffic token moved | one more try with the new one                      |
+| 503                              | again for up to 30 s, from 100 ms up to 1 s apart  |
+| 503 or 409 from a paused sandbox | `paused`; nothing resumes it                       |
+| any other, or no answer          | handed to the engine, never sent again by the door |
+
+The edge asks for 5 s after its own 503, but a new or resumed sandbox's route is
+there within a second or so, and the first command is waiting for it.
+
+**Commands** (`core/exec.ts`). `exec` is one request. `killed` is read from a
+copy of the same reply, since the engine does not report it. Only a 4xx, 429, 503
+or a connection that was never made means the command did not run; any other
+failure is `outcome_unknown`. With `env`, the first such command of a sandbox
+also asks once whether the sandbox takes it.
+
+**Errors** (`core/engine-errors.ts`). The one place an engine error becomes a
+`BeyondError`, iterators included.
 
 **When the answer is lost.** A create, fork, snapshot or restart that fails
 without saying nothing was done carries `idempotencyKey` (create also
@@ -221,7 +257,7 @@ At run time:
 
 | Package                  | Why                                                                      |
 | ------------------------ | ------------------------------------------------------------------------ |
-| `@beyond.dev/execd`      | The engine inside a sandbox: its types now, commands and files next.     |
+| `@beyond.dev/execd`      | The protocol inside a sandbox: commands, jobs and logs.                  |
 | `@hpke/core`             | HPKE (RFC 9180) with X25519 and HKDF on WebCrypto.                       |
 | `@hpke/chacha20poly1305` | The cipher, which WebCrypto on Node 22 does not have.                    |
 | `tr46`                   | Judges `xn--` host names the same way on every runtime, as the API does. |
