@@ -11,7 +11,6 @@ type PlainCode =
   | "forbidden"
   | "unauthorized"
   | "not_found"
-  | "conflict"
   | "rate"
   | "unavailable"
   | "overloaded"
@@ -137,6 +136,10 @@ interface RichDetails {
     readonly snapshotId: string | undefined;
     readonly buildId?: string | undefined;
   };
+  /** `volumeId` is the volume that has the name a rename asked for. */
+  conflict: { readonly volumeId?: string };
+  /** A sandbox has the volume, so it can't be mounted or deleted. */
+  volume_in_use: { readonly volumeId: string; readonly sandboxId: string };
   snapshot_in_use: { readonly sandboxes: number };
   snapshot_tagged: { readonly tags: readonly string[] };
   build_in_progress: { readonly builds: number };

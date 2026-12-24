@@ -30,6 +30,7 @@ error. Without it, a sandbox lasts 20 minutes, or as long as you say with
 - [Files](#work-with-files)
 - [Servers, long builds, terminals, logs](#run-a-server-or-a-long-build)
 - [Prepared state: fork, snapshot, template](#start-from-prepared-state)
+- [Files that outlive a sandbox](#keep-files-between-sandboxes)
 - [Secrets](#use-a-secret-the-sandbox-never-sees)
 - [Build a template from a repository or setup commands](#build-a-template-from-code)
 - [Come back later](#come-back-later) · [Stop paying](#stop-paying-while-idle)
@@ -268,6 +269,54 @@ console.log(saved.id, named.templateId);
   connections. Forks keep the variables.
 - `base.snapshot({ startup: { command, readyCommand } })` starts your program and
   captures once `readyCommand` exits 0.
+
+## Keep files between sandboxes
+
+A volume is a folder that outlives its sandbox. Mount it by name, and it is made
+if there is none.
+
+```ts
+import { Sandbox, Volume } from "@beyond.dev/sdk";
+
+const name = `demo-${Date.now()}`; // yours would be fixed, like "workspace"
+const volumes = [{ name, path: "/workspace" }];
+
+{
+  await using first = await Sandbox.create({ volumes });
+  await first.files.write("/workspace/notes", "remember me");
+} // the sandbox is deleted here; the volume stays
+
+// Accepted at once: it starts when the first has let go.
+await using second = await Sandbox.create({ volumes });
+console.log(await second.files.read("/workspace/notes")); // remember me
+
+// A fork gets its own copy, deleted with the fork unless you name it.
+{
+  await using copies = await second.fork();
+  const copy = copies[0].state.volumes?.[0];
+  if (copy !== undefined) {
+    const kept = await Volume.get(copy.volumeId);
+    await kept.update({ name: `${name}-kept` });
+  }
+}
+
+// Storage is billed until you delete it.
+for await (const volume of Volume.list()) {
+  console.log(volume.name, volume.sizeBytes, volume.inUse);
+}
+```
+
+- One sandbox at a time has a volume. A second one throws `volume_in_use`, whose
+  `sandboxId` says which has it.
+- Deleting a sandbox keeps its named volumes.
+- A fork, and a sandbox started from a snapshot, get their own copies at the same
+  paths. A copy has no name and is deleted with its sandbox, unless you name it.
+- Storage bills until you delete the volume: `Volume.delete(id)`. Just after the
+  sandbox's `delete()` returned it can still throw `volume_in_use`: try again.
+- Mount `{ volumeId, path }` for a volume that must exist already.
+- `Sandbox.create` takes up to 8. With `snapshotId` or `template`, yours takes
+  the place of the snapshot's at the same path, and the sandbox starts from the
+  snapshot's files, not its memory.
 
 ## Use a secret the sandbox never sees
 
@@ -519,14 +568,15 @@ const client = new Beyond({
 await client.sandboxes.list().page({ limit: 1 });
 ```
 
-`Sandbox`, `Snapshot`, `Template`, `Build` and `beyond` use a default client
+`Sandbox`, `Snapshot`, `Volume`, `Template`, `Build` and `beyond` use a default client
 read from `BEYOND_API_KEY`, `BEYOND_BASE_URL` and `BEYOND_NODE_KEY`. Pass
 `tenantId` if your key can use more than one workspace.
 
 ## What it costs
 
 A sandbox bills for what it uses while it runs. A paused one bills only for what
-it stores. Snapshots and templates bill for storage until you delete them.
+it stores. Snapshots, templates and volumes bill for storage until you delete
+them.
 
 ## Node versions
 

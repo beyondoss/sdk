@@ -9,6 +9,7 @@ import {
   type LogEntry,
   Sandbox,
   type SandboxState,
+  Volume,
 } from "@beyond.dev/sdk";
 
 declare const sandbox: Sandbox;
@@ -247,4 +248,33 @@ export const noted = sandbox.snapshot({ note: "before the upgrade" });
 export const noted2 = sandbox.snapshot({
   template: "web",
   note: "before the upgrade",
+});
+
+// mistake: volume-by-name-and-by-id
+// expect: TS2322 is not assignable to type 'VolumeMount'
+export const byBoth = Sandbox.create({
+  volumes: [{ name: "w", volumeId: "v", path: "/w" }],
+});
+// The fix compiles:
+export const byName = Sandbox.create({
+  volumes: [{ name: "w", path: "/w" }],
+});
+export const byId = Sandbox.create({
+  volumes: [{ volumeId: "v", path: "/w" }],
+});
+
+// mistake: volume-by-neither
+// expect: TS2322 Property 'volumeId' is missing
+export const byNeither = Sandbox.create({ volumes: [{ path: "/w" }] });
+
+// mistake: shared-volume
+// expect: TS2353 'shared' does not exist
+export const sharedVolume = Volume.create({ name: "w", shared: true });
+// The fix compiles:
+export const plainVolume = Volume.create({ name: "w" });
+
+// mistake: read-only-mount
+// expect: TS2353 'readOnly' does not exist
+export const readOnly = Sandbox.create({
+  volumes: [{ name: "w", path: "/w", readOnly: true }],
 });

@@ -25,3 +25,4 @@ export * from "./snapshots.js";
 export * from "./templates.js";
 export type * from "./terminal.js";
 export type * from "./usage.js";
+export * from "./volumes.js";

@@ -11,7 +11,7 @@ Sandbox.create / connect / list      = beyond.sandboxes      (new Beyond() for o
         ├── exec, shell, files, logs, jobs ──> the sandbox itself (short-lived token)
         └── engine  (@beyond.dev/execd: same connection, for your own helpers)
 
-beyond.api = every other operation          Snapshot, Template, Build = same pattern as Sandbox
+beyond.api = every other operation          Snapshot, Volume, Template, Build = same pattern as Sandbox
 ```
 
 `src/` is one file per area. `src/api.ts` imports `paths` from `src/generated/platform.ts`.
@@ -92,6 +92,7 @@ code on create, fork and group writes, where the API puts it at the start of the
 | POST {b}/exec-token, ssh-cert, preview-token; DELETE {b}/exec-tokens    | `S.execToken`, `sshCertificate`, `previewUrl`, `revokeExecTokens`                                            |
 | GET /flags, /flags/{flag}; POST /flags/{flag}/increase                  | `beyond.limits.list`, `get`, `increase`                                                                      |
 | POST, GET /snapshots; GET, PATCH, DELETE /snapshots/{id}                | `S.snapshot`, `Snapshot.list`, `get`, `addTag`/`removeTag`/`setTags`/`setTemplate`, `delete`                 |
+| POST, GET /volumes; GET, PATCH, DELETE /volumes/{id}                    | `Volume.create`, `list`, `get`, `update`, `delete`                                                           |
 | GET /templates; GET, DELETE /templates/{id}                             | `Template.list`, `get`, `delete`; `Template.build` is `Build.start` + `wait`                                 |
 | POST, GET /builds; GET, DELETE /builds/{id}                             | `Build.start`, `list`, `get`; `b.wait`, `follow`, `retry`, `delete`                                          |
 | GET /node-key                                                           | None: fetched by the SDK; `ClientOptions.nodeKey`                                                            |

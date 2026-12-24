@@ -32,6 +32,7 @@ import {
 import { paginated } from "./pages.js";
 import { OwnedSandboxHandle, SandboxHandle } from "./sandbox-handle.js";
 import { wireOutbound, wireStatus } from "./sandbox-state.js";
+import { checkMounts } from "./volume-mounts.js";
 import { type Keyed, type Known, sendKeyed, withDeadline } from "./wait.js";
 import * as wire from "./wire.js";
 
@@ -53,6 +54,7 @@ const createKeys: Keys<CreateSandboxOptions> = {
   snapshotId: true,
   template: true,
   repo: true,
+  volumes: true,
 };
 
 const repoKeys: Keys<RepoSpec> = {
@@ -67,6 +69,7 @@ const listKeys: Keys<ListSandboxesFilter> = {
   labels: true,
   appId: true,
   snapshotId: true,
+  volumeId: true,
   name: true,
   status: true,
   order: true,
@@ -101,6 +104,13 @@ function bodyOf(
     private_networking: options.privateNetworking,
     public_traffic: options.publicTraffic,
     outbound: outbound === undefined ? undefined : wireOutbound(outbound),
+    volumes: options.volumes?.map((mount) =>
+      defined({
+        name: mount.name,
+        volume_id: mount.volumeId,
+        path: mount.path,
+      })
+    ),
   });
 }
 
@@ -113,14 +123,19 @@ function namesGroup(plan: Plan): boolean {
   );
 }
 
-/** The API says only "No such snapshot.": say what was asked for. */
+/** The API says what was not found, not where to look for it. */
 function noSource(
   error: unknown,
   { template, snapshotId }: CreateSandboxOptions,
 ): unknown {
-  if (
-    !isBeyondError(error, "not_found") || !error.message.includes("snapshot")
-  ) return error;
+  if (!isBeyondError(error, "not_found")) return error;
+  if (error.message.startsWith("No volume")) {
+    return hinted(
+      error,
+      "Find the volume with Volume.list({ appId }), or mount by name, which makes it.",
+    );
+  }
+  if (!error.message.includes("snapshot")) return error;
   const options = {
     status: error.status,
     requestId: error.requestId,
@@ -152,6 +167,7 @@ async function create(
     checkOptions("repo", options.repo, repoKeys);
   }
   if (options.outbound !== undefined) checkOutbound(options.outbound);
+  if (options.volumes !== undefined) checkMounts(options.volumes);
   const plan = options.envVars === undefined
     ? undefined
     : planVars(options.envVars);
@@ -276,6 +292,7 @@ function list(core: Core, filter: ListSandboxesFilter): Paginated<Sandbox> {
             : Object.entries(filter.labels).map(([k, v]) => `${k}:${v}`),
           app_id: filter.appId,
           snapshot_id: filter.snapshotId,
+          volume_id: filter.volumeId,
           name: filter.name,
           status: filter.status?.map(wireStatus),
           sort_by: filter.order === "oldest"

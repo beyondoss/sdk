@@ -29,6 +29,8 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
     "Send the same change again, without ttlSeconds, to put it in force.",
   wait_timeout:
     "Wait again with a longer limit, or check the state later: the work carries on.",
+  volume_in_use:
+    "Delete the sandbox in sandboxId and try again, or fork it to get a copy of the volume.",
   snapshot_in_use: "Delete the sandboxes created from it first.",
   snapshot_tagged: "Remove its tags with removeTag() or setTags([]) first.",
   build_in_progress: "Wait for the builds with wait(), or delete them.",
@@ -214,6 +216,10 @@ const missing: readonly (readonly [RegExp, Hint])[] = [
   [
     /\/v1\/snapshots\/[^/]+/,
     "Find the snapshot with Snapshot.list(): a deleted or expired one stays gone.",
+  ],
+  [
+    /\/v1\/volumes\/[^/]+/,
+    "Find the volume with Volume.list(): a deleted one stays gone, as does an unnamed copy whose sandbox was deleted.",
   ],
   [/\/v1\/templates\/[^/]+/, "Find its ID with Template.list({ search })."],
   [

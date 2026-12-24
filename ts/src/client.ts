@@ -16,6 +16,7 @@ import { sandboxes } from "./core/sandboxes.js";
 import { snapshots } from "./core/snapshot-handle.js";
 import { storedLogs } from "./core/stored-logs.js";
 import { templates } from "./core/templates.js";
+import { volumes } from "./core/volume-handle.js";
 import type { EnvEvents, EnvGroups } from "./env.js";
 import { BeyondError } from "./errors.js";
 import type { StoredLogs } from "./logs.js";
@@ -24,6 +25,7 @@ import type { Sandboxes } from "./sandbox.js";
 import type { Snapshots } from "./snapshots.js";
 import type { Templates } from "./templates.js";
 import type { Limits } from "./usage.js";
+import type { Volumes } from "./volumes.js";
 
 /**
  * Settings of a client. All optional.
@@ -89,8 +91,8 @@ const clientKeys: Keys<ClientOptions> = {
 };
 
 /**
- * A configured client. `Sandbox`, `Snapshot`, `Template` and `Build` are the
- * same collections on a default client. It refuses to run in a web page.
+ * A configured client. `Sandbox`, `Snapshot`, `Volume`, `Template` and
+ * `Build` are the same collections on a default client. It refuses to run in a web page.
  *
  * @example
  * const beyond = new Beyond({ tenantId: "…" });
@@ -99,6 +101,7 @@ const clientKeys: Keys<ClientOptions> = {
 export class Beyond {
   readonly sandboxes: Sandboxes;
   readonly snapshots: Snapshots;
+  readonly volumes: Volumes;
   readonly templates: Templates;
   readonly builds: Builds;
   /** Not built: the API has no route for it yet. */
@@ -138,6 +141,7 @@ export class Beyond {
     this.envEvents = envEvents(core);
     this.sandboxes = sandboxes(core);
     this.snapshots = snapshots(core);
+    this.volumes = volumes(core);
     this.builds = builds(core);
     this.templates = templates(core);
     this.limits = limits(core);
@@ -174,6 +178,9 @@ export const beyond: Beyond = Object.freeze({
   },
   get snapshots() {
     return client().snapshots;
+  },
+  get volumes() {
+    return client().volumes;
   },
   get templates() {
     return client().templates;

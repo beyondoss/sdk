@@ -46,6 +46,13 @@ export const sandbox: Check<WireSandbox> = object<Detail>({
   public_traffic: optional(bool),
   resources_pending: bool,
   region: optional(str),
+  volumes: optional(list(
+    object<NonNullable<Detail["volumes"]>[number]>({
+      volume_id: str,
+      name: optional(str),
+      path: str,
+    }),
+  )),
   error_message: optional(str),
   pending_action: optional(str),
   action_timed_out: optional(bool),
@@ -144,6 +151,20 @@ export const snapshot: Check<WireSnapshot> = object<Snapshot>({
       assigned_at: time,
     }),
   )),
+});
+
+type Volume = Loose<api.GetVolumeResponse>;
+export type WireVolume = Volume;
+
+export const volume: Check<Volume> = object<Volume>({
+  id: str,
+  app_id: str,
+  name: optional(str),
+  shared: bool,
+  size_bytes: num,
+  in_use: bool,
+  source_volume_id: optional(str),
+  created_at: time,
 });
 
 type Template = Loose<api.GetTemplateResponse>;

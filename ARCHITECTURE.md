@@ -48,7 +48,7 @@ names.
 ## How the TypeScript client works
 
 ```
-Beyond ── sandboxes, snapshots, limits, api ──┐
+Beyond ── sandboxes, snapshots, volumes, api ─┐
 SandboxHandle ── lifecycle, fork, history ────┼─> api-client ─> Http ─> Beyond API
                                               │   (spec types)   (one door)
 ExecAccess ── command token of one sandbox ───┘
@@ -59,7 +59,7 @@ upload, download, engine        (the protocol)       (one door)
 
 Built: the client, errors, retries, paging, `beyond.api`, sandbox create,
 connect, list, lifecycle, update, URLs, tokens and SSH certificates, fork,
-snapshots, builds and templates, limits, metrics and events, variables and
+snapshots, volumes, builds and templates, limits, metrics and events, variables and
 secrets, connections, commands, jobs, terminals and logs, files, upload and
 download. `repos.branches` throws `not_implemented`: the API has no route.
 
@@ -123,6 +123,16 @@ or not the reason can be read, and names in `sandboxIds` only those it could not
 limit that is not above 0 is `bad_input` before anything is sent. A refusal is `action_refused` and a missed confirmation is
 `action_timed_out`. A sandbox can be `active` a moment before its command
 address answers: until then it replies 503 and runs nothing.
+
+**Volumes** (`core/volume-handle.ts`, `core/volume-mounts.ts`). A volume is a
+disk that outlives its sandboxes, mounted by `create`'s `volumes` and by nothing
+else. Before sending, `create` refuses only what the API's document states: more
+than 8, not exactly one of `name` and `volumeId`, a `path` that is not absolute,
+is `/` or is under /proc, /sys, /dev or /run, and two paths that are equal or
+nested. `shared` is not offered: the API takes only `false`. `POST /v1/volumes`
+and the rename are not resent (the table above), though repeating either is
+harmless; `DELETE` is. `state.volumes` is `undefined` on a handle from `list`,
+whose answer leaves them out, and never an empty list in their place.
 
 **Builds** (`core/builds.ts`). `Template.build` is `builds.start` then `wait`,
 under one time limit. `wait` repeats `GET /v1/builds/{id}?wait=ready`. Without

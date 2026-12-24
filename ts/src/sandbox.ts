@@ -80,6 +80,36 @@ export type SandboxSourceOptions =
   };
 
 /**
+ * A volume to mount: by `name`, which makes the app's volume of that name if
+ * there is none, or by `volumeId`, which never makes one. Exactly one of them.
+ *
+ * `path` is absolute, not `/` and not under /proc, /sys, /dev or /run. No two
+ * volumes go at one path, or one inside another.
+ *
+ * @example
+ * await Sandbox.create({ volumes: [{ name: "workspace", path: "/workspace" }] });
+ */
+export type VolumeMount =
+  & { path: string }
+  & (
+    | { name: string; volumeId?: never }
+    | { volumeId: string; name?: never }
+  );
+
+/**
+ * A volume a sandbox mounts.
+ *
+ * @example
+ * for (const v of sandbox.state.volumes ?? []) console.log(v.path, v.volumeId);
+ */
+export interface SandboxVolume {
+  readonly volumeId: string;
+  /** `null`: a copy that nobody has named. It is deleted with the sandbox. */
+  readonly name: string | null;
+  readonly path: string;
+}
+
+/**
  * Options of `Sandbox.create()`. Everything is optional.
  *
  * @example
@@ -117,6 +147,14 @@ export type CreateSandboxOptions =
     publicTraffic?: boolean | undefined;
     outbound?: Outbound | undefined;
     /**
+     * Up to 8 volumes, which outlive the sandbox. One that another sandbox has
+     * throws `volume_in_use`; one whose sandbox is being deleted is waited for.
+     * With `snapshotId` or `template`, yours takes the place of the snapshot's
+     * at the same path, and the sandbox starts from the snapshot's files, not
+     * its memory.
+     */
+    volumes?: readonly VolumeMount[] | undefined;
+    /**
      * Makes `create` safe to repeat: the same key and options give the same
      * sandbox. With `envVars` that holds only on the same client: they are
      * encrypted anew by each one, and the API then throws
@@ -135,6 +173,8 @@ export interface ListSandboxesFilter extends PageOptions {
   labels?: Labels | undefined;
   appId?: string | undefined;
   snapshotId?: string | undefined;
+  /** The sandbox that has this volume, until its delete has finished. */
+  volumeId?: string | undefined;
   name?: string | undefined;
   status?: readonly Exclude<SandboxStatus, "unknown">[] | undefined;
   order?: "newest" | "oldest" | undefined;
@@ -184,6 +224,11 @@ interface SandboxFacts {
   readonly publicTraffic: boolean;
   readonly outbound: OutboundState | undefined;
   readonly region: string | undefined;
+  /**
+   * The volumes it mounts. `undefined` when this read did not say, as on a
+   * handle from `list`: `refresh()` reads them.
+   */
+  readonly volumes: readonly SandboxVolume[] | undefined;
   readonly repo: (RepoSpec & { readonly connectionId: string }) | undefined;
   /** `restored: "filesystem"` means memory was not brought back. */
   readonly source: {

@@ -50,6 +50,7 @@ const AROUND: Readonly<Record<string, string>> = {
   tenantId: "string",
   url: "string",
   userPath: "string",
+  volume: "sdk.Volume",
   yesterday: "Date",
 };
 

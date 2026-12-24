@@ -104,6 +104,11 @@ export function sandboxState(wire: WireSandbox): SandboxState {
     publicTraffic: wire.public_traffic === true,
     outbound: outboundOf(wire.outbound),
     region: wire.region,
+    volumes: wire.volumes?.map((volume) => ({
+      volumeId: volume.volume_id,
+      name: volume.name ?? null,
+      path: volume.path,
+    })),
     repo: repo === undefined ? undefined : {
       url: repo.url,
       ref: repo.ref,

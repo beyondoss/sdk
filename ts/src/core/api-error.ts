@@ -1,6 +1,6 @@
 // Turns an error answer of the API into a BeyondError.
 import { BeyondError, type ErrorCode } from "../errors.js";
-import { failWith } from "./fail.js";
+import { failWith, hinted } from "./fail.js";
 import { hints } from "./hints.js";
 import { count, record, text } from "./json.js";
 
@@ -84,11 +84,25 @@ export function apiError(
   }
   switch (apiCode) {
     case "plan_limit":
+      // Sandboxes say it beside the code, volumes in `cause`.
       return failWith(apiCode, message, {
-        limit: text(fields["limit"]),
-        max: count(fields["max"]),
-        used: count(fields["used"]),
+        limit: text(fields["limit"]) ?? text(details["limit"]),
+        max: count(fields["max"]) ?? count(details["max"]),
+        used: count(fields["used"]) ?? count(details["used"]),
       }, options);
+    case "volume_in_use":
+      return failWith(apiCode, message, {
+        volumeId: text(details["volume_id"]) ?? "",
+        sandboxId: text(details["sandbox_id"]) ?? "",
+      }, options);
+    case "conflict": {
+      const volumeId = text(details["volume_id"]);
+      if (volumeId === undefined) break;
+      return hinted(
+        failWith(apiCode, message, { volumeId }, options),
+        "Pick another name, or reach the volume that has this one with Volume.get(volumeId).",
+      );
+    }
     case "generation_conflict": {
       const next = text(details["next_generation"]);
       return failWith(apiCode, message, {
@@ -107,7 +121,6 @@ export function apiError(
       return failWith(apiCode, message, {
         builds: count(details["builds"]) ?? 0,
       }, options);
-    default:
-      return new BeyondError(apiCode, message, options);
   }
+  return new BeyondError(apiCode, message, options);
 }
