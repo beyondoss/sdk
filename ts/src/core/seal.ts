@@ -8,6 +8,7 @@
 // (len32(host) host)* byte(secret) byte(in_url).
 import { Chacha20Poly1305 } from "@hpke/chacha20poly1305";
 import { CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } from "@hpke/core";
+import { BeyondError } from "../errors.js";
 
 /** A node key that passed its checks. */
 export interface NodeKey {
@@ -77,18 +78,27 @@ export async function seal(
   scope: Scope,
   value: string,
 ): Promise<Sealed> {
-  const recipientPublicKey = await suite.kem.deserializePublicKey(
-    new Uint8Array(key.publicKey).buffer,
-  );
-  const { enc, ct } = await suite.seal(
-    { recipientPublicKey, info: info.buffer },
-    utf8.encode(value).buffer,
-    aad(key.tenantId, scope).buffer,
-  );
+  let sent;
+  try {
+    const recipientPublicKey = await suite.kem.deserializePublicKey(
+      new Uint8Array(key.publicKey).buffer,
+    );
+    sent = await suite.seal(
+      { recipientPublicKey, info: info.buffer },
+      utf8.encode(value).buffer,
+      aad(key.tenantId, scope).buffer,
+    );
+  } catch (cause) {
+    throw new BeyondError(
+      "protocol",
+      "Nothing could be encrypted to the key GET /v1/node-key answered with.",
+      { cause },
+    );
+  }
   return {
     v: 1,
     kid: key.keyId,
-    enc: Buffer.from(enc).toString("base64"),
-    ct: Buffer.from(ct).toString("base64"),
+    enc: Buffer.from(sent.enc).toString("base64"),
+    ct: Buffer.from(sent.ct).toString("base64"),
   };
 }
