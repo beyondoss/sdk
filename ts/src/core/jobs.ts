@@ -12,6 +12,7 @@ import {
   type OutputOptions,
   PtyJob as EnginePtyJob,
   type PtyStartOptions,
+  SandboxError,
   type SignalName,
   TimeoutError,
   TransportError,
@@ -27,7 +28,7 @@ import type {
   PtyJob,
   WaitForOutputOptions,
 } from "../jobs.js";
-import { engine, fromEngine, translated } from "./engine-errors.js";
+import { doorError, engine, fromEngine, translated } from "./engine-errors.js";
 import { failWith, TAIL_BYTES, tailOf } from "./fail.js";
 import type { Guest } from "./guest.js";
 import { checkCommand, checkOptions, type Keys } from "./options.js";
@@ -94,6 +95,7 @@ const wipeKeys: Keys<{ graceMs?: number }> = { graceMs: true };
 /** A request that acts and is never sent again: was it carried out? */
 async function once<T>(
   guest: Guest,
+  jobId: string,
   what: string,
   call: () => Promise<T>,
 ): Promise<T> {
@@ -101,13 +103,17 @@ async function once<T>(
     return await call();
   } catch (error) {
     const unknown = error instanceof TimeoutError
-      || (error instanceof TransportError && !(error instanceof ConnectError));
+      || (error instanceof TransportError && !(error instanceof ConnectError))
+      // The gateway's: it says nothing about what the sandbox did.
+      || (error instanceof SandboxError
+        && (error.status === 502 || error.status === 504));
     const made = fromEngine(error, guest);
     // What the door threw, before sending, keeps its own code.
     if (!unknown || !isWrapped(made, error)) throw made;
-    throw new BeyondError(
+    throw failWith(
       "outcome_unknown",
       `The answer to ${what} never came: it may or may not have been done. Read the job before sending it again.`,
+      { jobId },
       { cause: error },
     );
   }
@@ -394,6 +400,7 @@ abstract class JobHandle implements Omit<PipedJob, "terminal"> {
     checkOptions("kill()", options, killKeys);
     return await once(
       this.#guest,
+      this.id,
       `the stop of job ${this.id}`,
       () => this.#job.kill(options),
     );
@@ -402,6 +409,7 @@ abstract class JobHandle implements Omit<PipedJob, "terminal"> {
   signal(name: SignalName) {
     return once(
       this.#guest,
+      this.id,
       `the ${name} sent to job ${this.id}`,
       () => this.#job.signal(name),
     );
@@ -442,6 +450,104 @@ function handleFor(guest: Guest, job: EngineJob): Job {
     : new PipedJobHandle(guest, job);
 }
 
+/** How long an aborted start is heard out, to stop what it began. */
+const STOP_WITHIN_MS = 10_000;
+
+/** Whether a failed start proves that nothing was started. */
+function startedNothing(error: unknown): boolean {
+  if (!(error instanceof SandboxError)) return true;
+  if (doorError(error) !== undefined || error instanceof ConnectError) {
+    return true;
+  }
+  const status = error.wire?.status ?? error.status;
+  return error.kind === "invalid_request" || error.kind === "not_offered"
+    || (status !== undefined
+      && ((status >= 400 && status < 500) || status === 503));
+}
+
+function newJobId(): string {
+  return crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+}
+
+/**
+ * `jobs.start` with a signal. Cancelling a request that left proves nothing, so
+ * it is heard out instead and the job is stopped by its ID; only then is the
+ * abort thrown.
+ */
+async function startOrStop(
+  guest: Guest,
+  signal: AbortSignal,
+  options: JobStartOptions | PtyStartOptions,
+  send: (options: JobStartOptions | PtyStartOptions) => Promise<EngineJob>,
+): Promise<EngineJob> {
+  signal.throwIfAborted();
+  const id = options.id ?? newJobId();
+  const idempotencyKey = options.idempotencyKey ?? crypto.randomUUID();
+  const watch = guest.watch(idempotencyKey);
+  const give = new AbortController();
+  const unknown = (cause: unknown) =>
+    failWith(
+      "outcome_unknown",
+      `The start of job ${id} was aborted, and it could not be confirmed that the job is stopped. Stop it with jobs.get("${id}").`,
+      { jobId: id },
+      { cause },
+    );
+  const outcome = send({
+    ...options,
+    id,
+    idempotencyKey,
+    signal: give.signal,
+  }).then(
+    (job) => ({ job, error: undefined }),
+    (error: unknown) => ({ job: undefined, error }),
+  );
+  const listening = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const aborted = new Promise<undefined>((resolve) => {
+      signal.addEventListener("abort", () => resolve(undefined), {
+        once: true,
+        signal: listening.signal,
+      });
+    });
+    let settled = await Promise.race([outcome, aborted]);
+    if (!signal.aborted) {
+      if (settled?.job !== undefined) return settled.job;
+      throw fromEngine(settled?.error, guest);
+    }
+    if (settled === undefined && !watch.sent()) {
+      give.abort();
+      throw signal.reason;
+    }
+    settled ??= await Promise.race([
+      outcome,
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), STOP_WITHIN_MS);
+      }),
+    ]);
+    if (settled === undefined) {
+      give.abort();
+      throw unknown(signal.reason);
+    }
+    const { job, error } = settled;
+    if (job === undefined) {
+      throw startedNothing(error) ? signal.reason : unknown(error);
+    }
+    let survivors;
+    try {
+      survivors = await job.kill({ graceMs: 0 });
+    } catch (cause) {
+      throw unknown(cause);
+    }
+    if (survivors.length > 0) throw unknown(signal.reason);
+    throw signal.reason;
+  } finally {
+    clearTimeout(timer);
+    listening.abort();
+    watch.done();
+  }
+}
+
 /** The jobs of one scope of one sandbox. */
 export function jobsOf(guest: Guest, scope?: string): Jobs {
   const jobs = new EngineJobs(guest.transport, scope);
@@ -469,11 +575,12 @@ export function jobsOf(guest: Guest, scope?: string): Jobs {
   ): Promise<Job | PtyJob> {
     checkOptions("jobs.start()", options, startKeys);
     checkCommand(command, args);
-    const started = await engine(
-      guest,
-      options.signal,
-      () => jobs.start(command, [...args], options),
-    );
+    const { signal } = options;
+    const send = (given: JobStartOptions | PtyStartOptions) =>
+      jobs.start(command, [...args], given);
+    const started = signal === undefined
+      ? await engine(guest, signal, () => send(options))
+      : await startOrStop(guest, signal, options, send);
     return handleFor(guest, started);
   }
 

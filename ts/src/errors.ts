@@ -71,7 +71,6 @@ type PlainCode =
   | "outside_retention"
   | "cursor_query_mismatch"
   // Commands and files (`precondition_failed` is a guarded write that lost)
-  | "outcome_unknown"
   | "output_too_large"
   | "precondition_failed"
   | "is_directory"
@@ -207,6 +206,11 @@ interface RichDetails {
       | { readonly result: ExecResult; readonly jobId: undefined }
       | { readonly jobId: string; readonly result: undefined }
     );
+  /**
+   * The request may or may not have been carried out. `jobId` is set by an
+   * aborted `jobs.start` and by a job's `kill` and `signal`.
+   */
+  outcome_unknown: { readonly jobId?: string };
   command_timeout: {
     readonly timeoutMs: number;
     readonly stdout: string;

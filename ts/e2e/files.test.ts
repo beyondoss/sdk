@@ -706,3 +706,22 @@ e2e("stat has an etag only when asked, and write always", async (t) => {
   );
   assert.equal(await files.read("/tmp/tagged"), "two");
 });
+
+e2e("a file the sandbox cannot read is an io error", async (t) => {
+  const sandbox = await t.sandbox();
+  await inside(sandbox, "true");
+  // The kernel refuses a read at address 0: execd answers `io_error`.
+  await assert.rejects(sandbox.files.read("/proc/self/mem"), is("io"));
+});
+
+e2e("a local path that is not there is said to be local", async (t) => {
+  const sandbox = await t.sandbox();
+  await inside(sandbox, "true");
+  const missing = join(await local(t), "nowhere");
+  await assert.rejects(sandbox.upload(missing, "/tmp/to"), (error) => {
+    assert.ok(isBeyondError(error, "not_found"), String(error));
+    assert.match(error.hint, /this machine/);
+    assert.ok(error.hint.includes(missing), error.hint);
+    return true;
+  });
+});

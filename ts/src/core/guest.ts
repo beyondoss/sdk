@@ -35,6 +35,8 @@ export class Guest {
   readonly #owner: Owner;
   #transport: HttpTransport | undefined;
   #refused: BeyondError | undefined;
+  /** By idempotency key: whether the request may have reached the sandbox. */
+  readonly #watched = new Map<string, boolean>();
 
   constructor(http: Http, id: string, access: ExecAccess, owner: Owner) {
     this.id = id;
@@ -57,6 +59,20 @@ export class Guest {
       url: PLACEHOLDER,
       fetch: (input, init) => this.#send(input, aborting(init, signal)),
     });
+  }
+
+  /**
+   * Watch the request with this idempotency key: `sent` says whether it may
+   * have run, which a request refused or never made did not.
+   */
+  watch(key: string): { sent: () => boolean; done: () => void } {
+    this.#watched.set(key, false);
+    return {
+      sent: () => this.#watched.get(key) === true,
+      done: () => {
+        this.#watched.delete(key);
+      },
+    };
   }
 
   /** The error behind the last answer this door made up, by its code. */
@@ -97,10 +113,15 @@ export class Guest {
     if (state.status === "paused" && state.pendingAction !== "resume") {
       return new BeyondError(
         "paused",
-        `Sandbox ${this.id} is paused, so nothing ran on it. Call resume() first.`,
+        // Also said to a call that was already running, so nothing about that.
+        `Sandbox ${this.id} is paused. Call resume() first.`,
       );
     }
-    if (state.status === "deleting" || state.status === "deleted") {
+    // Only a delete drains a sandbox: it is on its way out.
+    if (
+      state.status === "draining" || state.status === "deleting"
+      || state.status === "deleted"
+    ) {
       return new BeyondError("not_found", `Sandbox ${this.id} is deleted.`);
     }
     if (state.status === "failed") {
@@ -124,6 +145,7 @@ export class Guest {
     const asked = new URL(input instanceof Request ? input.url : input);
     const signal = init.signal ?? undefined;
     const { body } = init;
+    const key = new Headers(init.headers).get("idempotency-key");
     const replayable = body === undefined || body === null
       || typeof body === "string" || body instanceof Uint8Array;
     if (!replayable) {
@@ -155,7 +177,13 @@ export class Guest {
         if (
           error instanceof BeyondError && !error.retryable
           && signal?.aborted !== true
-        ) return this.#refuse(error);
+        ) {
+          // A token is refused with `conflict` to a sandbox on its way out.
+          const why = error.code === "conflict"
+            ? await this.#blocked(signal)
+            : undefined;
+          return this.#refuse(why ?? error);
+        }
         throw error;
       }
       const headers = new Headers(init.headers);
@@ -166,8 +194,20 @@ export class Guest {
       const url = new URL(access.execUrl);
       url.pathname = asked.pathname;
       url.search = asked.search;
+      const watched = key === null ? undefined : this.#watched.get(key);
+      if (key !== null && watched !== undefined) {
+        signal?.throwIfAborted();
+        this.#watched.set(key, true);
+      }
       response = await this.#http.direct(url, { ...init, headers });
       const { status } = response;
+      // Refused before it could run: it is as sent as it was before.
+      if (
+        key !== null && watched !== undefined
+        && [401, 403, 503].includes(status)
+      ) {
+        this.#watched.set(key, watched);
+      }
       if (!replayable) return response;
       if (status === 401 && !reminted) {
         reminted = true;

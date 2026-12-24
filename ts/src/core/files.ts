@@ -122,6 +122,21 @@ function fileStat<T extends Pick<EngineStat, "mtime">>(
   return { ...rest, modifiedAt };
 }
 
+/**
+ * A text or bytes write, or a delete, that the gateway answered in the
+ * sandbox's place: the answer never came, as for a cut connection.
+ */
+function lostAtGateway(error: unknown, what: string): BeyondError | undefined {
+  if (!(error instanceof SandboxError) || !answerLost(error)) return undefined;
+  const status = error.wire?.status ?? error.status;
+  if (status === undefined) return undefined;
+  return new BeyondError(
+    "transport",
+    `The answer to ${what} never came: it may or may not have been done.`,
+    { status, cause: error },
+  );
+}
+
 /** Whether a write that failed so may still have been carried out. */
 function answerLost(error: unknown): boolean {
   if (
@@ -290,7 +305,8 @@ async function write(
         { cause: error },
       );
     }
-    throw fromEngine(error, guest);
+    throw lostAtGateway(error, `a write to ${path}`)
+      ?? fromEngine(error, guest);
   } finally {
     // The engine closes what it took. What it never got is closed here.
     if (tapped && !tapped.stream.locked) {
@@ -425,7 +441,10 @@ export function filesOf(guest: Guest): Files {
         );
       } catch (error) {
         signal?.throwIfAborted();
-        if (!isMissing(error, path)) throw fromEngine(error, guest);
+        if (!isMissing(error, path)) {
+          throw lostAtGateway(error, `the delete of ${path}`)
+            ?? fromEngine(error, guest);
+        }
       }
     },
   };
@@ -445,12 +464,48 @@ export async function upload(
   const { signal } = options;
   signal?.throwIfAborted();
   const transport = transportFor(guest, signal);
-  return await engine(guest, signal, () =>
+  return await transferred(guest, signal, () =>
     engineUpload(
       transport,
       typeof sources === "string" ? sources : [...sources],
       remoteDir,
     ));
+}
+
+/**
+ * A failure of this machine's filesystem, which the engine reports in the words
+ * it uses for the sandbox's: an error of Node's own behind it, naming a path.
+ */
+function localPath(error: unknown): string | undefined {
+  if (!(error instanceof SandboxError) || error.status !== undefined) {
+    return undefined;
+  }
+  const { cause } = error;
+  return cause instanceof Error && "syscall" in cause && "path" in cause
+      && typeof cause.path === "string"
+    ? cause.path
+    : undefined;
+}
+
+/** `engine`, where a local failure says what to check on this machine. */
+async function transferred<T>(
+  guest: Guest,
+  signal: AbortSignal | undefined,
+  call: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    signal?.throwIfAborted();
+    const made = fromEngine(error, guest);
+    const path = localPath(error);
+    throw path === undefined || !(made instanceof BeyondError)
+      ? made
+      : Object.assign(made, {
+        hint:
+          `Check ${path} on this machine: that it is there, is the right kind, and that this program may use it.`,
+      });
+  }
 }
 
 export async function download(
@@ -465,7 +520,7 @@ export async function download(
   const { signal } = options;
   signal?.throwIfAborted();
   const transport = transportFor(guest, signal);
-  return await engine(
+  return await transferred(
     guest,
     signal,
     () => engineDownload(transport, remotePath, localDir),

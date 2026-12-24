@@ -5,8 +5,8 @@
  * output is counted in `chunk.dropped`, never silent. Failures are
  * `BeyondError`, like everywhere.
  *
- * Limits: 8 MiB of output per job, ended output kept up to 24 hours, and the
- * job list is lost when the sandbox restarts. A job that is running or
+ * Limits: 8 MiB of output per job, and ended output kept up to 24 hours. A
+ * restart of the sandbox stops running jobs and keeps the list. A job that is running or
  * listening keeps the sandbox awake, and billed. `stdin.write` takes input of
  * any size; one `stdin.writeAt` takes at most 128 KiB.
  *
@@ -161,6 +161,13 @@ export type Job = PipedJob | PtyJob;
 export interface Jobs
   extends Omit<EngineJobs, "start" | "get" | "resume" | "scope">
 {
+  /**
+   * Start a job. Aborting `signal` leaves nothing running: a request already
+   * sent is heard out, the job is stopped by its ID, and then the signal's
+   * reason is thrown. If the stop cannot be confirmed within 10 s, this throws
+   * `outcome_unknown` with `jobId`. With your own `idempotencyKey`, the job it
+   * answers with is stopped, also one an earlier call started.
+   */
   start(
     command: string,
     args: readonly string[],

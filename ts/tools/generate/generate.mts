@@ -136,6 +136,29 @@ function names(platform: Json): string {
   ].join("\n");
 }
 
+/** Every error code the guest spec says a sandbox answers. */
+function errorCodes(guest: Json): string {
+  const codes = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (typeof value !== "object" || value === null) return;
+    for (const [key, inner] of Object.entries(value)) {
+      if (key === "x-error-codes" && Array.isArray(inner)) {
+        for (const code of inner) codes.add(String(code));
+      } else walk(inner);
+    }
+  };
+  walk(guest);
+  if (codes.size === 0) throw new Error("specs/guest.json lists no error code");
+  return [
+    "// Generated from specs/guest.json by `mise run generate:types`. Do not edit.",
+    "",
+    "export type GuestErrorCode =",
+    ...[...codes].toSorted().map((code) => `  | ${JSON.stringify(code)}`),
+    ";",
+    "",
+  ].join("\n");
+}
+
 function format(file: string, text: string): string {
   return execFileSync("dprint", ["fmt", "--stdin", join(out, file)], {
     cwd: root,
@@ -163,6 +186,7 @@ const files = new Map([
   ["platform.ts", await types("specs/platform.json", stable)],
   ["guest.ts", await types("specs/guest.json", read("specs/guest.json"))],
   ["names.ts", names(platform)],
+  ["guest-errors.ts", errorCodes(read("specs/guest.json"))],
 ]);
 
 const check = process.argv.includes("--check");

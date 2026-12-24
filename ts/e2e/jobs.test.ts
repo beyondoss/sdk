@@ -508,3 +508,44 @@ e2e("a failed job throws when checked, and only then", async (t) => {
   const fine = await sandbox.jobs.start("true");
   assert.equal((await fine.wait({ check: true })).exitCode, 0);
 });
+
+e2e("aborting a start leaves nothing running", async (t) => {
+  const stop = new AbortController();
+  // Aborted once the sandbox has started the job, before the SDK hears of it.
+  const { sandbox } = await watched(t, (sent, response) => {
+    if (sent.method === "POST" && sent.url.pathname.endsWith("/v1/jobs")) {
+      stop.abort();
+    }
+    return response;
+  });
+  await assert.rejects(
+    sandbox.jobs.start("sleep", ["60"], { signal: stop.signal }),
+    { name: "AbortError" },
+  );
+  // Already true when the call returns: no waiting.
+  const jobs = await sandbox.jobs.list();
+  assert.deepEqual(jobs.map((job) => job.state), ["ended"]);
+});
+
+e2e("an abort whose stop is not confirmed names the job", async (t) => {
+  const stop = new AbortController();
+  const { sandbox, sent } = await watched(t, (asked, response) => {
+    if (asked.method !== "POST") return response;
+    if (asked.url.pathname.endsWith("/v1/jobs")) stop.abort();
+    return asked.url.pathname.endsWith("/stop") ? lost(response) : response;
+  });
+  await assert.rejects(
+    sandbox.jobs.start("sleep", ["60"], { signal: stop.signal }),
+    (error) => {
+      assert.ok(isBeyondError(error, "outcome_unknown"), String(error));
+      const { jobId } = error;
+      assert.ok(jobId);
+      assert.equal(posts(sent, /\/v1\/jobs$/).length, 1);
+      assert.equal(
+        posts(sent, new RegExp(`/v1/jobs/${jobId}/stop$`)).length,
+        1,
+      );
+      return true;
+    },
+  );
+});

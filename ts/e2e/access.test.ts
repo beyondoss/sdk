@@ -157,3 +157,22 @@ e2e("a command token stops working when you said", async (t) => {
     every: 2000,
   });
 });
+
+e2e(
+  "a clock that jumps back costs no command",
+  // `Date.now` is this process's.
+  { exclusive: true },
+  async (t) => {
+    const sandbox = await t.sandbox();
+    await inside(sandbox, "true");
+    await sandbox.revokeExecTokens();
+    const real = Date.now;
+    t.defer(() => {
+      Date.now = real;
+    });
+    // After the last answer the SDK heard: its idea of the server's time is now
+    // three hours behind.
+    Date.now = () => real() - 3 * 3_600_000;
+    assert.equal((await sandbox.exec("echo", ["ok"])).stdout, "ok\n");
+  },
+);

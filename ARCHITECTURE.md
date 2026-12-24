@@ -14,7 +14,8 @@ specs/coverage.json ─┴─> scripts/coverage.mts (fails when a spec has somet
 - `specs/platform.json` is the document served at `/openapi.json` by the Beyond
   API. `specs/guest.json` is the document of execd, the engine inside a sandbox.
   Both are byte copies.
-- `generate:types` writes `platform.ts`, `guest.ts` and `names.ts`. The same
+- `generate:types` writes `platform.ts`, `guest.ts`, `names.ts` and
+  `guest-errors.ts`. The same
   input gives the same bytes, and `check:ts` fails on any difference.
 - The platform document numbers component names that collide
   (`CreateRequestBody3`), and the numbers move. Those schemas, and the request
@@ -164,7 +165,9 @@ it waits: one attempt, given up after 5 s or when the sandbox is deleted, so tha
 it does not hold a finished program open. A token in use is renewed 2 minutes
 before it ends, one request at a time, by a timer that never keeps the program
 alive; commands go on with the old token meanwhile. Expiry is counted on the
-API's clock (`Date`).
+API's clock (`Date`). If this machine's clock was set back since the last answer,
+the API refuses the expiry, and the token is asked for once more by the clock in
+that refusal.
 
 **Address check.** A token is sent only to `https://{id}-{port}.{edge domain}/`
 where the whole address is the one the sandbox itself reports as `exec_url`, the
@@ -184,6 +187,7 @@ nothing ran:
 | 403, and the traffic token moved | one more try with the new one                      |
 | 503                              | again for up to 30 s, from 100 ms up to 1 s apart  |
 | 503 or 409 from a paused sandbox | `paused`; nothing resumes it                       |
+| no token for a deleted sandbox   | `not_found`, also for a call that was running      |
 | any other, or no answer          | handed to the engine, never sent again by the door |
 
 A streamed body (`upload`, `files.write` of a stream) can be sent only once, so the door first asks the
@@ -221,12 +225,20 @@ handed a cut body as a whole one, which an end-to-end test holds.
 | --------------------------------- | ----------------- | ------------------------------------- |
 | a write with a guard              | `outcome_unknown` | would be refused by its own change    |
 | a write of a stream               | `outcome_unknown` | needs a stream the call already used  |
-| a write of text or bytes          | the engine's      | ends the same way: the file replaced  |
-| `delete`                          | the engine's      | ends the same way: missing is success |
+| a write of text or bytes          | `transport`       | ends the same way: the file replaced  |
+| `delete`                          | `transport`       | ends the same way: missing is success |
 | `upload`, which is all or nothing | the engine's      | ends the same way                     |
 
 **Errors** (`core/engine-errors.ts`). The one place an engine error becomes a
-`BeyondError`, iterators included.
+`BeyondError`, iterators included. Every code the sandbox's spec lists
+(`generated/guest-errors.ts`), and the gateway's, has a name of ours or the types
+do not check. A 502 or 504 in the sandbox's place is `unavailable`, not
+retryable: the request may have run.
+
+**Aborting `jobs.start`** (`core/jobs.ts`). The job's ID and idempotency key are
+chosen before the request. The door says whether it left. If not, nothing is
+sent. If so, it is heard out, the job is stopped by its ID, and the abort is
+thrown; anything short of that is `outcome_unknown` with `jobId`.
 
 **When the answer is lost.** A create, fork, snapshot or restart that fails
 without saying nothing was done carries `idempotencyKey` (create also

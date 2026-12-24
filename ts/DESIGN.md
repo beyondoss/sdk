@@ -8,7 +8,7 @@ Sandbox.create / connect / list      = beyond.sandboxes      (new Beyond() for o
         |
      Sandbox ── lifecycle, fork, snapshot, env, network, metrics ──> Beyond API (API key)
         |
-        ├── exec, shell, files, logs, jobs ──> the sandbox itself (short-lived token, one request each)
+        ├── exec, shell, files, logs, jobs ──> the sandbox itself (short-lived token)
         └── engine  (@beyond.dev/execd: same connection, for your own helpers)
 
 beyond.api = every other operation          Snapshot, Template, Build = same pattern as Sandbox
@@ -70,13 +70,13 @@ key-shaped setting is still refused.
 ## Gaps (nothing invented to cover them)
 
 - **Engine, files:** its file calls take no `signal`.
-- **Engine:** `JobEnd` is `{exitCode | null, signal | null}`, not a union, so a job's end does not narrow. Fix it there.
 - **API:** resume does not say whether memory survived. An activity record can be empty, so its times are `null`. Stored logs don't say the plan lacks export. `env-events` can't filter by sandbox. A refused group delete is a plain `conflict` without names. A missing permission is not named. Tags have no concurrency guard.
 - **Builds:** `note`, live output and branch listing wait for main. Deleting a template is not settled.
 
 ## Decided
 
-`sleeping` and `starting` for the API's `inactive` and `created`. `logs()` reads every scope.
+`sleeping` and `starting` for the API's `inactive` and `created`; `inactive` is not idle
+sleep, which the API reports as `active`. `logs()` reads every scope.
 One default job scope. `beyond.api` in `snake_case`. One `BeyondError`. `connect`, no `get`.
 Key pinning takes the whole public key (`nodeKey`, `BEYOND_NODE_KEY`), and the remembered value
 is the whole key and the workspace, per API address and `tenantId`; with neither, nothing is claimed. A variable refused by the API keeps its

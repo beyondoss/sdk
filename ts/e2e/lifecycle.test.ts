@@ -168,3 +168,40 @@ e2e("cpu, ports and the idle limit can be changed", async (t) => {
   const off = await sandbox.update({ idleTtlSeconds: null });
   assert.equal(off.idleTtlSeconds, null);
 });
+
+/** Read to the end, which here is an error. */
+async function drain(source: AsyncIterable<unknown>): Promise<void> {
+  for await (const item of source) assert.ok(item);
+}
+
+const cut = async (call: () => Promise<unknown>) => {
+  await assert.rejects(call(), (error) => {
+    assert.ok(isBeyondError(error, "not_found"), String(error));
+    return true;
+  });
+};
+
+e2e("a call cut by a delete says not_found, as the next does", async (t) => {
+  const sandbox = await t.sandbox();
+  await ready(sandbox);
+  const job = await sandbox.jobs.start("sh", [
+    "-c",
+    "while true; do date; sleep 1; done",
+  ]);
+  const printing = job.waitForOutput(/\n/);
+  await printing;
+  const following = [
+    cut(async () => {
+      await drain(job.output());
+    }),
+    cut(() => job.wait()),
+    cut(async () => {
+      await drain(sandbox.logs({ follow: true }));
+    }),
+  ];
+  // Each is in flight before the delete.
+  await job.info();
+  await sandbox.delete();
+  await Promise.all(following);
+  await cut(() => sandbox.exec("true"));
+});

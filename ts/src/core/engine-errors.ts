@@ -15,6 +15,7 @@ import {
   TooLargeError,
 } from "@beyond.dev/execd";
 import { BeyondError, type ErrorCode } from "../errors.js";
+import type { GuestErrorCode } from "../generated/guest-errors.js";
 import { failWith } from "./fail.js";
 import { type Guest, PLACEHOLDER } from "./guest.js";
 import { hints } from "./hints.js";
@@ -31,21 +32,64 @@ function isCode(value: string): value is ErrorCode {
   return Object.hasOwn(hints, value);
 }
 
-/** The engine's words for what has a name of ours. */
-const renamed: Readonly<Record<string, ErrorCode>> = {
-  invalid_request: "bad_input",
+/** The engine's and the sandbox's words for what has a name of ours. */
+const renamed = {
   auth: "unauthorized",
   internal_error: "internal",
-  output_too_large: "output_too_large",
+  invalid_request: "bad_input",
+  invalid_framing: "bad_input",
+  missing_path: "bad_input",
+  missing_scope: "bad_input",
+  unknown_field: "bad_input",
+  range_not_satisfiable: "bad_input",
   request_timeout: "timeout",
-};
+  path_stuck: "unavailable",
+  survivors: "conflict",
+  io_error: "io",
+  method_not_allowed: "not_offered",
+  // The gateway in front of the sandbox.
+  bad_request: "bad_input",
+  bad_gateway: "unavailable",
+} as const satisfies Readonly<Record<string, ErrorCode>>;
+
+/** What a sandbox answers that its spec does not list. */
+type UnlistedCode = "io_error" | "method_not_allowed" | "not_implemented";
+
+/** What the gateway in front of a sandbox answers itself. */
+type GatewayCode =
+  | "bad_gateway"
+  | "bad_request"
+  | "conflict"
+  | "forbidden"
+  | "internal"
+  | "unavailable";
+
+/**
+ * Does not compile while a code that can be answered has no name of ours: add it
+ * to `renamed`, or to `ErrorDetails` and `hints`.
+ */
+type AllNamed<Left extends never> = Left;
+export type Unnamed = AllNamed<
+  Exclude<
+    GuestErrorCode | UnlistedCode | GatewayCode,
+    ErrorCode | keyof typeof renamed
+  >
+>;
+
+function isRenamed(code: string): code is keyof typeof renamed {
+  return Object.hasOwn(renamed, code);
+}
+
+/** The gateway lost the answer: unlike a 503, the request may have run. */
+const ANSWER_LOST_HINT =
+  "It may have run: check the effect before repeating a change.";
 
 function codeOfStatus(status: number | undefined): ErrorCode {
   if (status === undefined) return "endpoint";
   if (status >= 300 && status < 400) return "protocol";
   if (status === 404) return "not_found";
   if (status === 429) return "rate";
-  if (status === 503) return "unavailable";
+  if (status === 502 || status === 503 || status === 504) return "unavailable";
   return status === 500 ? "internal" : "endpoint";
 }
 
@@ -101,8 +145,11 @@ function converted(
   if (error instanceof TooLargeError) {
     return new BeyondError("too_large", message, options);
   }
-  const code = renamed[error.code]
-    ?? (error.code === "endpoint" ? codeOfStatus(error.status) : error.code);
+  const code = isRenamed(error.code)
+    ? renamed[error.code]
+    : error.code === "endpoint"
+    ? codeOfStatus(error.status)
+    : error.code;
   return isCode(code)
     ? new BeyondError(code, message, options)
     : failWith("unknown", message, { apiCode: code }, options);
@@ -129,9 +176,11 @@ export function fromEngine(error: unknown, guest: Guest): unknown {
     ? `${said.replace(/\.$/, "")}. Nothing was written.`
     : said;
   const made = converted(error, message, { status, cause: error });
+  const hint = error.hint
+    ?? (status === 502 || status === 504 ? ANSWER_LOST_HINT : undefined);
   return Object.assign(made, {
     retryable: error.retryable,
-    ...(error.hint === undefined ? {} : { hint: error.hint }),
+    ...(hint === undefined ? {} : { hint }),
   });
 }
 

@@ -127,7 +127,7 @@ export type EnvWarning =
 export interface EnvChange {
   /**
    * Secrets the program already had: it uses the new value on its next request
-   * (within 10 s; a sleeping or paused sandbox, after it wakes).
+   * (within 10 s; an idle or paused sandbox, after it wakes).
    */
   readonly appliesNow: readonly string[];
   /** Keys that wait for a restart: settings, and names that are new. */

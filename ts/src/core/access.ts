@@ -102,6 +102,11 @@ export async function mintToken(
   };
 }
 
+function expiryPassed(error: unknown): boolean {
+  return error instanceof BeyondError && error.code === "bad_input"
+    && error.message.includes("expires_at must be in the future");
+}
+
 export class ExecAccess {
   readonly #mint: (ahead: AbortSignal | undefined) => Promise<Access>;
   #current: Access | undefined;
@@ -118,12 +123,22 @@ export class ExecAccess {
   constructor(http: Http, sandboxId: string, reachOf: ReachOf) {
     // Expiry is the server's to judge, so it is counted on its clock.
     this.#now = () => http.serverTime(Date.now()) ?? Date.now();
-    this.#mint = (ahead) =>
+    const mint = (ahead: AbortSignal | undefined) =>
       mintToken(http, sandboxId, reachOf, {
         expiresAt: new Date(this.#now() + TOKEN_LIFETIME_MS),
         signal: ahead,
         single: ahead !== undefined,
       });
+    this.#mint = async (ahead) => {
+      try {
+        return await mint(ahead);
+      } catch (error) {
+        // This clock was set back since the API was last heard. The refusal
+        // carries the server's time, so once more, by that.
+        if (!expiryPassed(error)) throw error;
+        return await mint(ahead);
+      }
+    };
   }
 
   /**

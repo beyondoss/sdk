@@ -195,8 +195,13 @@ interface SandboxFacts {
 }
 
 /**
- * The sandbox as last read. `sleeping` wakes on any request; `paused` never
- * wakes until `resume()`.
+ * The sandbox as last read.
+ *
+ * `active` includes a sandbox put to sleep for being idle: the API does not tell
+ * the two apart, and the next command wakes it. `sleeping` is not that. It is
+ * the API's `inactive`: none of the sandbox's virtual machines is up.
+ *
+ * `paused` never wakes until `resume()`.
  *
  * @example
  * const state = await sandbox.refresh();
@@ -323,8 +328,10 @@ export interface SshCertificate {
 }
 
 /**
- * A sandbox. Commands, files, jobs and logs go straight to it: one request
- * each, with a token the SDK fetches and renews for you.
+ * A sandbox. Commands, files, jobs and logs go straight to it, with a token the
+ * SDK fetches and renews for you. Once both are known a command is one request.
+ * The first one with `env`, a streamed `write`, `upload` and `stream` ask the
+ * sandbox one thing more first.
  *
  * A handle from `connect` or `list` cannot be used with `await using`, so
  * leaving a scope never deletes a sandbox you did not create.
@@ -344,7 +351,7 @@ export interface Sandbox {
 
   /**
    * Run a program with arguments; nothing is parsed by a shell, so untrusted
-   * text is safe as an argument. A `sleeping` sandbox wakes; a `paused` one
+   * text is safe as an argument. An idle sandbox wakes; a `paused` one
    * throws `paused`.
    *
    * @example
@@ -403,7 +410,7 @@ export interface Sandbox {
   /**
    * Output of background jobs, in every scope (the engine alone reads one).
    * Output of `exec` and `shell` is returned to you and is not logged. Reading
-   * wakes a sleeping sandbox. An empty answer means no job wrote anything.
+   * wakes an idle sandbox. An empty answer means no job wrote anything.
    *
    * @example
    * for await (const e of sandbox.logs({ since: "10m" })) if (e.type === "line") console.log(e.line);
@@ -449,7 +456,10 @@ export interface Sandbox {
    * from its files and programs are gone. The API does not say which happened.
    */
   resume(options?: LifecycleOptions): Promise<void>;
-  /** Running programs and the job list are lost. */
+  /**
+   * Running programs are stopped. The job list stays, with how each job ended
+   * and its output.
+   */
   restart(options?: RestartOptions): Promise<void>;
   /** Returns once accepted; cleanup follows. Deleting a gone sandbox is not an error. */
   delete(options?: UpdateOptions): Promise<void>;
