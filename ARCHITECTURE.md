@@ -191,7 +191,7 @@ is thrown by the call.
 own error is thrown as it is. The call closes the stream however it ends, once
 its options are accepted. The engine says when the body never left whole; the
 error then says nothing was written. That relies on the sandbox never being
-handed a cut body as a whole one (see the gap in `ts/DESIGN.md`).
+handed a cut body as a whole one, which an end-to-end test holds.
 
 | Lost answer of                    | Error             | Doing it again                        |
 | --------------------------------- | ----------------- | ------------------------------------- |
