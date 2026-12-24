@@ -27,11 +27,41 @@ function codeForStatus(status: number): ErrorCode {
   }
 }
 
+/** Refusals of a variable that can arrive as `code: sentence`. */
+const prefixed: ReadonlySet<string> = new Set([
+  "allowed_hosts_invalid",
+  "allowed_hosts_required",
+  "env_name_reserved",
+  "from_with_fields",
+  "generation_conflict",
+  "generation_invalid",
+  "generation_required",
+  "in_url_invalid",
+  "key_changed",
+  "refs_invalid",
+  "secret_in_setting",
+  "value_not_sealed",
+  "would_expose",
+]);
+
+/**
+ * Create, fork and group writes answer `bad_input` or `conflict` and name the
+ * real code at the start of the message.
+ */
+function envCode(
+  code: string | undefined,
+  message: string,
+): string | undefined {
+  if (code !== "bad_input" && code !== "conflict") return code;
+  const named = /^([a-z_]+): /.exec(message)?.[1];
+  return named !== undefined && prefixed.has(named) ? named : code;
+}
+
 export function apiError(status: number, body: unknown): BeyondError {
   const outer = record(body);
   const fields = outer["error"] === undefined ? outer : record(outer["error"]);
-  const apiCode = text(fields["code"]);
   const message = text(fields["message"]) ?? `The API answered ${status}.`;
+  const apiCode = envCode(text(fields["code"]), message);
   const details = record(fields["cause"]);
   const options = { status, cause: fields["cause"] };
 
