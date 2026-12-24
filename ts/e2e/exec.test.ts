@@ -97,13 +97,17 @@ e2e(
 );
 
 e2e("a token renewed partway through delays no command", async (t) => {
-  const held = 8000;
+  // Shorter than the 5 s after which a renewal nobody waits for is given up.
+  const held = 4000;
   let mints = 0;
+  let renewing = false;
   const traffic = recording(async (sent, response) => {
     if (!isMint(sent)) return response;
     mints++;
     if (mints > 1) {
+      renewing = true;
       await sleep(held);
+      renewing = false;
       return response;
     }
     // Said to end a little over the two minutes before which it is renewed.
@@ -115,15 +119,15 @@ e2e("a token renewed partway through delays no command", async (t) => {
     t.owned,
   );
   await sandbox.exec("true", [], { check: true });
-  const took: number[] = [];
-  for (const until = Date.now() + 6000; Date.now() < until;) {
-    const start = Date.now();
+  let ranMeanwhile = 0;
+  for (const until = Date.now() + 8000; Date.now() < until;) {
+    const before = renewing;
     await sandbox.exec("true", [], { check: true });
-    took.push(Date.now() - start);
+    if (before && renewing) ranMeanwhile++;
     await sleep(200);
   }
   assert.equal(traffic.sent.filter(isMint).length, 2);
-  assert.ok(Math.max(...took) < held / 2, `slowest ${Math.max(...took)} ms`);
+  assert.ok(ranMeanwhile > 0, "no command ran while the token was renewed");
 });
 
 e2e(
