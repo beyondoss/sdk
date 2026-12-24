@@ -387,10 +387,11 @@ export interface Sandbox {
    * for await (const e of sandbox.logs({ since: "10m" })) if (e.type === "line") console.log(e.line);
    */
   logs(options?: LogsOptions): Logs;
-  /** Counts over the same live logs. Needs an engine release. */
+  /** Counts over the same live logs. */
   countLogs(options: LogCountOptions): Promise<LogCounts>;
-  /** The fields your JSON log lines carry. Needs an engine release. */
+  /** The fields your JSON log lines carry, over all the logs kept. */
   logFields(options?: CallOptions): Promise<readonly LogField[]>;
+  /** What Beyond keeps of this sandbox's logs. See `StoredLogFilter`. */
   storedLogs(filter?: StoredLogFilter): Paginated<StoredLogRow>;
   metrics(options: MetricsOptions): Promise<Metrics>;
   events(options: StatusEventsOptions): Paginated<StatusEvent>;

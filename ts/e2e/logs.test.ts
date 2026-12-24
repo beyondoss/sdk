@@ -1,0 +1,247 @@
+import { isBeyondError, type LogEntry, type Sandbox } from "@beyond.dev/sdk";
+import assert from "node:assert/strict";
+import { inspect } from "node:util";
+import {
+  cut,
+  e2e,
+  eventually,
+  recording,
+  type Sent,
+  type TestContext,
+} from "./kit/index.ts";
+
+const isLogs = (sent: Sent) =>
+  sent.method === "GET" && sent.url.pathname.endsWith("/v1/logs");
+
+async function all(entries: AsyncIterable<LogEntry>): Promise<LogEntry[]> {
+  const got: LogEntry[] = [];
+  for await (const entry of entries) got.push(entry);
+  return got;
+}
+
+const lines = (entries: readonly LogEntry[]) =>
+  entries.flatMap((e) => e.type === "line" ? [e.line] : []);
+
+async function ran(sandbox: Sandbox, script: string, id?: string) {
+  const options = id === undefined ? {} : { id };
+  const job = await sandbox.jobs.start("sh", ["-c", script], options);
+  await job.wait();
+  return job;
+}
+
+const APP = [
+  `echo '{"level":"info","msg":"started","status":200}'`,
+  `echo '{"level":"error","msg":"disk full now","status":500}'`,
+  `echo 'plain disk text'`,
+  `echo 'request 4711 done'`,
+].join("; ");
+
+async function withApp(t: TestContext) {
+  const sandbox = await t.sandbox();
+  await ran(sandbox, APP, "app");
+  return sandbox;
+}
+
+e2e(
+  "logs hold the output of jobs of every scope, and not one-off commands",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    await sandbox.shell("echo one-off");
+    assert.deepEqual(await all(sandbox.logs()), []);
+    await ran(sandbox, "echo mine");
+    const other = await t.client().sandboxes.connect(sandbox.id);
+    const theirs = await other.jobs.scope("elsewhere").start("echo", [
+      "theirs",
+    ]);
+    await theirs.wait();
+    const seen = lines(await all(sandbox.logs()));
+    assert.deepEqual(seen.toSorted(), ["mine", "theirs"]);
+    const own = lines(await all(sandbox.logs({ allScopes: false })));
+    assert.deepEqual(own, ["mine"]);
+  },
+);
+
+const found = async (sandbox: Sandbox, query: string) =>
+  lines(await all(sandbox.logs({ query }))).join("\n");
+
+e2e("a query on levels finds the lines of that level", async (t) => {
+  const sandbox = await withApp(t);
+  const got = await found(sandbox, "level:error");
+  assert.match(got, /disk full now/);
+  assert.doesNotMatch(got, /started|plain|4711/);
+  const counts = await sandbox.countLogs({
+    start: new Date(Date.now() - 600_000),
+    end: new Date(Date.now() + 60_000),
+    query: "level:error",
+    calculations: [{ op: "count" }],
+  });
+  assert.equal(counts.complete, true);
+  assert.deepEqual(counts.series.map((s) => s.total), [1]);
+  assert.ok(counts.timestamps.every((at) => at instanceof Date));
+});
+
+e2e("a query on fields finds the lines with that value", async (t) => {
+  const sandbox = await withApp(t);
+  const got = await found(sandbox, "status:500");
+  assert.match(got, /disk full now/);
+  assert.doesNotMatch(got, /started|plain|4711/);
+  const fields = await sandbox.logFields();
+  const status = fields.find((f) => f.name === "status");
+  assert.equal(status?.type, "number");
+  assert.deepEqual(status.commonValues.toSorted(), ["200", "500"]);
+});
+
+e2e("a query on a phrase finds the lines that hold it", async (t) => {
+  const sandbox = await withApp(t);
+  const got = await found(sandbox, "\"disk full\"");
+  assert.match(got, /disk full now/);
+  assert.doesNotMatch(got, /plain disk text|started|4711/);
+});
+
+e2e("a query with a pattern finds the lines that match", async (t) => {
+  const sandbox = await withApp(t);
+  assert.equal(
+    await found(sandbox, "/request [0-9]+ done/"),
+    "request 4711 done",
+  );
+});
+
+e2e("a bad query says where it is wrong", async (t) => {
+  const sandbox = await withApp(t);
+  for (const follow of [false, true]) {
+    await assert.rejects(
+      all(sandbox.logs({ query: "level:error AND (", follow })),
+      (e) => {
+        assert.ok(isBeyondError(e, "invalid_query"), String(e));
+        assert.equal(typeof e.at, "number");
+        return true;
+      },
+    );
+  }
+  const misspelt = { follow: false, folow: true };
+  assert.throws(
+    () => sandbox.logs(misspelt),
+    (e) => isBeyondError(e, "bad_input") && e.message.includes("folow"),
+  );
+});
+
+e2e(
+  "stored logs without log export are an empty list: the API does not say why",
+  async (t) => {
+    const sandbox = await withApp(t);
+    const page = await sandbox.storedLogs({ sources: ["app"] }).page();
+    assert.deepEqual(page.items, []);
+    const beyond = t.client();
+    const counts = await beyond.logs.count(
+      { sandboxId: sandbox.id },
+      {
+        start: new Date(Date.now() - 600_000),
+        end: new Date(),
+        calculations: [{ op: "count" }],
+      },
+    );
+    assert.equal(counts.complete, true);
+    assert.ok(counts.series.every((s) => s.values.every((v) => v === 0)));
+    for await (const row of beyond.logs.search(
+      { sandboxId: sandbox.id },
+      { order: "oldest" },
+    )) {
+      assert.equal(typeof row.message, "string");
+    }
+    assert.throws(
+      () => beyond.logs.search({ sandboxId: "" }),
+      (e) => isBeyondError(e, "bad_input"),
+    );
+  },
+);
+
+const counted = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => `${from + i}`);
+
+e2e(
+  "a follow that is cut reads on from the cursor, with nothing lost or repeated",
+  async (t) => {
+    let cuts = 0;
+    const traffic = recording((s, response) => {
+      if (!isLogs(s) || cuts >= 2) return response;
+      cuts++;
+      return cut(response, 1500);
+    });
+    const sandbox = await t.client({ fetch: traffic.fetch }).sandboxes.create(
+      t.owned,
+    );
+    await sandbox.jobs.start("sh", [
+      "-c",
+      "for i in $(seq 1 100); do echo $i; [ $((i % 10)) = 0 ] && sleep 0.5; done",
+    ]);
+    const got: string[] = [];
+    for await (const entry of sandbox.logs({ follow: true, since: "10m" })) {
+      if (entry.type === "line") got.push(entry.line);
+      if (got.at(-1) === "100") break;
+    }
+    assert.deepEqual(got, counted(1, 100));
+    assert.ok(cuts === 2 && traffic.sent.filter(isLogs).length >= 3);
+    // The cursor goes back to the sandbox as it came.
+    const reads = sandbox.logs({ since: "10m" });
+    await all(reads);
+    const cursor = reads.cursor;
+    assert.ok(cursor !== undefined);
+    await ran(sandbox, "echo after");
+    const more = sandbox.logs({ cursor });
+    assert.deepEqual(lines(await all(more)), ["after"]);
+    assert.equal(
+      traffic.sent.filter(isLogs).at(-1)?.url.searchParams.get("cursor"),
+      cursor,
+    );
+    // An empty page leaves a cursor to go on from.
+    const empty = sandbox.logs({ cursor: more.cursor ?? "" });
+    assert.deepEqual(await all(empty), []);
+    assert.ok(empty.cursor !== undefined);
+    await ran(sandbox, "echo last");
+    assert.deepEqual(lines(await all(sandbox.logs({ cursor: empty.cursor }))), [
+      "last",
+    ]);
+  },
+);
+
+e2e("output that was dropped is shown in the logs as a gap", async (t) => {
+  const sandbox = await t.sandbox();
+  await ran(sandbox, "yes 0123456789012345678901234567890 | head -c 10485760");
+  const entries = await all(sandbox.logs({ since: "10m", limit: 5 }));
+  assert.equal(entries.filter((e) => e.type === "gap").length > 0, true);
+});
+
+e2e("aborting a follow throws the reason", async (t) => {
+  const sandbox = await t.sandbox();
+  const stop = new AbortController();
+  const reason = new Error("enough");
+  setTimeout(() => stop.abort(reason), 1500);
+  await assert.rejects(
+    all(sandbox.logs({ follow: true, signal: stop.signal })),
+    (e) => e === reason,
+  );
+});
+
+e2e("a follow of a sandbox that is paused says so and stops", async (t) => {
+  const traffic = recording();
+  const sandbox = await t.client({ fetch: traffic.fetch }).sandboxes.create(
+    t.owned,
+  );
+  await ran(sandbox, "echo up");
+  let seen = "";
+  const following = assert.rejects(async () => {
+    for await (const entry of sandbox.logs({ follow: true, since: "10m" })) {
+      if (entry.type === "line") seen += entry.line;
+    }
+  }, (e) => {
+    assert.ok(isBeyondError(e, "paused"), inspect(e));
+    return true;
+  });
+  await eventually(async () => assert.equal(seen, "up"));
+  await sandbox.pause();
+  await following;
+  const asked = traffic.sent.length;
+  await assert.rejects(all(sandbox.logs()), (e) => isBeyondError(e, "paused"));
+  assert.ok(traffic.sent.length - asked < 6);
+  assert.equal((await sandbox.refresh()).status, "paused");
+});

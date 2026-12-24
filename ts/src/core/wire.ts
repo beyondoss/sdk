@@ -251,3 +251,36 @@ export const sshCert: Check<SshCert> = object<SshCert>({
   principal: str,
   valid_until: time,
 });
+
+export type WireStoredLogRow = Loose<
+  Omit<api.SearchStoredLogsResponse["data"][number], "id">
+>;
+
+export const storedLogRow: Check<WireStoredLogRow> = object<WireStoredLogRow>({
+  timestamp: time,
+  message: str,
+  level: str,
+  stream: optional(str),
+  target: str,
+  service_id: str,
+  execution_id: optional(str),
+  fields: optional(str),
+});
+
+type Aggregation = Loose<
+  Pick<api.AggregateStoredLogsResponse, "timestamps" | "series">
+>;
+type LogSeries = Aggregation["series"][number];
+
+export const logAggregation: Check<Aggregation> = object<Aggregation>({
+  timestamps: list(time),
+  series: list(object<LogSeries>({
+    calculation: object<LogSeries["calculation"]>({
+      op: str,
+      field: optional(str),
+    }),
+    group: map(str),
+    total: optional(num),
+    values: list(num),
+  })),
+});

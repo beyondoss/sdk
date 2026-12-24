@@ -139,6 +139,8 @@ export async function* translated<T>(
 ): AsyncGenerator<T, void, void> {
   try {
     yield* source;
+    // Some readers only end when stopped, which would look like the end.
+    signal?.throwIfAborted();
   } catch (error) {
     signal?.throwIfAborted();
     throw fromEngine(error, guest);

@@ -1,13 +1,26 @@
 // One sandbox: what was last read of it, and the calls on it.
 import { Sandbox as EngineSandbox } from "@beyond.dev/execd";
-import type { CallOptions, Redacted, WaitingOptions } from "../common.js";
+import type {
+  CallOptions,
+  Paginated,
+  Redacted,
+  WaitingOptions,
+} from "../common.js";
 import type { SandboxEnv } from "../env.js";
 import { BeyondError, isBeyondError } from "../errors.js";
 import type { Engine, ExecOptions, ExecResult, Frame } from "../exec.js";
 import type { Files } from "../files.js";
 import type { ForkOptions, Forks } from "../forks.js";
 import type { Jobs } from "../jobs.js";
-import type { LogCounts, LogField, Logs } from "../logs.js";
+import type {
+  LogCountOptions,
+  LogCounts,
+  LogField,
+  Logs,
+  LogsOptions,
+  StoredLogFilter,
+  StoredLogRow,
+} from "../logs.js";
 import type { PreviewLink, PreviewOptions } from "../network.js";
 import type { SandboxConnections } from "../network.js";
 import type {
@@ -34,6 +47,7 @@ import { Guest } from "./guest.js";
 import { sandboxEvents, sandboxMetrics } from "./history.js";
 import { jobsOf } from "./jobs.js";
 import { defined, oneOf } from "./json.js";
+import { countLogs, liveLogs, logFields } from "./logs.js";
 import {
   callKeys,
   checkOptions,
@@ -44,6 +58,7 @@ import {
 import { redact } from "./redacted.js";
 import { sandboxState, wireOutbound } from "./sandbox-state.js";
 import { takeSnapshot } from "./snapshot-handle.js";
+import { storedLogs } from "./stored-logs.js";
 import { connections, files } from "./unbuilt.js";
 import {
   type Keyed,
@@ -705,20 +720,20 @@ export class SandboxHandle implements Sandbox {
     return notBuilt("sandbox.download()");
   }
 
-  logs(): Logs {
-    return notBuilt("sandbox.logs()");
+  logs(options?: LogsOptions): Logs {
+    return liveLogs(this.#guest, options);
   }
 
-  async countLogs(): Promise<LogCounts> {
-    return notBuilt("sandbox.countLogs()");
+  countLogs(options: LogCountOptions): Promise<LogCounts> {
+    return countLogs(this.#guest, options);
   }
 
-  async logFields(): Promise<readonly LogField[]> {
-    return notBuilt("sandbox.logFields()");
+  logFields(options?: CallOptions): Promise<readonly LogField[]> {
+    return logFields(this.#guest, options);
   }
 
-  storedLogs(): never {
-    return notBuilt("sandbox.storedLogs()");
+  storedLogs(filter?: StoredLogFilter): Paginated<StoredLogRow> {
+    return storedLogs(this.#core).search({ sandboxId: this.id }, filter);
   }
 }
 

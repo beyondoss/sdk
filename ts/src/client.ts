@@ -10,10 +10,10 @@ import { NodeKeys } from "./core/node-key.js";
 import { checkOptions, type Keys } from "./core/options.js";
 import { sandboxes } from "./core/sandboxes.js";
 import { snapshots } from "./core/snapshot-handle.js";
+import { storedLogs } from "./core/stored-logs.js";
 import {
   builds,
   connections,
-  logs,
   repos,
   templates,
 } from "./core/unbuilt-client.js";
@@ -106,7 +106,7 @@ export class Beyond {
   readonly envGroups: EnvGroups;
   readonly envEvents: EnvEvents;
   readonly connections: Connections = connections;
-  readonly logs: StoredLogs = logs;
+  readonly logs: StoredLogs;
   readonly limits: Limits;
   readonly api: ApiClient;
 
@@ -134,6 +134,7 @@ export class Beyond {
     this.sandboxes = sandboxes(core);
     this.snapshots = snapshots(core);
     this.limits = limits(core);
+    this.logs = storedLogs(core);
   }
 }
 

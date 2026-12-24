@@ -56,9 +56,9 @@ exec, shell, stream, engine ─> @beyond.dev/execd ─> Guest ─> the sandbox
 
 Built: the client, errors, retries, paging, `beyond.api`, sandbox create,
 connect, list, lifecycle, update, URLs, tokens and SSH certificates, fork,
-snapshots, limits, metrics and events, variables and secrets, commands, jobs and
-terminals. Everything else in the public shape throws `not_implemented`: files,
-logs, connections, builds and templates.
+snapshots, limits, metrics and events, variables and secrets, commands, jobs,
+terminals and logs. Everything else in the public shape throws `not_implemented`:
+files, connections, builds and templates.
 
 **One door** (`core/http.ts`). Every API request passes it. The key goes to the
 `baseUrl` host only, over HTTPS (plain HTTP for this machine only), and a
@@ -131,6 +131,12 @@ The engine follows output, reconnects, matches `waitForOutput` and places stdin.
 The SDK adds three things: `BeyondError` on every call and iterator, stdin of any
 size sent as 128 KiB writes in order, and `outcome_unknown` when the reply to a
 signal or a stop is lost, which is never sent again.
+
+**Logs.** `sandbox.logs()` and `logFields` and `countLogs` ask the sandbox
+(`core/logs.ts`), for every scope unless `allScopes: false`. The engine reconnects
+a follow from its last cursor, and the cursor passes through untouched.
+`storedLogs` and `beyond.logs` ask the API (`core/stored-logs.ts`), which keeps
+job output only for plans with log export and does not say which plan it is.
 
 **Command tokens** (`core/access.ts`). Create asks for a 10 minute token while
 it waits: one attempt, given up after 5 s or when the sandbox is deleted, so that
