@@ -48,6 +48,7 @@ const startKeys: Keys<BuildOptions> = {
   onOutput: true,
   repo: true,
   setup: true,
+  autoRebuild: true,
 };
 
 const repoKeys: Keys<BuildRepo> = {
@@ -155,6 +156,9 @@ class BuildHandle implements Build {
   get source() {
     return oneOf(sources, this.#wire.source);
   }
+  get automatic() {
+    return this.#wire.automatic;
+  }
   get note() {
     return this.#wire.note;
   }
@@ -211,6 +215,7 @@ class BuildHandle implements Build {
       template: this.template,
       number: this.number,
       source: this.source,
+      automatic: this.automatic,
       tags: this.tags,
       createdAt: this.createdAt,
       state: this.state,
@@ -476,8 +481,15 @@ export async function startBuild(
   options: BuildOptions,
 ): Promise<BuildHandle> {
   checkOptions(`${call}()`, options, startKeys);
-  const { repo, setup } = options;
+  const { repo, setup, autoRebuild } = options;
   if (repo !== undefined) checkOptions("repo", repo, repoKeys);
+  else if (autoRebuild === true) {
+    // Untyped code can still pass it.
+    throw new BeyondError(
+      "bad_input",
+      "autoRebuild follows a repository's branch: pass repo.",
+    );
+  }
   const key = options.idempotencyKey ?? crypto.randomUUID();
   const keyed: Keyed = {
     call,
@@ -503,6 +515,7 @@ export async function startBuild(
               template,
               note: options.note,
               setup,
+              auto_rebuild: autoRebuild,
               repo: repo === undefined ? undefined : defined({
                 url: repo.url,
                 ref: repo.ref,

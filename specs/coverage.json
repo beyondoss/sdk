@@ -52,10 +52,13 @@
     "Template": [
       "app_id build_count default_build.id default_build.number",
       "default_build.snapshot_id id latest_build.id latest_build.number",
-      "latest_build.status=building|capturing|ready|failed name"
+      "latest_build.status=building|capturing|ready|failed name",
+      "auto_rebuild.url auto_rebuild.branch auto_rebuild.commit",
+      "auto_rebuild.checked_at auto_rebuild.error_message",
+      "auto_rebuild.error_code=repo_connection_inactive|repo_not_found|branch_not_found|repo_unreadable|snapshot_limit|snapshot_rate|sandbox_limit|rate|forbidden|conflict"
     ],
     "Build": [
-      "app_id completed_at created_at error_message exit_code id",
+      "app_id automatic completed_at created_at error_message exit_code id",
       "error_code=builder_failed|sandbox_limit|builder_refused|checkout_failed|setup_failed|setup_timeout|capture_failed",
       "note number output output_truncated",
       "repo.commit_title repo.connection_id repo.ref repo.sha repo.url",
@@ -104,7 +107,11 @@
       "in": "path:volume_id",
       "out": ""
     },
-    "PUT /v1/connections/{connection_id}/webhook-secret": "api",
+    "PUT /v1/connections/{connection_id}/webhook-secret": {
+      "name": "SetWebhookSecret",
+      "in": "path:connection_id secret",
+      "out": ""
+    },
     "GET /v1/templates": {
       "name": "ListTemplates",
       "in": "query:app_id query:search query:after query:limit",
@@ -115,6 +122,11 @@
       "in": "path:template_id",
       "out": "@Template"
     },
+    "PATCH /v1/templates/{template_id}": {
+      "name": "UpdateTemplate",
+      "in": "path:template_id auto_rebuild",
+      "out": "@Template"
+    },
     "DELETE /v1/templates/{template_id}": {
       "name": "DeleteTemplate",
       "in": "path:template_id",
@@ -122,7 +134,7 @@
     },
     "POST /v1/builds": {
       "name": "CreateBuild",
-      "in": "header:Idempotency-Key app_id note repo.connection_id repo.ref repo.sha repo.url setup template",
+      "in": "header:Idempotency-Key app_id note repo.connection_id repo.ref repo.sha repo.url setup template auto_rebuild",
       "out": "@Build",
       "skip": {
         "mode=filesystem": "the approved Build does not say whether memory was saved",

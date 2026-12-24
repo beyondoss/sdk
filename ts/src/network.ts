@@ -85,7 +85,7 @@ export interface Connection {
 }
 
 /**
- * Read your connections.
+ * Read your connections, and save a webhook secret for one.
  *
  * @example
  * const connection = await beyond.connections.get(id);
@@ -95,6 +95,21 @@ export interface Connections {
     filter?: CallOptions & { sandboxId?: string | undefined },
   ): Paginated<Connection>;
   get(id: string, options?: CallOptions): Promise<Connection>;
+  /**
+   * Save the secret a provider signs its webhooks with, for a connection whose
+   * install returned an endpoint URL and no secret. Add that URL as a webhook
+   * at the provider, then save the secret it gives you here. Events start
+   * arriving once both are done. Saving again replaces the secret (1 to 1024
+   * characters). It is never returned.
+   *
+   * @example
+   * await beyond.connections.setWebhookSecret(id, process.env["WEBHOOK_SECRET"] ?? "");
+   */
+  setWebhookSecret(
+    id: string,
+    secret: string,
+    options?: CallOptions,
+  ): Promise<void>;
 }
 
 /**

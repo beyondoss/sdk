@@ -53,6 +53,7 @@ type PlainCode =
   | "repo_not_found"
   | "repo_connection_inactive"
   | "setup_invalid"
+  | "no_repository_build"
   // Variables and secrets
   | "env_name_reserved"
   | "env_too_large"

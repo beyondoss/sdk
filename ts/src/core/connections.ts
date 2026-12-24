@@ -81,6 +81,18 @@ export function connections(core: Core): Connections {
       });
       return connectionOf(answers.connection(answer));
     },
+    setWebhookSecret: async (
+      id: string,
+      secret: string,
+      options: CallOptions = {},
+    ) => {
+      checkOptions("connections.setWebhookSecret()", options, callKeys);
+      await core.api.PUT("/v1/connections/{connection_id}/webhook-secret", {
+        params: { path: { connection_id: id } },
+        body: { secret },
+        signal: options.signal,
+      });
+    },
   });
 }
 

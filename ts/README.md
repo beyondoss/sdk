@@ -397,6 +397,19 @@ A failed build throws `build_failed` with `exitCode` and `outputTail`. `Template
 waits at most `waitTimeoutMs` (10 minutes); running out, or aborting, leaves the
 build running. Put no secret in `setup`: it is stored.
 
+To build each new commit, turn on Auto-rebuild:
+
+```ts
+import { Template } from "@beyond.dev/sdk";
+
+const [template] = (await Template.list({ search: "app" }).page()).items;
+await template?.update({ autoRebuild: true });
+```
+
+It follows the branch of the newest build, checks it once an hour, and each build is
+billed like any other. Whoever can push to that branch changes what new sandboxes
+start from.
+
 ## Come back later
 
 ```ts

@@ -2273,7 +2273,11 @@ export interface paths {
     delete: operations["Templates/Delete"];
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Update a template
+     * @description Turn Auto-rebuild on or off. While on, the followed branch is checked once an hour and a new commit is built once, so whoever can push to the branch changes what new sandboxes start from. Each automatic build runs and is billed like any build. Older automatic builds are deleted as new ones are made: tag a build to keep it. `true` follows the repository, branch, setup and connection of the newest repository build of the template that names a branch; it needs what `POST /v1/builds` needs, and access to the repository. With none it is 409 `no_repository_build`. `true` when already on does not change what is followed (use `POST /v1/builds` with `auto_rebuild` for that); if the last check left an `error_code`, it is cleared and the branch is checked again within a minute. `false` stops the checks and never stops a build already started.
+     */
+    patch: operations["Templates/Update"];
     trace?: never;
   };
   "/v1/tenants": {
@@ -2915,6 +2919,11 @@ export interface components {
       created_at: string;
       /** @description The ID of the authentication method. */
       id: string;
+      /**
+       * Format: date-time
+       * @description The last time it finished a sign-in
+       */
+      last_used_at?: string;
     };
     /** @description Events like this, an agent doing that, in this project. */
     Automation: {
@@ -3128,6 +3137,8 @@ export interface components {
     Build: {
       /** @description The app the build belongs to */
       app_id: string;
+      /** @description True for a build Auto-rebuild made. */
+      automatic: boolean;
       /**
        * Format: date-time
        * @description When the build finished. Absent while it runs, and for a failed capture, which records no time.
@@ -4838,6 +4849,23 @@ export interface components {
       /** @description The cursor for the next page of results as a base64 encoded string. */
       next_page?: string;
     };
+    /** @description A passkey or security key that finishes sign-ins. */
+    Passkey: {
+      /**
+       * Format: date-time
+       * @description The time it was added
+       */
+      created_at: string;
+      /** @description The ID of the passkey */
+      id: string;
+      /**
+       * Format: date-time
+       * @description The last time it finished a sign-in
+       */
+      last_used_at?: string;
+      /** @description What its owner calls it */
+      name: string;
+    };
     /** @description Describes a payment method. */
     PaymentMethod: {
       billing_details: components["schemas"]["BillingDetails"];
@@ -5715,6 +5743,7 @@ export interface components {
     Template: {
       /** @description The app the template belongs to */
       app_id: string;
+      auto_rebuild?: components["schemas"]["TemplateAutoRebuild"];
       /**
        * Format: int32
        * @description How many builds the template has, whatever their status.
@@ -5726,6 +5755,37 @@ export interface components {
       latest_build?: components["schemas"]["TemplateLatestBuild"];
       /** @description The template's name, unique in its app. */
       name: string;
+    };
+    /** @description What a template with Auto-rebuild on follows, and how its last check went. */
+    TemplateAutoRebuild: {
+      /** @description The followed branch. */
+      branch: string;
+      /**
+       * Format: date-time
+       * @description When the branch was last checked. Absent while the first check is due.
+       */
+      checked_at?: string;
+      /** @description The last commit a build was started for. */
+      commit?: string;
+      /**
+       * @description Why the last check could not check or start a build. Absent after one that could. It is tried again in an hour.
+       * @enum {string}
+       */
+      error_code?:
+        | "repo_connection_inactive"
+        | "repo_not_found"
+        | "branch_not_found"
+        | "repo_unreadable"
+        | "snapshot_limit"
+        | "snapshot_rate"
+        | "sandbox_limit"
+        | "rate"
+        | "forbidden"
+        | "conflict";
+      /** @description `error_code` in words. */
+      error_message?: string;
+      /** @description The followed repository's address. */
+      url: string;
     };
     /** @description The highest-numbered ready build of a template: what a create by the template's name uses. */
     TemplateDefaultBuild: {
@@ -5828,6 +5888,8 @@ export interface components {
       created_at: string;
       /** @description The display name of the member */
       display_name: string;
+      /** @description The primary email address of the member's account. Present only for a caller with `member.get` on the workspace, and on the caller's own membership. */
+      email?: string;
       /** @description The ID of the membership */
       id: string;
       /** @description The name of the member */
@@ -5840,6 +5902,8 @@ export interface components {
       role: "owner" | "admin" | "member";
       /** @description The tenant ID */
       tenant_id: string;
+      /** @description Whether the member's account has a second step on (a passkey or an authenticator). Present only for a caller with `member.get` on the workspace, and on the caller's own membership. */
+      two_factor?: boolean;
     };
     /** @description Describes an invite to join an org. */
     TenantMemberInvite: {
@@ -11991,6 +12055,8 @@ export interface operations {
         "application/json": {
           /** @description The app the template is in. */
           app_id: string;
+          /** @description Follow this build's branch: build each new commit of it, checked once an hour, until turned off with PATCH /v1/templates/{template_id}. Needs `repo`, and `repo.ref` a branch or absent (the default branch). When already on, this replaces what is followed. Absent or false changes nothing about Auto-rebuild. */
+          auto_rebuild?: boolean;
           /** @description A note on the build, shown in its template's history. */
           note?: string;
           repo?: components["schemas"]["BuildRepoInput"];
@@ -13738,7 +13804,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description bad_input: Bad Request response. */
+      /** @description bad_input */
       400: {
         headers: {
           [name: string]: unknown;
@@ -13747,7 +13813,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthenticated: Unauthorized response. */
+      /** @description unauthenticated */
       401: {
         headers: {
           [name: string]: unknown;
@@ -13756,7 +13822,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description unauthorized */
       403: {
         headers: {
           [name: string]: unknown;
@@ -13765,7 +13831,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description not_found: Not Found response. */
+      /** @description not_found */
       404: {
         headers: {
           [name: string]: unknown;
@@ -13774,25 +13840,19 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description conflict: Conflict response. */
-      409: {
+      /** @description Unsupported media type. Send application/json. */
+      415: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Failure"];
+          "application/json": {
+            message: string;
+            name: string;
+          };
         };
       };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
+      /** @description internal */
       500: {
         headers: {
           [name: string]: unknown;
@@ -13801,7 +13861,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description not_implemented: Not Implemented response. */
+      /** @description not_implemented */
       501: {
         headers: {
           [name: string]: unknown;
@@ -13810,16 +13870,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
+      /** @description timeout */
       504: {
         headers: {
           [name: string]: unknown;
@@ -24011,6 +24062,129 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthorized: Forbidden response. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description snapshot_in_use: A sandbox created from one of the template's builds still exists */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "Templates/Update": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The template ID */
+        template_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @description Whether to build each new commit of the followed branch. */
+          auto_rebuild: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Template"];
+        };
       };
       /** @description bad_input: Bad Request response. */
       400: {

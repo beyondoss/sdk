@@ -175,6 +175,16 @@ export const template: Check<Template> = object<Template>({
   app_id: str,
   name: str,
   build_count: num,
+  auto_rebuild: optional(
+    object<NonNullable<Template["auto_rebuild"]>>({
+      url: str,
+      branch: str,
+      commit: optional(str),
+      checked_at: optional(time),
+      error_code: optional(str),
+      error_message: optional(str),
+    }),
+  ),
   default_build: optional(
     object<NonNullable<Template["default_build"]>>({
       id: str,
@@ -202,6 +212,7 @@ export const build: Check<Build> = object<Build>({
   number: num,
   status: str,
   source: str,
+  automatic: bool,
   created_at: time,
   completed_at: optional(time),
   mode: optional(str),

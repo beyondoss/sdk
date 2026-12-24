@@ -3,7 +3,12 @@ import type { BuildOptions } from "../builds.js";
 import type { CallOptions, PageOptions, Paginated } from "../common.js";
 import { BeyondError, isBeyondError } from "../errors.js";
 import type * as api from "../generated/names.js";
-import type { ListTemplatesFilter, Template, Templates } from "../templates.js";
+import type {
+  ListTemplatesFilter,
+  Template,
+  TemplateChanges,
+  Templates,
+} from "../templates.js";
 import { startBuild } from "./builds.js";
 import type { Core } from "./core.js";
 import { hinted } from "./fail.js";
@@ -23,24 +28,111 @@ const statuses: Words<
   NonNullable<api.GetTemplateResponse["latest_build"]>["status"]
 > = { building: true, capturing: true, ready: true, failed: true };
 
-function templateOf(wire: WireTemplate): Template {
-  const { default_build: ready, latest_build: latest } = wire;
+const changeKeys: Keys<TemplateChanges> = { autoRebuild: true };
+
+const checkErrors: Words<
+  NonNullable<
+    NonNullable<api.GetTemplateResponse["auto_rebuild"]>["error_code"]
+  >
+> = {
+  repo_connection_inactive: true,
+  repo_not_found: true,
+  branch_not_found: true,
+  repo_unreadable: true,
+  snapshot_limit: true,
+  snapshot_rate: true,
+  sandbox_limit: true,
+  rate: true,
+  forbidden: true,
+  conflict: true,
+};
+
+function autoRebuildOf(wire: WireTemplate["auto_rebuild"]) {
+  if (wire === undefined) return undefined;
+  const { error_code: code, checked_at: checked } = wire;
   return Object.freeze({
-    id: wire.id,
-    appId: wire.app_id,
-    name: wire.name,
-    buildCount: wire.build_count,
-    defaultBuild: ready === undefined ? undefined : {
+    url: wire.url,
+    branch: wire.branch,
+    commit: wire.commit,
+    checkedAt: checked === undefined ? undefined : new Date(checked),
+    error: code === undefined ? undefined : Object.freeze({
+      code: oneOf(checkErrors, code),
+      message: wire.error_message ?? "",
+    }),
+  });
+}
+
+class TemplateHandle implements Template {
+  readonly #core: Core;
+  #wire: WireTemplate;
+
+  constructor(core: Core, wire: WireTemplate) {
+    this.#core = core;
+    this.#wire = wire;
+  }
+
+  get id() {
+    return this.#wire.id;
+  }
+  get appId() {
+    return this.#wire.app_id;
+  }
+  get name() {
+    return this.#wire.name;
+  }
+  get buildCount() {
+    return this.#wire.build_count;
+  }
+  get defaultBuild() {
+    const ready = this.#wire.default_build;
+    return ready === undefined ? undefined : {
       id: ready.id,
       number: ready.number,
       snapshotId: ready.snapshot_id,
-    },
-    latestBuild: latest === undefined ? undefined : {
+    };
+  }
+  get latestBuild() {
+    const latest = this.#wire.latest_build;
+    return latest === undefined ? undefined : {
       id: latest.id,
       number: latest.number,
       status: oneOf(statuses, latest.status),
-    },
-  });
+    };
+  }
+  get autoRebuild() {
+    return autoRebuildOf(this.#wire.auto_rebuild);
+  }
+
+  toJSON() {
+    return {
+      id: this.id,
+      appId: this.appId,
+      name: this.name,
+      buildCount: this.buildCount,
+      defaultBuild: this.defaultBuild,
+      latestBuild: this.latestBuild,
+      autoRebuild: this.autoRebuild,
+    };
+  }
+
+  [Symbol.for("nodejs.util.inspect.custom")]() {
+    return this.toJSON();
+  }
+
+  async update(
+    changes: TemplateChanges,
+    options: CallOptions = {},
+  ): Promise<void> {
+    checkOptions("update()", changes, changeKeys);
+    checkOptions("update()", options, callKeys);
+    this.#wire = answers.template(
+      await this.#core.api.PATCH("/v1/templates/{template_id}", {
+        params: { path: { template_id: this.id } },
+        body: { auto_rebuild: changes.autoRebuild },
+        signal: options.signal,
+      }),
+    );
+  }
 }
 
 async function get(
@@ -50,12 +142,15 @@ async function get(
 ): Promise<Template> {
   checkOptions("templates.get()", options, callKeys);
   try {
-    return templateOf(answers.template(
-      await core.api.GET("/v1/templates/{template_id}", {
-        params: { path: { template_id: id } },
-        signal: options.signal,
-      }),
-    ));
+    return new TemplateHandle(
+      core,
+      answers.template(
+        await core.api.GET("/v1/templates/{template_id}", {
+          params: { path: { template_id: id } },
+          signal: options.signal,
+        }),
+      ),
+    );
   } catch (error) {
     throw notAnId(error, id);
   }
@@ -101,7 +196,7 @@ function list(
     });
     const found = answers.page(answers.template)(answer);
     return {
-      items: found.data.map(templateOf),
+      items: found.data.map((item) => new TemplateHandle(core, item)),
       next: found.has_more ? found.next_page : undefined,
     };
   });

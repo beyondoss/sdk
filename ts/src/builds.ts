@@ -67,8 +67,24 @@ export type BuildOptions =
     idempotencyKey?: string | undefined;
   }
   & (
-    | { repo: BuildRepo; setup?: string | undefined }
-    | { repo?: BuildRepo | undefined; setup: string }
+    | {
+      repo: BuildRepo;
+      setup?: string | undefined;
+      /**
+       * Turn the template's Auto-rebuild on, following this build's branch:
+       * each new commit of it is built, checked once an hour, so whoever can
+       * push to it changes what new sandboxes start from. Each automatic build
+       * is billed like any build. `repo.ref` must be a branch or absent (the
+       * default branch). When already on, this replaces what is followed. Off:
+       * `template.update({ autoRebuild: false })`; `false` here changes nothing.
+       */
+      autoRebuild?: boolean | undefined;
+    }
+    | {
+      repo?: BuildRepo | undefined;
+      setup: string;
+      autoRebuild?: never;
+    }
   );
 
 /**
@@ -138,6 +154,8 @@ export interface Build {
   readonly template: string;
   readonly number: number;
   readonly source: "repo" | "setup" | "sandbox" | "unknown";
+  /** Auto-rebuild made it: see `template.update()`. */
+  readonly automatic: boolean;
   readonly note: string | undefined;
   readonly tags: readonly string[];
   readonly repo: BuiltRepo | undefined;

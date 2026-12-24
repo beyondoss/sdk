@@ -27,6 +27,13 @@ export type UpdateVolumeRequest = Json<
 export type UpdateVolumeResponse = Json<
   paths["/v1/volumes/{volume_id}"]["patch"]["responses"][200]
 >;
+export type SetWebhookSecretRequest = Json<
+  NonNullable<
+    paths["/v1/connections/{connection_id}/webhook-secret"]["put"][
+      "requestBody"
+    ]
+  >
+>;
 export type ListTemplatesQuery = NonNullable<
   paths["/v1/templates"]["get"]["parameters"]["query"]
 >;
@@ -35,6 +42,12 @@ export type ListTemplatesResponse = Json<
 >;
 export type GetTemplateResponse = Json<
   paths["/v1/templates/{template_id}"]["get"]["responses"][200]
+>;
+export type UpdateTemplateRequest = Json<
+  NonNullable<paths["/v1/templates/{template_id}"]["patch"]["requestBody"]>
+>;
+export type UpdateTemplateResponse = Json<
+  paths["/v1/templates/{template_id}"]["patch"]["responses"][200]
 >;
 export type CreateBuildRequest = Json<
   NonNullable<paths["/v1/builds"]["post"]["requestBody"]>

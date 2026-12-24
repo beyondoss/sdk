@@ -119,6 +119,8 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
   repo_not_found:
     "Check the URL, and that a connection in the dashboard can read it.",
   repo_connection_inactive: "Reconnect it in the dashboard, or pass another.",
+  no_repository_build:
+    "Build the template from a repository branch first: Template.build(name, { repo }).",
   setup_invalid: "Pass setup commands of at most 16 KiB, without a NUL.",
   env_name_reserved: "Rename the variable: the platform sets that name itself.",
   env_too_large: "Send fewer or shorter variables.",
