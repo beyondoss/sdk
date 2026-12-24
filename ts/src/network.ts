@@ -97,7 +97,9 @@ export interface Connections {
 }
 
 /**
- * The connections one sandbox may use.
+ * The connections one sandbox may use. A deleted sandbox lists none. `link`
+ * throws `host_conflict` when another linked connection covers the same host.
+ * Linking or unlinking twice is not an error.
  *
  * @example
  * await sandbox.connections.link(connectionId);

@@ -69,7 +69,9 @@ function safeToRepeat(request: HttpRequest, keyed: boolean): boolean {
     return /^\/v1\/(sandboxes|snapshots|sandboxes\/[^/]+\/(fork|restart))$/
       .test(request.path);
   }
+  // Linking what is already linked changes nothing.
   return /\/(exec-token|preview-token|ssh-cert)$/.test(request.path)
+    || /^\/v1\/connections\/[^/]+\/sandboxes\/[^/]+$/.test(request.path)
     || /^\/v1\/flags\/[^/]+\/increase$/.test(request.path);
 }
 

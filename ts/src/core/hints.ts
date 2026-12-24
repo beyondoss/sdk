@@ -71,7 +71,8 @@ export const hints: Readonly<Record<ErrorCode, string>> = {
   outbound_mode_conflict: other,
   outbound_mode_invalid: other,
   outbound_empty_allow_list: other,
-  outbound_entry_invalid: "List IP addresses or CIDRs, not host names.",
+  outbound_entry_invalid:
+    "List IP addresses or CIDRs. For a host name, give a secret an allowedHosts.",
   outbound_private_range: other,
   outbound_too_many: other,
   outbound_needs_isolated: "Create the sandbox with privateNetworking: false.",
@@ -99,7 +100,7 @@ export const hints: Readonly<Record<ErrorCode, string>> = {
   generation_invalid: other,
   generation_required: other,
   would_expose: other,
-  host_conflict: other,
+  host_conflict: "Unlink the connection that already covers the host.",
   host_has_credential: other,
   session_sandbox_env: other,
   key_changed: other,

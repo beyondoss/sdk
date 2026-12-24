@@ -33,6 +33,15 @@ export type SetEnvGroupValueRequest = Json<
     paths["/v1/apps/{app_id}/env-groups/{name}/{key}"]["put"]["requestBody"]
   >
 >;
+export type ListConnectionsQuery = NonNullable<
+  paths["/v1/connections"]["get"]["parameters"]["query"]
+>;
+export type ListConnectionsResponse = Json<
+  paths["/v1/connections"]["get"]["responses"][200]
+>;
+export type GetConnectionResponse = Json<
+  paths["/v1/connections/{connection_id}"]["get"]["responses"][200]
+>;
 export type ListEnvEventsQuery = NonNullable<
   paths["/v1/env-events"]["get"]["parameters"]["query"]
 >;

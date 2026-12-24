@@ -91,6 +91,30 @@ export const sandbox: Check<WireSandbox> = object<Detail>({
   ),
 });
 
+type Connection = Loose<
+  Pick<
+    api.GetConnectionResponse,
+    | "id"
+    | "connector"
+    | "display_name"
+    | "status"
+    | "scopes"
+    | "sandbox_ids"
+    | "created_at"
+  >
+>;
+export type WireConnection = Connection;
+
+export const connection: Check<Connection> = object<Connection>({
+  id: str,
+  connector: str,
+  display_name: str,
+  status: str,
+  scopes: optional(list(str)),
+  sandbox_ids: list(str),
+  created_at: time,
+});
+
 type Snapshot = Loose<
   Omit<api.GetSnapshotResponse, "memory" | "released_sandboxes">
 >;

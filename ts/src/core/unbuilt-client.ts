@@ -1,6 +1,5 @@
 // The parts of a client that are not built. Each one says so.
 import type { Builds, Repos } from "../builds.js";
-import type { Connections } from "../network.js";
 import type { Templates } from "../templates.js";
 import { notBuilt } from "./fail.js";
 
@@ -20,9 +19,4 @@ export const builds: Builds = Object.freeze({
 
 export const repos: Repos = Object.freeze({
   branches: missing("repos.branches()"),
-});
-
-export const connections: Connections = Object.freeze({
-  list: missing("connections.list()"),
-  get: missing("connections.get()"),
 });

@@ -38,6 +38,7 @@ import type {
 import type { ReadySnapshot, SnapshotOptions } from "../snapshots.js";
 import type { Metrics, MetricsOptions, StatusEventsOptions } from "../usage.js";
 import { ExecAccess, mintToken, type Reach } from "./access.js";
+import { sandboxConnections } from "./connections.js";
 import type { Core } from "./core.js";
 import { sandboxEnv } from "./env.js";
 import { exec, shell, stream } from "./exec.js";
@@ -60,7 +61,6 @@ import { redact } from "./redacted.js";
 import { sandboxState, wireOutbound } from "./sandbox-state.js";
 import { takeSnapshot } from "./snapshot-handle.js";
 import { storedLogs } from "./stored-logs.js";
-import { connections } from "./unbuilt.js";
 import {
   type Keyed,
   type Known,
@@ -679,7 +679,7 @@ export class SandboxHandle implements Sandbox {
   }
 
   get connections(): SandboxConnections {
-    return connections;
+    return sandboxConnections(this.#core, this.id);
   }
 
   get jobs(): Jobs {

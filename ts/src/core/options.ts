@@ -3,6 +3,7 @@
 import type { CallOptions, PageOptions, WaitingOptions } from "../common.js";
 import { BeyondError } from "../errors.js";
 import type { Outbound } from "../network.js";
+import { record } from "./json.js";
 
 type KeyOf<T> = T extends unknown ? keyof T : never;
 
@@ -53,8 +54,23 @@ export function checkOptions(
 
 const outboundKeys: Keys<Outbound> = { mode: true, allow: true };
 
+/** An IPv4 or IPv6 address, or a CIDR. The API judges it further. */
+const ADDRESS = /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:.]*)(\/\d{1,3})?$/i;
+
 export function checkOutbound(outbound: unknown): void {
   checkOptions("outbound", outbound, outboundKeys);
+  const { allow } = record(outbound);
+  if (!Array.isArray(allow)) return;
+  for (const entry of allow) {
+    if (typeof entry !== "string" || !ADDRESS.test(entry)) {
+      throw new BeyondError(
+        "outbound_entry_invalid",
+        `outbound.allow takes IP addresses and CIDRs, not ${
+          JSON.stringify(entry)
+        }. For a host name, give a secret an allowedHosts.`,
+      );
+    }
+  }
 }
 
 /** A program and its arguments, as strings: none of them is parsed. */

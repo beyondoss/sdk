@@ -56,9 +56,10 @@ upload, download, engine        (the protocol)       (one door)
 
 Built: the client, errors, retries, paging, `beyond.api`, sandbox create,
 connect, list, lifecycle, update, URLs, tokens and SSH certificates, fork,
-snapshots, limits, metrics and events, variables and secrets, commands, jobs,
+snapshots, limits, metrics and events, variables and secrets, connections,
+commands, jobs,
 terminals and logs, files, upload and download. Everything else in the public
-shape throws `not_implemented`: connections, builds and templates.
+shape throws `not_implemented`: builds and templates.
 
 **One door** (`core/http.ts`). Every API request passes it. The key goes to the
 `baseUrl` host only, over HTTPS (plain HTTP for this machine only), and a
@@ -76,6 +77,16 @@ checked: it is typed by the spec alone.
 a key it does not know before sending anything. Each list of keys is a record of
 the option type, so it fails to compile when the two differ.
 
+**Network rules.** `outbound.allow` takes addresses and CIDRs. Anything else is
+`outbound_entry_invalid` before a request is sent, with a pointer to a secret's
+`allowedHosts`; the API judges the rest. `beyond.api` sends what it is given.
+
+**Connections** (`core/connections.ts`). One list, `GET /v1/connections`, serves
+the account and, by `sandbox_id`, one sandbox. An empty `sandboxId` is refused,
+since the API would read it as no filter. A sandbox that is unknown or deleted
+lists nothing, while `link` and `unlink` on it are `not_found`. A second
+connection for a host the sandbox already has is `host_conflict`.
+
 **Retries** (2 by default, honoring `Retry-After` up to 60 s):
 
 | Request                                                                     | Sent again                                |
@@ -84,6 +95,7 @@ the option type, so it fails to compile when the two differ.
 | POST create, fork, restart, snapshot (they carry an `Idempotency-Key`)      | the same, with the same bytes             |
 | POST exec-token, preview-token, ssh-cert, limit increase                    | the same                                  |
 | any other POST, and PATCH                                                   | no                                        |
+| POST link a connection to a sandbox (linking twice links once)              | the same                                  |
 | anything the API refused before acting (rate, overloaded, node_unavailable) | yes                                       |
 
 A `PATCH` answered `node_unavailable` is the exception: a new size was already

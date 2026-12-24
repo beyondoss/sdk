@@ -8,6 +8,10 @@
     "header:Retry-After limit=max_live_sandboxes max message name used"
   ],
   "shapes": {
+    "Connection": [
+      "connector created_at display_name id sandbox_ids scopes",
+      "status=active|needs_reauth|revoked"
+    ],
     "Sandbox": [
       "action_timed_out app_id created_at error_message exec_url expires_at",
       "http_ports id idle_ttl_seconds labels.* last_failure.at",
@@ -151,9 +155,32 @@
     "DELETE /v1/channels/{channel_id}": "api",
     "GET /v1/channels/{channel_id}": "api",
     "PATCH /v1/channels/{channel_id}": "api",
-    "GET /v1/connections": "api",
+    "GET /v1/connections": {
+      "name": "ListConnections",
+      "in": [
+        "query:sandbox_id query:after query:limit"
+      ],
+      "out": "data.@Connection has_more next_page",
+      "skip": {
+        "data.app_ids": "the approved Connection does not list projects",
+        "data.external_id": "the provider's own ID, not part of the approved Connection",
+        "data.tenant_id": "the client already chose the workspace",
+        "query:sort_by=created_at": "newest first is the only order in the approved list",
+        "query:sort_by=-created_at": "newest first is the only order in the approved list",
+        "query:sort_by=+created_at": "newest first is the only order in the approved list"
+      }
+    },
     "DELETE /v1/connections/{connection_id}": "api",
-    "GET /v1/connections/{connection_id}": "api",
+    "GET /v1/connections/{connection_id}": {
+      "name": "GetConnection",
+      "in": "path:connection_id",
+      "out": "@Connection",
+      "skip": {
+        "app_ids": "the approved Connection does not list projects",
+        "external_id": "the provider's own ID, not part of the approved Connection",
+        "tenant_id": "the client already chose the workspace"
+      }
+    },
     "DELETE /v1/connections/{connection_id}/apps/{app_id}": "api",
     "POST /v1/connections/{connection_id}/apps/{app_id}": "api",
     "DELETE /v1/connections/{connection_id}/sandboxes/{sandbox_id}": {

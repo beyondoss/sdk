@@ -1,6 +1,7 @@
 import type { ApiClient } from "./api.js";
 import type { Builds, Repos } from "./builds.js";
 import { apiClient } from "./core/api-client.js";
+import { connections } from "./core/connections.js";
 import type { Core } from "./core/core.js";
 import { envEvents } from "./core/env-events.js";
 import { envGroups } from "./core/env-groups.js";
@@ -11,12 +12,7 @@ import { checkOptions, type Keys } from "./core/options.js";
 import { sandboxes } from "./core/sandboxes.js";
 import { snapshots } from "./core/snapshot-handle.js";
 import { storedLogs } from "./core/stored-logs.js";
-import {
-  builds,
-  connections,
-  repos,
-  templates,
-} from "./core/unbuilt-client.js";
+import { builds, repos, templates } from "./core/unbuilt-client.js";
 import type { EnvEvents, EnvGroups } from "./env.js";
 import { BeyondError } from "./errors.js";
 import type { StoredLogs } from "./logs.js";
@@ -105,7 +101,7 @@ export class Beyond {
   readonly repos: Repos = repos;
   readonly envGroups: EnvGroups;
   readonly envEvents: EnvEvents;
-  readonly connections: Connections = connections;
+  readonly connections: Connections;
   readonly logs: StoredLogs;
   readonly limits: Limits;
   readonly api: ApiClient;
@@ -129,6 +125,7 @@ export class Beyond {
       sealed: new Map(),
     };
     this.api = core.api;
+    this.connections = connections(core);
     this.envGroups = envGroups(core);
     this.envEvents = envEvents(core);
     this.sandboxes = sandboxes(core);

@@ -48,18 +48,35 @@ e2e("a private port needs the traffic token or a preview link", async (t) => {
   assert.ok(admitted(await statusOf(link.url)));
 });
 
-e2e("public traffic needs neither", async (t) => {
+e2e("public traffic opens a port, and private closes it again", async (t) => {
   const sandbox = await t.sandbox();
+  // Waits until the sandbox can be reached.
+  await inside(sandbox, "true");
+  const url = sandbox.url();
+  assert.ok(url);
+  assert.ok(!admitted(await statusOf(url)));
+
   const open = await sandbox.update({ publicTraffic: true });
   assert.equal(open.publicTraffic, true);
-  assert.equal(sandbox.trafficAccessToken, null);
-  assert.deepEqual(await sandbox.previewUrl(), {
-    url: sandbox.url(),
-    expiresAt: null,
-  });
+  assert.equal(sandbox.trafficAccessToken?.reveal(), undefined);
+  assert.ok(admitted(await statusOf(url)));
+  assert.deepEqual(await sandbox.previewUrl(), { url, expiresAt: null });
   await assert.rejects(sandbox.previewUrl({ port: 9999 }), {
     name: "BeyondError",
   });
+
+  const closed = await sandbox.update({ publicTraffic: false });
+  assert.equal(closed.publicTraffic, false);
+  assert.ok(!admitted(await statusOf(url)));
+  const traffic = sandbox.trafficAccessToken;
+  assert.ok(traffic);
+  assert.ok(
+    admitted(
+      await statusOf(url, {
+        "beyond-traffic-access-token": traffic.reveal(),
+      }),
+    ),
+  );
 });
 
 e2e("revoking cancels every command token", async (t) => {
