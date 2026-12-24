@@ -120,10 +120,14 @@ export function fromEngine(error: unknown, guest: Guest): unknown {
   const status = error.wire?.status ?? error.status;
   const refused = status === 403 ? guest.refused(error.code) : undefined;
   if (refused !== undefined) return refused;
-  const message = error.detail.replaceAll(
+  const said = error.detail.replaceAll(
     `exec endpoint ${PLACEHOLDER}`,
     `sandbox ${guest.id}`,
   );
+  // Only a write from a stream says this.
+  const message = error.nothingWritten
+    ? `${said.replace(/\.$/, "")}. Nothing was written.`
+    : said;
   const made = converted(error, message, { status, cause: error });
   return Object.assign(made, {
     retryable: error.retryable,

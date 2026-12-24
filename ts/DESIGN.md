@@ -65,14 +65,14 @@ key-shaped setting is still refused.
 
 ## Gaps (nothing invented to cover them)
 
-- **Engine release:** the package in `ts/package.json` is not yet the one this code is written
-  against. Its one-shot exec result has no `background`, so the SDK reads `killed` from the reply.
-  A log entry of a type it does not know ends a follow. Its `stdin.writeAt` over 128 KiB fails with
-  a message that does not say why.
-- **Engine, files:** it cannot write from a stream without holding it (`Files.write` and
-  `FileRoutes.write` take bytes), so `files.write` throws `not_implemented` for a
-  `ReadableStream`. An upload whose connection drops can throw its own `TypeError` instead of a
-  transport error. Its file calls take no `signal`.
+- **Engine release:** `ts/package.json` still pins a version of `@beyond.dev/execd` older than
+  this code needs. It moves to the next release before this package is published.
+- **Engine, files:** its file calls take no `signal`.
+- **Platform, open:** a file write whose connection drops can reach the sandbox as a whole, shorter
+  file: what is in front of the sandbox ends the body instead of breaking it. The file is then
+  replaced although the error says nothing was written, or the call was aborted. `files.write` of a
+  stream must not ship before this is fixed there; the SDK cannot detect it. Text and bytes writes
+  are affected too.
 - **Engine:** `JobEnd` is `{exitCode | null, signal | null}`, not a union, so a job's end does not narrow. Fix it there.
 - **API:** resume does not say whether memory survived. An activity record can be empty, so its times are `null`. Stored logs don't say the plan lacks export. `env-events` can't filter by sandbox. A refused group delete is a plain `conflict` without names. A missing permission is not named. Tags have no concurrency guard.
 - **Builds:** `note`, live output and branch listing wait for main. Deleting a template is not settled.

@@ -5,6 +5,7 @@ import {
   beyond,
   type EnvVar,
   isBeyondError,
+  type LogEntry,
   Sandbox,
   type SandboxState,
 } from "@beyond.dev/sdk";
@@ -96,6 +97,25 @@ export const j2 = sandbox.exec("make", [], { timeoutMs: 60_000 });
 export const k = state.errorMessage;
 // The fix compiles:
 export const k2 = state.status === "failed" ? state.errorMessage : undefined;
+
+// mistake: unhandled-unknown-log-entry
+// expect: TS2322 Type 'LogUnknown' is not assignable to type 'never'
+export function entryKind(e: LogEntry): string {
+  switch (e.type) {
+    case "line":
+    case "started":
+    case "exited":
+    case "gap":
+      return e.type;
+    default: {
+      const unreachable: never = e;
+      return unreachable;
+    }
+  }
+}
+// The fix compiles:
+export const entryKind2 = (e: LogEntry): string =>
+  e.type === "unknown" ? e.kind : e.type;
 
 // mistake: unhandled-new-status
 // expect: TS2322 Type '"unknown"' is not assignable to type 'never'

@@ -245,3 +245,33 @@ e2e("a follow of a sandbox that is paused says so and stops", async (t) => {
   assert.ok(traffic.sent.length - asked < 6);
   assert.equal((await sandbox.refresh()).status, "paused");
 });
+
+e2e(
+  "an entry of a type this version does not know keeps its place",
+  async (t) => {
+    const sandbox = await withApp(t);
+    const known = await all(sandbox.logs());
+    // The sandbox's real answer, with one type it could have gained since.
+    const traffic = recording(async (sent, response) =>
+      isLogs(sent) && response.ok
+        ? new Response(
+          (await response.text()).replaceAll(
+            "\"type\":\"exited\"",
+            "\"type\":\"hibernated\"",
+          ),
+          response,
+        )
+        : response
+    );
+    const through = await t.client({ fetch: traffic.fetch }).sandboxes.connect(
+      sandbox.id,
+    );
+    const got = await all(through.logs());
+    assert.deepEqual(
+      got.map((e) => e.type === "unknown" ? e.kind : e.type),
+      known.map((e) => e.type === "exited" ? "hibernated" : e.type),
+    );
+    const [unread] = got.filter((e) => e.type === "unknown");
+    assert.equal(unread?.raw["job"], "app");
+  },
+);

@@ -9,14 +9,17 @@ export type {
   LogLine,
   LogsOptions,
   LogStarted,
+  LogUnknown,
 } from "@beyond.dev/execd";
 
 /**
- * One read of the live logs, iterated once. Leaving the loop closes it.
+ * One read of the live logs, iterated once. Leaving the loop closes it. An
+ * entry of a type this version does not know, from a newer sandbox, comes in
+ * its place as `{ type: "unknown", kind, raw }`.
  *
  * @example
  * const logs = sandbox.logs({ since: "10m" });
- * for await (const entry of logs) console.log(entry.type, entry.job);
+ * for await (const entry of logs) if (entry.type === "line") console.log(entry.line);
  * await save(logs.cursor);
  */
 export interface Logs extends AsyncIterable<LogEntry> {

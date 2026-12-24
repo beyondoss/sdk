@@ -98,7 +98,7 @@ function open(guest: Guest, signal: AbortSignal | undefined): EngineFiles {
 function transportFor(guest: Guest, signal: AbortSignal | undefined) {
   return signal === undefined
     ? guest.transport
-    : guest.open(undefined, signal);
+    : guest.open(signal);
 }
 
 /**
@@ -127,6 +127,8 @@ function answerLost(error: unknown): boolean {
     !(error instanceof SandboxError) || error instanceof ConnectError
     || doorError(error) !== undefined
   ) return false;
+  // A stream's body that never left whole cannot have changed the file.
+  if (error.nothingWritten) return false;
   const status = error.wire?.status ?? error.status;
   // A gateway's answer says nothing about what the sandbox did.
   if (status !== undefined) return status === 502 || status === 504;
@@ -206,6 +208,38 @@ async function readStream(
   );
 }
 
+/**
+ * The caller's stream, passed on chunk for chunk, noting what it failed with:
+ * that is thrown as it is, whatever it is, and the engine's errors are not.
+ */
+function noting(source: ReadableStream<Uint8Array>) {
+  const reader = source.getReader();
+  const seen: { failed?: { readonly error: unknown } } = {};
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        try {
+          const next = await reader.read();
+          if (cancelled) return;
+          if (next.done) controller.close();
+          else controller.enqueue(next.value);
+        } catch (error) {
+          if (cancelled) return;
+          seen.failed = { error };
+          controller.error(error);
+        }
+      },
+      async cancel(reason) {
+        cancelled = true;
+        await reader.cancel(reason);
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return { seen, stream };
+}
+
 async function write(
   guest: Guest,
   path: string,
@@ -220,32 +254,47 @@ async function write(
   if (ifUnchanged !== undefined && createOnly === true) {
     bad("Give ifUnchanged or createOnly, not both.");
   }
-  if (data instanceof ReadableStream) {
-    throw new BeyondError(
-      "not_implemented",
-      "files.write() does not take a stream yet: it would have to hold all of it. Use sandbox.upload() for a large file.",
-    );
+  const streamed = data instanceof ReadableStream;
+  if (streamed && data.locked) {
+    bad("The stream is locked: it is being read, or was already sent.");
   }
-  if (typeof data !== "string" && !(data instanceof Uint8Array)) {
-    bad("data must be a string or a Uint8Array.");
+  if (!streamed && typeof data !== "string" && !(data instanceof Uint8Array)) {
+    bad("data must be a string, a Uint8Array or a ReadableStream.");
   }
-  const files = open(guest, signal);
+  const tapped = streamed ? noting(data) : undefined;
   const condition = createOnly === true
     ? { createOnly }
     : { ifUnchanged };
   try {
-    return fileStat(await files.write(path, data, condition));
+    const files = open(guest, signal);
+    return fileStat(
+      await files.write(
+        path,
+        tapped?.stream ?? data,
+        condition,
+      ),
+    );
   } catch (error) {
     signal?.throwIfAborted();
+    if (tapped?.seen.failed !== undefined) throw tapped.seen.failed.error;
+    // Without a condition, text and bytes can just be sent again. A stream
+    // cannot, so its caller must know that the file may have changed.
     const guarded = createOnly === true || ifUnchanged !== undefined;
-    if (guarded && answerLost(error)) {
+    if ((guarded || streamed) && answerLost(error)) {
       throw new BeyondError(
         "outcome_unknown",
-        `The answer for a guarded write to ${path} never came: it may or may not have been written. Read the file before writing again.`,
+        `The answer for a ${
+          guarded ? "guarded" : "streamed"
+        } write to ${path} never came: it may or may not have been written. Read the file before writing again.`,
         { cause: error },
       );
     }
     throw fromEngine(error, guest);
+  } finally {
+    // The engine closes what it took. What it never got is closed here.
+    if (tapped && !tapped.stream.locked) {
+      tapped.stream.cancel().catch(() => {});
+    }
   }
 }
 

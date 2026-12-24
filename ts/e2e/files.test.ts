@@ -1,5 +1,6 @@
 import { isBeyondError, type Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmod,
@@ -15,11 +16,13 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import {
   cut,
   cutUpload,
   e2e,
   eventually,
+  field,
   inside,
   lost,
   output,
@@ -48,6 +51,29 @@ const is = (code: Parameters<typeof isBeyondError>[1]) => (error: unknown) => {
   assert.ok(isBeyondError(error, code), `not ${code}: ${String(error)}`);
   return true;
 };
+
+/** `chunks` mebibytes of zeros, then whatever `end` does. */
+function zeros(
+  chunks: number,
+  end: (
+    controller: ReadableStreamDefaultController<Uint8Array>,
+  ) => void | Promise<void>,
+): { readonly stream: ReadableStream<Uint8Array>; cancelled: boolean } {
+  let sent = 0;
+  const made = {
+    cancelled: false,
+    stream: new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (sent++ < chunks) controller.enqueue(new Uint8Array(1024 * 1024));
+        else await end(controller);
+      },
+      cancel() {
+        made.cancelled = true;
+      },
+    }),
+  };
+  return made;
+}
 
 async function collect(stream: ReadableStream<Uint8Array>): Promise<Buffer> {
   return Buffer.from(await new Response(stream).arrayBuffer());
@@ -179,10 +205,138 @@ e2e("a write whose answer is lost says what can be known", async (t) => {
     through.files.write("/tmp/lost", "plain"),
     is("transport"),
   );
+  // A stream is spent, so without a guard too its caller has to know.
+  lose = 1;
+  await assert.rejects(
+    through.files.write("/tmp/lost", new Blob(["streamed"]).stream()),
+    is("outcome_unknown"),
+  );
+  assert.equal(await output(sandbox, "cat /tmp/lost"), "streamed");
   // Sent once, and doing it again ends the same way.
-  assert.equal(traffic.sent.filter((s) => s.method === "PUT").length, 2);
+  assert.equal(traffic.sent.filter((s) => s.method === "PUT").length, 3);
   await through.files.write("/tmp/lost", "plain");
   assert.equal(await output(sandbox, "cat /tmp/lost"), "plain");
+});
+
+const run = promisify(execFile);
+
+e2e("a stream of 300 MB is written without being held", async (t) => {
+  const sandbox = await t.sandbox();
+  const script = join(import.meta.dirname, "kit", "stream-write.ts");
+  const { stdout } = await run(process.execPath, [
+    script,
+    sandbox.id,
+    "/var/tmp/streamed",
+    "300",
+  ]);
+  const told: unknown = JSON.parse(stdout);
+  const grew = field(told, "grew");
+  console.log(`300 MB stream: resident memory grew ${String(grew)} bytes`);
+  assert.equal(field(told, "size"), 300 * 1024 * 1024);
+  assert.equal(
+    await digestInside(sandbox, "/var/tmp/streamed"),
+    field(told, "digest"),
+  );
+  assert.ok(typeof grew === "number" && grew < 64 * 1024 * 1024, String(grew));
+});
+
+/**
+ * Stops a stream in each way it can stop half way, once the sandbox has some of
+ * it, and checks what the call throws. `after` runs after each.
+ */
+async function stopHalfWay(
+  t: TestContext,
+  sandbox: Sandbox,
+  path: string,
+  after: () => Promise<void>,
+): Promise<void> {
+  const { files } = sandbox;
+  const folder = path.slice(0, path.lastIndexOf("/"));
+  // The staged file beside the old one says the sandbox is receiving.
+  const arriving = () =>
+    eventually(async () => {
+      assert.equal(await output(sandbox, `ls -A ${folder} | wc -l`), "2");
+    });
+
+  const mine = new Error("the source broke");
+  const broken = zeros(4, async () => {
+    await arriving();
+    throw mine;
+  });
+  await assert.rejects(files.write(path, broken.stream), (e) => e === mine);
+  await after();
+
+  // Also when it fails with an error of the engine, which the SDK translates
+  // everywhere else.
+  let theirs: unknown;
+  const reading = zeros(4, async () => {
+    await sandbox.engine.files.read(`${folder}/none`).catch((e: unknown) => {
+      theirs = e;
+      throw e;
+    });
+  });
+  await assert.rejects(
+    files.write(path, reading.stream),
+    (e) => e === theirs && !isBeyondError(e),
+  );
+  await after();
+
+  const reason = new Error("stop");
+  const stop = new AbortController();
+  const stalled = zeros(4, async () => {
+    await arriving();
+    stop.abort(reason);
+    await new Promise<void>(() => {});
+  });
+  await assert.rejects(
+    files.write(path, stalled.stream, { signal: stop.signal }),
+    (e) => e === reason,
+  );
+  await eventually(() => assert.ok(stalled.cancelled, "not cancelled"));
+  await after();
+
+  const through = await t.client({ fetch: cutUpload(3 * 1024 * 1024) })
+    .sandboxes.connect(sandbox.id);
+  const whole = zeros(8, (controller) => controller.close());
+  await assert.rejects(through.files.write(path, whole.stream), (e) => {
+    assert.ok(isBeyondError(e, "transport"), String(e));
+    assert.match(e.message, /Nothing was written\.$/);
+    return true;
+  });
+  await after();
+}
+
+e2e("a stream that stops half way says how", async (t) => {
+  const sandbox = await t.sandbox();
+  const path = "/tmp/said/file";
+  await sandbox.files.write(path, "old");
+  await stopHalfWay(t, sandbox, path, async () => {
+    // Whatever the last one left, the next starts from the old file alone.
+    await eventually(async () => {
+      await inside(sandbox, `find /tmp/said -type f ! -name file -delete`);
+      assert.equal(await output(sandbox, "ls -A /tmp/said"), "file");
+    });
+  });
+  // A guard is kept for a stream too.
+  await assert.rejects(
+    sandbox.files.write(path, new Blob(["new"]).stream(), {
+      createOnly: true,
+    }),
+    is("precondition_failed"),
+  );
+});
+
+e2e("a stream that stops half way leaves the old file", async (t) => {
+  const sandbox = await t.sandbox();
+  const path = "/tmp/half/file";
+  await sandbox.files.write(path, "old");
+  await stopHalfWay(t, sandbox, path, async () => {
+    await eventually(async () => {
+      assert.equal(await output(sandbox, "ls -A /tmp/half"), "file");
+    });
+    assert.equal(await output(sandbox, `head -c 16 ${path}`), "old");
+    assert.equal(await output(sandbox, `stat -c %s ${path}`), "3");
+  });
 });
 
 e2e("delete removes what it is told to, and no more", async (t) => {
@@ -214,6 +368,7 @@ e2e("a long list or search says it was cut", async (t) => {
   );
   const all = await files.list("/tmp/cut");
   assert.equal(all.truncated, false);
+  assert.equal(all.skippedUnreadable, 0);
   const names = all.entries.map((e) => e.path);
   for (const name of [".git", ".gitignore", "f1", "hidden"]) {
     assert.ok(names.includes(name), `${name} is not in ${names.join()}`);
@@ -410,6 +565,7 @@ e2e("files throw paused on a paused sandbox, and leave it so", async (t) => {
       () => files.read("/tmp/kept"),
       () => files.readStream("/tmp/kept"),
       () => files.write("/tmp/kept", "new"),
+      () => files.write("/tmp/kept", new Blob(["new"]).stream()),
       () => files.stat("/tmp/kept"),
       () => files.list("/tmp"),
       () => files.search("kept", { path: "/tmp" }),
@@ -459,10 +615,15 @@ e2e("a mistake sends nothing, and an abort throws its reason", async (t) => {
       () => sandbox.upload([""], "/tmp"),
     ]
   ) await assert.rejects(call(), is("bad_input"), String(call));
+  const locked = new ReadableStream<Uint8Array>();
+  locked.getReader();
+  await assert.rejects(files.write("/tmp/a", locked), is("bad_input"));
+  const unsent = zeros(1, () => {});
   await assert.rejects(
-    files.write("/tmp/a", new ReadableStream<Uint8Array>()),
-    is("not_implemented"),
+    files.write("/tmp/a", unsent.stream, { signal }),
+    (e) => e === reason,
   );
+  assert.ok(unsent.cancelled, "an aborted write left the stream open");
   await assert.rejects(files.read("/tmp/a", { signal }), (e) => e === reason);
   await assert.rejects(
     sandbox.download("/tmp", "/nowhere", { signal }),

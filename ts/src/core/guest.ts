@@ -49,20 +49,13 @@ export class Guest {
   }
 
   /**
-   * A transport of its own, whose answers `seen` also gets, and whose requests
-   * `signal` also aborts: the engine's file calls take no signal.
+   * A transport of its own, whose requests `signal` also aborts: the engine's
+   * file calls take no signal.
    */
-  open(
-    seen?: (response: Response) => void,
-    signal?: AbortSignal,
-  ): HttpTransport {
+  open(signal?: AbortSignal): HttpTransport {
     return new HttpTransport({
       url: PLACEHOLDER,
-      fetch: async (input, init) => {
-        const response = await this.#send(input, aborting(init, signal));
-        seen?.(response);
-        return response;
-      },
+      fetch: (input, init) => this.#send(input, aborting(init, signal)),
     });
   }
 

@@ -117,5 +117,5 @@ key and you get what was made, not a second one.
 
 ## Not built yet
 
-These are part of the types and throw `not_implemented` today: `files.write`
-given a stream, connections, templates, builds and repository branches.
+These are part of the types and throw `not_implemented` today: connections,
+templates, builds and repository branches.

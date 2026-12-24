@@ -2,6 +2,7 @@
 export { setting } from "./env.ts";
 export { eventually } from "./eventually.ts";
 export { gone, inside, output, ready } from "./inside.ts";
+export { field } from "./ledger.ts";
 export {
   downAfter,
   holdReply,

@@ -94,6 +94,8 @@ export interface ListFilesOptions extends CallOptions {
  */
 export type FileListing = Truncation & {
   readonly entries: readonly FileEntry[];
+  /** Files and folders that could not be read, so may be missing. */
+  readonly skippedUnreadable: number;
 };
 
 /**
@@ -149,10 +151,11 @@ export type SearchFilesResult = Truncation & {
  * a server failure can lose a write that was answered. Paths show up in logs,
  * so keep secrets out of them.
  *
- * A `write` or `delete` whose answer never came throws `transport` or
- * `timeout`. Without a guard, doing it again ends the same way, so just call it
+ * A `write` of text or bytes, or a `delete`, whose answer never came throws
+ * `transport` or `timeout`. Without a guard, doing it again ends the same way, so just call it
  * again. A guarded `write` throws `outcome_unknown` instead: a second try would
- * be refused by the change the first one made, so `stat` or `read` first.
+ * be refused by the change the first one made, so `stat` or `read` first. So
+ * does a `write` of a stream, which cannot be sent again.
  *
  * @example
  * await sandbox.files.write("/workspace/notes/a.txt", "hello");
@@ -172,9 +175,14 @@ export interface Files {
     options?: ReadFileOptions,
   ): Promise<ReadableStream<Uint8Array>>;
   /**
-   * Replace the file's whole content. A `ReadableStream` throws
-   * `not_implemented` for now: this version would have to hold all of it. Use
-   * `sandbox.upload` for a large file.
+   * Replace the file's whole content.
+   *
+   * A `ReadableStream` is sent as it is read and never held whole. It is sent
+   * once: the call takes it, closes it however the call ends, and does not
+   * retry. When the stream fails, its own error is thrown and the file is as
+   * it was. When the error says "Nothing was written", that is so too. When
+   * the answer is lost instead, `outcome_unknown` is thrown, with or without a
+   * guard.
    */
   write(
     path: string,

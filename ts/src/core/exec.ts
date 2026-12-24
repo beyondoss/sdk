@@ -8,11 +8,10 @@ import {
   TooLargeError,
 } from "@beyond.dev/execd";
 import { BeyondError } from "../errors.js";
-import type { ExecOptions, ExecResult, KilledProcess } from "../exec.js";
+import type { ExecOptions, ExecResult } from "../exec.js";
 import { doorError, fromEngine } from "./engine-errors.js";
 import { failWith } from "./fail.js";
 import type { Guest } from "./guest.js";
-import { record } from "./json.js";
 import { callKeys, checkCommand, checkOptions, type Keys } from "./options.js";
 import { duration } from "./time.js";
 
@@ -88,30 +87,6 @@ function commandError(error: unknown, guest: Guest): unknown {
   );
 }
 
-/** The processes the reply says were left running, and were killed. */
-async function killedIn(reply: Response): Promise<KilledProcess[]> {
-  const raw = await reply.text();
-  // Almost every reply has none, and then nothing is parsed twice.
-  if (!raw.includes("\"background\"")) return [];
-  const answer: unknown = JSON.parse(raw);
-  const listed = record(answer)["background"];
-  if (listed === undefined) return [];
-  if (!Array.isArray(listed)) return malformed();
-  return listed.map((entry: unknown) => {
-    const { argv0, pid } = record(entry);
-    return typeof argv0 === "string" && typeof pid === "number"
-      ? { argv0, pid }
-      : malformed();
-  });
-}
-
-function malformed(): never {
-  throw new BeyondError(
-    "protocol",
-    "The sandbox's answer is not as expected: background is not a list of processes.",
-  );
-}
-
 export async function exec(
   guest: Guest,
   command: string,
@@ -127,20 +102,13 @@ export async function exec(
     && !(stdin instanceof Uint8Array)
   ) bad("stdin must be a string or a Uint8Array.");
   signal?.throwIfAborted();
-  let reply: Response | undefined;
-  const transport = guest.open((response) => {
-    reply = response.clone();
-  });
-  // Whether this sandbox takes `env` is asked once, not once a command.
-  transport.proveV1 = () => guest.transport.proveV1();
   let ran: EngineResult;
   try {
-    ran = await new EngineSandbox(transport).exec(command, [...args], {
+    ran = await new EngineSandbox(guest.transport).exec(command, [...args], {
       ...wireOptions(options),
       ...(stdin === undefined ? {} : { stdin }),
     });
   } catch (error) {
-    reply?.body?.cancel().catch(() => {});
     signal?.throwIfAborted();
     throw commandError(error, guest);
   }
@@ -150,7 +118,8 @@ export async function exec(
     stderr: ran.stderrText,
     stdoutBytes: ran.stdout,
     stderrBytes: ran.stderr,
-    killed: reply === undefined ? [] : await killedIn(reply),
+    // An older sandbox reports none.
+    killed: (ran.background ?? []).map(({ argv0, pid }) => ({ argv0, pid })),
   };
   if (ran.timedOut === true && timeoutMs !== undefined) {
     throw timedOut(command, timeoutMs, result);
