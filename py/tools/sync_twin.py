@@ -134,9 +134,33 @@ def _checked(out: str, where: str) -> str:
     return out
 
 
+#: In a table: the name wraps a type, and the sync code has the type alone.
+UNWRAP = "-"
+
+
+def _unwrap(found: list[Token], at: int) -> list[tuple[int, int, str]]:
+    """The edits that turn ``Name[T]`` into ``T``, or take ``Name`` out of an import."""
+    token = found[at]
+    if found[at + 1].string == "[":
+        depth = 0
+        for later in found[at + 1 :]:
+            depth += {"[": 1, "]": -1}.get(later.string, 0)
+            if depth == 0:
+                return [(token.begin, found[at + 1].end, ""), (later.begin, later.end, "")]
+    if found[at + 1].string == ",":
+        return [(token.begin, found[at + 2].begin, "")]
+    if found[at - 1].string == ",":
+        return [(found[at - 1].begin, token.end, "")]
+    raise SystemExit(f"line {token.line}: `{token.string}` can only be subscripted or imported")
+
+
 def rewrite(source: str, table: dict[str, str], where: str) -> str:
     """``source`` without ``async`` and ``await``, with the table's names replaced."""
-    words = re.compile(r"(?<!\w)(" + "|".join(map(re.escape, table)) + r")(?!\w)")
+    words = re.compile(
+        r"(?<!\w)("
+        + "|".join(re.escape(name) for name, new in table.items() if new != UNWRAP)
+        + r")(?!\w)"
+    )
     found = tokens(source)
     modules = _modules(found, where)
     edits: list[tuple[int, int, str]] = []
@@ -151,6 +175,8 @@ def rewrite(source: str, table: dict[str, str], where: str) -> str:
                 edits.append((token.begin, end, ASYNCIO[found[at + 2].string]))
             elif token.string == "asyncio" and found[at - 1].string == "import" and modules:
                 edits.append((token.begin, end, ", ".join(modules)))
+            elif table.get(token.string) == UNWRAP:
+                edits += _unwrap(found, at)
             elif token.string in table:
                 edits.append((token.begin, end, table[token.string]))
             elif _ASYNC.search(token.string):
@@ -161,7 +187,7 @@ def rewrite(source: str, table: dict[str, str], where: str) -> str:
             if text != token.string:
                 edits.append((token.begin, end, text))
     out = source
-    for begin, end, text in reversed(edits):
+    for begin, end, text in sorted(edits, reverse=True):
         out = out[:begin] + text + out[end:]
     return _checked(out, where)
 

@@ -7,6 +7,7 @@ from typing import Self
 
 from .._connection import Connection, connection_of
 from .._generated import platform as operations
+from .._guards import forget_frames
 from .._made import SdkMade
 from .._pages import Page
 from ..errors import BadInputError, BeyondError
@@ -59,6 +60,10 @@ class Connections(SdkMade):
         except BeyondError as error:
             # Its frames hold the request, and so the secret.
             failed = error.with_traceback(None)
-        del secret
+        except BaseException as error:
+            forget_frames(error)  # an interrupt: likewise
+            raise
+        finally:
+            del secret
         if failed is not None:
             raise failed

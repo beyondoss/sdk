@@ -114,6 +114,19 @@ export function snapshotStays(core: Core, snapshotId: string): Stays {
   };
 }
 
+export function buildStays(core: Core, buildId: string): Stays {
+  return async (refused, signal) => {
+    const found = answers.build(
+      await core.api.GET("/v1/builds/{build_id}", {
+        params: { path: { build_id: buildId } },
+        signal,
+      }),
+    );
+    if (!found.snapshot_id) return true;
+    return await snapshotStays(core, found.snapshot_id)(refused, signal);
+  };
+}
+
 /** No list is filtered by template: its builds name the snapshots, and each sandbox its own. */
 export function templateStays(core: Core, templateId: string): Stays {
   return async (_, signal) => {

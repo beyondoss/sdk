@@ -19,7 +19,7 @@ from typing import (
     TypeVar,
 )
 
-from ._guards import Strings, bad, is_list, is_mapping
+from ._guards import Strings, bad, forget_frames, is_list, is_mapping
 from ._secret import Secret
 from ._words import EnvVarReason
 from .errors import (
@@ -412,9 +412,14 @@ def _try_plan(env_vars: object) -> Plan | BeyondError:
 
 def plan_vars(env_vars: object) -> Plan:
     """Every entry checked. Raises before anything is sealed or sent."""
-    outcome = _try_plan(env_vars)
-    # A traceback that shows locals must not show the values.
-    del env_vars
+    try:
+        outcome = _try_plan(env_vars)
+    except BaseException as error:
+        forget_frames(error)  # an interrupt
+        raise
+    finally:
+        # A traceback that shows locals must not show the values.
+        del env_vars
     if isinstance(outcome, BeyondError):
         raise outcome
     return outcome

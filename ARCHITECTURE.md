@@ -483,9 +483,12 @@ once more when the key was replaced.
 Every wait has one time limit, and every request and pause of it is bounded by
 what is left (`_async/waiting.py`), so neither client holds a read past it.
 Following a build's output is bounded the same way by the async client; the sync
-one cannot cut off a read on its way, so it can end up to one heartbeat (5 s)
-late. Cancelling a `create` or `fork`, or Ctrl-C, deletes what it made within 10
-seconds; what it could not delete is a `BeyondCleanupWarning`.
+one cannot cut off a read on its way, so under a `wait_timeout` it asks the
+builder for a heartbeat every second and can end that much late. Cancelling a
+`create` or `fork`, or Ctrl-C, deletes what it made within 10 seconds, and the
+delete at the end of a `with` block is run the same way, so that a timeout,
+cancel or Ctrl-C does not cut it off; what could not be deleted is a
+`BeyondCleanupWarning`.
 
 A running build's output is read from its builder with `httpx2`, with a
 short-lived exec token sent only to the builder's own address, and then from the
@@ -503,8 +506,13 @@ show in the type's `repr`; `tools/generate/hidden.py` says which, and a field
 that looks as if it might and is not listed there stops the generator. Of the
 sandbox's types only those in its `GUEST` list are generated.
 
-`delete` of a volume, snapshot or template waits for sandboxes that are being
-deleted, as TypeScript's does (`_async/held.py`).
+`delete` of a volume, snapshot, template or build waits for sandboxes that are
+being deleted, as TypeScript's does (`_async/held.py`). Every kind has
+`delete()` on its handle and `delete_by_id(id)` on its class.
+
+A hint or message that names a call writes it as the program would: on the class
+for the default client, on the client otherwise, with the `Async` names in async
+code (`_spell.py`).
 
 An uncaught error prints its hint, code, request ID and, for a failed command or
 build, the exit code and end of output as exception notes (`_error.py`).
@@ -515,7 +523,12 @@ overload that takes `**unknown: Never`, so that pyright names a misspelt
 argument.
 
 A redirect is refused, the API key is added only as a request leaves, and a
-transport error is raised without its frames.
+transport error is raised without its frames, as is an interrupt that lands in a
+request or in sealing. A plain `http://` address goes through no proxy, and a
+proxy or certificate setting that cannot be used is a `BadInputError` naming it
+(`_environment.py`). An answer is read up to 64 MiB decompressed, and one
+compressed twice is refused. A connection that was never made is not reported as
+a change that may have happened.
 
 The async client keeps one set of connections for each event loop, and closes it
 on that loop: on `aclose()`, when the loop shuts down (`asyncio.run` does this as

@@ -6,7 +6,6 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Collection, Mapping
-from enum import Enum
 from typing import Final, Literal, NotRequired, TypeAlias, TypedDict
 
 from msgspec import UNSET, UnsetType
@@ -15,19 +14,6 @@ from ._generated.platform import OutboundPolicy, SandboxRepoInput, SandboxVolume
 from ._guards import Strings, bad, is_list, is_mapping
 from ._time import Duration, duration
 from .errors import OutboundEntryInvalidError
-
-
-class Default(Enum):
-    DEFAULT = "default"
-
-    def __repr__(self) -> str:
-        return "DEFAULT"
-
-
-#: Left out, so the server's default. ``None`` means no limit, which is different.
-DEFAULT: Final = Default.DEFAULT
-
-Lifetime: TypeAlias = Duration | Literal[Default.DEFAULT] | None
 
 
 class VolumeByName(TypedDict):
@@ -127,16 +113,17 @@ def port_list(name: str, value: object) -> list[int]:
 
 
 def whole_seconds(name: str, value: Duration) -> int:
-    seconds = duration(name, value)
+    seconds = duration(name, value, unlimited=False)
     if not math.isfinite(seconds) or not seconds.is_integer():
         bad(f"{name} must be a whole number of seconds, not {seconds}.")
     return int(seconds)
 
 
-def lifetime(name: str, value: Lifetime) -> int | UnsetType | None:
+def lifetime(name: str, value: Duration | None) -> int | UnsetType | None:
+    """``ttl`` and ``idle_ttl`` on the wire: left out, ``null`` for no limit, or whole seconds."""
     if value is None:
-        return None
-    return UNSET if value is DEFAULT else whole_seconds(name, value)
+        return UNSET
+    return None if duration(name, value) == math.inf else whole_seconds(name, value)
 
 
 def _text(what: str, value: object) -> str:

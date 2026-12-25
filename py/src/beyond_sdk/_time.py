@@ -10,7 +10,7 @@ from .errors import ProtocolError
 Duration: TypeAlias = float | timedelta
 
 
-def _seconds(name: str, given: object) -> float:
+def _seconds(name: str, given: object, *, unlimited: bool) -> float:
     if isinstance(given, timedelta):
         seconds = given.total_seconds()
     elif isinstance(given, int | float) and not isinstance(given, bool):
@@ -18,16 +18,17 @@ def _seconds(name: str, given: object) -> float:
     else:
         bad(f"{name} must be a number of seconds or a timedelta, not {type(given).__name__}.")
     if not seconds > 0:
-        bad(f'{name} must be above 0 seconds, or float("inf"), not {seconds}.')
+        none = ", or math.inf for no limit" if unlimited else ""
+        bad(f"{name} must be above 0 seconds{none}, not {seconds}.")
     try:
         return float(seconds)
     except OverflowError:
         bad(f"{name} is too large.")
 
 
-def duration(name: str, value: Duration) -> float:
-    """A time limit in seconds: more than zero, `float("inf")` for none."""
-    return _seconds(name, value)
+def duration(name: str, value: Duration, *, unlimited: bool = True) -> float:
+    """A time in seconds: more than zero. ``math.inf`` is no limit, where ``unlimited``."""
+    return _seconds(name, value, unlimited=unlimited)
 
 
 def _aware(name: str, given: object) -> datetime:

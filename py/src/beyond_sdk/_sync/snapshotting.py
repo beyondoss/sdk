@@ -44,8 +44,8 @@ def take_snapshot(
         template=template,
         tags=None if tags is None else strings("tags", tags),
     )
-    known = Known(sandbox_ids=(sandbox_id,))
-    keyed = Keyed(call="snapshot", idempotency_key=key, given=idempotency_key is not None)
+    known = Known(core.spell, sandbox_ids=(sandbox_id,))
+    keyed = Keyed(call="sandbox.snapshot", idempotency_key=key, given=idempotency_key is not None)
     deadline = Deadline.for_wait(wait_timeout)
 
     def work() -> Snapshot:

@@ -23,6 +23,23 @@ def bad(message: str) -> Never:
     raise BadInputError(message)
 
 
+def sentence(text: str) -> str:
+    """``text`` as a whole sentence, to go before another one."""
+    return text if text.endswith((".", "!", "?")) else f"{text}."
+
+
+def forget_frames(error: BaseException) -> None:
+    """Drops the frames of an error and of those behind it: their locals hold keys and values."""
+    seen: set[int] = set()
+    links: list[BaseException | None] = [error]
+    while links:
+        link = links.pop()
+        if link is not None and id(link) not in seen:
+            seen.add(id(link))
+            link.__traceback__ = None
+            links += (link.__cause__, link.__context__)
+
+
 def refuse_unknown(call: str, unknown: dict[str, object]) -> None:
     """The arguments a catch-all took. It names them and never their values."""
     if unknown:

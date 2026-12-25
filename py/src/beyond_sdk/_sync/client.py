@@ -29,23 +29,33 @@ from .volumes import Volume
 class Beyond:
     """A configured client.
 
-    ``max_retries`` is how often a request that is safe to repeat is sent again: ``None`` for no
-    limit.
+    ``Beyond(...)`` takes every setting by keyword.
 
-    ``node_key`` is the whole public key you expect secrets to be encrypted to, as
-    ``GET /v1/node-key`` returns it: no other is used. It names no workspace, so pass
-    ``tenant_id`` with it. Without it, the key and workspace seen first are remembered in a file
-    under your home, per API address and ``tenant_id``, and another is refused unless
-    ``accept_new_node_key``; where no file can be kept, nothing checks the first answer.
+    Args:
+        api_key: Your key. Left out, ``BEYOND_API_KEY``.
+        base_url: The API's address. Left out, ``BEYOND_BASE_URL``, then Beyond's. Plain
+            ``http://`` is for this machine only, and goes through no proxy.
+        tenant_id: The workspace to act in. Left out, the key's own.
+        node_key: The whole public key you expect secrets to be encrypted to, as
+            ``GET /v1/node-key`` returns it: no other is used. It names no workspace, so pass
+            ``tenant_id`` with it. Left out, ``BEYOND_NODE_KEY``; else the key and workspace seen
+            first are remembered in a file under your home, per API address and ``tenant_id``,
+            and another is refused. Where no file can be kept, nothing checks the first answer.
+        accept_new_node_key: Take a node key that differs from the remembered one.
+        max_retries: How often a request that is safe to repeat is sent again. 2 left out.
+        request_timeout: The limit of one request, ``math.inf`` for none. 60 seconds left out.
+        http_client: A client of your own, used as it is and left open; do not share one with a
+            forked process.
+        on_request: Called before each request.
+        on_response: Called after each answer.
 
-    Settings left out come from ``BEYOND_API_KEY``, ``BEYOND_BASE_URL`` and
-    ``BEYOND_NODE_KEY``. Certificates and
-    proxies come from the operating system and the usual proxy variables. A given
-    ``http_client`` is used as it is and left open; do not share one with a forked process.
+    Raises:
+        UnauthenticatedError: There is no API key.
 
-    The sync client cannot cut off a call while it blocks: its time limits bound each connect,
-    write and read, and the whole between reads of a body, so a server that drips its headers
-    can pass them.
+    Certificates and proxies come from the operating system and the usual variables; a setting
+    there that cannot be used is a ``BadInputError`` at the first call. The sync client cannot cut
+    off a call while it blocks: its time limits bound each connect, write and read, and the whole
+    between reads of a body, so a server that drips its headers can pass them.
     """
 
     #: Every operation, typed from the spec.
@@ -79,7 +89,7 @@ class Beyond:
         tenant_id: str | None = None,
         node_key: str | None = None,
         accept_new_node_key: bool = False,
-        max_retries: int | None = 2,
+        max_retries: int = 2,
         request_timeout: Duration = 60.0,
         http_client: httpx2.Client | None = None,
         on_request: Callable[[RequestInfo], None] | None = None,

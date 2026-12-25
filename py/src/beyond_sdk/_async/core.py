@@ -11,6 +11,7 @@ from .. import _fork
 from .._generated import platform as operations
 from .._seal import WireVar
 from .._settings import Hidden, RequestInfo, ResponseInfo, Settings, settings
+from .._spell import Spell
 from .._time import Duration
 from .._waiting import FOREVER, Deadline
 from ..errors import NotFoundError, UnauthorizedError
@@ -31,9 +32,18 @@ class AsyncCore:
         http_client: httpx2.AsyncClient | None = None,
         on_request: Callable[[RequestInfo], None] | None = None,
         on_response: Callable[[ResponseInfo], None] | None = None,
+        default: bool = False,
     ) -> None:
+        #: How this client's calls are written, for a message.
+        self.spell: Spell = Spell(
+            default, "Async" if type(self).__name__.startswith("Async") else ""
+        )
         self.http: AsyncHttp = AsyncHttp(
-            settings, http_client=http_client, on_request=on_request, on_response=on_response
+            settings,
+            http_client=http_client,
+            on_request=on_request,
+            on_response=on_response,
+            spell=self.spell,
         )
         self.keys: AsyncNodeKeys = AsyncNodeKeys(
             self.http, node_key=node_key, accept_new_node_key=accept_new_node_key
@@ -66,11 +76,12 @@ def new_core(
     tenant_id: str | None = None,
     node_key: str | None = None,
     accept_new_node_key: bool = False,
-    max_retries: int | None = 2,
+    max_retries: int = 2,
     request_timeout: Duration = 60.0,
     http_client: httpx2.AsyncClient | None = None,
     on_request: Callable[[RequestInfo], None] | None = None,
     on_response: Callable[[ResponseInfo], None] | None = None,
+    default: bool = False,
 ) -> AsyncCore:
     """A client's parts, with what was left out taken from the environment."""
     api_key = None if api_key is None else Hidden(api_key)  # for a traceback's locals
@@ -88,4 +99,5 @@ def new_core(
         http_client=http_client,
         on_request=on_request,
         on_response=on_response,
+        default=default,
     )

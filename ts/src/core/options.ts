@@ -52,6 +52,19 @@ export function checkOptions(
   }
 }
 
+/** An empty set of labels is refused likewise. */
+export function checkLabels(given: unknown): void {
+  if (
+    typeof given === "object" && given !== null
+    && Object.keys(given).length === 0
+  ) {
+    throw new BeyondError(
+      "bad_input",
+      "labels is empty. Leave it out to list every sandbox.",
+    );
+  }
+}
+
 /** An empty filter is refused: the API would read it as no filter at all. */
 export function checkFilter(name: string, given: unknown): void {
   if (Array.isArray(given) && given.length === 0) {

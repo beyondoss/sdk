@@ -8,6 +8,7 @@ from typing import TypeVar
 
 import msgspec
 
+from ._spell import Spell
 from .errors import (
     ERRORS,
     BeyondError,
@@ -39,6 +40,10 @@ _BY_STATUS: dict[int, type[BeyondError]] = {
     503: UnavailableError,
     504: RequestTimeoutError,
 }
+
+#: The most of one answer that is read, once decompressed: far above any the API gives, and what
+#: a hostile or broken server or proxy can make the program hold.
+MOST_BYTES = 64 * 1024 * 1024
 
 #: Refusals of a variable that can arrive as ``code: sentence``.
 _PREFIXED = frozenset(
@@ -117,7 +122,9 @@ def _env_code(code: str | None, message: str) -> str | None:
     return named[1] if named is not None and named[1] in _PREFIXED else code
 
 
-def api_error(status: int, data: bytes, request_id: str | None, path: str) -> BeyondError:
+def api_error(
+    status: int, data: bytes, request_id: str | None, path: str, spell: Spell
+) -> BeyondError:
     """The error an answer outside 2xx stands for."""
     try:
         body: object = msgspec.json.decode(data)
@@ -133,6 +140,7 @@ def api_error(status: int, data: bytes, request_id: str | None, path: str) -> Be
             if re.search(pattern, path):
                 error.hint = hint
                 break
+    error.hint = spell(error.hint)
     return error
 
 

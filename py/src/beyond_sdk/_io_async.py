@@ -21,6 +21,9 @@ from typing import Generic, ParamSpec, TypeVar
 import httpx2
 
 from . import _fork
+from ._answer import MOST_BYTES
+from ._environment import DIRECT, UNUSABLE, unusable
+from ._guards import forget_frames
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -96,7 +99,10 @@ class Pool:
         held = self._held.get(loop)
         if held is None:
             self._drop_closed()
-            client = _Client(timeout=None, limits=_fork.LIMITS)
+            try:
+                client = _Client(timeout=None, limits=_fork.LIMITS, mounts=DIRECT)
+            except UNUSABLE as cause:
+                raise unusable(cause) from None
             hook = _until_shutdown(self._held, loop, client)
             # Its first step tells the loop of it, and reaches the ``yield`` without waiting.
             with contextlib.suppress(StopIteration):
@@ -138,8 +144,9 @@ async def next_line(lines: AsyncIterator[str], limit: float) -> str | None:
 
 async def exchange(
     client: httpx2.AsyncClient, request: httpx2.Request, auth: httpx2.Auth, limit: float
-) -> tuple[httpx2.Response, bytes]:
-    """One request and its whole answer, in ``limit`` seconds. A redirect is the answer.
+) -> tuple[httpx2.Response, bytes | None]:
+    """One request and its whole answer, in ``limit`` seconds. A redirect is the answer. No bytes:
+    the answer is larger than ``MOST_BYTES``, or compressed more than once.
 
     Cancelling the task closes the connection.
     """
@@ -150,11 +157,35 @@ async def exchange(
         counted.busy += 1
     try:
         async with asyncio.timeout(None if limit == float("inf") else limit):
-            response = await client.send(request, auth=auth, follow_redirects=False)
-            return response, response.content
+            return await _answered(client, request, auth)
+    except BaseException as error:
+        # The transport's frames hold the headers and the body, the key among them.
+        forget_frames(error)
+        del request
+        raise
     finally:
         if counted is not None:
             counted.busy -= 1
+
+
+async def _answered(
+    client: httpx2.AsyncClient, request: httpx2.Request, auth: httpx2.Auth
+) -> tuple[httpx2.Response, bytes | None]:
+    response = await client.send(request, auth=auth, follow_redirects=False, stream=True)
+    try:
+        # Each layer of compression multiplies what one read can become.
+        if "," in response.headers.get("content-encoding", ""):
+            return response, None
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in response.aiter_bytes():
+            size += len(chunk)
+            if size > MOST_BYTES:
+                return response, None
+            chunks.append(chunk)
+        return response, b"".join(chunks)
+    finally:
+        await response.aclose()
 
 
 class AsyncPending(Coroutine[object, None, C]):
@@ -289,12 +320,22 @@ class Flight(Generic[T]):
         return error if isinstance(error, Exception) else None
 
 
-async def unstoppable(work: Callable[[], Coroutine[object, None, None]]) -> None:
-    """Runs ``work`` to its end, even if the caller is cancelled again. It bounds itself."""
+async def unstoppable(
+    work: Callable[[], Coroutine[object, None, None]],
+) -> BaseException | None:
+    """Runs ``work`` to its end, even if the caller is cancelled. It bounds itself. Returns the
+    cancel it held off, for the caller to raise.
+    """
     task = asyncio.ensure_future(work())
+    held: BaseException | None = None
     while not task.done():
         try:
             await asyncio.wait({task})
-        except asyncio.CancelledError:
-            continue
+        except asyncio.CancelledError as cancel:
+            held = cancel
     task.result()
+    return held
+
+
+#: For the delete at the end of a block: a cancel that lands during it does not cut it off.
+finishing = unstoppable

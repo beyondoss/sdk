@@ -24,6 +24,7 @@ import { defined, record, text } from "./json.js";
 import { readableName } from "./name.js";
 import {
   checkFilter,
+  checkLabels,
   checkOptions,
   checkOutbound,
   type Keys,
@@ -280,6 +281,7 @@ async function connect(
 function list(core: Core, filter: ListSandboxesFilter): Paginated<Sandbox> {
   checkOptions("list()", filter, listKeys);
   checkFilter("status", filter.status);
+  checkLabels(filter.labels);
   const defaults: PageOptions = {
     after: filter.after,
     limit: filter.limit,

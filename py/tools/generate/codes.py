@@ -24,8 +24,8 @@ class Code:
     hint: str
     fields: tuple[Field, ...] = ()
     retryable: bool = False
-    #: Also the builtin ``TimeoutError``.
-    timeout: bool = False
+    #: Also this builtin, so that a plain ``except`` for it catches the error.
+    also: str = ""
     #: When the code's own name would shadow a builtin or say too little.
     named: str = ""
 
@@ -44,7 +44,7 @@ _GENERATIONS = (
 _JOBID = "Use 1 to 64 characters of 0-9, a-z, _ and -."
 
 CODES: tuple[Code, ...] = (
-    Code("bad_input", "Fix the argument the message names."),
+    Code("bad_input", "Fix the argument the message names.", also="ValueError"),
     Code("unauthenticated", "Set BEYOND_API_KEY, or pass api_key, with a key that is still valid."),
     Code("forbidden", "Use a key that has the permission for this action."),
     Code("unauthorized", "Use a key that has the permission for this action."),
@@ -59,7 +59,7 @@ CODES: tuple[Code, ...] = (
         "timeout",
         "Check whether it took effect before repeating a change.",
         retryable=True,
-        timeout=True,
+        also="TimeoutError",
         named="RequestTimeoutError",
     ),
     Code("internal", "Try again. If it keeps happening, send support the request_id."),
@@ -150,7 +150,7 @@ CODES: tuple[Code, ...] = (
     ),
     Code(
         "host_conflict",
-        "Unlink the connection that already covers the host, with connections.unlink().",
+        "Unlink the connection that already covers the host, with beyond.connections.unlink().",
     ),
     Code(
         "host_has_credential",
@@ -198,6 +198,7 @@ CODES: tuple[Code, ...] = (
         "transport",
         "Check the network and base_url, and whether a change took effect before repeating it.",
         retryable=True,
+        also="ConnectionError",
     ),
     Code("protocol", "Check base_url and any proxy in between."),
     Code(
@@ -275,7 +276,7 @@ CODES: tuple[Code, ...] = (
         "wait_timeout",
         "Wait again with a longer limit, or check the state later: the work carries on.",
         fields=(Field("waited", "float", "0.0"),),
-        timeout=True,
+        also="TimeoutError",
         named="WaitTimeoutError",
     ),
     Code(
@@ -415,7 +416,7 @@ CODES: tuple[Code, ...] = (
             Field("stdout", "str", '""'),
             Field("stderr", "str", '""'),
         ),
-        timeout=True,
+        also="TimeoutError",
         named="CommandTimeoutError",
     ),
     Code(

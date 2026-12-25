@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import binascii
 import codecs
+import math
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -51,7 +52,8 @@ async def _door(core: AsyncCore, sandbox_id: str, deadline: Deadline) -> _Door:
     exec_url = minted.exec_url
     headers: dict[str, str] = {
         "authorization": Hidden(f"Bearer {minted.token}"),
-        "keepalive-ping-interval": "5",
+        # The deadline is looked at as each line comes, and a silent build sends one this often.
+        "keepalive-ping-interval": "5" if deadline.left == math.inf else "1",
     }
     if found.traffic_access_token is not None:
         headers["beyond-traffic-access-token"] = Hidden(found.traffic_access_token)
@@ -98,13 +100,14 @@ async def builder_output(
                 door.url,
                 params=params,
                 headers=door.headers,
+                auth=httpx2.Auth(),  # not one that a given ``http_client`` carries
                 timeout=httpx2.Timeout(max(0.001, min(_SILENCE, deadline.left))),
                 follow_redirects=False,
             ) as response:
                 status = response.status_code
                 if status != 200:
                     await response.aread()
-                    error = api_error(status, response.content, None, "/" + _PATH)
+                    error = api_error(status, response.content, None, "/" + _PATH, core.spell)
                     if status == 401 and not refused:
                         refused = True
                     else:

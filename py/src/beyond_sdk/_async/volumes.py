@@ -123,7 +123,17 @@ class AsyncVolume(AsyncBound, SdkMade):
 
     @classmethod
     async def delete_by_id(cls, id: str) -> None:
-        """As ``volume.delete()``, without reading it first: safe to repeat."""
+        """Deletes a volume without reading it first, as ``volume.delete()`` does.
+
+        Safe to repeat: one already gone is fine. Sandboxes that are being deleted and still hold it are
+        waited for, for at most 60 seconds.
+
+        Args:
+            id: The volume's ID.
+
+        Raises:
+            VolumeInUseError: A sandbox that stays has it.
+        """
         await _delete(cls._client(), id)
 
     @classmethod

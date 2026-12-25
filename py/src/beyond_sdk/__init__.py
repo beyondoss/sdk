@@ -15,10 +15,6 @@ from ._account import (
     LogCounts,
     LogOp,
     LogSeries,
-    LogSubject,
-    OfApp,
-    OfSandbox,
-    OfService,
     StoredLogPage,
     StoredLogRow,
 )
@@ -57,9 +53,6 @@ from ._env_rules import (
 from ._guards import Strings
 from ._io_async import AsyncPending
 from ._options import (
-    DEFAULT,
-    Default,
-    Lifetime,
     Outbound,
     OutboundAll,
     OutboundList,
@@ -150,7 +143,6 @@ from ._words import (
 from .errors import *  # noqa: F403
 
 __all__ = [
-    "DEFAULT",
     "Activity",
     "ActivityState",
     "Api",
@@ -193,7 +185,6 @@ __all__ = [
     "CheckErrorCode",
     "Connection",
     "Connections",
-    "Default",
     "DefaultBuild",
     "Duration",
     "EnvAction",
@@ -215,7 +206,6 @@ __all__ = [
     "LastFailure",
     "LatestBuild",
     "LifecycleOperation",
-    "Lifetime",
     "Limit",
     "LimitName",
     "Limits",
@@ -228,14 +218,10 @@ __all__ = [
     "LogOp",
     "LogSeries",
     "LogStream",
-    "LogSubject",
     "Metric",
     "MetricName",
     "MetricUnit",
     "Metrics",
-    "OfApp",
-    "OfSandbox",
-    "OfService",
     "Order",
     "Outbound",
     "OutboundAll",

@@ -5,6 +5,7 @@ use from the environment.
 
 from __future__ import annotations
 
+from types import new_class
 from typing import ClassVar, TypeVar
 
 from .. import _fork
@@ -15,13 +16,20 @@ _made: list[Core] = []
 
 
 def default_core() -> Core:
-    with _lock:
+    with _lock.held:
         if not _made:
-            _made.append(new_core())
+            _made.append(new_core(default=True))
         return _made[0]
 
 
-class Bound:
+class _Bindable(type):
+    """So that ``isinstance(sandbox, beyond.sandboxes)`` asks what the unbound class would."""
+
+    def __instancecheck__(cls, instance: object) -> bool:
+        return type.__instancecheck__(cls.__dict__.get("_unbound", cls), instance)
+
+
+class Bound(metaclass=_Bindable):
     """A class whose class methods reach the API through one client."""
 
     #: The client of ``beyond.sandboxes`` and the like. None: the default one.
@@ -37,6 +45,8 @@ B = TypeVar("B", bound=Bound)
 
 def bound(kind: type[B], core: Core) -> type[B]:
     """``kind`` whose class methods use ``core``."""
-    made = type(kind.__name__, (kind,), {"_bound": core})
+    # ``new_class``, not ``type``: the base has a metaclass of its own.
+    given = {"_bound": core, "_unbound": kind}
+    made = new_class(kind.__name__, (kind,), exec_body=lambda body: body.update(given))
     assert issubclass(made, kind)  # noqa: S101
     return made

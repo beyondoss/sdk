@@ -122,6 +122,12 @@ export function storedLogs(core: Core): StoredLogs {
       const named = subjectOf("logs.count()", subject);
       checkOptions("logs.count()", options, countKeys);
       checkRange(options);
+      if (options.calculations?.length === 0) {
+        throw new BeyondError(
+          "bad_input",
+          "calculations is empty. Ask for at least one.",
+        );
+      }
       // Untyped code can still pass it.
       if (Reflect.get(options, "cursor") !== undefined) {
         throw new BeyondError(

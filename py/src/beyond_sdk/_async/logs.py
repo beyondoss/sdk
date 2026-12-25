@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal, Self
+from typing import Literal, Self, overload
 
 from .._account import (
     LogCalculation,
     LogCounts,
     LogSeries,
-    LogSubject,
     StoredLogPage,
     StoredLogRow,
     log_row,
@@ -17,7 +16,7 @@ from .._account import (
 from .._generated import platform as operations
 from .._guards import Strings
 from .._made import SdkMade
-from .._options import check_filter, check_list, check_mapping, whole_seconds
+from .._options import check_filter, check_list, whole_seconds
 from .._stored import Order, strings
 from .._time import Duration, moment, rfc3339
 from ..errors import BadInputError, ProtocolError
@@ -26,23 +25,14 @@ from .http import AsyncHttp
 from .pager import AsyncPager
 
 
-def _subject(subject: LogSubject) -> tuple[str | None, str | None, str | None]:
-    """``(sandbox_id, app_id, service_id)``: exactly one of them."""
-    check_mapping("subject", subject)
-    given: dict[str, object] = dict(subject)
-    if len(given) == 1:
-        ((name, value),) = given.items()
-        if isinstance(value, str) and value:
-            match name:
-                case "sandbox_id":
-                    return value, None, None
-                case "app_id":
-                    return None, value, None
-                case "service_id":
-                    return None, None, value
-                case _:
-                    pass
-    raise BadInputError("Name exactly one of sandbox_id, app_id and service_id.")
+def _subject(
+    sandbox_id: str | None, app_id: str | None, service_id: str | None
+) -> tuple[str | None, str | None, str | None]:
+    """Exactly one of them, and not empty: the API would read an empty one as none."""
+    given = [value for value in (sandbox_id, app_id, service_id) if value is not None]
+    if len(given) != 1 or not given[0]:
+        raise BadInputError("Name exactly one of sandbox_id, app_id and service_id.")
+    return sandbox_id, app_id, service_id
 
 
 def is_calculation(value: object) -> bool:
@@ -125,10 +115,48 @@ class AsyncStoredLogs(SdkMade):
         made._http = core.http
         return made
 
+    @overload
     def search(
         self,
-        subject: LogSubject,
         *,
+        sandbox_id: str,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        query: str | None = None,
+        sources: Strings | None = None,
+        execution_id: str | None = None,
+        order: Order = "newest",
+    ) -> AsyncStoredLogPager: ...
+    @overload
+    def search(
+        self,
+        *,
+        app_id: str,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        query: str | None = None,
+        sources: Strings | None = None,
+        execution_id: str | None = None,
+        order: Order = "newest",
+    ) -> AsyncStoredLogPager: ...
+    @overload
+    def search(
+        self,
+        *,
+        service_id: str,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        query: str | None = None,
+        sources: Strings | None = None,
+        execution_id: str | None = None,
+        order: Order = "newest",
+    ) -> AsyncStoredLogPager: ...
+    def search(
+        self,
+        *,
+        sandbox_id: str | None = None,
+        app_id: str | None = None,
+        service_id: str | None = None,
         start: datetime | None = None,
         end: datetime | None = None,
         query: str | None = None,
@@ -136,14 +164,31 @@ class AsyncStoredLogs(SdkMade):
         execution_id: str | None = None,
         order: Order = "newest",
     ) -> AsyncStoredLogPager:
-        """The lines, newest first. ``end`` is not included."""
+        """The stored lines of one sandbox, app or service, a page at a time.
+
+        Name exactly one of ``sandbox_id``, ``app_id`` and ``service_id``.
+
+        Args:
+            sandbox_id: The sandbox whose lines these are.
+            app_id: The app.
+            service_id: The service.
+            start: The earliest moment. Left out, as far back as they are kept.
+            end: The moment to stop before. Left out, now.
+            query: What a line must match. Left out, every line.
+            sources: Which streams to read. Left out, all; an empty list is refused.
+            execution_id: Only the lines of one run. Left out, all.
+            order: ``"newest"`` (the default) or ``"oldest"`` first.
+
+        Returns:
+            A pager whose pages say how far back the logs are kept.
+        """
         if order not in ("newest", "oldest"):
             raise BadInputError("order is newest or oldest.")
         if sources is not None:
             check_filter("sources", sources)
         load = AsyncStoredLoad(
             self._http,
-            _subject(subject),
+            _subject(sandbox_id, app_id, service_id),
             None if start is None else rfc3339("start", start),
             None if end is None else rfc3339("end", end),
             query,
@@ -153,10 +198,48 @@ class AsyncStoredLogs(SdkMade):
         )
         return AsyncStoredLogPager.__from_stored__(load)
 
+    @overload
     async def count(
         self,
-        subject: LogSubject,
         *,
+        sandbox_id: str,
+        start: datetime,
+        end: datetime,
+        calculations: list[LogCalculation] | tuple[LogCalculation, ...],
+        query: str | None = None,
+        breakdowns: Strings | None = None,
+        granularity: Duration | None = None,
+    ) -> LogCounts: ...
+    @overload
+    async def count(
+        self,
+        *,
+        app_id: str,
+        start: datetime,
+        end: datetime,
+        calculations: list[LogCalculation] | tuple[LogCalculation, ...],
+        query: str | None = None,
+        breakdowns: Strings | None = None,
+        granularity: Duration | None = None,
+    ) -> LogCounts: ...
+    @overload
+    async def count(
+        self,
+        *,
+        service_id: str,
+        start: datetime,
+        end: datetime,
+        calculations: list[LogCalculation] | tuple[LogCalculation, ...],
+        query: str | None = None,
+        breakdowns: Strings | None = None,
+        granularity: Duration | None = None,
+    ) -> LogCounts: ...
+    async def count(
+        self,
+        *,
+        sandbox_id: str | None = None,
+        app_id: str | None = None,
+        service_id: str | None = None,
         start: datetime,
         end: datetime,
         calculations: list[LogCalculation] | tuple[LogCalculation, ...],
@@ -164,9 +247,28 @@ class AsyncStoredLogs(SdkMade):
         breakdowns: Strings | None = None,
         granularity: Duration | None = None,
     ) -> LogCounts:
-        """Counts over the stored logs, by time bucket."""
-        sandbox_id, app_id, service_id = _subject(subject)
+        """Counts over the stored lines of one sandbox, app or service, by time bucket.
+
+        Name exactly one of ``sandbox_id``, ``app_id`` and ``service_id``.
+
+        Args:
+            sandbox_id: The sandbox whose lines these are.
+            app_id: The app.
+            service_id: The service.
+            start: The earliest moment.
+            end: The moment to stop before.
+            calculations: What to work out, one at least.
+            query: What a line must match. Left out, every line.
+            breakdowns: Fields to count apart. Left out, one series for each calculation.
+            granularity: The length of a bucket. Left out, the API chooses.
+
+        Returns:
+            The buckets' start times and a series for each calculation and group.
+        """
+        sandbox_id, app_id, service_id = _subject(sandbox_id, app_id, service_id)
         check_list("calculations", calculations)
+        if not calculations:
+            raise BadInputError("calculations is empty. Ask for at least one.")
         if not all(is_calculation(each) for each in calculations):
             raise BadInputError("calculations takes LogCalculation values.")
         seconds = None if granularity is None else whole_seconds("granularity", granularity)

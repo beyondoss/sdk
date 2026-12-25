@@ -113,6 +113,16 @@ def snapshot_stays(core: AsyncCore, snapshot_id: str) -> AsyncStays:
     return stays
 
 
+def build_stays(core: AsyncCore, build_id: str) -> AsyncStays:
+    async def stays(refused: _InUse, deadline: Deadline) -> bool:
+        found = await core.http.send(operations.builds_get(build_id), deadline=deadline)
+        if found.snapshot_id is None:
+            return True
+        return await snapshot_stays(core, found.snapshot_id)(refused, deadline)
+
+    return stays
+
+
 def template_stays(core: AsyncCore, template_id: str) -> AsyncStays:
     """No list is filtered by template: its builds name the snapshots, and each sandbox its own."""
 

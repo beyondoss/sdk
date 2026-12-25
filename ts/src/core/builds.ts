@@ -17,6 +17,7 @@ import type * as api from "../generated/names.js";
 import { Given, SEAM } from "./build-output.js";
 import type { Core } from "./core.js";
 import { failWith, hinted } from "./fail.js";
+import { buildStays, deleteWhenFree } from "./held.js";
 import { defined, oneOf, type Words } from "./json.js";
 import {
   callKeys,
@@ -453,10 +454,15 @@ class BuildHandle implements Build {
   async delete(options: CallOptions = {}): Promise<void> {
     checkOptions("delete()", options, callKeys);
     try {
-      await this.#core.api.DELETE("/v1/builds/{build_id}", {
-        params: { path: this.#path() },
-        signal: options.signal,
-      });
+      await deleteWhenFree(
+        (signal) =>
+          this.#core.api.DELETE("/v1/builds/{build_id}", {
+            params: { path: this.#path() },
+            signal,
+          }),
+        buildStays(this.#core, this.id),
+        options.signal,
+      );
     } catch (error) {
       if (!isBeyondError(error, "snapshot_tagged")) throw error;
       await this.read(options.signal);

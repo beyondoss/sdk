@@ -14,13 +14,23 @@ from .._answer import api_error, read
 from .._auth import KeyAuth
 from .._error import BeyondError
 from .._generated.platform import Operation
+from .._guards import forget_frames
 from .._io_async import Pool, exchange, sleep
-from .._retry import HOLD, Attempts, retry_after
+from .._retry import HOLD, Attempts, never_sent, retry_after
 from .._settings import RequestInfo, ResponseInfo, Settings, call_headers
+from .._spell import Spell
 from .._waiting import FOREVER, Deadline
 from ..errors import ProtocolError, RequestTimeoutError, TransportError
 
 A = TypeVar("A")
+
+#: Raised before anything of the request is sent: refused, TLS, the proxy.
+_NEVER_CONNECTED = (
+    httpx2.ConnectError,
+    httpx2.ConnectTimeout,
+    httpx2.ProxyError,
+    httpx2.PoolTimeout,
+)
 
 
 class AsyncHttp:
@@ -31,7 +41,9 @@ class AsyncHttp:
         http_client: httpx2.AsyncClient | None,
         on_request: Callable[[RequestInfo], None] | None,
         on_response: Callable[[ResponseInfo], None] | None,
+        spell: Spell,
     ) -> None:
+        self.spell = spell
         self._settings = settings
         self._auth = KeyAuth(settings.api_key)
         self._pool = Pool(http_client)
@@ -75,6 +87,18 @@ class AsyncHttp:
         ``single`` makes one attempt, whatever ``max_retries`` says. Nothing is sent, waited for
         or retried past ``deadline``.
         """
+        try:
+            return await self._send(operation, once=once, single=single, deadline=deadline)
+        except BaseException as error:
+            if not isinstance(error, Exception):
+                # An interrupt: the frames below hold the body, and so what it carries.
+                forget_frames(error)
+                del operation
+            raise
+
+    async def _send(
+        self, operation: Operation[A, Any], *, once: bool, single: bool, deadline: Deadline
+    ) -> A:
         headers = call_headers(operation.headers)
         if self._settings.tenant_id is not None:  # a call may name its own workspace
             headers.setdefault("x-tenant-id", self._settings.tenant_id)
@@ -125,23 +149,29 @@ class AsyncHttp:
             response, data = await exchange(client, request, self._auth, limit)
         except (TimeoutError, httpx2.TimeoutException) as cause:
             error: BeyondError = RequestTimeoutError(f"No answer to {what}.")
-            error.__cause__ = _without_locals(cause)
-            return error, None
+            return _failed(error, cause), None
         except (httpx2.HTTPError, OSError) as cause:
-            error = TransportError(f"The connection failed during {what}.")
-            error.__cause__ = _without_locals(cause)
-            return error, None
+            host = urlsplit(url).netloc
+            error = TransportError(
+                f"No connection to {host} could be made for {what}."
+                if isinstance(cause, _NEVER_CONNECTED)
+                else f"The connection to {host} failed during {what}."
+            )
+            return _failed(error, cause), None
         status = response.status_code
         request_id = response.headers.get("x-request-id")
         self._set_clock(response.headers.get("date"))
         if self._on_response is not None:
             self._on_response(ResponseInfo(method, url, status, request_id))
+        if data is None:
+            message = f"The answer to {what} is over 64 MiB, or compressed twice, and was refused."
+            return ProtocolError(message, status=status, request_id=request_id), None
         if 300 <= status < 400:
             # Following it could hand the API key to another host.
             message = f"{what} was answered with a redirect, which is refused."
             return ProtocolError(message, status=status, request_id=request_id), None
         if not 200 <= status < 300:
-            error = api_error(status, data, request_id, path)
+            error = api_error(status, data, request_id, path, self.spell)
             return error, retry_after(response.headers.get("retry-after"), time.time())
         value = read(operation.answer, data, what=what, status=status, request_id=request_id)
         data = b""  # it may hold a secret: not in a traceback's locals
@@ -161,12 +191,10 @@ class AsyncHttp:
             self._ahead = said.timestamp() - time.time()
 
 
-def _without_locals(cause: BaseException) -> BaseException:
-    """The transport's error without its frames, whose locals hold the headers sent."""
-    seen: set[int] = set()
-    link: BaseException | None = cause
-    while link is not None and id(link) not in seen:
-        seen.add(id(link))
-        link.__traceback__ = None
-        link = link.__cause__ or link.__context__
-    return cause
+def _failed(error: BeyondError, cause: BaseException) -> BeyondError:
+    """``error`` for the transport's ``cause``, whose frames hold the headers sent."""
+    forget_frames(cause)
+    error.__cause__ = cause
+    if isinstance(cause, _NEVER_CONNECTED):
+        never_sent(error)
+    return error

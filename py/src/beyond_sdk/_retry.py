@@ -31,6 +31,16 @@ _UNKEYED = re.compile(
 )
 
 _reached: WeakSet[BeyondError] = WeakSet()
+#: No connection was made for these, so nothing was sent.
+_unsent: WeakSet[BeyondError] = WeakSet()
+
+
+def never_sent(error: BeyondError) -> None:
+    _unsent.add(error)
+
+
+def was_never_sent(error: BeyondError) -> bool:
+    return error in _unsent
 
 
 def may_have_reached(error: BaseException) -> bool:
@@ -71,7 +81,7 @@ def retry_after(value: str | None, now: float) -> float | None:
 class Attempts:
     """The retry rule over the attempts of one request."""
 
-    def __init__(self, *, method: str, path: str, keyed: bool, once: bool, retries: float) -> None:
+    def __init__(self, *, method: str, path: str, keyed: bool, once: bool, retries: int) -> None:
         self._method = method
         #: A write guarded by a generation would be refused although the first try worked,
         #: so a lost answer is reported, not retried.
@@ -90,7 +100,7 @@ class Attempts:
         """``error`` is the last word: remembers whether the write may have been carried out."""
         status = error.status
         # A 4xx says nothing was done, unless an earlier attempt got no answer.
-        answered_no = (
+        answered_no = was_never_sent(error) or (
             status is not None
             and status >= 400
             and (status < 500 or status == 501 or _refused_before(self._method, error))
@@ -113,7 +123,7 @@ class Attempts:
         if not retry:
             self.give_up(error)
             return None
-        self.unanswered = self.unanswered or not refused
+        self.unanswered = self.unanswered or not (refused or was_never_sent(error))
         self._made += 1
         if after is not None:
             return after

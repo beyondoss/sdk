@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import os
 import re
 from dataclasses import dataclass
@@ -81,21 +80,16 @@ def _base(url: str) -> str:
     return url.rstrip("/")
 
 
-def _retries(count: object) -> float:
-    """``None`` is no limit, which the retry loop counts as infinity."""
-    if count is None:
-        return math.inf
+def _retries(count: object) -> int:
     if not isinstance(count, int) or isinstance(count, bool) or count < 0:
-        raise BadInputError(
-            f"max_retries must be a whole number from 0, or None for no limit, not {count!r}."
-        )
+        raise BadInputError(f"max_retries must be a whole number from 0, not {count!r}.")
     return count
 
 
 def _seconds(name: str, value: Duration) -> float:
     seconds = value.total_seconds() if isinstance(value, timedelta) else value
     if not seconds > 0:  # NaN too
-        raise BadInputError(f"{name} must be seconds above 0, or inf, not {seconds}.")
+        raise BadInputError(f"{name} must be above 0 seconds, or math.inf, not {seconds}.")
     return seconds
 
 
@@ -105,7 +99,7 @@ class Settings:
     #: Without a trailing slash.
     base_url: str
     tenant_id: str | None
-    max_retries: float
+    max_retries: int
     request_timeout: float
 
 
@@ -114,7 +108,7 @@ def settings(
     api_key: str | None,
     base_url: str | None,
     tenant_id: str | None,
-    max_retries: int | None,
+    max_retries: int,
     request_timeout: Duration,
 ) -> Settings:
     """What was given, then the environment's ``BEYOND_API_KEY`` and ``BEYOND_BASE_URL``."""

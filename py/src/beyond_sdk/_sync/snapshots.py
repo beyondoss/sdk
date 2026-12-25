@@ -32,6 +32,18 @@ from .pager import Pager, paged
 from .waiting import settle, with_deadline
 
 
+def _delete(core: Core, id: str) -> None:
+    def send(deadline: Deadline) -> None:
+        core.http.send(operations.snapshots_delete(id), deadline=deadline)
+
+    try:
+        delete_when_free(send, snapshot_stays(core, id))
+    except SnapshotTaggedError as error:
+        found = core.http.send(operations.snapshots_get(id))
+        error.tags = tuple(tag.name for tag in found.tags or ())
+        raise
+
+
 class Snapshot(Bound, SdkMade):
     """A saved copy of a sandbox, billed until you delete it.
 
@@ -184,16 +196,23 @@ class Snapshot(Bound, SdkMade):
         (``snapshot_tagged``). Sandboxes that are being deleted are waited for, for at most 60
         seconds, so deleting them and then it works.
         """
+        _delete(self._core, self.id)
 
-        def send(deadline: Deadline) -> None:
-            self._core.http.send(operations.snapshots_delete(self.id), deadline=deadline)
+    @classmethod
+    def delete_by_id(cls, id: str) -> None:
+        """Deletes a snapshot without reading it first, as ``snapshot.delete()`` does.
 
-        try:
-            delete_when_free(send, snapshot_stays(self._core, self.id))
-        except SnapshotTaggedError as error:
-            self._read(FOREVER)
-            error.tags = self.tags
-            raise
+        Safe to repeat: one already gone is fine. Sandboxes that are being deleted and still hold it are
+        waited for, for at most 60 seconds.
+
+        Args:
+            id: The snapshot's ID.
+
+        Raises:
+            SnapshotInUseError: A sandbox made from it stays.
+            SnapshotTaggedError: It is tagged; ``tags`` says with what.
+        """
+        _delete(cls._client(), id)
 
     @classmethod
     def get(cls, id: str, *, wait_timeout: Duration | None = None) -> Snapshot:
@@ -207,7 +226,8 @@ class Snapshot(Bound, SdkMade):
             found._settled(deadline)
             return found
 
-        return with_deadline(f"snapshot {id}", Known(snapshot_id=id), deadline, work)
+        known = Known(core.spell, snapshot_id=id)
+        return with_deadline(f"snapshot {id}", known, deadline, work)
 
     @overload
     @classmethod

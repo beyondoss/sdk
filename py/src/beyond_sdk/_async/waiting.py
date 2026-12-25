@@ -20,7 +20,7 @@ from .._cleanup import (
     warn_unknown,
 )
 from .._io_async import Flight, sleep, together, unstoppable
-from .._retry import may_have_reached
+from .._retry import may_have_reached, was_never_sent
 from .._waiting import (
     OUTAGE,
     Deadline,
@@ -115,7 +115,8 @@ async def send_keyed(
     try:
         answer = await send()
     except BeyondError as error:
-        if may_have_reached(error) or (deadline.passed and unanswered(error)):
+        out_of_time = deadline.passed and unanswered(error) and not was_never_sent(error)
+        if may_have_reached(error) or out_of_time:
             known.lost = keyed
         raise
     known.answered = keyed
@@ -142,6 +143,7 @@ class Cancel(Generic[A]):
         self._core = core
         self._keyed = keyed
         self._made_by = made_by
+        self._spell = core.spell
         self._made: Sequence[Made] = ()
         self._started = time.time()
         self._flight: Flight[A] = Flight()
@@ -189,7 +191,7 @@ class Cancel(Generic[A]):
                     delay = min(delay * 2, 2.0)
         finally:
             if not found:
-                warn_unknown(self._keyed)
+                warn_unknown(self._spell, self._keyed)
 
     async def _remove(self, one: Made, deadline: Deadline) -> bool:
         """Deletes one, if this call made it. False: it is not known whether it did."""
@@ -220,9 +222,9 @@ class Cancel(Generic[A]):
         finally:
             left = [one.id for one in self._made if one.id not in done and one.id not in either]
             if left:
-                warn_left(self._keyed.call, left)
+                warn_left(self._spell, self._keyed.call, left)
             if either:
-                warn_either(self._keyed.call, either)
+                warn_either(self._spell, self._keyed.call, either)
 
 
 async def with_deadline(

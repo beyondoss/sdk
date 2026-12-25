@@ -37,7 +37,7 @@ def errors() -> str:
 
 
 def _error(c: Code) -> str:
-    bases = "BeyondError, TimeoutError" if c.timeout else "BeyondError"
+    bases = f"BeyondError, {c.also}" if c.also else "BeyondError"
     lines = [f"class {c.class_name}({bases}):", f'    """``{c.code}``."""', ""]
     lines.append(f'    code = "{c.code}"')
     lines.append(f"    default_hint = {c.hint!r}")

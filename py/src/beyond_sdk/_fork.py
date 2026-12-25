@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import os
 import threading
-from types import TracebackType
 from typing import Protocol
 from weakref import WeakSet
 
@@ -40,33 +39,16 @@ def _forget_all() -> None:
 
 
 class Lock:
-    """A thread lock that a forked child finds free. Every lock the SDK makes is one, or forgets
-    its holder the same way.
+    """Holds a thread lock that a forked child finds free. Take it with ``with lock.held:``, the
+    ``threading.Lock`` itself: an interrupt can then not land between taking it and the ``with``.
     """
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self.held: threading.Lock = threading.Lock()
         register(self)
 
     def forget(self) -> None:
-        self._lock = threading.Lock()
-
-    def acquire(self, timeout: float = -1) -> bool:
-        return self._lock.acquire(timeout=timeout)
-
-    def release(self) -> None:
-        self._lock.release()
-
-    def __enter__(self) -> None:
-        self._lock.acquire()
-
-    def __exit__(
-        self,
-        kind: type[BaseException] | None,
-        error: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self._lock.release()
+        self.held = threading.Lock()
 
 
 if hasattr(os, "register_at_fork"):

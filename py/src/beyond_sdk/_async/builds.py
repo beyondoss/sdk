@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 import warnings
 from collections.abc import AsyncIterator, Callable
@@ -11,6 +12,7 @@ from typing import Literal, Self, overload
 
 from .._build_output import SEAM, Given
 from .._generated import platform as operations
+from .._guards import sentence
 from .._io_async import sleep
 from .._made import SdkMade
 from .._pages import Page
@@ -37,11 +39,24 @@ from ..errors import (
 from .builder_output import builder_output
 from .core import AsyncCore
 from .default import AsyncBound
+from .held import build_stays, delete_when_free
 from .pager import AsyncPager, paged
 from .waiting import outlast, send_keyed, settle, with_deadline
 
 #: How much of the output a ``build_failed`` error carries.
 _TAIL = 4096
+
+
+async def _delete(core: AsyncCore, id: str) -> None:
+    async def send(deadline: Deadline) -> None:
+        await core.http.send(operations.builds_delete(id), deadline=deadline)
+
+    try:
+        await delete_when_free(send, build_stays(core, id))
+    except SnapshotTaggedError as error:
+        found = await core.http.send(operations.builds_get(id))
+        error.tags = tuple(tag.name for tag in found.tags)
+        raise
 
 
 class AsyncBuild(AsyncBound, SdkMade):
@@ -166,7 +181,7 @@ class AsyncBuild(AsyncBound, SdkMade):
         commands have at most 30 minutes, but saving the disk can take longer: ``wait_timeout``
         (default 10 minutes) is your limit, and running out of it leaves the build running.
         """
-        known = Known(build_id=self.id, made=True)
+        known = Known(self._core.spell, build_id=self.id, made=True)
         deadline = Deadline.for_wait(wait_timeout)
 
         async def work() -> AsyncBuild:
@@ -195,7 +210,8 @@ class AsyncBuild(AsyncBound, SdkMade):
         output = self.output
         tail = None if output is None else output.text[-_TAIL:]
         error = BuildFailedError(
-            f"Build {self.id} ({self.template} #{self.number}) failed: {state.error_message}",
+            f"Build {self.id} ({self.template} #{self.number}) failed: "
+            f"{sentence(str(state.error_message))}",
             reason=state.error_code,
             exit_code=state.exit_code,
             output_tail=tail or None,
@@ -213,7 +229,12 @@ class AsyncBuild(AsyncBound, SdkMade):
                 if deadline.passed:
                     raise
                 # The build's outcome matters more than its log, but say so.
-                warnings.warn(f"The output of build {self.id} stopped: {error}", stacklevel=2)
+                message = f"The output of build {self.id} stopped: {error}"
+                try:
+                    warnings.warn(message, stacklevel=2)
+                except UserWarning:
+                    # Warnings are turned into errors: the wait must still go on.
+                    logging.getLogger("beyond_sdk").warning("%s", message)
                 return
             if text is None:
                 return
@@ -299,7 +320,7 @@ class AsyncBuild(AsyncBound, SdkMade):
             raise ProtocolError(f"Build {self.id} has neither a repository nor setup commands.")
         return await start_build(
             self._core,
-            "retry",
+            self._core.spell("build.retry"),
             self.template,
             app_id=self.app_id,
             note=self.note,
@@ -313,14 +334,27 @@ class AsyncBuild(AsyncBound, SdkMade):
     async def delete(self) -> None:
         """Stops a running build, or deletes a finished one with its snapshot. Refused while it
         is being saved (``snapshot_not_ready``), used by a sandbox (``snapshot_in_use``) or tagged
-        (``snapshot_tagged``). One already gone is fine.
+        (``snapshot_tagged``). Sandboxes that are being deleted are waited for, for at most 60
+        seconds. One already gone is fine.
         """
-        try:
-            await self._core.http.send(operations.builds_delete(self.id))
-        except SnapshotTaggedError as error:
-            await self._read(FOREVER)
-            error.tags = self.tags
-            raise
+        await _delete(self._core, self.id)
+
+    @classmethod
+    async def delete_by_id(cls, id: str) -> None:
+        """Deletes a build without reading it first, as ``build.delete()`` does.
+
+        Safe to repeat: one already gone is fine. Sandboxes that are being deleted and still hold it are
+        waited for, for at most 60 seconds.
+
+        Args:
+            id: The build's ID.
+
+        Raises:
+            SnapshotInUseError: A sandbox made from it stays.
+            SnapshotTaggedError: It is tagged; ``tags`` says with what.
+            SnapshotNotReadyError: It is being saved.
+        """
+        await _delete(cls._client(), id)
 
     @overload
     @classmethod
@@ -368,8 +402,8 @@ class AsyncBuild(AsyncBound, SdkMade):
         ``wait_timeout`` limits the request only.
         """
         return await start_build(
-            cls._client(),
-            "Build.start",
+            core := cls._client(),
+            core.spell("Build.start"),
             template,
             repo=repo,
             setup=setup,
@@ -423,7 +457,7 @@ async def start_build(
         raise BadInputError("auto_rebuild follows a repository's branch: pass repo.")
     key = str(uuid.uuid4()) if idempotency_key is None else idempotency_key
     code = None if repo is None else repo_body(repo)
-    known = Known()
+    known = Known(core.spell)
     keyed = Keyed(call=call, idempotency_key=key, given=idempotency_key is not None)
     deadline = Deadline.for_wait(wait_timeout)
 

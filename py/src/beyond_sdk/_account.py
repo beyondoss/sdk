@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Literal, TypeAlias, TypedDict
+from typing import Literal, TypeAlias
 
 from ._generated import platform as wire
 from ._pages import Page
@@ -74,21 +74,6 @@ def limit(
             return Limit(name, api_name, value, used, remaining, increase_cost)
     return Limit("unknown", api_name, value, used, remaining, increase_cost)
 
-
-class OfSandbox(TypedDict):
-    sandbox_id: str
-
-
-class OfApp(TypedDict):
-    app_id: str
-
-
-class OfService(TypedDict):
-    service_id: str
-
-
-#: Whose stored logs: exactly one.
-LogSubject: TypeAlias = OfSandbox | OfApp | OfService
 
 LogOp: TypeAlias = Literal[
     "count",

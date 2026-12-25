@@ -52,6 +52,11 @@ def errors(beyond: Beyond, page: Page[str], seen: RequestInfo) -> None:
 
 
 def sandboxes(beyond: Beyond) -> None:
+    Sandbox.create(template=None)  # mistake: none-as-a-template
+    Sandbox.create(snapshot_id=None)  # mistake: none-as-a-snapshot
+    Beyond(max_retries=None)  # mistake: unlimited-retries
+    Sandbox.create().id = "x"  # mistake: writing-an-id
+    Sandbox.create().name = "x"  # mistake: writing-a-name
     with Sandbox.create(ttl=None, env_vars={"A": {"value": "v", "secret": False}}) as made:
         made.fork(mode="filesystem", vcpus=2)
         made.fork(vcpus=2)  # mistake: vcpus-on-a-memory-fork
@@ -100,8 +105,10 @@ def stored(beyond: Beyond, found: Snapshot) -> None:
     Volume.create("data")  # mistake: volume-name-by-position
     Volume.create(name="data")
     Template.get("t")
-    beyond.logs.search({"app_id": "a"})
-    beyond.logs.search({"app_id": "a", "sandbox_id": "b"})  # mistake: two-log-subjects
+    beyond.logs.search(app_id="a")
+    beyond.logs.search(app_id="a", sandbox_id="b")  # mistake: two-log-subjects
+    beyond.logs.search({"app_id": "a"})  # mistake: log-subject-as-a-dict
+    Sandbox.create().nothing  # mistake: unknown-attribute-of-a-result, pyright says "OwnedSandbox"
     beyond.env_events.list(group_id="g")
     beyond.env_events.list(group_id="g", sandbox_id="s")  # mistake: two-event-subjects
     beyond.limits.get("max_snapshot")  # mistake: misspelt-limit

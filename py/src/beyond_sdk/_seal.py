@@ -18,6 +18,7 @@ from typing import Literal, TypeAlias, TypedDict
 from pyhpke import AEADId, CipherSuite, KDFId, KEMId, PyHPKEError
 
 from ._env_rules import Plan, PlannedFrom, PlannedSecret, PlannedSetting, refuse
+from ._guards import forget_frames
 from ._secret import Secret
 from .errors import BadInputError, ProtocolError
 
@@ -104,14 +105,6 @@ def aad(tenant_id: str, scope: Scope) -> bytes:
     )
 
 
-def _forget_frames(error: BaseException | None) -> None:
-    """Drops the frames of a chain of errors: their locals hold the value."""
-    while error is not None:
-        error.__traceback__ = None
-        _forget_frames(error.__cause__)
-        error = error.__context__
-
-
 def _envelope(key_id: str, enc: bytes, sealed: bytes) -> Sealed:
     return {
         "v": 1,
@@ -133,8 +126,11 @@ def seal(key: NodeKey, scope: Scope, value: Secret) -> Sealed:
         # the refusal is raised outside this block.
         pass
     except (PyHPKEError, ValueError) as error:
-        _forget_frames(error)
+        forget_frames(error)
         cause = error
+    except BaseException as error:
+        forget_frames(error)  # an interrupt: the frames below hold the value
+        raise
     else:
         return _envelope(key.key_id, enc, sealed)
     raise ProtocolError(message) from cause
@@ -207,7 +203,14 @@ def plan_digest(plan: Plan, key: NodeKey | None, generation_of: GenerationOf) ->
     One idempotency key then repeats the bytes sealed before, instead of sealing
     again and conflicting with itself.
     """
+    try:
+        return _digest(plan, key, generation_of)
+    except BaseException as error:
+        forget_frames(error)  # its locals hold every value
+        raise
 
+
+def _digest(plan: Plan, key: NodeKey | None, generation_of: GenerationOf) -> str:
     def part(name: str, planned: object) -> list[object]:
         match planned:
             case PlannedSecret(value, hosts, in_url):

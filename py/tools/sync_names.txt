@@ -29,7 +29,8 @@ AsyncTemplate Template
 AsyncVolume Volume
 aiter_lines iter_lines
 AsyncBound Bound
-AsyncPending Pending
+# What ``create`` and ``fork`` return is, in sync code, simply what was made.
+AsyncPending -
 # The groups of ``beyond.api``.
 AsyncAgentSessionsApi AgentSessionsApi
 AsyncAgentsApi AgentsApi

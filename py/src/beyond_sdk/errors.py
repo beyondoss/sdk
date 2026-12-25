@@ -282,7 +282,7 @@ ErrorCode: TypeAlias = Literal[
 ]
 
 
-class BadInputError(BeyondError):
+class BadInputError(BeyondError, ValueError):
     """``bad_input``."""
 
     code = "bad_input"
@@ -710,7 +710,9 @@ class HostConflictError(BeyondError):
     """``host_conflict``."""
 
     code = "host_conflict"
-    default_hint = "Unlink the connection that already covers the host, with connections.unlink()."
+    default_hint = (
+        "Unlink the connection that already covers the host, with beyond.connections.unlink()."
+    )
 
 
 class HostHasCredentialError(BeyondError):
@@ -843,7 +845,7 @@ class TooLargeError(BeyondError):
     default_hint = "Send or ask for less at a time."
 
 
-class TransportError(BeyondError):
+class TransportError(BeyondError, ConnectionError):
     """``transport``."""
 
     code = "transport"

@@ -4185,7 +4185,10 @@ def _segment(name: str, value: str | int) -> str:
     # URL parsing would resolve these to another operation.
     if text in ("", ".", ".."):
         raise BadInputError(f"{name} is missing or not an ID: {text!r}.")
-    return quote(text, safe="")
+    try:
+        return quote(text, safe="")
+    except UnicodeError:
+        raise BadInputError(f"{name} has an unpaired surrogate, so it is not an ID.") from None
 
 
 def _nothing(data: bytes) -> None:

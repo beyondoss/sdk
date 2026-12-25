@@ -564,3 +564,23 @@ e2e(
     await long.delete();
   },
 );
+
+e2e(
+  "a build can be deleted right after the sandbox made from it",
+  { sandboxes: 2 },
+  async (t) => {
+    const name = t.name("gone-build");
+    const build = await t.beyond.templates.build(name, { setup: "true" });
+    const made = await t.sandbox({ template: name });
+    await assert.rejects(
+      build.delete(),
+      (e) => isBeyondError(e, "snapshot_in_use") && e.sandboxes === 1,
+    );
+    await made.delete();
+    await build.delete();
+    await assert.rejects(
+      t.beyond.builds.get(build.id),
+      (e) => isBeyondError(e, "not_found"),
+    );
+  },
+);

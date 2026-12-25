@@ -65,7 +65,7 @@ Rules that apply to every row, so the table does not repeat them:
 | An options object                   | Keyword-only arguments                                             |
 | `fooMs`, `fooSeconds`               | `foo`: seconds as a `float`, or a `timedelta`                      |
 | `Date`                              | `datetime` with a time zone                                        |
-| `number \| null` meaning "no limit" | `None` is no limit; leaving it out is the server's default         |
+| `number \| null` meaning "no limit" | `math.inf`; `None` is the same as leaving it out                   |
 | `signal: AbortSignal`               | Async: cancel the task. Sync: Ctrl-C                               |
 | `await using x`                     | `with x:` / `async with x:`                                        |
 | `for await (const x of pager)`      | `for x in pager` / `async for x in pager`; `pager.page(after=...)` |
@@ -110,6 +110,8 @@ shared end-to-end tests need an adapter entry for it.
 | `Volume.create / get / list`                         | same                                                               |
 | `volume.update / delete`                             | same                                                               |
 | `Volume.delete(id)`                                  | `Volume.delete_by_id(id)` `*`                                      |
+| `Template.delete(id)`                                | `Template.delete_by_id(id)`, `template.delete()` `*`               |
+| none                                                 | `delete_by_id(id)` on `Sandbox`, `Snapshot` and `Build`            |
 | `Template.build / get / list / delete`               | same                                                               |
 | `template.update`                                    | same                                                               |
 | `Build.start / get / list`                           | same                                                               |
@@ -150,7 +152,8 @@ sketched: the draft types two of them.
 One base, `BeyondError`, with `code`, `hint`, `retryable`, `status`,
 `request_id`, `idempotency_key`, `sandbox_ids` and `snapshot_id`. One subclass
 per error code, generated, so `except NotFoundError:` works and each subclass
-has its own extra fields. `str(error)` is the message; what to do next, the
+has its own extra fields. `BadInputError` is also a `ValueError` and
+`TransportError` a `ConnectionError`. `str(error)` is the message; what to do next, the
 code, the request ID and a failed build's exit code and output are exception
 notes, so an uncaught error prints them. `CommandTimeoutError` and `WaitTimeoutError` are also
 the builtin `TimeoutError`. A code this version does not know raises
@@ -172,18 +175,21 @@ Only `asyncio` is supported. It does not work under `trio` today.
   both awaitable and a context manager.
 - Cancelling an awaiting task, or Ctrl-C in sync code, closes the connection.
 - If that happens during `create` or `fork`, the SDK deletes what it made,
-  shielded from the cancellation and bounded at 10 seconds.
+  shielded from the cancellation and bounded at 10 seconds. The delete at the
+  end of a `with` block runs the same way.
 - A forked process must not reuse the parent's connections:
   `os.register_at_fork` drops the pool in the child.
-- `delete()` of a volume, snapshot or template held only by sandboxes that are
-  being deleted waits for them, for at most 60 seconds. One held by a sandbox
+- `delete()` of a volume, snapshot, template or build held only by sandboxes that
+  are being deleted waits for them, for at most 60 seconds. One held by a sandbox
   that stays is refused at once.
 
 ## Client and settings
 
 `Beyond(api_key=, base_url=, tenant_id=, node_key=, accept_new_node_key=,
 max_retries=2, request_timeout=, http_client=, on_request=, on_response=)`.
-`max_retries` is an `int`; `None` is no limit, as for other limits.
+`max_retries` is an `int`. Everywhere, `None` means left out, and `math.inf`
+means no limit (`ttl`, `idle_ttl`, `wait_timeout`, `request_timeout`). `create`
+refuses a `None` `template` or `snapshot_id`, which would make a blank sandbox.
 The classes (`Sandbox`, ...) use a default client made on first use from
 `BEYOND_API_KEY`, `BEYOND_BASE_URL` and `BEYOND_NODE_KEY`. Certificates and
 proxies come from the operating system and the usual proxy variables.
@@ -199,13 +205,16 @@ async client's limits are exact.
 
 ## What the types prevent
 
-A wrong field or option name, two sandbox sources at once, `vcpus` on a memory
+A wrong field or option name, two sandbox sources at once or a `None` one,
+writing an `id` or `name`, `vcpus` on a memory
 fork, a bare-string variable, `with` on a connected sandbox or an async one, a
 forgotten `await`, `resize` on a job with no terminal, a setting given
 `allowed_hosts`.
 
-Not expressible: an empty `allowed_hosts`, and a `datetime` with no time zone.
-Both are refused when the program runs.
+Not expressible: an empty `allowed_hosts`, an empty `labels` filter, and a
+`datetime` with no time zone. All are refused when the program runs. A bare
+`AsyncSandbox.create()` or `sandbox.fork()` that is never awaited passes the
+checkers; Python warns when it runs.
 
 `create` and `fork` name a misspelt argument in pyright and ty; mypy and pyrefly
 say only that no overload matches.

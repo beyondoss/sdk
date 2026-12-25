@@ -7,6 +7,8 @@ import time
 from dataclasses import dataclass
 from typing import Final, Literal
 
+from ._guards import sentence
+from ._spell import Spell
 from ._time import Duration, duration
 from .errors import (
     BeyondError,
@@ -72,6 +74,8 @@ class Keyed:
 class Known:
     """What is known to exist, so that giving up does not lose it."""
 
+    #: How the client's calls are written.
+    spell: Spell
     sandbox_ids: tuple[str, ...] = ()
     snapshot_id: str | None = None
     build_id: str | None = None
@@ -107,27 +111,34 @@ def _repeat(lost: Keyed | None) -> str:
 
 
 def _left(known: Known) -> str:
-    ids = known.sandbox_ids
+    ids, spell = known.sandbox_ids, known.spell
     if known.change == "accepted":
-        return (
-            f' The change was accepted and carries on: see it with connect("{ids[0]}") and state.'
-        )
+        connect = spell("Sandbox.connect")
+        return f' The change was accepted and carries on: see it in {connect}("{ids[0]}").state.'
     if known.change == "waiting_to_send":
-        return " This call's restart was not sent, as an earlier one was still going on: call restart() again."
+        return (
+            " This call's restart was not sent, as an earlier one was still going on: call"
+            " sandbox.restart() again."
+        )
     if known.build_id is not None:
         return (
             f" Build {known.build_id} still exists and the work carries on: reach it with "
-            f'Build.get("{known.build_id}").'
+            f'{spell("Build.get")}("{known.build_id}").'
         )
     if known.snapshot_id is not None and len(ids) <= 1:
         return (
             f" Snapshot {known.snapshot_id} still exists and the work carries on: reach it with "
-            f'Snapshot.get("{known.snapshot_id}"), then delete() it.'
+            f'{spell("Snapshot.get")}("{known.snapshot_id}"), or delete it with '
+            f'{spell("Snapshot.delete_by_id")}("{known.snapshot_id}").'
         )
     if not ids:
         return ""
-    calls = ", ".join(f'connect("{one}")' for one in ids)
-    return f" It still exists and the work carries on: reach it with {calls}, and delete() what you no longer need."
+    connect, delete = spell("Sandbox.connect"), spell("Sandbox.delete_by_id")
+    calls = ", ".join(f'{connect}("{one}")' for one in ids)
+    return (
+        f" It still exists and the work carries on: reach it with {calls}, and delete what you no"
+        f" longer need with {delete}(id)."
+    )
 
 
 def _name(error: BeyondError, known: Known) -> None:
@@ -137,7 +148,8 @@ def _name(error: BeyondError, known: Known) -> None:
 
 
 def _say(error: BeyondError, more: str) -> None:
-    error.args = (f"{error}{more}",)
+    if more:
+        error.args = (f"{sentence(str(error))}{more}",)
 
 
 def _repeating(error: BeyondError, lost: Keyed) -> None:

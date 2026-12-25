@@ -9,6 +9,7 @@ from typing import Self, overload
 from .._generated import platform as operations
 from .._made import SdkMade
 from .._pages import Page
+from .._spell import Spell
 from .._stored import (
     AutoRebuild,
     BuildRepo,
@@ -27,15 +28,25 @@ from .held import delete_when_free, template_stays
 from .pager import AsyncPager, paged
 
 
-def _not_an_id(error: BadInputError, id: str) -> BadInputError:
+def _not_an_id(error: BadInputError, spell: Spell, id: str) -> BadInputError:
     """A name given where the ID goes: say where the ID is found."""
     if not str(error).startswith("template_id "):
         return error
     better = BadInputError(
         f'"{id}" is not a template ID.', status=error.status, request_id=error.request_id
     )
-    better.hint = "Find the ID with Template.list(search=...), where search is the name."
+    better.hint = spell("Find the ID with Template.list(search=...), where search is the name.")
     return better
+
+
+async def _delete(core: AsyncCore, id: str) -> None:
+    async def send(deadline: Deadline) -> None:
+        await core.http.send(operations.templates_delete(id), deadline=deadline)
+
+    try:
+        await delete_when_free(send, template_stays(core, id))
+    except BadInputError as error:
+        raise _not_an_id(error, core.spell, id) from error
 
 
 class AsyncTemplate(AsyncBound, SdkMade):
@@ -154,8 +165,8 @@ class AsyncTemplate(AsyncBound, SdkMade):
         limit = None if wait_timeout is None else duration("wait_timeout", wait_timeout)
         began = time.monotonic()
         started = await start_build(
-            cls._client(),
-            "Template.build",
+            core := cls._client(),
+            core.spell("Template.build"),
             name,
             repo=repo,
             setup=setup,
@@ -175,24 +186,31 @@ class AsyncTemplate(AsyncBound, SdkMade):
         try:
             return cls.__from_sdk__(core, await core.http.send(operations.templates_get(id)))
         except BadInputError as error:
-            raise _not_an_id(error, id) from error
+            raise _not_an_id(error, core.spell, id) from error
 
-    @classmethod
-    async def delete(cls, id: str) -> None:
+    async def delete(self) -> None:
         """Every build, tag and snapshot of it, all or nothing; no sandbox is ever deleted.
         Refused while a build is unfinished (``build_in_progress``) or a sandbox made from one
         exists (``snapshot_in_use``); sandboxes that are being deleted are waited for, for at
         most 60 seconds. One already gone is fine.
         """
-        core = cls._client()
+        await _delete(self._core, self.id)
 
-        async def send(deadline: Deadline) -> None:
-            await core.http.send(operations.templates_delete(id), deadline=deadline)
+    @classmethod
+    async def delete_by_id(cls, id: str) -> None:
+        """Deletes a template without reading it first, as ``template.delete()`` does.
 
-        try:
-            await delete_when_free(send, template_stays(core, id))
-        except BadInputError as error:
-            raise _not_an_id(error, id) from error
+        Safe to repeat: one already gone is fine. Sandboxes that are being deleted and still hold it are
+        waited for, for at most 60 seconds.
+
+        Args:
+            id: The template's ID.
+
+        Raises:
+            BuildInProgressError: A build of it is unfinished.
+            SnapshotInUseError: A sandbox made from it stays.
+        """
+        await _delete(cls._client(), id)
 
     @classmethod
     def list(

@@ -60,7 +60,7 @@ def seal_once(
     """
     key = core.keys.get(deadline) if seals_something(plan) else None
     digest = plan_digest(plan, key, generation_of)
-    with core.sealed_lock:
+    with core.sealed_lock.held:
         before = core.sealed.get(idempotency_key)
         if before is not None and before[0] == digest:
             return _wire(before[1])

@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Final, Literal
 
 from ._retry import may_have_reached
+from ._spell import Spell
 from ._waiting import Keyed
 from .errors import BeyondError, ConflictError, ProtocolError
 
@@ -19,8 +20,8 @@ CANCEL_LIMIT: Final = 10.0
 
 
 class BeyondCleanupWarning(RuntimeWarning):
-    """A cancelled ``create`` or ``fork`` could not delete what it made, or cannot tell whether it
-    made anything.
+    """Sandboxes may be left running: a cancelled ``create`` or ``fork``, or the end of a ``with``
+    block, could not delete them, or cannot tell whether anything was made.
     """
 
     def __init__(
@@ -71,34 +72,46 @@ def _warn(warning: BeyondCleanupWarning) -> None:
         logging.getLogger("beyond_sdk").warning("%s", warning)
 
 
-def warn_left(call: str, ids: Sequence[str]) -> None:
+def warn_left(spell: Spell, call: str, ids: Sequence[str]) -> None:
     _warn(
         BeyondCleanupWarning(
             f"{call}() was cancelled, and these could not be deleted: {', '.join(ids)}."
-            " connect() to each and delete() it.",
+            f" Delete each with {spell('Sandbox.delete_by_id')}(id).",
             sandbox_ids=tuple(ids),
         )
     )
 
 
-def warn_either(call: str, ids: Sequence[str]) -> None:
+def warn_not_deleted(spell: Spell, ids: Sequence[str]) -> None:
+    _warn(
+        BeyondCleanupWarning(
+            f"Leaving the block could not delete these sandboxes: {', '.join(ids)}."
+            f" Delete each with {spell('Sandbox.delete_by_id')}(id).",
+            sandbox_ids=tuple(ids),
+        )
+    )
+
+
+def warn_either(spell: Spell, call: str, ids: Sequence[str]) -> None:
     _warn(
         BeyondCleanupWarning(
             f"{call}() was cancelled, and these were left, as it is not known whether this call or"
-            f" an earlier one with the same idempotency_key made them: {', '.join(ids)}."
-            " connect() to each, and delete() it if you don't need it.",
+            f" an earlier one with the same idempotency_key made them: {', '.join(ids)}. Look at"
+            f" each with {spell('Sandbox.connect')}(id), and delete what you don't need with"
+            f" {spell('Sandbox.delete_by_id')}(id).",
             sandbox_ids=tuple(ids),
         )
     )
 
 
-def warn_unknown(keyed: Keyed) -> None:
+def warn_unknown(spell: Spell, keyed: Keyed) -> None:
     named = "" if keyed.sandbox_name is None else f" (sandbox {keyed.sandbox_name})"
     _warn(
         BeyondCleanupWarning(
             f"{keyed.call}() was cancelled, and it is not known whether anything was made{named}."
             f" To find it, call {keyed.call}() again on this client with the same options and"
-            f' idempotency_key "{keyed.idempotency_key}", then delete() it.',
+            f' idempotency_key "{keyed.idempotency_key}", then delete what it returns with'
+            f" {spell('Sandbox.delete_by_id')}(id).",
             idempotency_key=keyed.idempotency_key,
             sandbox_name=keyed.sandbox_name,
         )

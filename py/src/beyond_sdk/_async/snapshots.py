@@ -31,6 +31,18 @@ from .pager import AsyncPager, paged
 from .waiting import settle, with_deadline
 
 
+async def _delete(core: AsyncCore, id: str) -> None:
+    async def send(deadline: Deadline) -> None:
+        await core.http.send(operations.snapshots_delete(id), deadline=deadline)
+
+    try:
+        await delete_when_free(send, snapshot_stays(core, id))
+    except SnapshotTaggedError as error:
+        found = await core.http.send(operations.snapshots_get(id))
+        error.tags = tuple(tag.name for tag in found.tags or ())
+        raise
+
+
 class AsyncSnapshot(AsyncBound, SdkMade):
     """A saved copy of a sandbox, billed until you delete it.
 
@@ -185,16 +197,23 @@ class AsyncSnapshot(AsyncBound, SdkMade):
         (``snapshot_tagged``). Sandboxes that are being deleted are waited for, for at most 60
         seconds, so deleting them and then it works.
         """
+        await _delete(self._core, self.id)
 
-        async def send(deadline: Deadline) -> None:
-            await self._core.http.send(operations.snapshots_delete(self.id), deadline=deadline)
+    @classmethod
+    async def delete_by_id(cls, id: str) -> None:
+        """Deletes a snapshot without reading it first, as ``snapshot.delete()`` does.
 
-        try:
-            await delete_when_free(send, snapshot_stays(self._core, self.id))
-        except SnapshotTaggedError as error:
-            await self._read(FOREVER)
-            error.tags = self.tags
-            raise
+        Safe to repeat: one already gone is fine. Sandboxes that are being deleted and still hold it are
+        waited for, for at most 60 seconds.
+
+        Args:
+            id: The snapshot's ID.
+
+        Raises:
+            SnapshotInUseError: A sandbox made from it stays.
+            SnapshotTaggedError: It is tagged; ``tags`` says with what.
+        """
+        await _delete(cls._client(), id)
 
     @classmethod
     async def get(cls, id: str, *, wait_timeout: Duration | None = None) -> AsyncSnapshot:
@@ -208,7 +227,8 @@ class AsyncSnapshot(AsyncBound, SdkMade):
             await found._settled(deadline)
             return found
 
-        return await with_deadline(f"snapshot {id}", Known(snapshot_id=id), deadline, work)
+        known = Known(core.spell, snapshot_id=id)
+        return await with_deadline(f"snapshot {id}", known, deadline, work)
 
     @overload
     @classmethod
