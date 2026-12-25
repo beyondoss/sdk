@@ -4,7 +4,11 @@ node = "26.15.0"
 
 [tasks."install:ts"]
 description = "Install TypeScript dependencies from the lockfiles"
-run = ["npm ci --prefix ts", "npm ci --prefix ts/tools/generate"]
+run = [
+  "npm ci --prefix ts",
+  "npm ci --prefix ts/tools/generate",
+  "npm ci --prefix ts/tools/runtimes",
+]
 
 [tasks."generate:types"]
 description = "Generate ts/src/generated from specs/"
@@ -15,6 +19,16 @@ run = "node ts/tools/generate/generate.mts"
 description = "Generate ts/llms.txt from the public types and examples"
 depends = ["install:ts"]
 run = "node ts/tools/generate/docs.mts"
+
+[tasks."sync:specs"]
+description = "Take the current API documents and say what changed: -- --from <address or folder>"
+depends = ["install:ts"]
+run = "node scripts/sync-specs.mts"
+
+[tasks."test:runtimes:ts"]
+description = "The packed package on Node, Bun, Workers and Edge, against real Beyond (uses billable resources)"
+depends = ["build:ts"]
+run = "node ts/tools/runtimes/run.mts"
 
 [tasks."build:ts"]
 description = "Build @beyond.dev/sdk into ts/dist"
@@ -36,6 +50,7 @@ run = [
   "node scripts/examples-check.mts",
   "ts/node_modules/.bin/tsc -p scripts",
   "ts/tools/generate/node_modules/.bin/tsc -p ts/tools/generate",
+  "ts/tools/runtimes/node_modules/.bin/tsc -p ts/tools/runtimes",
   "OXLINT_TSGOLINT_PATH=ts/node_modules/.bin/tsgolint ts/node_modules/.bin/oxlint --deny-warnings --ignore-pattern 'ts/examples/agents/**' ts scripts",
   "node scripts/ignore-comments.mts",
   "node ts/tools/generate/generate.mts --check",
