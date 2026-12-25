@@ -21,8 +21,10 @@ What that does not stop:
   the URL, which hosts often log.
 - **A host that sends it back changed can leak it.** If an answer repeats the
   value, as it is or in a common encoding, the sandbox gets it with the value
-  replaced. That does not catch a host that returns it in pieces, reversed or
-  otherwise transformed: then it gets into the sandbox.
+  replaced. An answer the host marks as compressed is refused. That does not
+  catch a host that returns it in pieces, such as part of a file at a time,
+  compressed without saying so, reversed or otherwise transformed: then it gets
+  into the sandbox.
 - **The first key is trusted.** The SDK fetches the encryption key from the API
   and remembers it, refusing a later change. Where nothing is remembered (CI, a
   read-only container) nothing checks it: pass `nodeKey` and `tenantId`, taken

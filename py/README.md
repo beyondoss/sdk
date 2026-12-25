@@ -334,8 +334,10 @@ with Sandbox.create(
     sandbox.env.set("STRIPE_KEY", {"value": new_key, "allowed_hosts": stripe})
 ```
 
-If a host's answer repeats the secret, the program sees the placeholder there
-too. To check that the real value was sent, look for a `used` event in
+The placeholder has the secret's length and shape, so the two look alike. If a
+host's answer repeats the secret, the program sees the placeholder there too. A
+compressed answer cannot be checked, so it is refused: status 502,
+`encoded_response`, after the request was sent. To check that the real value was sent, look for a `used` event in
 `Beyond().env_events.list(sandbox_id=...)`. `curl -u "user:$KEY"` works too: the
 value is found inside Basic authentication.
 
@@ -477,7 +479,8 @@ for limit in Beyond().limits.list():  # your plan's limits and use
 | `private_networking` | `False`            | `True`: reach the project's other sandboxes     |
 
 A time is a number of seconds or a `timedelta`, and `math.inf` is no limit.
-A blocked HTTP request is answered with status 502, so `curl` needs `--fail` to
+An allow list blocks DNS too, unless it has the sandbox's DNS server: `cat
+/etc/resolv.conf` shows it. A blocked HTTP request is answered with status 502, so `curl` needs `--fail` to
 notice; a blocked HTTPS one fails to connect. Secrets reach their `allowed_hosts`
 whatever `outbound` says.
 `limits.increase()` spends money and needs your own `idempotency_key`; nothing

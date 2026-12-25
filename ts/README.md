@@ -72,7 +72,7 @@ for await (const frame of sandbox.stream("sh", ["-c", "echo one; echo two"])) {
 - A non-zero `exitCode` is a result, not an error, unless you pass `check: true`.
   127 is a missing command or `cwd`; signal N gives 128+N.
 - `timeoutMs` kills the command and throws `command_timeout`, which has the
-  `stdout` and `stderr` so far.
+  `stdout` and `stderr` so far, and no exit code.
 - A command is sent once. If the reply is lost, `outcome_unknown` is thrown:
   check for side effects before running it again.
 - `exec` throws `output_too_large` when there is more output than it can return.
@@ -367,8 +367,10 @@ console.log(stdout);
 await sandbox.env.set("STRIPE_KEY", { value: newKey, ...stripe });
 ```
 
-If a host's answer repeats the secret, the program sees the placeholder there
-too. To check that the real value was sent, look for a `used` event in
+The placeholder has the secret's length and shape, so the two look alike. If a
+host's answer repeats the secret, the program sees the placeholder there too. A
+compressed answer cannot be checked, so it is refused: status 502,
+`encoded_response`, after the request was sent. To check that the real value was sent, look for a `used` event in
 `beyond.envEvents.list({ sandboxId })`. `curl -u "user:$KEY"` works too: the
 value is found inside Basic authentication.
 
@@ -533,7 +535,8 @@ console.log(await beyond.limits.list()); // your plan's limits and use
 | `publicTraffic`     | `false`       | `true`: anyone reaches the ports            |
 | `privateNetworking` | `false`       | `true`: reach the project's other sandboxes |
 
-A blocked HTTP request is answered with status 502, so `curl` needs `--fail` to
+An allow list blocks DNS too, unless it has the sandbox's DNS server: `cat
+/etc/resolv.conf` shows it. A blocked HTTP request is answered with status 502, so `curl` needs `--fail` to
 notice; a blocked HTTPS one fails to connect. Secrets reach their `allowedHosts`
 whatever `outbound` says.
 `beyond.limits.increase()` spends money and needs your own `idempotencyKey`;
