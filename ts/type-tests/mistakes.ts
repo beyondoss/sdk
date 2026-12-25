@@ -3,12 +3,14 @@
 // mistake that starts compiling, or fails for another reason, is reported.
 import {
   beyond,
+  type Build,
   type EnvVar,
   isBeyondError,
   type Job,
   type LogEntry,
   Sandbox,
   type SandboxState,
+  Snapshot,
   Volume,
 } from "@beyond.dev/sdk";
 
@@ -279,10 +281,156 @@ export const readOnly = Sandbox.create({
   volumes: [{ name: "w", path: "/w", readOnly: true }],
 });
 
+// States narrow: a check gives the fields of that state, and no others.
+
+// mistake: word-of-a-status-the-sdk-knows
+// expect: TS2551 Property 'apiStatus' does not exist
+export const word = state.status === "failed" ? state.apiStatus : undefined;
+// The fix compiles:
+export const word2: string | undefined = state.status === "unknown"
+  ? state.apiStatus
+  : undefined;
+
+// mistake: size-of-a-snapshot-not-ready
+// expect: TS2339 Property 'sizeBytes' does not exist
+export const size = (s: Snapshot): number =>
+  s.state.status === "failed" ? s.state.sizeBytes : 0;
+// The fix compiles:
+export const size2 = (s: Snapshot): number =>
+  s.state.status === "ready" ? s.state.sizeBytes : 0;
+
+// mistake: snapshot-of-a-failed-build
+// expect: TS2339 Property 'snapshotId' does not exist
+export const built = (b: Build) =>
+  b.state.status === "failed" ? b.state.snapshotId : undefined;
+// The fix compiles:
+export const built2 = (b: Build): string | undefined =>
+  b.state.status === "ready" ? b.state.snapshotId : b.state.status;
+
+// mistake: field-of-another-error-code
+// expect: TS2339 Property 'max' does not exist
+export const most = (error: unknown) =>
+  isBeyondError(error, "start_failed") ? error.max : undefined;
+// The fix compiles:
+export const most2 = (error: unknown): number | undefined =>
+  isBeyondError(error, "plan_limit") ? error.max : undefined;
+export const which = (error: unknown): string | undefined =>
+  isBeyondError(error) && error.code === "start_failed"
+    ? error.sandboxId
+    : undefined;
+
+// mistake: exit-code-of-a-job-a-signal-killed
+// expect: TS2322 Type 'null' is not assignable to type 'number'
+export async function killed(job: Job): Promise<number> {
+  const end = await job.wait();
+  return end.type === "killed" ? end.exitCode : 0;
+}
+// The fix compiles:
+export async function signalled(job: Job): Promise<string | number> {
+  const end = await job.wait();
+  if (end.type === "killed") return end.signal;
+  return end.type === "exited" ? end.exitCode : "lost";
+}
+
+// Results follow the options, with no cast.
+
+// mistake: text-of-a-file-taken-as-bytes
+// expect: TS2322 Type 'string' is not assignable to type 'Uint8Array
+export const asBytes = async (): Promise<Uint8Array> =>
+  await sandbox.files.read("a");
+// The fix compiles:
+export const bytes2 = async (): Promise<Uint8Array> =>
+  await sandbox.files.readBytes("a");
+export const text2 = async (): Promise<string> => await sandbox.files.read("a");
+
+// mistake: bytes-of-a-job-taken-as-text
+// expect: TS2322 is not assignable to type 'string'
+export async function asText(job: Job): Promise<string> {
+  return (await job.collect()).stdout;
+}
+// The fix compiles:
+export async function text3(job: Job): Promise<string> {
+  return (await job.collect({ encoding: "utf8" })).stdout;
+}
+export async function chunks(job: Job): Promise<void> {
+  for await (const chunk of job.output({ encoding: "utf8" })) {
+    const text: string = chunk.data;
+    void text;
+  }
+  for await (const chunk of job.output()) {
+    const data: Uint8Array = chunk.data;
+    void data;
+  }
+}
+
+// mistake: stdout-bytes-taken-as-text
+// expect: TS2322 is not assignable to type 'string'
+export const out = async (): Promise<string> =>
+  (await sandbox.exec("true")).stdoutBytes;
+// The fix compiles:
+export const out2 = async (): Promise<string> =>
+  (await sandbox.exec("true")).stdout;
+
+// mistake: api-answer-field-of-the-wrong-type
+// expect: TS2322 Type 'string' is not assignable to type 'number'
+export const keyId = async (): Promise<number> =>
+  (await beyond.api.GET("/v1/node-key")).key_id;
+// The fix compiles:
+export const keyId2 = async (): Promise<string> =>
+  (await beyond.api.GET("/v1/node-key")).key_id;
+
+// mistake: api-field-of-another-operation
+// expect: TS2339 Property 'public_key' does not exist
+export const otherField = async () =>
+  (await beyond.api.GET("/v1/apps")).public_key;
+
+// A value the SDK has never seen is its own case, which has to be handled.
+
+// mistake: unhandled-new-snapshot-status
+// expect: TS2322 Type '"unknown"' is not assignable to type 'never'
+export function ofSnapshot(s: Snapshot): string {
+  switch (s.state.status) {
+    case "creating":
+    case "ready":
+    case "failed":
+      return s.state.status;
+    default: {
+      const unreachable: never = s.state.status;
+      return unreachable;
+    }
+  }
+}
+
+// mistake: unhandled-new-build-status
+// expect: TS2322 Type '"unknown"' is not assignable to type 'never'
+export function ofBuild(b: Build): string {
+  switch (b.state.status) {
+    case "building":
+    case "capturing":
+    case "ready":
+    case "failed":
+      return b.state.status;
+    default: {
+      const unreachable: never = b.state.status;
+      return unreachable;
+    }
+  }
+}
+
 // mistake: webhook-secret-as-a-string
 // expect: TS2345 is not assignable to parameter of type
 export const hook = beyond.connections.setWebhookSecret("id", "whsec");
 // The fix compiles:
 export const hookNamed = beyond.connections.setWebhookSecret("id", {
   secret: "whsec",
+});
+
+// mistake: group-variable-from-another-group
+// expect: TS2322 is not assignable to type
+export const taken = beyond.envGroups.setAll("a", {
+  KEY: { from: "groups.b.KEY" },
+});
+// The fix compiles:
+export const own = beyond.envGroups.setAll("a", {
+  KEY: { value: "1", secret: false },
 });

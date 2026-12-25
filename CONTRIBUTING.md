@@ -26,6 +26,7 @@ mise run check:py    # the same for Python (mise run generate:py regenerates)
 mise run check:fmt   # formatting (mise run format fixes it)
 mise run check:npm   # npm security rules
 mise run check:examples  # the agent library examples; installs their libraries
+mise run check:types:installed  # the packed types in a new project; installs from npm
 ```
 
 ## Running tests
@@ -40,7 +41,7 @@ mise run test:e2e:ts -- fork snapshots      # files whose name has a word
 mise run test:e2e:ts -- --name "lost reply" # tests whose name matches
 mise run test:e2e:ts -- --seed 7            # in another order
 mise run e2e:sweep                          # delete what a killed run left
-mise run test:runtimes:ts                   # Node, Bun, Workers and Edge
+mise run test:runtimes:ts                   # Node, Bun, Workers, Edge and a browser
 mise run speed:ts                           # timings, from a quiet machine
 ```
 

@@ -41,6 +41,7 @@ e2e("a secret is a placeholder inside, and real at its host", async (t) => {
   assert.equal(vars["TOKEN"]?.secret, true);
   assert.equal(vars["PORT"]?.secret, false);
   assert.equal(vars["TOKEN"]?.generation, 1n);
+  assert.equal(vars["PORT"]?.generation, 1n);
 });
 
 e2e("settings can point at other values, and $${{ stays text", async (t) => {
@@ -56,6 +57,26 @@ e2e("settings can point at other values, and $${{ stays text", async (t) => {
     "port-8080|${{ self.PORT }}",
   );
 });
+
+e2e(
+  "a setting can point at another sandbox's setting, by its name",
+  { sandboxes: 2 },
+  async (t) => {
+    const name = t.name("peer");
+    await t.sandbox({
+      name,
+      envVars: { REGION: { value: "east", secret: false } },
+    });
+    const sandbox = await t.sandbox({
+      envVars: {
+        PEER: { value: `\${{ services.${name}.REGION }}`, secret: false },
+      },
+    });
+    assert.equal(await output(sandbox, "printf %s \"$PEER\""), "east");
+    const stored = (await sandbox.env.list()).vars["PEER"];
+    assert.match(stored?.refs[0] ?? "", /^services\..+\.REGION$/);
+  },
+);
 
 e2e("inUrl reaches the path and the query, and never a body", async (t) => {
   const token = made();
@@ -233,6 +254,40 @@ e2e("two writers at once: one wins, one gets a conflict", async (t) => {
   assert.equal(error.key, "PORT");
   assert.equal(typeof error.nextGeneration, "bigint");
 });
+
+e2e(
+  "several written at once over one another's change: one wins",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    let waiting = 0;
+    const gate = new EventEmitter();
+    const both = once(gate, "both");
+    const held: typeof fetch = async (input, init) => {
+      if (init?.method === "PATCH") {
+        if (++waiting === 2) gate.emit("both");
+        await both;
+      }
+      return await fetch(input, init);
+    };
+    const writer = async (value: string) => {
+      const other = await t.client({ fetch: held }).sandboxes.connect(
+        sandbox.id,
+      );
+      return await other.env.setAll({ PORT: { value, secret: false } });
+    };
+    const results = await Promise.allSettled([writer("1"), writer("2")]);
+    const lost = results.filter((r) => r.status === "rejected");
+    assert.equal(lost.length, 1);
+    const error: unknown = lost[0]?.reason;
+    assert.ok(isBeyondError(error, "generation_conflict"), String(error));
+    assert.match(error.message, / PORT /);
+    const generation = async () =>
+      (await sandbox.env.list()).vars["PORT"]?.generation;
+    assert.equal(await generation(), 1n);
+    await sandbox.env.setAll({ PORT: { value: "3", secret: false } });
+    assert.equal(await generation(), 2n);
+  },
+);
 
 e2e("a deleted name can be set again", async (t) => {
   const sandbox = await t.sandbox({ envVars: { PORTED: secret() } });

@@ -457,8 +457,9 @@ fails when a public method is called by none, so a new method needs an
 
 `test:runtimes:ts` installs the packed package in an empty project and runs
 `ts/e2e/runtimes/scenario.ts` on each Node line, Bun, `workerd` and the Edge
-Runtime, against real Beyond. It fails when a runtime differs from what the
-README says. `speed:ts` times the first command and each command, beside the
+Runtime, against real Beyond. It also loads the package in a web page, in a
+Chromium already on the machine, to see it refused with nothing sent. It fails
+when a runtime differs from what the README says. `speed:ts` times the first command and each command, beside the
 same requests made with bare `fetch`.
 
 ## Checks

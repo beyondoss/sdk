@@ -281,6 +281,52 @@ e2e(
   },
 );
 
+e2e(
+  "each status a sandbox passes through lists it, and no other does",
+  async (t) => {
+    const listed = async (status: ListSandboxesFilter["status"]) => {
+      const ids: string[] = [];
+      for await (
+        const each of t.beyond.sandboxes.list({
+          labels: t.owned.labels,
+          status,
+        })
+      ) ids.push(each.id);
+      return ids;
+    };
+    // The call that waits for no start, so that it is seen starting.
+    const { id } = await t.beyond.api.POST("/v1/sandboxes", {
+      body: {
+        name: t.name("states"),
+        ttl_seconds: t.owned.ttlSeconds,
+        labels: { ...t.owned.labels },
+      },
+    });
+    t.defer(async () => {
+      await (await t.beyond.sandboxes.connect(id).catch(() => undefined))
+        ?.delete();
+    });
+    assert.deepEqual(await listed(["starting"]), [id]);
+    assert.deepEqual(await listed(["active"]), []);
+    await eventually(async () =>
+      assert.deepEqual(await listed(["active"]), [id])
+    );
+    assert.deepEqual(await listed(["starting"]), []);
+    const sandbox = await t.beyond.sandboxes.connect(id);
+    await sandbox.pause();
+    assert.deepEqual(await listed(["paused"]), [id]);
+    assert.deepEqual(await listed(["active"]), []);
+    await sandbox.delete();
+    assert.deepEqual(await listed(["draining"]), [id]);
+    assert.deepEqual(await listed(["paused"]), []);
+    // Once gone, no status lists it, `deleted` neither.
+    await eventually(async () =>
+      assert.deepEqual(await listed(["draining"]), [])
+    );
+    assert.deepEqual(await listed(["deleted"]), []);
+  },
+);
+
 e2e("a start that fails throws the reason", async (t) => {
   const failing = t.client({
     fetch: async (input, init) => {

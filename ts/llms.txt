@@ -309,7 +309,7 @@ Create, or replace every variable: names you leave out are removed.
 
 ```ts
 
-replace( name: string, vars: EnvVars, options?: EnvGroupOptions, ): Promise<EnvGroup>;
+replace( name: string, vars: Readonly<Record<string, GroupVar>>, options?: EnvGroupOptions, ): Promise<EnvGroup>;
 
 ```
 
@@ -327,7 +327,7 @@ Change one variable.
 
 ```ts
 
-set( name: string, key: string, variable: EnvVar, options?: EnvGroupOptions, ): Promise<void>;
+set( name: string, key: string, variable: GroupVar, options?: EnvGroupOptions, ): Promise<void>;
 
 ```
 
@@ -348,7 +348,7 @@ Change these variables and keep the rest.
 
 ```ts
 
-setAll( name: string, vars: EnvVars, options?: EnvGroupOptions, ): Promise<EnvGroup>;
+setAll( name: string, vars: Readonly<Record<string, GroupVar>>, options?: EnvGroupOptions, ): Promise<EnvGroup>;
 
 ```
 

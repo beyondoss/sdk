@@ -1,5 +1,5 @@
 // Variables shared across a project.
-import { type EnvEvent, isBeyondError } from "@beyond.dev/sdk";
+import { type EnvEvent, type GroupVar, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { changed, e2e, lost, output, ready } from "./kit/index.ts";
 import {
@@ -49,6 +49,41 @@ e2e("a sandbox takes a group's secrets and settings", async (t) => {
       isBeyondError(e, "invalid_env_var") && e.reason === "secret_in_setting",
   );
 });
+
+/** Lets a value by as JavaScript would: the types refuse it. */
+const untyped = (value: unknown): value is GroupVar => value !== undefined;
+
+e2e(
+  "a group's variable cannot be taken from another group, by any write",
+  { sandboxes: 0 },
+  async ({ beyond, name }) => {
+    const source = name("source");
+    const group = name("taker");
+    await beyond.envGroups.replace(source, {
+      REGION: { value: "west", secret: false },
+    });
+    await beyond.envGroups.replace(group, {
+      KEPT: { value: "kept", secret: false },
+    });
+    const from: unknown = { from: `groups.${source}.REGION` };
+    assert.ok(untyped(from));
+    for (
+      const write of [
+        () => beyond.envGroups.replace(group, { X: from }),
+        () => beyond.envGroups.setAll(group, { X: from }),
+        () => beyond.envGroups.set(group, "X", from),
+      ]
+    ) {
+      await assert.rejects(
+        write(),
+        (e) => isBeyondError(e, "bad_input") && /X\b.*\(from\)/.test(e.message),
+        String(write),
+      );
+    }
+    const { vars } = await beyond.envGroups.get(group);
+    assert.deepEqual(Object.keys(vars), ["KEPT"]);
+  },
+);
 
 e2e("a shared group in use cannot be deleted", async (t) => {
   const group = t.name("env");
@@ -100,6 +135,7 @@ e2e(
     await beyond.envGroups.set(group, "A", secret());
     const read = await beyond.envGroups.get(group);
     assert.equal(read.vars["A"]?.generation, 2n);
+    assert.equal(read.vars["A"]?.secret, true);
     assert.equal(read.vars["B"]?.secret, false);
     assert.ok(
       (await beyond.envGroups.list()).some((g) => g.name === group),

@@ -345,3 +345,25 @@ e2e("a key nothing can be encrypted to is protocol", alone, async (t) => {
     (e) => isBeyondError(e, "protocol") && e.message.includes("encrypted"),
   );
 });
+
+e2e(
+  "the key asked for a new session is the one secrets are sealed to",
+  { sandboxes: 0 },
+  async (t) => {
+    const traffic = recorder();
+    await sealSomething(t.client({ fetch: traffic.fetch }), t.name("kid"));
+    const get = (query: { session?: string; for_new_session?: boolean }) =>
+      t.beyond.api.GET("/v1/node-key", { params: { query } });
+    const next = await get({ for_new_session: true });
+    const sealed = traffic.sent.find((request) => request.method === "PUT");
+    assert.ok(sealed?.body.includes(`"kid":"${next.key_id}"`), sealed?.body);
+    await assert.rejects(
+      get({ session: "zzzzzzzzzzzz" }),
+      (e) => isBeyondError(e, "not_found") && /session/i.test(e.message),
+    );
+    await assert.rejects(
+      get({ session: "zzzzzzzzzzzz", for_new_session: true }),
+      (e) => isBeyondError(e, "bad_input"),
+    );
+  },
+);

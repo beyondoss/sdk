@@ -134,6 +134,38 @@ e2e("files arrive exactly, both ways", async (t) => {
   await assert.rejects(files.read("/tmp/exact"), is("is_directory"));
 });
 
+e2e("files go over the file routes, and a read asks for no etag", async (t) => {
+  const asked: { route: string; etag: string | null; answer: string }[] = [];
+  const sandbox = await t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const response = await fetch(input, init);
+      if (url.pathname.startsWith("/v1/") && url.hostname.includes("-")) {
+        asked.push({
+          route: `${init?.method ?? "GET"} ${url.pathname}`,
+          etag: url.searchParams.get("etag"),
+          answer: `${response.status} ${response.headers.get("etag")}`,
+        });
+      }
+      return response;
+    },
+  }).sandboxes.create(t.owned);
+  await sandbox.files.write("/tmp/routed", "0123456789");
+  assert.equal(await sandbox.files.read("/tmp/routed"), "0123456789");
+  const part = { offset: 2, length: 3 };
+  assert.equal(await sandbox.files.read("/tmp/routed", part), "234");
+  // No command ran: every request was for the file itself. A 503 is the
+  // address not answering yet, which ran nothing.
+  const ran = asked.filter((a) => !a.answer.startsWith("503"));
+  assert.deepEqual(ran.map((a) => [a.route, a.etag]), [
+    ["PUT /v1/files", null],
+    ["GET /v1/files", "false"],
+    ["GET /v1/files", "false"],
+  ]);
+  // Nothing was hashed, so there is no ETag, and the part was read as a range.
+  assert.deepEqual(ran.slice(1).map((a) => a.answer), ["200 null", "206 null"]);
+});
+
 e2e("a hostile path names exactly that file", async (t) => {
   const sandbox = await t.sandbox();
   const { files } = sandbox;

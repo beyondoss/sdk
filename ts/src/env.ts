@@ -76,6 +76,15 @@ export type EnvVar = SecretVar | SettingVar | SharedVar;
  */
 export type EnvVars = Readonly<Record<string, EnvVar>>;
 
+/**
+ * One variable of a shared group: a secret or a setting. A group cannot take a
+ * variable from another group.
+ *
+ * @example
+ * const region: GroupVar = { value: "west", secret: false };
+ */
+export type GroupVar = SecretVar | SettingVar;
+
 interface StoredVar {
   /** Exact, even above 2^53. */
   readonly generation: bigint;
@@ -223,7 +232,7 @@ export interface EnvGroups {
   /** Create, or replace every variable: names you leave out are removed. */
   replace(
     name: string,
-    vars: EnvVars,
+    vars: Readonly<Record<string, GroupVar>>,
     options?: EnvGroupOptions,
   ): Promise<EnvGroup>;
   /**
@@ -234,7 +243,7 @@ export interface EnvGroups {
    */
   setAll(
     name: string,
-    vars: EnvVars,
+    vars: Readonly<Record<string, GroupVar>>,
     options?: EnvGroupOptions,
   ): Promise<EnvGroup>;
   /**
@@ -249,7 +258,7 @@ export interface EnvGroups {
   set(
     name: string,
     key: string,
-    variable: EnvVar,
+    variable: GroupVar,
     options?: EnvGroupOptions,
   ): Promise<void>;
   /**

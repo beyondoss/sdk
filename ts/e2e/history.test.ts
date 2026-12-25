@@ -216,6 +216,11 @@ e2e(
       .page();
     assert.equal(second.items.length, 1);
     assert.notEqual(second.items[0]?.id, first.items[0]?.id);
+    // A session's history is asked for by its own ID.
+    await assert.rejects(
+      t.beyond.envEvents.list({ sessionId: "zzzzzzzzzzzz" }).page(),
+      (e) => isBeyondError(e, "not_found") && /session/i.test(e.message),
+    );
   },
 );
 

@@ -624,6 +624,7 @@ On a server, on these:
 | Bun                 | Everything we tested, on 1.5: commands, files, jobs, logs, secrets and errors.                                                                                                                                                                                      |
 | Cloudflare Workers  | With `nodejs_compat`: commands, streams, files, variables and lifecycle. Not `jobs.start`, `jobs.get`, terminals or `logs({ follow: true })`: they throw a `CompileError`, because Workers forbids the WebAssembly they load. `upload` and `download` are untested. |
 | Vercel Edge         | Nothing: the package needs Node modules. Use the Node runtime.                                                                                                                                                                                                      |
+| A web page          | Nothing, on purpose, since your API key would be public. The package needs Node's `Buffer`, so it does not load; with a polyfill, a client throws `forbidden`. No request is sent.                                                                                  |
 
 `await using` needs Node 24, Bun, or a compiler. In plain JavaScript on Node 22,
 write:

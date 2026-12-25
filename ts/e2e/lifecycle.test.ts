@@ -423,6 +423,31 @@ e2e("a change that was saved and not applied says what", async (t) => {
   );
 });
 
+e2e(
+  "a command sent while a sandbox resumes waits out the unavailable reply, and runs once",
+  async (t) => {
+    const statuses: number[] = [];
+    const sandbox = await t.client({
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const response = await fetch(input, init);
+        if (url.pathname === "/v1/exec") statuses.push(response.status);
+        return response;
+      },
+    }).sandboxes.create(t.owned);
+    await sandbox.pause();
+    // Accepted and not waited for, so the sandbox is still changing state.
+    await t.beyond.api.POST("/v1/sandboxes/{sandbox_id}/resume", {
+      params: { path: { sandbox_id: sandbox.id } },
+    });
+    const { stdout } = await sandbox.shell("echo ran >> /tmp/runs; echo done");
+    assert.equal(stdout, "done\n");
+    assert.equal(statuses[0], 503, statuses.join(" "));
+    assert.equal(statuses.at(-1), 200, statuses.join(" "));
+    assert.equal(await output(sandbox, "cat /tmp/runs"), "ran");
+  },
+);
+
 e2e("a sandbox status newer than this SDK is unknown, and said", async (t) => {
   const made = await t.sandbox();
   const newer = await t.client({

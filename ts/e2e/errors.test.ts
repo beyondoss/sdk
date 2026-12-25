@@ -44,6 +44,56 @@ e2e("the API's errors arrive as BeyondError", none, async ({ beyond }) => {
   );
 });
 
+e2e(
+  "errors of the API and of a sandbox have one shape: a code, a hint and whether to retry",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const window = { start: new Date(Date.now() - 60_000), end: new Date() };
+    const failures = [
+      ["not_found", () => t.beyond.sandboxes.connect(missing)],
+      ["not_found", () => sandbox.files.read("/nowhere")],
+      ["job_not_found", () => sandbox.jobs.get("nothing")],
+      ["spawn_failed", () => sandbox.jobs.start("no-such-program")],
+      ["invalid_query", () =>
+        sandbox.countLogs({
+          ...window,
+          query: "level:error AND (",
+          calculations: [{ op: "count" }],
+        })],
+    ] as const;
+    for (const [code, call] of failures) {
+      await assert.rejects(call(), (error) => {
+        assert.ok(isBeyondError(error, code), `${code}: ${String(error)}`);
+        assert.equal(error.name, "BeyondError", code);
+        assert.ok(error.hint.length > 0, code);
+        assert.equal(error.retryable, false, code);
+        return true;
+      }, code);
+    }
+    // One that can simply be made again says so: the request is sent on to a
+    // port nothing listens on, a real refusal to connect.
+    const cut = await t.client({
+      maxRetries: 0,
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        if (url.hostname.startsWith(`${sandbox.id}-`)) {
+          return await fetch("http://127.0.0.1:1/", init);
+        }
+        return await fetch(input, init);
+      },
+    }).sandboxes.connect(sandbox.id);
+    await assert.rejects(
+      cut.files.read("/etc/hostname", { signal: AbortSignal.timeout(30_000) }),
+      (error) => {
+        assert.ok(isBeyondError(error, "transport"), String(error));
+        assert.ok(error.hint.length > 0);
+        assert.equal(error.retryable, true);
+        return true;
+      },
+    );
+  },
+);
+
 e2e("a create the API refuses is an error with its status", async (t) => {
   await assert.rejects(
     t.sandbox({ memoryMb: 500 }),

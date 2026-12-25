@@ -1,5 +1,6 @@
 import { isBeyondError, type Job, type Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -50,6 +51,70 @@ const read = async (sandbox: Sandbox, path: string) =>
 
 const counted = (n: number) =>
   Array.from({ length: n }, (_, i) => `${i + 1}\n`).join("");
+
+/**
+ * `curl`, as a person types it in a terminal. What holds a token goes in on
+ * stdin, so that no process list shows it.
+ */
+async function curl(config: readonly string[]): Promise<string> {
+  const run = spawn("curl", ["--config", "-"]);
+  let out = "";
+  run.stdout.setEncoding("utf8").on("data", (chunk) => out += String(chunk));
+  run.stdin.end(config.join("\n"));
+  await once(run, "close");
+  assert.equal(run.exitCode, 0, out);
+  return out;
+}
+
+e2e(
+  "a job started from a terminal is found, with its output and logs",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const { token, execUrl } = await sandbox.execToken();
+    await sandbox.refresh();
+    const traffic = sandbox.trafficAccessToken?.reveal();
+    const start = async (scope: string, id: string) => {
+      const body = JSON.stringify({
+        id,
+        name: id,
+        command: "sh",
+        args: ["-c", `echo typed-${id}`],
+      });
+      const answer = await eventually(async () => {
+        const printed = await curl([
+          "silent",
+          `url = "${new URL(`v1/jobs?scope=${scope}`, execUrl).href}"`,
+          `header = "Authorization: Bearer ${token.reveal()}"`,
+          ...(traffic === undefined
+            ? []
+            : [`header = "beyond-traffic-access-token: ${traffic}"`]),
+          `header = "Content-Type: application/json"`,
+          `data = ${JSON.stringify(body)}`,
+          `write-out = "\\n%{http_code}"`,
+        ]);
+        // Just after `active` the address can answer 503, which started nothing.
+        assert.ok(!printed.endsWith("\n503"), printed);
+        return printed;
+      });
+      assert.ok(answer.endsWith("\n201"), answer);
+    };
+    await start("default", "typed");
+    await start("elsewhere", "typed-there");
+    assert.deepEqual((await sandbox.jobs.list()).map((j) => j.id), ["typed"]);
+    const there = sandbox.jobs.scope("elsewhere");
+    assert.deepEqual((await there.list()).map((j) => j.id), ["typed-there"]);
+    const job = await sandbox.jobs.get("typed");
+    const { stdout } = await job.collect({ encoding: "utf8" });
+    assert.equal(stdout, "typed-typed\n");
+    await eventually(async () => {
+      const lines: string[] = [];
+      for await (const entry of sandbox.logs()) {
+        if (entry.type === "line") lines.push(entry.line);
+      }
+      assert.deepEqual(lines.toSorted(), ["typed-typed", "typed-typed-there"]);
+    });
+  },
+);
 
 e2e("jobs started by another client are found, scope by scope", async (t) => {
   const sandbox = await t.sandbox();
@@ -692,6 +757,33 @@ e2e("collect can start partway and remove the job", async (t) => {
     (e) => isBeyondError(e, "job_not_found"),
   );
 });
+
+e2e(
+  "output can be read in a bounded piece, and waited for without it",
+  async (t) => {
+    const traffic = recording();
+    const sandbox = await t.client({ fetch: traffic.fetch }).sandboxes.create(
+      t.owned,
+    );
+    const job = await sandbox.jobs.start("sh", ["-c", "printf abcdefgh"]);
+    // `wait` asks for the end and no output.
+    await job.wait();
+    const waited = traffic.sent.findLast(isOutput)?.url.searchParams;
+    assert.deepEqual(
+      [waited?.get("follow"), waited?.get("output")],
+      ["true", "false"],
+    );
+    // The engine under the SDK reads one piece, of at most `max` bytes.
+    const piece = await sandbox.engine.transport.jobs.read(
+      sandbox.jobs.name,
+      job.id,
+      2,
+      3,
+    );
+    assert.equal(Buffer.from(piece.data).toString(), "cde");
+    assert.equal(piece.end, 8);
+  },
+);
 
 e2e(
   "a failed job whose output cannot be read still throws how it ended",

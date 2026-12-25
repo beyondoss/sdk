@@ -263,7 +263,7 @@ for (const status of [301, 302, 303, 307, 308]) {
   });
 }
 
-for (const status of [301, 307]) {
+for (const status of [301, 302, 303, 307, 308]) {
   e2e(
     `a ${status} redirect from a sandbox's address is refused, not followed`,
     async (t) => {

@@ -2,15 +2,18 @@
 // the packed package installed as a user would install it. It fails unless each
 // runtime does what `expected` says, which is what the README says.
 //
-//   mise run test:runtimes:ts [-- node bun workers edge]
+//   mise run test:runtimes:ts [-- node bun workers edge browser]
+//
+// `browser` is a Chromium already on this machine: `CHROMIUM`, or Playwright's.
 import { EdgeVM } from "@edge-runtime/vm";
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
-import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync, globSync } from "node:fs";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer as createHttpServer } from "node:http";
 import { createRequire, isBuiltin } from "node:module";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -30,7 +33,7 @@ interface Step {
 
 interface Runtime {
   readonly name: string;
-  readonly kind: "node" | "bun" | "workers" | "edge";
+  readonly kind: "node" | "bun" | "workers" | "edge" | "browser";
   readonly version: string;
 }
 
@@ -42,6 +45,7 @@ const runtimes: readonly Runtime[] = [
   { name: "bun 1.5", kind: "bun", version: "1.5.0" },
   { name: "workers", kind: "workers", version: "1.20261217.1" },
   { name: "edge", kind: "edge", version: "5.0.0" },
+  { name: "browser", kind: "browser", version: "chromium" },
 ];
 
 /** The steps a runtime is known not to do. Everything else must pass. */
@@ -50,6 +54,7 @@ const expected: Readonly<Record<Runtime["kind"], readonly string[]>> = {
   bun: [],
   workers: ["wait"],
   edge: ["import"],
+  browser: ["import"],
 };
 
 function fail(message: string): never {
@@ -72,7 +77,9 @@ const wanted = process.argv.slice(2);
 const chosen = runtimes.filter((r) =>
   wanted.length === 0 || wanted.includes(r.kind)
 );
-if (chosen.length === 0) fail("Runtimes are: node, bun, workers, edge.");
+if (chosen.length === 0) {
+  fail("Runtimes are: node, bun, workers, edge, browser.");
+}
 
 const redact = (text: string): string => text.replaceAll(apiKey, "<key>");
 
@@ -123,7 +130,9 @@ async function consumer(): Promise<string> {
     cwd: dir,
   });
   await rm(packed);
-  for (const file of ["scenario.ts", "process.ts", "worker.ts"]) {
+  for (
+    const file of ["scenario.ts", "process.ts", "worker.ts", "browser.ts"]
+  ) {
     await copyFile(join(sources, file), join(dir, file));
   }
   return dir;
@@ -291,6 +300,98 @@ async function inEdge(dir: string): Promise<unknown> {
   return { failed: "The bundle loaded: write the runner that calls it." };
 }
 
+function chromium(): string {
+  const found = process.env["CHROMIUM"] ?? globSync(
+    join(
+      homedir(),
+      ".cache/ms-playwright/chromium_headless_shell-*/*/*headless*shell",
+    ),
+  ).toSorted().at(-1);
+  if (!found) throw new Error("No Chromium: set CHROMIUM to one.");
+  return found;
+}
+
+/**
+ * Builds as a web app does, with the Node modules empty, and loads the page in
+ * a real browser, twice: as it is, where the package does not load for want of
+ * Node's `Buffer`, and with a stand-in for it, as an app with Node polyfills
+ * has, where the SDK itself has to refuse. The server the page comes from is its
+ * `baseUrl`, so any request the SDK made would arrive there.
+ */
+async function inBrowser(dir: string): Promise<readonly Step[]> {
+  const build = await rolldown({
+    input: join(dir, "browser.ts"),
+    platform: "browser",
+    plugins: [{
+      name: "empty-node-modules",
+      resolveId: (id) => isBuiltin(id) ? "\0empty" : null,
+      load: (id) => id === "\0empty" ? "module.exports = {};" : null,
+    }],
+  });
+  await build.write({
+    file: join(dir, "page.mjs"),
+    format: "esm",
+    codeSplitting: false,
+  });
+  const script = await readFile(join(dir, "page.mjs"));
+  const requests: string[] = [];
+  const server = createHttpServer((request, response) => {
+    const url = request.url ?? "";
+    if (url === "/" || url === "/polyfilled") {
+      const polyfill = url === "/"
+        ? ""
+        : "<script>globalThis.Buffer = { from: () => new Uint8Array() }</script>";
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end(
+        `<!doctype html><body>did not load${polyfill}<script type="module" src="/page.mjs"></script>`,
+      );
+    } else if (url === "/page.mjs") {
+      response.writeHead(200, { "content-type": "text/javascript" });
+      response.end(script);
+    } else {
+      if (url !== "/favicon.ico") requests.push(url);
+      response.writeHead(404).end();
+    }
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const load = async (path: string) => {
+    const address = server.address();
+    if (typeof address !== "object" || address === null) fail("No port.");
+    const { stdout, stderr } = await exec(chromium(), [
+      "--headless",
+      "--enable-logging=stderr",
+      "--dump-dom",
+      "--virtual-time-budget=10000",
+      `http://127.0.0.1:${address.port}${path}`,
+    ], { timeout: 60_000 });
+    const answers = /\{"answers":(\[[^\]]*\])\}/.exec(stdout)?.[1];
+    const threw = /CONSOLE[^\]]*\] "(Uncaught[^"]*)"/.exec(stderr)?.[1];
+    return { answers, threw };
+  };
+  try {
+    const plain = await load("/");
+    const filled = await load("/polyfilled");
+    const sent = `${requests.length} requests`;
+    const refused = filled.answers
+      === JSON.stringify(Array.from({ length: 4 }, () => "forbidden"));
+    return [
+      {
+        step: "import",
+        ok: plain.answers !== undefined && requests.length === 0,
+        detail: plain.threw ?? plain.answers,
+      },
+      {
+        step: "refused",
+        ok: refused && requests.length === 0,
+        detail: `${filled.threw ?? filled.answers}, ${sent}`,
+      },
+    ];
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
 const dir = await consumer();
 const results: [Runtime, readonly Step[]][] = [];
 try {
@@ -298,7 +399,7 @@ try {
     console.log(`\n${runtime.name} (${runtime.version}), run ${run}`);
     let steps: readonly Step[];
     try {
-      steps = stepsOf(
+      steps = runtime.kind === "browser" ? await inBrowser(dir) : stepsOf(
         runtime.kind === "workers"
           ? await inWorkers(dir)
           : runtime.kind === "edge"

@@ -85,6 +85,11 @@ run = "node scripts/npm-policy.mts"
 description = "Format every file"
 run = "dprint fmt"
 
+[tasks."check:types:installed"]
+description = "The packed package's types in a new project of a user's own, under the strictest settings (installs from npm)"
+depends = ["build:ts"]
+run = "node scripts/installed-types.mts"
+
 [tasks."test:e2e:ts"]
 description = "End-to-end tests against real Beyond (uses billable resources)"
 depends = ["build:ts"]
