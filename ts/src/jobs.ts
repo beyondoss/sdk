@@ -157,6 +157,28 @@ export interface PtyJob extends AnyJob {
  * @example
  * const job = await sandbox.jobs.get("shell");
  * if (job.terminal) await job.resize(120, 40);
+ *
+ * @example
+ * // Why a job ended, and when.
+ * const crashed = await sandbox.jobs.get("worker");
+ * const { state, end, endedAt } = await crashed.info();
+ * console.log(state, end, endedAt);
+ * await crashed.remove(); // its record and output
+ *
+ * @example
+ * // Held: killed if this program goes away, until `keep()`.
+ * const server = await sandbox.jobs.start("npm", ["run", "dev"], { hold: true });
+ * await server.keep();
+ * await server.signal("SIGHUP"); // reload
+ * await server.kill(); // stops it and what it started
+ *
+ * @example
+ * // Read on from what was already shown, even from another program.
+ * const build = await sandbox.jobs.get("build");
+ * for await (const chunk of build.output({ from: "seen" })) {
+ *   process.stdout.write(chunk.data);
+ *   await build.markSeen(chunk.end);
+ * }
  */
 export type Job = PipedJob | PtyJob;
 

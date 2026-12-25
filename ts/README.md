@@ -71,7 +71,8 @@ for await (const frame of sandbox.stream("sh", ["-c", "echo one; echo two"])) {
 
 - A non-zero `exitCode` is a result, not an error, unless you pass `check: true`.
   127 is a missing command or `cwd`; signal N gives 128+N.
-- `timeoutMs` kills the command and throws `command_timeout`.
+- `timeoutMs` kills the command and throws `command_timeout`, which has the
+  `stdout` and `stderr` so far.
 - A command is sent once. If the reply is lost, `outcome_unknown` is thrown:
   check for side effects before running it again.
 - `exec` throws `output_too_large` when there is more output than it can return.
@@ -197,7 +198,14 @@ const response = await fetch(sandbox.url(3000)!, {
 });
 console.log(response.status);
 
+// Its log so far. `logs()` reads every job's, and follows with `follow: true`.
+for await (const entry of sandbox.logs({ job: server.id })) {
+  if (entry.type === "line") console.log(entry.line);
+}
+
 await server.kill(); // stops it and what it started
+const { state, end, endedAt } = await server.info(); // how it ended, and when
+console.log(state, end, endedAt);
 ```
 
 Ports are private unless you create with `publicTraffic: true`. A running or
@@ -359,6 +367,11 @@ console.log(stdout);
 await sandbox.env.set("STRIPE_KEY", { value: newKey, ...stripe });
 ```
 
+If a host's answer repeats the secret, the program sees the placeholder there
+too. To check that the real value was sent, look for a `used` event in
+`beyond.envEvents.list({ sandboxId })`. `curl -u "user:$KEY"` works too: the
+value is found inside Basic authentication.
+
 The group stays until `beyond.envGroups.delete("demo")`, which throws `conflict`
 while a sandbox uses it, and for a few seconds after that sandbox's delete.
 
@@ -493,7 +506,7 @@ import { beyond, Sandbox } from "@beyond.dev/sdk";
 
 await using sandbox = await Sandbox.create({
   vcpus: 2, // a cap, billed on use
-  memoryMb: 2048, // a cap too. Disk size can't be set.
+  memoryMb: 2048, // a cap too: it starts smaller and grows. Disk can't be set.
   ttlSeconds: 900,
   outbound: { mode: "allow_list", allow: ["1.1.1.1/32"] }, // IPs, not names
 });
@@ -520,7 +533,9 @@ console.log(await beyond.limits.list()); // your plan's limits and use
 | `publicTraffic`     | `false`       | `true`: anyone reaches the ports            |
 | `privateNetworking` | `false`       | `true`: reach the project's other sandboxes |
 
-Secrets reach their `allowedHosts` whatever `outbound` says.
+A blocked HTTP request is answered with status 502, so `curl` needs `--fail` to
+notice; a blocked HTTPS one fails to connect. Secrets reach their `allowedHosts`
+whatever `outbound` says.
 `beyond.limits.increase()` spends money and needs your own `idempotencyKey`;
 nothing calls it for you.
 
@@ -587,11 +602,11 @@ server accepted. `waitTimeoutMs` deletes nothing.
 import { beyond } from "@beyond.dev/sdk";
 
 // Your projects: the API calls them apps.
-const { data: apps } = await beyond.api.GET("/v1/apps");
-for (const app of apps) console.log(app.id, app.name);
+const page = await beyond.api.GET("/v1/apps"); // the response body itself
+for (const app of page.data) console.log(app.id, app.name);
 ```
 
-Typed from the API's spec, with its `snake_case` names, and throws
+A list comes in pages: while `has_more`, pass `next_page` as `after`. Typed from the API's spec, with its `snake_case` names, and throws
 `BeyondError`. It does not encrypt: set variables with `envVars` and `env`.
 
 ## Configure the client

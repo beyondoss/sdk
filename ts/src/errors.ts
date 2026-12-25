@@ -226,6 +226,7 @@ interface RichDetails {
   command_timeout: {
     readonly timeoutMs: number;
     readonly stdout: string;
+    /** Ends with a line the sandbox adds: `command exceeded its timeout`. */
     readonly stderr: string;
   };
   invalid_query: { readonly at: number | undefined };

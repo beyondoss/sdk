@@ -11,6 +11,10 @@ const entries = [
   ["@beyond.dev/sdk/tools", "src/tools.ts"],
 ] as const;
 
+// Most of a job's methods are the engine's, so they are read from its type, not
+// from the members written here.
+const jobs = new Set(["PipedJob", "PtyJob"]);
+
 interface Method {
   /** `Files.read`, or `agentTools` for a function. */
   readonly name: string;
@@ -122,7 +126,17 @@ function publicMethods(
         const inPackage = declaration.getSourceFile().fileName
           .startsWith(join(ts, "src"));
         if (!inPackage) continue;
-        if (compiler.isFunctionDeclaration(declaration)) {
+        if (jobs.has(symbol.name)) {
+          const job = checker.getDeclaredTypeOfSymbol(symbol);
+          for (const property of checker.getPropertiesOfType(job)) {
+            const type = checker.getTypeOfSymbol(property);
+            for (const { declaration: one } of type.getCallSignatures()) {
+              if (one !== undefined && !compiler.isJSDocSignature(one)) {
+                add(`Job.${property.name}`, from, one);
+              }
+            }
+          }
+        } else if (compiler.isFunctionDeclaration(declaration)) {
           add(symbol.name, from, declaration);
         } else if (
           compiler.isInterfaceDeclaration(declaration)

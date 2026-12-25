@@ -175,7 +175,15 @@ with Sandbox.create(http_ports=[3000], ttl=3600) as sandbox:
     with urlopen(Request(url, headers=headers)) as response:
         print(response.status)
 
+    # Its log so far. `logs()` reads every job's, and follows with `follow=True`.
+    with sandbox.logs(job=server.id) as logs:
+        for entry in logs:
+            if entry.type == "line":
+                print(entry.line)
+
     server.kill()  # stops it and what it started
+    info = server.info()  # how it ended, and when
+    print(info.state, info.end, info.ended_at)
 ```
 
 Ports are private unless you create with `public_traffic=True`. A running or
@@ -326,6 +334,11 @@ with Sandbox.create(
     sandbox.env.set("STRIPE_KEY", {"value": new_key, "allowed_hosts": stripe})
 ```
 
+If a host's answer repeats the secret, the program sees the placeholder there
+too. To check that the real value was sent, look for a `used` event in
+`Beyond().env_events.list(sandbox_id=...)`. `curl -u "user:$KEY"` works too: the
+value is found inside Basic authentication.
+
 The group stays until `env_groups.delete("demo")`, which raises `ConflictError`
 while a sandbox uses it, and for a few seconds after that sandbox's delete.
 
@@ -440,7 +453,7 @@ from beyond_sdk import Beyond, Sandbox
 
 with Sandbox.create(
     vcpus=2,  # a cap, billed on use
-    memory_mb=2048,  # a cap too. Disk size can't be set.
+    memory_mb=2048,  # a cap too: it starts smaller and grows. Disk can't be set.
     ttl=900,
     outbound={"mode": "allow_list", "allow": ["1.1.1.1/32"]},  # IPs, not names
 ) as sandbox:
@@ -464,7 +477,9 @@ for limit in Beyond().limits.list():  # your plan's limits and use
 | `private_networking` | `False`            | `True`: reach the project's other sandboxes     |
 
 A time is a number of seconds or a `timedelta`, and `math.inf` is no limit.
-Secrets reach their `allowed_hosts` whatever `outbound` says.
+A blocked HTTP request is answered with status 502, so `curl` needs `--fail` to
+notice; a blocked HTTPS one fails to connect. Secrets reach their `allowed_hosts`
+whatever `outbound` says.
 `limits.increase()` spends money and needs your own `idempotency_key`; nothing
 calls it for you.
 
@@ -546,7 +561,8 @@ for app in Beyond().api.apps.list().data:
     print(app.id, app.name)
 ```
 
-Typed from the API's specification, and raises the same errors. It does not
+A list comes in pages: while `has_more`, pass `next_page` as `after`. Typed from
+the API's specification, and raises the same errors. It does not
 encrypt: set variables with `env_vars` and `env`.
 
 ## Configure the client

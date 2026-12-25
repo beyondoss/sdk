@@ -1721,7 +1721,7 @@ class CommandTimeoutError(BeyondError, TimeoutError):
     Attributes:
         timeout: The time limit, in seconds.
         stdout: What it printed to stdout before the limit.
-        stderr: What it printed to stderr before the limit.
+        stderr: The same for stderr, then the sandbox's own ``command exceeded its timeout``.
     """
 
     code = "command_timeout"

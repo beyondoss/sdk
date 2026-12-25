@@ -575,6 +575,237 @@ const text = await sandbox.files.read("/workspace/notes/a.txt");
 
 ```
 
+## Job
+
+### Job.collect
+
+`output()` to the end plus `wait()`, in one result.
+
+```ts
+
+collect( options: CollectOptions & { encoding: "utf8" }, ): Promise<Collected<string>>;
+
+collect( options?: CollectOptions & { encoding?: undefined }, ): Promise<Collected>;
+
+```
+
+Example:
+
+```ts
+
+const { stdout } = await job.collect({ encoding: "utf8", check: true });
+
+```
+
+### Job.info
+
+The job as the sandbox lists it now.
+
+```ts
+
+info(): Promise<JobInfo>;
+
+```
+
+Example:
+
+```ts
+
+// Why a job ended, and when.
+const crashed = await sandbox.jobs.get("worker");
+const { state, end, endedAt } = await crashed.info();
+console.log(state, end, endedAt);
+await crashed.remove(); // its record and output
+
+```
+
+### Job.keep
+
+Hand the job to the sandbox for good (wire `keep`), recording `num`, `kind` and `seen`, and `notify` where the sandbox reports its state changes.
+
+```ts
+
+keep(options?: KeepOptions): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+// Held: killed if this program goes away, until `keep()`.
+const server = await sandbox.jobs.start("npm", ["run", "dev"], { hold: true });
+await server.keep();
+await server.signal("SIGHUP"); // reload
+await server.kill(); // stops it and what it started
+
+```
+
+### Job.kill
+
+Stop the job and every process it spawned: SIGTERM to the group, a grace, SIGKILL.
+
+```ts
+
+kill(options?: KillOptions): Promise<Survivor[]>;
+
+```
+
+Example:
+
+```ts
+
+// Held: killed if this program goes away, until `keep()`.
+const server = await sandbox.jobs.start("npm", ["run", "dev"], { hold: true });
+await server.keep();
+await server.signal("SIGHUP"); // reload
+await server.kill(); // stops it and what it started
+
+```
+
+### Job.markSeen
+
+Record the offset of the output a person has been shown (wire `seen`), for `output({ from: "seen" })`.
+
+```ts
+
+markSeen(offset: number): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+// Read on from what was already shown, even from another program.
+const build = await sandbox.jobs.get("build");
+for await (const chunk of build.output({ from: "seen" })) {
+  process.stdout.write(chunk.data);
+  await build.markSeen(chunk.end);
+}
+
+```
+
+### Job.output
+
+The job's output from `from` (default: this handle's position) to its end.
+
+```ts
+
+output(options: OutputOptions & { encoding: "utf8"; }): AsyncGenerator<Chunk<string>, void, void>;
+
+output(options?: OutputOptions): AsyncGenerator<Chunk, void, void>;
+
+```
+
+Example:
+
+```ts
+
+const resumed = await sandbox.jobs.resume(job.cursor);
+for await (const chunk of resumed.output()) process.stdout.write(chunk.data);
+
+```
+
+### Job.remove
+
+Delete this incarnation of the job and its output.
+
+```ts
+
+remove(): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+// Why a job ended, and when.
+const crashed = await sandbox.jobs.get("worker");
+const { state, end, endedAt } = await crashed.info();
+console.log(state, end, endedAt);
+await crashed.remove(); // its record and output
+
+```
+
+### Job.resize
+
+Set the terminal's size.
+
+```ts
+
+resize(cols: number, rows: number): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+const job = await sandbox.jobs.get("shell");
+if (job.terminal) await job.resize(120, 40);
+
+```
+
+### Job.signal
+
+Send one signal to the group, with no grace.
+
+```ts
+
+signal(name: SignalName): Promise<boolean>;
+
+```
+
+Example:
+
+```ts
+
+// Held: killed if this program goes away, until `keep()`.
+const server = await sandbox.jobs.start("npm", ["run", "dev"], { hold: true });
+await server.keep();
+await server.signal("SIGHUP"); // reload
+await server.kill(); // stops it and what it started
+
+```
+
+### Job.wait
+
+The job's end.
+
+```ts
+
+wait(options?: JobWaitOptions): ReturnType<EngineJob["wait"]>;
+
+```
+
+Example:
+
+```ts
+
+await job.wait({ check: true, timeoutMs: 600_000 });
+
+```
+
+### Job.waitForOutput
+
+Resolve once the job has printed `text` (stdout or stderr).
+
+```ts
+
+waitForOutput( text: string | RegExp, options?: WaitForOutputOptions, ): Promise<void>;
+
+```
+
+Example:
+
+```ts
+
+await server.waitForOutput(/ready in \d+ ms/);
+
+```
+
 ## Jobs
 
 ### Jobs.get
