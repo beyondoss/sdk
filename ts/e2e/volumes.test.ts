@@ -230,7 +230,7 @@ e2e(
 
 e2e(
   "a snapshot keeps the volumes, and a mount of yours takes their place",
-  { sandboxes: 3 },
+  { sandboxes: 4 },
   async (t) => {
     const source = await t.sandbox({
       volumes: [{ name: t.name("saved"), path: "/data" }],
@@ -263,6 +263,23 @@ e2e(
     assert.equal((await inside(other, "test -e /dev/shm/ram")).exitCode, 1);
     assert.equal(mounted(other).name, mine);
     assert.notEqual((await inside(other, "cat /data/file")).exitCode, 0);
+
+    // At another path it is one more, beside the snapshot's own.
+    const own = await make(t, "beside");
+    const both = await t.sandbox({
+      snapshotId: snapshot.id,
+      volumes: [{ volumeId: own.id, path: "/mine" }],
+    });
+    assert.equal(both.state.source?.restored, "filesystem");
+    assert.equal(await read(both, "/data/file"), "before");
+    await write(both, "/mine/file", "mine");
+    const at = Object.fromEntries(
+      (both.state.volumes ?? []).map((v) => [v.path, v.volumeId]),
+    );
+    assert.deepEqual(Object.keys(at).toSorted(), ["/data", "/mine"]);
+    assert.equal(at["/mine"], own.id);
+    assert.ok(at["/data"] !== original && at["/data"] !== volumeId);
+    assert.equal(await output(both, "mountpoint -q /mine && echo yes"), "yes");
   },
 );
 
@@ -408,7 +425,7 @@ e2e(
 
 e2e(
   "a volume made in a named app is in it, and lists by app leave the other's out",
-  { sandboxes: 2 },
+  { sandboxes: 3 },
   async (t) => {
     const usual = await defaultApp(t.beyond);
     const app = await t.beyond.api.POST("/v1/apps", {
@@ -435,6 +452,13 @@ e2e(
     assert.deepEqual(await volumes(app.id), [elsewhere.id]);
     const inUsual = await volumes(usual);
     assert.ok(inUsual.includes(here.id) && !inUsual.includes(elsewhere.id));
+
+    // Another app's volume cannot be mounted, and the lists below have no sandbox
+    // of the attempt.
+    await assert.rejects(
+      t.sandbox({ volumes: [{ volumeId: elsewhere.id, path: "/data" }] }),
+      (e) => isBeyondError(e, "not_found") && e.hint.includes(elsewhere.id),
+    );
 
     const other = await t.sandbox({ appId: app.id });
     const own = await t.sandbox();

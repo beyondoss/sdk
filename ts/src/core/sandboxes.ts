@@ -133,10 +133,11 @@ function noSource(
   { template, snapshotId }: CreateSandboxOptions,
 ): unknown {
   if (!isBeyondError(error, "not_found")) return error;
-  if (text(record(error.cause)["volume_id"]) !== undefined) {
+  const volume = text(record(error.cause)["volume_id"]);
+  if (volume !== undefined) {
     return hinted(
       error,
-      "Find the volume with Volume.list({ appId }), or mount by name, which makes it.",
+      `Volume ${volume} is not in this app. Find it with Volume.list({ appId }), or mount by name, which makes it.`,
     );
   }
   if (!error.message.includes("snapshot")) return error;

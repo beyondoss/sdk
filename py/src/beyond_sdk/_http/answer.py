@@ -194,9 +194,11 @@ def _conflict(refusal: _Refusal) -> ConflictError:
 
 def _not_found(refusal: _Refusal) -> NotFoundError:
     missing = NotFoundError(refusal.message, status=refusal.status, request_id=refusal.request_id)
-    if _text(refusal.details.get("volume_id")) is not None:
+    volume = _text(refusal.details.get("volume_id"))
+    if volume is not None:
         missing.hint = (
-            "Find the volume with Volume.list(app_id=...), or mount by name, which makes it."
+            f"Volume {volume} is not in this app. Find it with Volume.list(app_id=...), or mount "
+            "by name, which makes it."
         )
     return missing
 
