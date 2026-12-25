@@ -215,7 +215,8 @@ async function relay(message: unknown): Promise<void> {
   const init = requestOf(message, q, request);
   Object.assign(init, { [NATIVE]: native });
   const later: (() => void)[] = [];
-  await relaying.run(later, async () => {
+  const answering: { later: (() => void)[] | undefined } = { later };
+  await relaying.run(answering, async () => {
     try {
       const response = await fetchOf(String(field(message, "url")), init);
       request.body = response.body?.getReader();
@@ -244,6 +245,7 @@ async function relay(message: unknown): Promise<void> {
       );
     }
   });
+  answering.later = undefined;
   for (const cancel of later) cancel();
 }
 

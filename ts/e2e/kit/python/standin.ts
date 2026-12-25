@@ -313,8 +313,13 @@ function signalOf(
   return { args: rest, signal };
 }
 
-/** A request being answered: a cancel made inside it goes after its answer. */
-export const relaying = new AsyncLocalStorage<(() => void)[]>();
+/**
+ * A request being answered: a cancel made inside it goes after its answer. Once
+ * it is answered there is nothing to wait for, though its body still streams.
+ */
+export const relaying = new AsyncLocalStorage<
+  { later: (() => void)[] | undefined }
+>();
 
 /** The driver's answer, after what it changed is taken in. */
 async function ask(
@@ -341,7 +346,7 @@ async function ask(
     env,
   });
   const cancel = () => {
-    const later = relaying.getStore();
+    const later = relaying.getStore()?.later;
     if (later === undefined) send({ t: "cancel", id });
     else later.push(() => send({ t: "cancel", id }));
   };

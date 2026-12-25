@@ -62,9 +62,9 @@ class Core:
 
     def default_app(self, deadline: Deadline = NO_DEADLINE) -> str:
         """The ID of the project a sandbox lands in when ``create`` names none. Looked up once."""
-        if self._default_app is None:
-            self._default_app = self._app_lookup.run(self._find_default_app, deadline)
-        return self._default_app
+        if self._default_app is not None:
+            return self._default_app
+        return self._app_lookup.run(self._find_default_app, deadline)
 
     def _find_default_app(self, deadline: Deadline) -> str:
         try:
@@ -79,6 +79,7 @@ class Core:
                 msg,
                 status=error.status,
             ) from error
+        self._default_app = app.id  # here, as whoever asked may have given up since
         return app.id
 
 
