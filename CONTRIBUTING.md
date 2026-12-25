@@ -15,6 +15,9 @@ mise run build:ts
 `mise install` gets the exact versions of Node and dprint. Each task installs the
 npm packages it needs from the lockfiles.
 
+On a bare Linux image, Node also needs `libatomic1`
+(`apt-get install libatomic1`).
+
 ## Checks
 
 Nothing runs these for you: there is no CI and there are no git hooks. Run them
