@@ -125,6 +125,7 @@ select = [
   "PERF",
   "FURB",
   "PLR09",
+  "TID251",
   "TID252",
 ]
 ignore = [
@@ -153,6 +154,11 @@ max-branches = 14
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
+
+# Neither type checker refuses these when they are written out.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"typing.Any".msg = "Say the type, or `object` and narrow it."
+"typing.cast".msg = "Check the value, so the type is true."
 
 [tool.ruff.lint.pydoclint]
 # A summary that is the whole docstring says what comes back.
