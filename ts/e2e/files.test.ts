@@ -966,7 +966,13 @@ e2e("a deleted sandbox has no missing files, only an error", async (t) => {
   }, { within: 60_000, every: 1000 });
   assert.ok(!answers.includes(null), "a file of a deleted sandbox was missing");
   // The edge's own answer is a web page, which nobody should be shown.
-  for (const call of [() => sandbox.exec("true"), () => sandbox.jobs.list()]) {
+  for (
+    const call of [
+      () => sandbox.exec("true"),
+      () => sandbox.jobs.list(),
+      () => sandbox.files.write("/tmp/b", new Blob(["b"]).stream()),
+    ]
+  ) {
     await assert.rejects(
       call(),
       (error) =>

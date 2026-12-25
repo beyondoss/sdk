@@ -179,11 +179,10 @@ def _by_status(status: int | None) -> type[BeyondError]:
         return ours.EndpointError
     if 300 <= status < 400:
         return ours.ProtocolError
-    if status == 404:
-        return ours.NotFoundError
     if status == 429:
         return ours.RateError
-    if status in _UNAVAILABLE:
+    # A 404 with no code is the edge's: a sandbox says what it did not find.
+    if status == 404 or status in _UNAVAILABLE:
         return ours.UnavailableError
     return ours.InternalError if status == 500 else ours.EndpointError
 
@@ -256,7 +255,7 @@ def translate(error: execd.ExecdError, sandbox: ErrorContext) -> BeyondError:
         made.hint = _ANSWER_LOST_HINT
     elif isinstance(made, ours.NotFoundError):
         made.hint = _MISSING_PATH_HINT
-    made.retryable = error.retryable
+    made.retryable = error.retryable or (error.status == 404 and error.code == "endpoint")
     return made
 
 

@@ -30,7 +30,7 @@ _RENEW_BEFORE: Final = 120.0
 #: How long a renewal nobody waits for is tried.
 AHEAD_LIMIT: Final = 5.0
 #: The answers a front is asked about.
-REFUSALS: Final = frozenset({401, 403, 409, 503})
+REFUSALS: Final = frozenset({401, 403, 404, 409, 503})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -77,7 +77,8 @@ def next_step(status: int, code: str, *, attempt: int, elapsed: float, new_token
         return "new_token" if attempt == 1 or not new_token else "give_up"
     if status == 403:
         return "read_again"
-    if status == 503:
+    # The edge's page, which has no code: it does not know the address, so nothing ran.
+    if status == 503 or (status == 404 and code in {"", "endpoint"}):
         return "wait" if elapsed < RETRY_FOR else "give_up"
     # A paused sandbox answers 409 ``conflict``; so does a job that has ended.
     return "conflict" if status == 409 and code == "conflict" else "give_up"

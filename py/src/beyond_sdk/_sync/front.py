@@ -42,6 +42,7 @@ from beyond_sdk.errors import (
     NotFoundError,
     RequestTimeoutError,
     TransportError,
+    UnavailableError,
 )
 
 #: A cheap request that changes nothing: a folder is not hashed.
@@ -306,6 +307,9 @@ class ApiFront:
                 continue
             if status == 409:
                 return
+            if status == 404:
+                msg = f"Sandbox {self._sandbox.id} cannot be reached."
+                raise UnavailableError(msg, status=status)
             call_name = self._sandbox._core.call_name
             raise api_error(status, body, None, f"/{_PROBE}", call_name)
 
