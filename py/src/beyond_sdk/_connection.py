@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from ._generated.platform import ConnectionWithLinks
-from ._time import moment
+from beyond_sdk._generated.platform import ConnectionWithLinks
+from beyond_sdk._time import moment
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

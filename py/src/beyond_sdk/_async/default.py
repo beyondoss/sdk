@@ -8,8 +8,8 @@ from __future__ import annotations
 from types import new_class
 from typing import ClassVar, TypeVar
 
-from .. import _fork
-from .core import AsyncCore, new_core
+from beyond_sdk import _fork
+from beyond_sdk._async.core import AsyncCore, new_core
 
 _lock = _fork.Lock()
 _made: list[AsyncCore] = []

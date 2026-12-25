@@ -3,8 +3,8 @@
 from datetime import UTC, datetime, timedelta
 from typing import TypeAlias
 
-from ._guards import bad
-from .errors import ProtocolError
+from beyond_sdk._guards import bad
+from beyond_sdk.errors import ProtocolError
 
 #: Seconds, or a ``timedelta``.
 Duration: TypeAlias = float | timedelta

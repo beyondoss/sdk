@@ -8,12 +8,12 @@ from datetime import datetime
 from functools import partial
 from typing import Literal, Self, overload
 
-from .._generated import platform as operations
-from .._guards import Strings
-from .._made import SdkMade
-from .._options import check_filter
-from .._pages import Page, following
-from .._stored import (
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._guards import Strings
+from beyond_sdk._made import SdkMade
+from beyond_sdk._options import check_filter
+from beyond_sdk._pages import Page, following
+from beyond_sdk._stored import (
     Order,
     SnapshotMode,
     SnapshotState,
@@ -22,14 +22,14 @@ from .._stored import (
     snapshot_state,
     strings,
 )
-from .._time import Duration, moment
-from .._waiting import FOREVER, Deadline, Known
-from ..errors import SnapshotTaggedError, VersionConflictError
-from .core import Core
-from .default import Bound
-from .held import delete_when_free, snapshot_stays
-from .pager import Pager, paged
-from .waiting import settle, with_deadline
+from beyond_sdk._sync.core import Core
+from beyond_sdk._sync.default import Bound
+from beyond_sdk._sync.held import delete_when_free, snapshot_stays
+from beyond_sdk._sync.pager import Pager, paged
+from beyond_sdk._sync.waiting import settle, with_deadline
+from beyond_sdk._time import Duration, moment
+from beyond_sdk._waiting import FOREVER, Deadline, Known
+from beyond_sdk.errors import SnapshotTaggedError, VersionConflictError
 
 
 def _delete(core: Core, id: str) -> None:

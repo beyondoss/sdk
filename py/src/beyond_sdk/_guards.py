@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Never, TypeAlias, TypeGuard
 
-from .errors import BadInputError
+from beyond_sdk.errors import BadInputError
 
 #: Several strings. Not one ``str``, which would pass for a sequence of its letters.
 Strings: TypeAlias = list[str] | tuple[str, ...]

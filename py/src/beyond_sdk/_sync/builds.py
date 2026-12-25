@@ -11,13 +11,13 @@ from datetime import datetime
 from functools import partial
 from typing import Literal, Self, overload
 
-from .._build_output import SEAM, Given
-from .._generated import platform as operations
-from .._guards import sentence
-from .._io_sync import sleep
-from .._made import SdkMade
-from .._pages import Page, following
-from .._stored import (
+from beyond_sdk._build_output import SEAM, Given
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._guards import sentence
+from beyond_sdk._io_sync import sleep
+from beyond_sdk._made import SdkMade
+from beyond_sdk._pages import Page, following
+from beyond_sdk._stored import (
     BuildOutput,
     BuildRepo,
     BuildState,
@@ -27,9 +27,15 @@ from .._stored import (
     built_repo,
     repo_body,
 )
-from .._time import Duration, moment, optional_moment
-from .._waiting import FOREVER, Deadline, Keyed, Known, unanswered
-from ..errors import (
+from beyond_sdk._sync.builder_output import builder_output
+from beyond_sdk._sync.core import Core
+from beyond_sdk._sync.default import Bound
+from beyond_sdk._sync.held import build_stays, delete_when_free
+from beyond_sdk._sync.pager import Pager, paged
+from beyond_sdk._sync.waiting import outlast, send_keyed, settle, with_deadline
+from beyond_sdk._time import Duration, moment, optional_moment
+from beyond_sdk._waiting import FOREVER, Deadline, Keyed, Known, unanswered
+from beyond_sdk.errors import (
     BadInputError,
     BeyondError,
     BuildFailedError,
@@ -37,12 +43,6 @@ from ..errors import (
     ProtocolError,
     SnapshotTaggedError,
 )
-from .builder_output import builder_output
-from .core import Core
-from .default import Bound
-from .held import build_stays, delete_when_free
-from .pager import Pager, paged
-from .waiting import outlast, send_keyed, settle, with_deadline
 
 #: How much of the output a ``build_failed`` error carries.
 _TAIL = 4096
@@ -63,8 +63,8 @@ def _delete(core: Core, id: str) -> None:
 class Build(Bound, SdkMade):
     """One numbered build of a template.
 
-    ``Template.build`` makes one and waits for it; ``start`` returns as soon as it exists. Failed
-    builds are removed after 30 days. The properties are as last read.
+    ``Template.build`` makes one and waits for it; ``start`` returns as soon as it exists.
+    The API removes failed builds after a while. The properties are as last read.
     """
 
     _core: Core
@@ -199,8 +199,8 @@ class Build(Bound, SdkMade):
     ) -> Build:
         """Wait until the build is ready.
 
-        The commands have at most 30 minutes, but saving the disk can take longer. Running out of
-        time leaves the build running.
+        The API limits how long the commands run, and saving the disk after them can take longer.
+        Running out of time leaves the build running.
 
         Args:
             on_output: Called with the output as ``follow()`` gives it. Left out, the output is not
@@ -278,12 +278,12 @@ class Build(Bound, SdkMade):
         """Read the output of the build's commands as it is produced.
 
         It comes from the sandbox that builds. Once that one is gone, it goes on from the stored
-        copy, which holds the last 64 KiB with secrets masked. Where the two cannot be joined
+        copy, which holds the end of the output with secrets masked. Where the two cannot be joined
         exactly, a line starting ``[beyond:`` says so.
 
         Args:
             wait_timeout: How long to read for, from this call on, in seconds or as a
-                ``timedelta``. Left out, until the commands end, which have at most 30 minutes.
+                ``timedelta``. Left out, until the commands end.
 
         Returns:
             An iterator over pieces of text, which ends when the commands do.
@@ -479,7 +479,8 @@ class Build(Bound, SdkMade):
             template: The template's name. It is made if it is not there.
             repo: The code to check out, ``{"url": ...}`` with an optional ``ref``, ``sha`` and
                 ``connection_id``. Left out, none.
-            setup: Shell commands to run, at most 16 KiB, for at most 30 minutes. Left out, none.
+            setup: Shell commands to run. The API limits their size and how long they run. Left out,
+                none.
             auto_rebuild: Build each new commit of the branch from now on, which needs ``repo``.
                 Left out, off.
             app_id: The project. Left out, the workspace's default project.

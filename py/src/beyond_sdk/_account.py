@@ -7,10 +7,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, TypeAlias
 
-from ._generated import platform as wire
-from ._pages import Page
-from ._time import moment, optional_moment
-from ._words import LOG_LEVELS, LOG_STREAMS, LogLevel, LogStream, known
+from beyond_sdk._generated import platform as wire
+from beyond_sdk._pages import Page
+from beyond_sdk._time import moment, optional_moment
+from beyond_sdk._words import LOG_LEVELS, LOG_STREAMS, LogLevel, LogStream, known
 
 LimitName: TypeAlias = Literal[
     "max_apps",

@@ -8,10 +8,10 @@ from typing import TypeVar
 
 import msgspec
 
-from .._env_rules import Plan
-from .._generated import platform as operations
-from .._generated.platform import SealedEnvVar
-from .._seal import (
+from beyond_sdk._env_rules import Plan
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._generated.platform import SealedEnvVar
+from beyond_sdk._seal import (
     GenerationOf,
     WireVar,
     groups_referenced,
@@ -20,10 +20,10 @@ from .._seal import (
     seal_plan,
     seals_something,
 )
-from .._waiting import Deadline
-from ..errors import KeyChangedError, NotFoundError
-from .core import Core
-from .waiting import Call
+from beyond_sdk._sync.core import Core
+from beyond_sdk._sync.waiting import Call
+from beyond_sdk._waiting import Deadline
+from beyond_sdk.errors import KeyChangedError, NotFoundError
 
 T = TypeVar("T")
 

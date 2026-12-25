@@ -1,6 +1,6 @@
 """The request and response types of ``beyond.api``. Generated. Do not edit."""
 
-from ._async.api import (
+from beyond_sdk._async.api import (
     AsyncAgentsApi,
     AsyncAgentSessionsApi,
     AsyncApiKeysApi,
@@ -27,7 +27,7 @@ from ._async.api import (
     AsyncTenantsApi,
     AsyncVolumesApi,
 )
-from ._generated.platform import (
+from beyond_sdk._generated.platform import (
     AbuseReviewCase,
     AbuseReviewCaseSummary,
     Account,
@@ -393,7 +393,7 @@ from ._generated.platform import (
     VolumesListResponse,
     VolumesUpdateBody,
 )
-from ._sync.api import (
+from beyond_sdk._sync.api import (
     AgentsApi,
     AgentSessionsApi,
     ApiKeysApi,

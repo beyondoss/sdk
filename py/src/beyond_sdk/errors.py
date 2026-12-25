@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Final, Literal, TypeAlias
 
-from ._error import BeyondError
-from ._words import BuildErrorCode, EnvVarReason, LifecycleOperation
+from beyond_sdk._error import BeyondError
+from beyond_sdk._words import BuildErrorCode, EnvVarReason, LifecycleOperation
 
 __all__ = [
     "ERRORS",
@@ -449,7 +449,7 @@ class PortsInvalidError(BeyondError):
     """``ports_invalid``: The ports to publish cannot be used."""
 
     code = "ports_invalid"
-    default_hint = "Pass up to 16 distinct ports; 8788 and 9444 are reserved."
+    default_hint = "Pass distinct ports that are not reserved, and not too many."
 
 
 class PortsNotAppliedError(BeyondError):
@@ -511,7 +511,7 @@ class OutboundTooManyError(BeyondError):
     """``outbound_too_many``: An outbound allow list has too many entries."""
 
     code = "outbound_too_many"
-    default_hint = 'Pass at most 100 entries in outbound["allow"]: use wider CIDRs.'
+    default_hint = 'Pass fewer entries in outbound["allow"]: use wider CIDRs.'
 
 
 class OutboundNeedsIsolatedError(BeyondError):
@@ -613,7 +613,7 @@ class SetupInvalidError(BeyondError):
     """``setup_invalid``: The setup commands cannot be used."""
 
     code = "setup_invalid"
-    default_hint = "Pass setup commands of at most 16 KiB, without a NUL."
+    default_hint = "Pass shorter setup commands, without a NUL."
 
 
 class EnvNameReservedError(BeyondError):
@@ -985,35 +985,35 @@ class InvalidJobIdError(BeyondError):
     """``invalid_job_id``: The job ID has characters or a length it cannot have."""
 
     code = "invalid_job_id"
-    default_hint = "Use 1 to 64 characters of 0-9, a-z, _ and -."
+    default_hint = "Use a short id of 0-9, a-z, _ and -."
 
 
 class InvalidJobNameError(BeyondError):
     """``invalid_job_name``: The job name has characters or a length it cannot have."""
 
     code = "invalid_job_name"
-    default_hint = "Use 1 to 64 characters of 0-9, a-z, _ and -."
+    default_hint = "Use a short id of 0-9, a-z, _ and -."
 
 
 class InvalidRetainBytesError(BeyondError):
     """``invalid_retain_bytes``: retain_bytes is too small."""
 
     code = "invalid_retain_bytes"
-    default_hint = "Pass retain_bytes of at least 8 MiB."
+    default_hint = "Pass a larger retain_bytes."
 
 
 class InvalidIdempotencyKeyError(BeyondError):
     """``invalid_idempotency_key``: The idempotency key has a length or characters it may not."""
 
     code = "invalid_idempotency_key"
-    default_hint = "Use 1 to 128 characters of 0-9, A-Z, a-z and . _ : - in idempotency_key."
+    default_hint = "Use a short idempotency_key of 0-9, A-Z, a-z and . _ : - only."
 
 
 class InvalidPtyError(BeyondError):
     """``invalid_pty``: The terminal size cannot be used."""
 
     code = "invalid_pty"
-    default_hint = "Pass cols and rows from 1 to 1024."
+    default_hint = "Pass cols and rows above 0, the size of a real terminal."
 
 
 class InvalidNotifyError(BeyondError):

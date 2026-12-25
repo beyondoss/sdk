@@ -12,10 +12,10 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Final, Literal
 
-from ._retry import may_have_reached
-from ._spell import Spell
-from ._waiting import Keyed
-from .errors import BeyondError, ConflictError, ProtocolError
+from beyond_sdk._retry import may_have_reached
+from beyond_sdk._spell import Spell
+from beyond_sdk._waiting import Keyed
+from beyond_sdk.errors import BeyondError, ConflictError, ProtocolError
 
 #: How long a cancel may spend deleting, from the moment of the cancel.
 CANCEL_LIMIT: Final = 10.0

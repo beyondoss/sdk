@@ -4,6 +4,7 @@ AsyncBeyond Beyond
 AsyncHttp Http
 AsyncLoad Load
 AsyncPager Pager
+_async _sync
 _io_async _io_sync
 AsyncCore Core
 AsyncForks Forks

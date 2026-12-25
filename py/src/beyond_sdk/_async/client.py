@@ -8,21 +8,21 @@ from typing import Self
 
 import httpx2
 
-from .._settings import Hidden, RequestInfo, ResponseInfo
-from .._time import Duration
-from .api import AsyncApi
-from .builds import AsyncBuild
-from .connections import AsyncConnections
-from .core import new_core
-from .default import bound
-from .env_events import AsyncEnvEvents
-from .env_groups import AsyncEnvGroups
-from .limits import AsyncLimits
-from .logs import AsyncStoredLogs
-from .sandbox import AsyncSandbox
-from .snapshots import AsyncSnapshot
-from .templates import AsyncTemplate
-from .volumes import AsyncVolume
+from beyond_sdk._async.api import AsyncApi
+from beyond_sdk._async.builds import AsyncBuild
+from beyond_sdk._async.connections import AsyncConnections
+from beyond_sdk._async.core import new_core
+from beyond_sdk._async.default import bound
+from beyond_sdk._async.env_events import AsyncEnvEvents
+from beyond_sdk._async.env_groups import AsyncEnvGroups
+from beyond_sdk._async.limits import AsyncLimits
+from beyond_sdk._async.logs import AsyncStoredLogs
+from beyond_sdk._async.sandbox import AsyncSandbox
+from beyond_sdk._async.snapshots import AsyncSnapshot
+from beyond_sdk._async.templates import AsyncTemplate
+from beyond_sdk._async.volumes import AsyncVolume
+from beyond_sdk._settings import Hidden, RequestInfo, ResponseInfo
+from beyond_sdk._time import Duration
 
 
 class AsyncBeyond:

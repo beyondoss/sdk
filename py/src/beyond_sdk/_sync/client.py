@@ -9,21 +9,21 @@ from typing import Self
 
 import httpx2
 
-from .._settings import Hidden, RequestInfo, ResponseInfo
-from .._time import Duration
-from .api import Api
-from .builds import Build
-from .connections import Connections
-from .core import new_core
-from .default import bound
-from .env_events import EnvEvents
-from .env_groups import EnvGroups
-from .limits import Limits
-from .logs import StoredLogs
-from .sandbox import Sandbox
-from .snapshots import Snapshot
-from .templates import Template
-from .volumes import Volume
+from beyond_sdk._settings import Hidden, RequestInfo, ResponseInfo
+from beyond_sdk._sync.api import Api
+from beyond_sdk._sync.builds import Build
+from beyond_sdk._sync.connections import Connections
+from beyond_sdk._sync.core import new_core
+from beyond_sdk._sync.default import bound
+from beyond_sdk._sync.env_events import EnvEvents
+from beyond_sdk._sync.env_groups import EnvGroups
+from beyond_sdk._sync.limits import Limits
+from beyond_sdk._sync.logs import StoredLogs
+from beyond_sdk._sync.sandbox import Sandbox
+from beyond_sdk._sync.snapshots import Snapshot
+from beyond_sdk._sync.templates import Template
+from beyond_sdk._sync.volumes import Volume
+from beyond_sdk._time import Duration
 
 
 class Beyond:

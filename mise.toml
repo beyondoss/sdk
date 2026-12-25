@@ -115,8 +115,8 @@ depends = ["install:py"]
 dir = "py"
 run = [
   "uv lock --check",
-  "uv run --locked ruff format --check src tools",
-  "uv run --locked ruff check src tools",
+  "uv run --locked ruff format --check src tools examples",
+  "uv run --locked ruff check src tools examples",
   "uv run --locked pyright",
   "uv run --locked pyright --verifytypes beyond_sdk --ignoreexternal",
   "uv run --locked python tools/public_names.py",
@@ -135,6 +135,6 @@ description = "Format the Python package"
 depends = ["install:py"]
 dir = "py"
 run = [
-  "uv run --locked ruff check --fix src tools",
-  "uv run --locked ruff format src tools",
+  "uv run --locked ruff check --fix src tools examples",
+  "uv run --locked ruff format src tools examples",
 ]

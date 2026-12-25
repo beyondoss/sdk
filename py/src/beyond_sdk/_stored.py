@@ -9,11 +9,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, NotRequired, Required, TypeAlias, TypedDict
 
-from ._generated import platform as wire
-from ._guards import is_list
-from ._options import known_fields, string_fields, whole_seconds
-from ._time import Duration, optional_moment
-from ._words import (
+from beyond_sdk._generated import platform as wire
+from beyond_sdk._guards import is_list
+from beyond_sdk._options import known_fields, string_fields, whole_seconds
+from beyond_sdk._time import Duration, optional_moment
+from beyond_sdk._words import (
     BUILD_ERRORS,
     BUILD_STATUSES,
     CHECK_ERRORS,
@@ -22,7 +22,7 @@ from ._words import (
     CheckErrorCode,
     known,
 )
-from .errors import BadInputError, ProtocolError
+from beyond_sdk.errors import BadInputError, ProtocolError
 
 Order: TypeAlias = Literal["newest", "oldest"]
 """Which end of a list comes first."""
@@ -55,8 +55,8 @@ class StartupSpec(TypedDict, total=False):
 
     Attributes:
         command: Starts the program.
-        ready_command: Exits 0 once the program is ready. Tried about once a second.
-        timeout: How long to wait for that, in whole seconds, at most 180. Left out, 60.
+        ready_command: Exits 0 once the program is ready. Tried again and again until then.
+        timeout: How long to wait for that, in whole seconds. Left out, 60.
     """
 
     command: Required[str]
@@ -185,7 +185,7 @@ class BuildOutput:
     Attributes:
         setup: The commands, or ``None`` for a build without any.
         text: What they printed. Empty until they end.
-        truncated: Only the end of the output, the last 64 KiB, was kept.
+        truncated: Only the end of the output was kept.
     """
 
     setup: str | None
@@ -234,7 +234,7 @@ class AutoRebuild:
         branch: The branch.
         commit: The last commit a build was started for, or ``None``.
         checked_at: When it was last checked, or ``None`` while the first check is due.
-        error: Why that check failed, or ``None``. It is tried again in an hour.
+        error: Why that check failed, or ``None``. It is tried again later.
     """
 
     url: str

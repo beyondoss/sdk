@@ -4,15 +4,15 @@ from __future__ import annotations
 
 from typing import Self
 
-from .._connection import Connection, connection_of
-from .._generated import platform as operations
-from .._guards import forget_frames
-from .._made import SdkMade
-from .._pages import Page, following
-from ..errors import BadInputError, BeyondError
-from .core import AsyncCore
-from .http import AsyncHttp
-from .pager import AsyncPager, paged
+from beyond_sdk._async.core import AsyncCore
+from beyond_sdk._async.http import AsyncHttp
+from beyond_sdk._async.pager import AsyncPager, paged
+from beyond_sdk._connection import Connection, connection_of
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._guards import forget_frames
+from beyond_sdk._made import SdkMade
+from beyond_sdk._pages import Page, following
+from beyond_sdk.errors import BadInputError, BeyondError
 
 
 class AsyncConnections(SdkMade):
@@ -79,7 +79,7 @@ class AsyncConnections(SdkMade):
 
         Args:
             id: The connection's ID.
-            secret: The provider's signing secret, 1 to 1024 characters.
+            secret: The provider's signing secret.
 
         Raises:
             NotFoundError: There is no such connection.

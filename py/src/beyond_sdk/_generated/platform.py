@@ -11,7 +11,7 @@ import msgspec
 from msgspec import UNSET, Struct, UnsetType
 from msgspec import field as _field
 
-from ..errors import BadInputError
+from beyond_sdk.errors import BadInputError
 
 A = TypeVar("A")
 F = TypeVar("F")

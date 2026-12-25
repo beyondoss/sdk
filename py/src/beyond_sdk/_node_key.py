@@ -33,9 +33,9 @@ from pathlib import PurePath
 from typing import Literal, Never, TypeAlias
 from urllib.parse import urlsplit
 
-from ._guards import is_mapping
-from ._seal import NodeKey, key_id_of
-from .errors import BadInputError, NodeKeyChangedError, ProtocolError
+from beyond_sdk._guards import is_mapping
+from beyond_sdk._seal import NodeKey, key_id_of
+from beyond_sdk.errors import BadInputError, NodeKeyChangedError, ProtocolError
 
 
 @dataclass(frozen=True, slots=True)

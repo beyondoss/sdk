@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal, Self, overload
 
-from .._account import (
+from beyond_sdk._account import (
     LogCalculation,
     LogCounts,
     LogSeries,
@@ -14,17 +14,17 @@ from .._account import (
     StoredLogRow,
     log_row,
 )
-from .._generated import platform as operations
-from .._guards import Strings
-from .._made import SdkMade
-from .._options import check_filter, check_list, whole_seconds
-from .._pages import following
-from .._stored import Order, strings
-from .._time import Duration, moment, rfc3339
-from ..errors import BadInputError, ProtocolError
-from .core import Core
-from .http import Http
-from .pager import Pager
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._guards import Strings
+from beyond_sdk._made import SdkMade
+from beyond_sdk._options import check_filter, check_list, whole_seconds
+from beyond_sdk._pages import following
+from beyond_sdk._stored import Order, strings
+from beyond_sdk._sync.core import Core
+from beyond_sdk._sync.http import Http
+from beyond_sdk._sync.pager import Pager
+from beyond_sdk._time import Duration, moment, rfc3339
+from beyond_sdk.errors import BadInputError, ProtocolError
 
 
 def _subject(
@@ -120,7 +120,7 @@ class StoredLoad:
 
 
 class StoredLogs(SdkMade):
-    """The logs that Beyond keeps, as ``beyond.logs``. They are kept for 90 days."""
+    """The logs that Beyond keeps, as ``beyond.logs``."""
 
     _http: Http
 

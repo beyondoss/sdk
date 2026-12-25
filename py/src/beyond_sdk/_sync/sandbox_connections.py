@@ -5,12 +5,12 @@ from __future__ import annotations
 
 from typing import Self
 
-from .._connection import Connection
-from .._generated import platform as operations
-from .._made import SdkMade
-from .connections import Connections
-from .core import Core
-from .pager import Pager
+from beyond_sdk._connection import Connection
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._made import SdkMade
+from beyond_sdk._sync.connections import Connections
+from beyond_sdk._sync.core import Core
+from beyond_sdk._sync.pager import Pager
 
 
 class SandboxConnections(SdkMade):

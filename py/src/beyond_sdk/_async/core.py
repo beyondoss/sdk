@@ -7,16 +7,16 @@ from collections.abc import Callable
 
 import httpx2
 
-from .. import _fork
-from .._generated import platform as operations
-from .._seal import WireVar
-from .._settings import Hidden, RequestInfo, ResponseInfo, Settings, settings
-from .._spell import Spell
-from .._time import Duration
-from .._waiting import FOREVER, Deadline
-from ..errors import NotFoundError, UnauthorizedError
-from .http import AsyncHttp
-from .node_keys import AsyncNodeKeys
+from beyond_sdk import _fork
+from beyond_sdk._async.http import AsyncHttp
+from beyond_sdk._async.node_keys import AsyncNodeKeys
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._seal import WireVar
+from beyond_sdk._settings import Hidden, RequestInfo, ResponseInfo, Settings, settings
+from beyond_sdk._spell import Spell
+from beyond_sdk._time import Duration
+from beyond_sdk._waiting import FOREVER, Deadline
+from beyond_sdk.errors import NotFoundError, UnauthorizedError
 
 #: The API's own rule: the app named ``default``, a name only it may give.
 _DEFAULT_APP = "default"

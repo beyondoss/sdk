@@ -9,7 +9,7 @@ SEAM = (
     "\n[beyond: the live output ended here; the stored copy follows and may repeat or miss lines]\n"
 )
 
-#: The most one line of the builder's live output may be. A frame holds at most 64 KiB of output.
+#: The most one line of the builder's live output may be: far above what one frame holds.
 MOST_LINE = 1024 * 1024
 
 #: Enough of what was given to find its place in the stored copy.

@@ -239,14 +239,26 @@ project's guide for library authors.
   line, then what a caller cannot guess. `Args:` names every parameter and says
   what leaving it out does; `Returns:` unless the summary says it; `Raises:` for
   the errors a caller handles. The main calls have an example.
-- The sync copy never speaks of `await`, tasks or cancelling.
-  `tools/sync_twin.py` leaves out a paragraph that starts "With `asyncio`,".
+- The sync copy never speaks of `await`, tasks or cancelling, in any docstring
+  or comment. `tools/sync_twin.py` leaves out a paragraph that starts "With
+  `asyncio`,".
+- Text written by hand never states a limit or default that the API decides,
+  since the API may change it. It says "the API's default", or where the API
+  gives the number (`beyond.limits`, an error's `max`). Numbers the SDK decides
+  are stated. Generated text is the API document's.
 - `tools/docstrings.py` fails on a public name with no docstring, a parameter
   `Args:` lacks or names that is gone, async words in the sync copy, and an
   example that does not type-check. `beyond.api`'s words come from the API's
   document; what it says nothing about is listed in `tools/spec_gaps.txt`.
-- The linter holds the docstring convention, naming, argument and performance
-  rules. Each rule left off has its reason in `pyproject.toml`.
+- Imports are absolute, in generated code too. A function is about 40 lines,
+  and the linter caps its statements and branches.
+- A signature shows a public alias (`Ports`, `VolumeMounts`, `Strings`) where
+  the union of list and tuple would read as `builtins.list` in `help()`.
+- Every public annotation resolves with `typing.get_type_hints`
+  (`tools/public_names.py`).
+- The linter holds the docstring convention, naming, import, size, argument and
+  performance rules, in `src`, `tools` and `examples`. Each rule left off has
+  its reason in `pyproject.toml`.
 
 Guide rules broken on purpose:
 

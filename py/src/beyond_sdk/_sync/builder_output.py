@@ -18,21 +18,21 @@ from datetime import UTC, datetime, timedelta
 import httpx2
 import msgspec
 
-from .._answer import api_error
-from .._build_output import MOST_LINE, whole_lines
-from .._generated import guest
-from .._generated import platform as operations
-from .._io_sync import Download, download, sleep
-from .._settings import Hidden
-from .._state import check_exec_url
-from .._time import rfc3339
-from .._waiting import OUTAGE, Deadline, unanswered
-from ..errors import BeyondError, JobNotFoundError, ProtocolError, TransportError
-from .core import Core
+from beyond_sdk._answer import api_error
+from beyond_sdk._build_output import MOST_LINE, whole_lines
+from beyond_sdk._generated import guest
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._io_sync import Download, download, sleep
+from beyond_sdk._settings import Hidden
+from beyond_sdk._state import check_exec_url
+from beyond_sdk._sync.core import Core
+from beyond_sdk._time import rfc3339
+from beyond_sdk._waiting import OUTAGE, Deadline, unanswered
+from beyond_sdk.errors import BeyondError, JobNotFoundError, ProtocolError, TransportError
 
 #: The builder runs the setup commands as this job.
 _PATH = "v1/jobs/setup/output"
-#: A heartbeat comes every 5 seconds; this much silence is a cut connection.
+#: The builder sends heartbeats far more often: this much silence is a cut connection.
 _SILENCE = 20.0
 _FRAME = msgspec.json.Decoder(guest.Frame)
 
@@ -92,6 +92,76 @@ def _lines(answer: Download, deadline: Deadline) -> Iterator[bytes]:
         yield bytes(pending)
 
 
+class _Position:
+    """How far the output has been read, across the connections that it takes."""
+
+    def __init__(self) -> None:
+        self._decoders = {
+            stream: codecs.getincrementaldecoder("utf-8")("replace")
+            for stream in ("stdout", "stderr")
+        }
+        self.offset = 0
+        #: Names the output, so that a later connection goes on in the same one.
+        self.mark: str | None = None
+        self._dropped = False
+
+    def take(self, frame: guest.Frame) -> Iterator[tuple[str, bool]]:
+        """Moves past one frame.
+
+        Yields:
+            Its text, and whether output before it was dropped.
+        """
+        if frame.attached is not None:
+            self.mark = frame.attached.mark
+            self._dropped = self._dropped or frame.attached.from_ > self.offset
+            self.offset = frame.attached.from_
+        if frame.gap is not None:
+            self.offset += frame.gap
+            self._dropped = True
+        for stream, sent in (("stdout", frame.stdout), ("stderr", frame.stderr)):
+            if sent is None:
+                continue
+            data = _bytes(sent)
+            self.offset += len(data)
+            text = self._decoders[stream].decode(data)
+            if text:
+                yield text, self._dropped
+                self._dropped = False
+
+
+def _request(
+    client: httpx2.Client, door: _Door, at: _Position, deadline: Deadline
+) -> httpx2.Request:
+    params: dict[str, str | int] = {"scope": "default", "follow": "true", "offset": at.offset}
+    if at.mark is not None:
+        params["mark"] = at.mark
+    return client.build_request(
+        "GET",
+        door.url,
+        params=params,
+        headers=door.headers,
+        timeout=httpx2.Timeout(max(0.001, min(_SILENCE, deadline.left))),
+    )
+
+
+def _refusal(core: Core, answer: Download, deadline: Deadline) -> BeyondError:
+    """The error that an answer other than 200 stands for."""
+    said = bytearray()
+    while (chunk := answer.chunk(deadline.left)) is not None:
+        said += chunk
+        if len(said) > MOST_LINE:
+            raise _too_long()
+    return api_error(answer.status, bytes(said), None, "/" + _PATH, core.spell)
+
+
+def _frame(line: bytes) -> guest.Frame:
+    try:
+        return _FRAME.decode(line)
+    except (msgspec.MsgspecError, UnicodeDecodeError, RecursionError):
+        msg = "The builder sent a line this SDK cannot read."
+        raise ProtocolError(msg) from None
+
+
 def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tuple[str, bool]]:
     """The output from its start to its end, as ``(text, something was dropped before it)``.
 
@@ -101,39 +171,18 @@ def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tu
     Yields:
         Pairs of text and whether output before it was dropped.
     """
-    decoders = {
-        stream: codecs.getincrementaldecoder("utf-8")("replace") for stream in ("stdout", "stderr")
-    }
-    offset = 0
-    mark: str | None = None
-    dropped = False
+    at = _Position()
     lost_since: float | None = None
     delay = 0.2
     refused = False
     while True:
         try:
             door = _door(core, build_id, deadline)
-            params: dict[str, str | int] = {"scope": "default", "follow": "true", "offset": offset}
-            if mark is not None:
-                params["mark"] = mark
             client = core.http.direct()
-            request = client.build_request(
-                "GET",
-                door.url,
-                params=params,
-                headers=door.headers,
-                timeout=httpx2.Timeout(max(0.001, min(_SILENCE, deadline.left))),
-            )
-            with download(client, request) as answer:
-                status = answer.status
-                if status != 200:
-                    said = bytearray()
-                    while (chunk := answer.chunk(deadline.left)) is not None:
-                        said += chunk
-                        if len(said) > MOST_LINE:
-                            raise _too_long()
-                    error = api_error(status, bytes(said), None, "/" + _PATH, core.spell)
-                    if status == 401 and not refused:
+            with download(client, _request(client, door, at, deadline)) as answer:
+                if answer.status != 200:
+                    error = _refusal(core, answer, deadline)
+                    if answer.status == 401 and not refused:
                         refused = True
                     else:
                         raise error
@@ -142,27 +191,9 @@ def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tu
                         lost_since, delay = None, 0.2
                         if deadline.passed:
                             raise TimeoutError
-                        try:
-                            frame = _FRAME.decode(line)
-                        except (msgspec.MsgspecError, UnicodeDecodeError, RecursionError):
-                            msg = "The builder sent a line this SDK cannot read."
-                            raise ProtocolError(msg) from None
-                        if frame.attached is not None:
-                            mark = frame.attached.mark
-                            dropped = dropped or frame.attached.from_ > offset
-                            offset = frame.attached.from_
-                        if frame.gap is not None:
-                            offset += frame.gap
-                            dropped = True
-                        for stream, sent in (("stdout", frame.stdout), ("stderr", frame.stderr)):
-                            if sent is None:
-                                continue
-                            data = _bytes(sent)
-                            offset += len(data)
-                            text = decoders[stream].decode(data)
-                            if text:
-                                yield text, dropped
-                                dropped = False
+                        frame = _frame(line)
+                        for given in at.take(frame):
+                            yield given
                         if frame.error is not None:
                             msg = f"The builder's job: {frame.error}."
                             raise JobNotFoundError(msg)
@@ -170,7 +201,7 @@ def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tu
                             return
         except BeyondError as error:
             # Before the job was reached the caller asks what became of the build.
-            if mark is None or not unanswered(error) or error.code == "protocol":
+            if at.mark is None or not unanswered(error) or error.code == "protocol":
                 raise
         except (httpx2.HTTPError, OSError):
             pass  # followed on below; its frames hold the headers, so it is not kept

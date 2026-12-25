@@ -6,8 +6,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Generic, Protocol, Self, TypeVar
 
-from .._made import SdkMade
-from .._pages import Page
+from beyond_sdk._made import SdkMade
+from beyond_sdk._pages import Page
 
 T = TypeVar("T")
 

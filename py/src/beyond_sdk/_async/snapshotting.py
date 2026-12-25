@@ -5,15 +5,15 @@ from __future__ import annotations
 import uuid
 from functools import partial
 
-from .._generated import platform as operations
-from .._guards import Strings
-from .._stored import SnapshotFailed, SnapshotMode, StartupSpec, startup_body, strings
-from .._time import Duration
-from .._waiting import Deadline, Keyed, Known
-from ..errors import SnapshotFailedError
-from .core import AsyncCore
-from .snapshots import AsyncSnapshot
-from .waiting import send_keyed, with_deadline
+from beyond_sdk._async.core import AsyncCore
+from beyond_sdk._async.snapshots import AsyncSnapshot
+from beyond_sdk._async.waiting import send_keyed, with_deadline
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._guards import Strings
+from beyond_sdk._stored import SnapshotFailed, SnapshotMode, StartupSpec, startup_body, strings
+from beyond_sdk._time import Duration
+from beyond_sdk._waiting import Deadline, Keyed, Known
+from beyond_sdk.errors import SnapshotFailedError
 
 
 async def take_snapshot(

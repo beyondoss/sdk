@@ -9,7 +9,8 @@ docstring, an overridden one by its parent's. A field or a TypedDict key is docu
 may stand under ``Args:`` or ``Attributes:``, of the class or of a parent.
 
 A sync copy, which is what a module under ``_sync`` holds, never speaks of ``await``, tasks or
-cancelling.
+cancelling: not in a docstring, public or not, and not in a comment. A name of the code, such as
+the class ``Cancel``, is not speaking of it when it is written in double backquotes.
 
 ``--gaps`` names a file of what the API's document has no words for, a name to a line. They are
 listed apart and are not failures. ``--generated`` names a module whose prose is the document's.
@@ -26,12 +27,14 @@ import argparse
 import ast
 import importlib
 import inspect
+import io
 import itertools
 import pkgutil
 import re
 import subprocess
 import sys
 import textwrap
+import tokenize
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from functools import cache
@@ -42,6 +45,8 @@ from typing import get_overloads
 
 #: What a sync copy must not say.
 _ASYNC_WORDS = re.compile(r"\b(await\w*|async\w*|tasks?|cancel\w*)\b", re.IGNORECASE)
+#: A name of the code, written as one.
+_CODE = re.compile(r"``[^`]*``")
 _ENTRY = re.compile(r"\*{0,2}(\w+)(?: \([^)]*\))?:")
 _FENCE = re.compile(r"^([ \t]*)```python\n(.*?)^\1```", re.MULTILINE | re.DOTALL)
 
@@ -117,10 +122,7 @@ class Check:
         return module == self.package or module.startswith(f"{self.package}.")
 
     def text(self, where: str, module: str, doc: str) -> None:
-        """What every docstring is checked for."""
-        sync = "._sync." in module
-        if sync and module != self.generated and (word := _ASYNC_WORDS.search(doc)):
-            self.found.async_words.append(f"{where}: {word[0]!r}")
+        """What every public docstring is checked for."""
         for block in _FENCE.findall(inspect.cleandoc(doc)):
             code = textwrap.dedent(textwrap.indent(block[1], "", lambda _: True))
             self.found.examples[(where, code)] = "._async." in module
@@ -307,6 +309,33 @@ class Check:
         return self.found
 
 
+def _prose(source: str) -> Iterator[tuple[int, str]]:
+    """Each docstring and comment of ``source``, with its line."""
+    for node in ast.walk(ast.parse(source)):
+        if (
+            isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            yield node.lineno, node.value.value
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type == tokenize.COMMENT:
+            yield token.start[0], token.string
+
+
+def sync_prose(package: str, generated: str | None) -> list[str]:
+    """Where a sync module speaks of async code, in any docstring or comment."""
+    wrong: list[str] = []
+    folder = Path(inspect.getfile(importlib.import_module(f"{package}._sync")))
+    for path in sorted(folder.parent.glob("*.py")):
+        if f"{package}._sync.{path.stem}" == generated:
+            continue
+        for line, text in _prose(path.read_text()):
+            if word := _ASYNC_WORDS.search(_CODE.sub("", text)):
+                wrong.append(f"{path.name}:{line}: {word[0]!r}")
+    return wrong
+
+
 def check_examples(found: Found, around: Path) -> str:
     """What ``pyright`` says of the examples, each a function of its own."""
     with TemporaryDirectory() as folder:
@@ -356,6 +385,7 @@ def main() -> None:
     parser.add_argument("--generated")
     given = parser.parse_args(namespace=Arguments("", None, None, None))
     found = Check(given.package, given.generated).run()
+    found.async_words = sync_prose(given.package, given.generated)
     gaps: set[str] = set() if given.gaps is None else set(given.gaps.read_text().split())
     found.undocumented = [n for n in found.undocumented if n not in gaps]
     wrong = {

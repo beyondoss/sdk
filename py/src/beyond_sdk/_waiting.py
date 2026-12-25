@@ -7,10 +7,10 @@ import time
 from dataclasses import dataclass
 from typing import Final, Literal
 
-from ._guards import sentence
-from ._spell import Spell
-from ._time import Duration, duration
-from .errors import (
+from beyond_sdk._guards import sentence
+from beyond_sdk._spell import Spell
+from beyond_sdk._time import Duration, duration
+from beyond_sdk.errors import (
     BeyondError,
     ProtocolError,
     RequestTimeoutError,

@@ -166,8 +166,8 @@ the build running: only `delete` stops it.
 `follow` reads job `setup` of the sandbox whose ID is the build's. While the
 build is `building` it waits for that job to appear; the engine reconnects a
 dropped stream by offset. If the builder goes first, it goes on from the stored
-output (`core/build-output.ts`): uncut, by counting lines; cut to its last
-64 KiB, by matching text. A `[beyond:` line marks a join it cannot prove. With
+output (`core/build-output.ts`): uncut, by counting lines; cut to its end, by
+matching text. A `[beyond:` line marks a join it cannot prove. With
 matching text, output that repeats itself exactly can join at the wrong copy.
 A build with no setup commands has no output. `onOutput` failing to follow is a
 `BeyondOutputWarning`, not a failed build.
@@ -550,8 +550,11 @@ connect, write and read, and the whole between reads of a body. A body that drip
 ends within twice the limit; headers that drip are bounded only by their size.
 
 `mise run check:py` checks it: types, public names that can all be imported and
-have a known type, docstrings and their examples (`tools/docstrings.py`), lint, wrong programs that four checkers must refuse,
-generated code, coverage and dependencies.
+have a known type, with annotations that resolve at run time, docstrings and
+their examples (`tools/docstrings.py`), format and lint of the package, the
+tools and the examples (imports are absolute), wrong programs that four checkers
+must refuse, generated code, coverage and dependencies. The examples are not
+type-checked until `beyond-execd` exists.
 
 | Package   | Why                                                               |
 | --------- | ----------------------------------------------------------------- |

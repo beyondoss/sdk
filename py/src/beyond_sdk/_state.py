@@ -11,16 +11,19 @@ from urllib.parse import urlsplit
 
 import msgspec
 
-from ._generated.platform import (
+from beyond_sdk._generated.platform import LastFailure as WireFailure
+from beyond_sdk._generated.platform import (
     MetricsResult,
     SandboxDetail,
 )
-from ._generated.platform import OutboundState as WireOutbound
-from ._generated.platform import Sandbox as WireSandbox
-from ._secret import Secret
-from ._settings import Hidden
-from ._time import moment, optional_moment, span
-from ._words import (
+from beyond_sdk._generated.platform import OutboundState as WireOutbound
+from beyond_sdk._generated.platform import Sandbox as WireSandbox
+from beyond_sdk._generated.platform import SandboxRepo as WireRepo
+from beyond_sdk._generated.platform import SandboxSource as WireSource
+from beyond_sdk._secret import Secret
+from beyond_sdk._settings import Hidden
+from beyond_sdk._time import moment, optional_moment, span
+from beyond_sdk._words import (
     ACTIVITY_STATES,
     BROKERS,
     EVENT_TYPES,
@@ -37,7 +40,7 @@ from ._words import (
     StatusEventType,
     known,
 )
-from .errors import ProtocolError
+from beyond_sdk.errors import ProtocolError
 
 LiveStatus: TypeAlias = Literal[
     "starting",
@@ -427,9 +430,40 @@ def _outbound(wire: WireOutbound | None) -> OutboundState | None:
     )
 
 
-def sandbox_state(wire: WireSandbox | SandboxDetail) -> SandboxState:
-    repo, source, failure = wire.repo, wire.source, wire.last_failure
+def _volumes(wire: WireSandbox | SandboxDetail) -> tuple[SandboxVolume, ...] | None:
     volumes = wire.volumes if isinstance(wire, SandboxDetail) else None
+    if volumes is None:
+        return None
+    return tuple(SandboxVolume(volume_id=v.volume_id, name=v.name, path=v.path) for v in volumes)
+
+
+def _repo(wire: WireRepo | None) -> SandboxRepo | None:
+    if wire is None:
+        return None
+    return SandboxRepo(url=wire.url, ref=wire.ref, path=wire.path, connection_id=wire.connection_id)
+
+
+def _source(wire: WireSource | None) -> SandboxSource | None:
+    if wire is None:
+        return None
+    return SandboxSource(
+        snapshot_id=wire.snapshot_id,
+        # A kind of restore newer than this SDK is one it cannot name.
+        restored=known(wire.restored or "", RESTORE_MODES),
+    )
+
+
+def _last_failure(wire: WireFailure | None) -> LastFailure | None:
+    if wire is None:
+        return None
+    return LastFailure(
+        operation=known(wire.operation, OPERATIONS) or "unknown",
+        message=wire.message,
+        at=moment(wire.at),
+    )
+
+
+def sandbox_state(wire: WireSandbox | SandboxDetail) -> SandboxState:
     idle = wire.idle_ttl_seconds
     facts = _SandboxFacts(
         app_id=wire.app_id,
@@ -445,34 +479,16 @@ def sandbox_state(wire: WireSandbox | SandboxDetail) -> SandboxState:
         public_traffic=wire.public_traffic is True,
         outbound=_outbound(wire.outbound),
         region=wire.region,
-        volumes=None
-        if volumes is None
-        else tuple(SandboxVolume(volume_id=v.volume_id, name=v.name, path=v.path) for v in volumes),
-        repo=None
-        if repo is None
-        else SandboxRepo(
-            url=repo.url, ref=repo.ref, path=repo.path, connection_id=repo.connection_id
-        ),
-        source=None
-        if source is None
-        else SandboxSource(
-            snapshot_id=source.snapshot_id,
-            # A kind of restore newer than this SDK is one it cannot name.
-            restored=known(source.restored or "", RESTORE_MODES),
-        ),
+        volumes=_volumes(wire),
+        repo=_repo(wire.repo),
+        source=_source(wire.source),
         version=wire.version,
         needs_restart=wire.resources_pending,
         pending_action=None
         if wire.pending_action is None
         else known(wire.pending_action, OPERATIONS) or "unknown",
         action_timed_out=wire.action_timed_out is True,
-        last_failure=None
-        if failure is None
-        else LastFailure(
-            operation=known(failure.operation, OPERATIONS) or "unknown",
-            message=failure.message,
-            at=moment(failure.at),
-        ),
+        last_failure=_last_failure(wire.last_failure),
     )
     shared = {name: getattr(facts, name) for name in _SandboxFacts.__slots__}
     if wire.status == "failed":

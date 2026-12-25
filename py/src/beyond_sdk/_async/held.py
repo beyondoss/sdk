@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from typing import Final, Literal, Protocol
 
-from .._generated import platform as operations
-from .._io_async import sleep
-from .._pages import following
-from .._waiting import FOREVER, Deadline, unanswered
-from ..errors import BeyondError, NotFoundError, SnapshotInUseError, VolumeInUseError
-from .core import AsyncCore
-from .waiting import AsyncTimed
+from beyond_sdk._async.core import AsyncCore
+from beyond_sdk._async.waiting import AsyncTimed
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._io_async import sleep
+from beyond_sdk._pages import following
+from beyond_sdk._waiting import FOREVER, Deadline, unanswered
+from beyond_sdk.errors import BeyondError, NotFoundError, SnapshotInUseError, VolumeInUseError
 
 #: How long a delete waits for sandboxes that are being deleted to let go.
 _LET_GO: Final = 60.0

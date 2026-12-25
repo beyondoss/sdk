@@ -6,12 +6,12 @@ from typing import Never, Self
 
 import msgspec
 
-from .._account import Limit, LimitName, limit
-from .._generated import platform as operations
-from .._made import SdkMade
-from ..errors import ProtocolError
-from .core import AsyncCore
-from .http import AsyncHttp
+from beyond_sdk._account import Limit, LimitName, limit
+from beyond_sdk._async.core import AsyncCore
+from beyond_sdk._async.http import AsyncHttp
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._made import SdkMade
+from beyond_sdk.errors import ProtocolError
 
 
 class _Flags(msgspec.Struct):

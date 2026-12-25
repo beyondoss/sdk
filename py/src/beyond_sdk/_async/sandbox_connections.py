@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import Self
 
-from .._connection import Connection
-from .._generated import platform as operations
-from .._made import SdkMade
-from .connections import AsyncConnections
-from .core import AsyncCore
-from .pager import AsyncPager
+from beyond_sdk._async.connections import AsyncConnections
+from beyond_sdk._async.core import AsyncCore
+from beyond_sdk._async.pager import AsyncPager
+from beyond_sdk._connection import Connection
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._made import SdkMade
 
 
 class AsyncSandboxConnections(SdkMade):

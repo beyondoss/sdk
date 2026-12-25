@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import Self, overload
 
-from .._account import EnvAction, EnvEvent, env_event
-from .._generated import platform as operations
-from .._made import SdkMade
-from .._pages import Page, following
-from ..errors import BadInputError
-from .core import AsyncCore
-from .http import AsyncHttp
-from .pager import AsyncPager, paged
+from beyond_sdk._account import EnvAction, EnvEvent, env_event
+from beyond_sdk._async.core import AsyncCore
+from beyond_sdk._async.http import AsyncHttp
+from beyond_sdk._async.pager import AsyncPager, paged
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._made import SdkMade
+from beyond_sdk._pages import Page, following
+from beyond_sdk.errors import BadInputError
 
 
 class AsyncEnvEvents(SdkMade):

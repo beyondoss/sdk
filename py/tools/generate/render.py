@@ -599,7 +599,7 @@ class Renderer:
         if "_field" in used:
             head.append("from msgspec import field as _field")
         if "BadInputError" in used:
-            head.append("\nfrom ..errors import BadInputError")
+            head.append("\nfrom beyond_sdk.errors import BadInputError")
         return "\n".join(head) + "\n\n" + text.lstrip("\n")
 
 

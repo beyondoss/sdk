@@ -1,4 +1,4 @@
-"""Waiting for a state under one time limit, and deleting what a cancelled call made.
+"""Waiting for a state under one time limit, and deleting what an unfinished call made.
 
 The API is not hammered meanwhile.
 """
@@ -12,7 +12,8 @@ from datetime import datetime
 from functools import partial
 from typing import Generic, Protocol, TypeVar
 
-from .._cleanup import (
+from beyond_sdk._async.core import AsyncCore
+from beyond_sdk._cleanup import (
     CANCEL_LIMIT,
     ask_again,
     verdict,
@@ -20,9 +21,9 @@ from .._cleanup import (
     warn_left,
     warn_unknown,
 )
-from .._io_async import Flight, sleep, together, unstoppable
-from .._retry import may_have_reached, was_never_sent
-from .._waiting import (
+from beyond_sdk._io_async import Flight, sleep, together, unstoppable
+from beyond_sdk._retry import may_have_reached, was_never_sent
+from beyond_sdk._waiting import (
     OUTAGE,
     Deadline,
     Keyed,
@@ -31,8 +32,7 @@ from .._waiting import (
     saying_what_is_left,
     unanswered,
 )
-from ..errors import BeyondError, ForkFailedError, ProtocolError
-from .core import AsyncCore
+from beyond_sdk.errors import BeyondError, ForkFailedError, ProtocolError
 
 T = TypeVar("T")
 A = TypeVar("A")
@@ -147,7 +147,7 @@ class Made:
 
 
 class Cancel(Generic[A]):
-    """Deletes what a ``create`` or ``fork`` made, once its caller has cancelled it."""
+    """Deletes what a ``create`` or ``fork`` made, once its caller has given the call up."""
 
     def __init__(
         self, core: AsyncCore, keyed: Keyed, made_by: Callable[[A], Sequence[Made]]
@@ -162,7 +162,7 @@ class Cancel(Generic[A]):
         self._send: AsyncTimed[A] | None = None
 
     async def request(self, send: AsyncTimed[A], deadline: Deadline) -> A:
-        """Makes the request that makes something, so that a cancel can still learn its answer."""
+        """Makes the request that makes something, so cleaning up can still learn its answer."""
         self._send = send
         return await self._flight.run(partial(send, deadline))
 
@@ -173,7 +173,7 @@ class Cancel(Generic[A]):
     async def clean_up(self) -> None:
         """Deletes what the call made, within ``CANCEL_LIMIT``.
 
-        It raises nothing, so the cancel stands: what could not be done is a
+        It raises nothing, so what stopped the call still stands: what could not be done is a
         ``BeyondCleanupWarning``.
         """
         await unstoppable(partial(self._clean_up, Deadline(CANCEL_LIMIT)))
@@ -253,8 +253,8 @@ async def with_deadline(
     Running out raises ``WaitTimeoutError``; the work on the server carries on. ``work`` adds to
     ``known`` whatever it learns of.
 
-    With ``cancel``, for a call that makes something, a cancel of the task or Ctrl-C deletes what
-    it made before it goes on.
+    With ``cancel``, for a call that makes something, whatever interrupts it, Ctrl-C included,
+    first deletes what it made.
 
     Returns:
         What ``work`` returns.

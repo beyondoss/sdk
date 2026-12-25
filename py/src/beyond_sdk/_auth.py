@@ -6,7 +6,7 @@ from collections.abc import Generator
 
 import httpx2
 
-from ._settings import Hidden
+from beyond_sdk._settings import Hidden
 
 
 class _Bytes(bytes):

@@ -20,10 +20,10 @@ from typing import (
     TypeVar,
 )
 
-from ._guards import Strings, bad, forget_frames, is_list, is_mapping
-from ._secret import Secret
-from ._words import EnvVarReason
-from .errors import (
+from beyond_sdk._guards import Strings, bad, forget_frames, is_list, is_mapping
+from beyond_sdk._secret import Secret
+from beyond_sdk._words import EnvVarReason
+from beyond_sdk.errors import (
     BeyondError,
     InvalidEnvVarError,
     ProtocolError,
@@ -40,7 +40,7 @@ class SecretVar(TypedDict):
 
     Attributes:
         value: The secret.
-        allowed_hosts: 1 to 16 of ``host``, ``host:port``, ``*.suffix`` or ``*.suffix:port``.
+        allowed_hosts: One or more of ``host``, ``host:port``, ``*.suffix`` or ``*.suffix:port``.
         secret: ``True``, or left out.
         in_url: Also replace the placeholder in the URL's path and query, never the body. The
             receiving host may log it. Left out, off.
@@ -216,8 +216,6 @@ def _allowed_hosts(name: str, entry: Mapping[object, object]) -> tuple[str, ...]
         )
     if not is_list(given):
         refuse(name, "invalid_host", "allowed_hosts must be a list of host names.")
-    if len(given) > 16:
-        refuse(name, "invalid_host", "allowed_hosts takes at most 16 entries.")
     hosts: list[str] = []
     for index, host in enumerate(given):
         where = f"allowed_hosts entry {index + 1}"
@@ -353,7 +351,8 @@ _FIELDS: Final = frozenset(
 )
 
 
-def _plan_var(name: str, given: object) -> PlannedVar:
+def _fields_of(name: str, given: object) -> Mapping[object, object]:
+    """``given`` as a variable's dict, with no field that a variable does not have."""
     if isinstance(given, str):
         refuse(
             name,
@@ -369,17 +368,24 @@ def _plan_var(name: str, given: object) -> PlannedVar:
             f"{name}: unknown field. A variable takes value, secret,"
             " allowed_hosts, in_url, allow_key_shaped or from.",
         )
-    if "from" in given:
-        if len(given) > 1:
-            refuse(
-                name,
-                "from_with_fields",
-                "from takes a group's variable whole, with no other field.",
-            )
-        source = given["from"]
-        if not (isinstance(source, str) and source.startswith("groups.") and _is_reference(source)):
-            bad(f"{name}: from must be groups.NAME.KEY.")
-        return PlannedFrom(source)
+    return given
+
+
+def _plan_from(name: str, given: Mapping[object, object]) -> PlannedFrom:
+    if len(given) > 1:
+        refuse(
+            name,
+            "from_with_fields",
+            "from takes a group's variable whole, with no other field.",
+        )
+    source = given["from"]
+    if not (isinstance(source, str) and source.startswith("groups.") and _is_reference(source)):
+        bad(f"{name}: from must be groups.NAME.KEY.")
+    return PlannedFrom(source)
+
+
+def _value_of(name: str, given: Mapping[object, object]) -> str:
+    """The value of a secret or a setting, with its flags checked."""
     value = given.get("value")
     if not isinstance(value, str):
         bad(f"{name}: value must be a string.")
@@ -392,30 +398,42 @@ def _plan_var(name: str, given: object) -> PlannedVar:
             bad(
                 f"{name}: secret, in_url and allow_key_shaped are True or False.",
             )
-    if given.get("secret") is False:
-        if "allowed_hosts" in given:
-            refuse(
-                name,
-                "hosts_on_setting",
-                "the program holds a setting's value, so allowed_hosts has no"
-                " meaning. Remove secret: False to keep it a secret.",
-            )
-        if "in_url" in given:
-            refuse(name, "in_url_on_setting", "in_url is only for a secret.")
-        kind = key_format(value)
-        if kind is not None and given.get("allow_key_shaped") is not True:
-            refuse(
-                name,
-                "key_shaped_setting",
-                f"the value looks like {kind}, and a setting can be read by the"
-                " program. Give it allowed_hosts to keep it a secret, or pass"
-                " allow_key_shaped: True.",
-            )
-        return PlannedSetting(Secret(value), refs_of(name, value))
-    if "allow_key_shaped" in given:
+    return value
+
+
+def _plan_setting(name: str, given: Mapping[object, object], value: str) -> PlannedSetting:
+    if "allowed_hosts" in given:
+        refuse(
+            name,
+            "hosts_on_setting",
+            "the program holds a setting's value, so allowed_hosts has no"
+            " meaning. Remove secret: False to keep it a secret.",
+        )
+    if "in_url" in given:
+        refuse(name, "in_url_on_setting", "in_url is only for a secret.")
+    kind = key_format(value)
+    if kind is not None and given.get("allow_key_shaped") is not True:
+        refuse(
+            name,
+            "key_shaped_setting",
+            f"the value looks like {kind}, and a setting can be read by the"
+            " program. Give it allowed_hosts to keep it a secret, or pass"
+            " allow_key_shaped: True.",
+        )
+    return PlannedSetting(Secret(value), refs_of(name, value))
+
+
+def _plan_var(name: str, given: object) -> PlannedVar:
+    fields = _fields_of(name, given)
+    if "from" in fields:
+        return _plan_from(name, fields)
+    value = _value_of(name, fields)
+    if fields.get("secret") is False:
+        return _plan_setting(name, fields, value)
+    if "allow_key_shaped" in fields:
         bad(f"{name}: allow_key_shaped is only for a setting.")
-    hosts = _allowed_hosts(name, given)
-    return PlannedSecret(Secret(value), hosts, given.get("in_url") is True)
+    hosts = _allowed_hosts(name, fields)
+    return PlannedSecret(Secret(value), hosts, fields.get("in_url") is True)
 
 
 def _try_plan(env_vars: object) -> Plan | BeyondError:

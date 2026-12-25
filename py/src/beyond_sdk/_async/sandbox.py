@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import builtins
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime
 from functools import partial
 from types import TracebackType
@@ -13,10 +13,36 @@ from typing import Final, Literal, Never, Self, TypeAlias, TypeVar, cast, overlo
 import msgspec
 from msgspec import UNSET
 
-from .._cleanup import CANCEL_LIMIT, warn_not_deleted
-from .._env_rules import EnvVars, Plan, PlannedFrom, PlannedSetting, next_generation, plan_vars
-from .._generated import platform as operations
-from .._generated.platform import (
+from beyond_sdk._async.core import AsyncCore
+from beyond_sdk._async.default import AsyncBound
+from beyond_sdk._async.env import AsyncSandboxEnv, list_env, stored_secret
+from beyond_sdk._async.logs import AsyncStoredLogPager, AsyncStoredLogs
+from beyond_sdk._async.pager import AsyncPager, paged
+from beyond_sdk._async.sandbox_connections import AsyncSandboxConnections
+from beyond_sdk._async.sealing import check_references, seal_once, with_current_key
+from beyond_sdk._async.snapshots import AsyncSnapshot
+from beyond_sdk._async.snapshotting import take_snapshot
+from beyond_sdk._async.waiting import (
+    AsyncCall,
+    Cancel,
+    Made,
+    outlast,
+    poll,
+    send_keyed,
+    settle,
+    with_deadline,
+)
+from beyond_sdk._cleanup import CANCEL_LIMIT, warn_not_deleted
+from beyond_sdk._env_rules import (
+    EnvVars,
+    Plan,
+    PlannedFrom,
+    PlannedSetting,
+    next_generation,
+    plan_vars,
+)
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._generated.platform import (
     ForkResult,
     Operation,
     SandboxDetail,
@@ -26,15 +52,16 @@ from .._generated.platform import (
     SandboxesIssueSshCertificateBody,
     SandboxesUpdateBody,
 )
-from .._generated.platform import Sandbox as WireSandbox
-from .._guards import Strings, forget_frames, refuse_unknown, sentence
-from .._io_async import AsyncPending, finishing, pending, together
-from .._made import SdkMade
-from .._name import readable_name
-from .._options import (
+from beyond_sdk._generated.platform import Sandbox as WireSandbox
+from beyond_sdk._guards import Strings, forget_frames, refuse_unknown, sentence
+from beyond_sdk._io_async import AsyncPending, finishing, pending, together
+from beyond_sdk._made import SdkMade
+from beyond_sdk._name import readable_name
+from beyond_sdk._options import (
     Outbound,
+    Ports,
     RepoSpec,
-    VolumeMount,
+    VolumeMounts,
     check_filter,
     check_mapping,
     lifetime,
@@ -44,12 +71,12 @@ from .._options import (
     volume_inputs,
     whole_seconds,
 )
-from .._pages import Page, following
-from .._seal import first_generation
-from .._secret import Secret
-from .._settings import Hidden
-from .._spell import Spell
-from .._state import (
+from beyond_sdk._pages import Page, following
+from beyond_sdk._seal import first_generation
+from beyond_sdk._secret import Secret
+from beyond_sdk._settings import Hidden
+from beyond_sdk._spell import Spell
+from beyond_sdk._state import (
     METRIC_NAMES,
     Activity,
     ExecToken,
@@ -67,11 +94,11 @@ from .._state import (
     metrics,
     sandbox_state,
 )
-from .._stored import Order, SnapshotMode, StartupSpec
-from .._time import Duration, moment, optional_moment, rfc3339, span
-from .._waiting import FOREVER, Deadline, Keyed, Known
-from .._words import LifecycleOperation
-from ..errors import (
+from beyond_sdk._stored import Order, SnapshotMode, StartupSpec
+from beyond_sdk._time import Duration, moment, optional_moment, rfc3339, span
+from beyond_sdk._waiting import FOREVER, Deadline, Keyed, Known
+from beyond_sdk._words import LifecycleOperation
+from beyond_sdk.errors import (
     ActionRefusedError,
     ActionTimedOutError,
     AlreadyPublicError,
@@ -86,25 +113,6 @@ from ..errors import (
     PortsNotAppliedError,
     PublicTrafficNotAppliedError,
     StartFailedError,
-)
-from .core import AsyncCore
-from .default import AsyncBound
-from .env import AsyncSandboxEnv, list_env, stored_secret
-from .logs import AsyncStoredLogPager, AsyncStoredLogs
-from .pager import AsyncPager, paged
-from .sandbox_connections import AsyncSandboxConnections
-from .sealing import check_references, seal_once, with_current_key
-from .snapshots import AsyncSnapshot
-from .snapshotting import take_snapshot
-from .waiting import (
-    AsyncCall,
-    Cancel,
-    Made,
-    outlast,
-    poll,
-    send_keyed,
-    settle,
-    with_deadline,
 )
 
 #: A status ``list`` can filter by.
@@ -194,6 +202,32 @@ def _names_group(plan: Plan) -> bool:
         )
         for planned in plan.values()
     )
+
+
+async def _checked_app(
+    core: AsyncCore, plan: Plan | None, app_id: str | None, deadline: Deadline
+) -> str | None:
+    """The project that a create names, once the variables' references are found good."""
+    if plan is None:
+        return app_id
+    # The API looks a group up only in a project the create names.
+    if app_id is None and _names_group(plan):
+        app_id = await core.default_app(deadline)
+    await check_references(
+        core, plan, app_id=app_id, secret_named=lambda _: False, deadline=deadline
+    )
+    return app_id
+
+
+def _refuse_gone(sandbox: AsyncSandbox) -> None:
+    """Only a repeated key can answer a create with a sandbox that is already going away."""
+    if sandbox.state.status in ("draining", "deleting", "deleted"):
+        gone = StartFailedError(
+            f"That idempotency_key made sandbox {sandbox.id}, which has since been deleted.",
+            sandbox_id=sandbox.id,
+        )
+        gone.hint = "Create again with a new idempotency_key."
+        raise gone
 
 
 def _no_source(
@@ -321,13 +355,13 @@ class AsyncSandbox(AsyncBound, SdkMade):
         vcpus: int | None = None,
         memory_mb: int | None = None,
         env_vars: EnvVars | None = None,
-        http_ports: builtins.list[int] | tuple[int, ...] | None = None,
+        http_ports: Ports | None = None,
         ttl: Duration | None = None,
         idle_ttl: Duration | None = None,
         private_networking: bool | None = None,
         public_traffic: bool | None = None,
         outbound: Outbound | None = None,
-        volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
+        volumes: VolumeMounts | None = None,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
     ) -> AsyncPending[AsyncOwnedSandbox]: ...
@@ -344,13 +378,13 @@ class AsyncSandbox(AsyncBound, SdkMade):
         vcpus: int | None = None,
         memory_mb: int | None = None,
         env_vars: EnvVars | None = None,
-        http_ports: builtins.list[int] | tuple[int, ...] | None = None,
+        http_ports: Ports | None = None,
         ttl: Duration | None = None,
         idle_ttl: Duration | None = None,
         private_networking: bool | None = None,
         public_traffic: bool | None = None,
         outbound: Outbound | None = None,
-        volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
+        volumes: VolumeMounts | None = None,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
     ) -> AsyncPending[AsyncOwnedSandbox]: ...
@@ -367,13 +401,13 @@ class AsyncSandbox(AsyncBound, SdkMade):
         vcpus: int | None = None,
         memory_mb: int | None = None,
         env_vars: EnvVars | None = None,
-        http_ports: builtins.list[int] | tuple[int, ...] | None = None,
+        http_ports: Ports | None = None,
         ttl: Duration | None = None,
         idle_ttl: Duration | None = None,
         private_networking: bool | None = None,
         public_traffic: bool | None = None,
         outbound: Outbound | None = None,
-        volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
+        volumes: VolumeMounts | None = None,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
     ) -> AsyncPending[AsyncOwnedSandbox]: ...
@@ -390,13 +424,13 @@ class AsyncSandbox(AsyncBound, SdkMade):
         vcpus: int | None = None,
         memory_mb: int | None = None,
         env_vars: EnvVars | None = None,
-        http_ports: builtins.list[int] | tuple[int, ...] | None = None,
+        http_ports: Ports | None = None,
         ttl: Duration | None = None,
         idle_ttl: Duration | None = None,
         private_networking: bool | None = None,
         public_traffic: bool | None = None,
         outbound: Outbound | None = None,
-        volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
+        volumes: VolumeMounts | None = None,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
         **unknown: Never,
@@ -413,18 +447,18 @@ class AsyncSandbox(AsyncBound, SdkMade):
         vcpus: int | None = None,
         memory_mb: int | None = None,
         env_vars: EnvVars | None = None,
-        http_ports: builtins.list[int] | tuple[int, ...] | None = None,
+        http_ports: Ports | None = None,
         ttl: Duration | None = None,
         idle_ttl: Duration | None = None,
         private_networking: bool | None = None,
         public_traffic: bool | None = None,
         outbound: Outbound | None = None,
-        volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
+        volumes: VolumeMounts | None = None,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
         repo: RepoSpec | None = None,
-        snapshot_id: str | None = _LEFT_OUT,
-        template: str | None = _LEFT_OUT,
+        snapshot_id: str = _LEFT_OUT,
+        template: str = _LEFT_OUT,
         **unknown: object,
     ) -> AsyncOwnedSandbox:
         """Make a sandbox and return once it is ``active``.
@@ -438,18 +472,17 @@ class AsyncSandbox(AsyncBound, SdkMade):
             app_id: The project it belongs to. Left out, the workspace's default project.
             labels: Your own keys and values, to find it by with ``list``. Left out, none.
             vcpus: The most CPUs it may use, billed on use. Left out, the API's default.
-            memory_mb: The most memory in MiB, a multiple of 512, billed on use. Left out, the API's
-                default.
+            memory_mb: The most memory in MiB, billed on use. Left out, the API's default.
             env_vars: Variables by name. ``{"value": v, "allowed_hosts": [...]}`` is a secret, which
                 the sandbox only sees as a placeholder. ``{"value": v, "secret": False}`` is a
                 setting, which programs can read. ``{"from": "groups.NAME.KEY"}`` takes a shared
                 variable. They are encrypted on this machine. Left out, none.
-            http_ports: Ports to publish, at most 16; the first is what ``url()`` answers with. Left
-                out, ``[8080]``; ``[]`` publishes none.
+            http_ports: Ports to publish; the first is what ``url()`` answers with. Left out, the
+                API's default; ``[]`` publishes none.
             ttl: Seconds or a ``timedelta`` from now until it is deleted, even while busy or paused.
-                ``math.inf`` is no deadline. Left out, 20 minutes.
-            idle_ttl: How long it may be idle before it is deleted, at least an hour. ``math.inf``
-                is no limit. Left out, none.
+                ``math.inf`` is no deadline. Left out, the API's default.
+            idle_ttl: How long it may be idle before it is deleted. ``math.inf`` is no limit.
+                Left out, the API's default.
             private_networking: Whether your other sandboxes can reach it over the private network.
                 It cannot be changed later. Left out, off.
             public_traffic: Whether anyone can reach its ports. Left out, off: requests then need
@@ -476,7 +509,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
             WaitTimeoutError: ``wait_timeout`` ran out. The error names what exists.
             NotFoundError: There is no such template or snapshot.
             PlanLimitError: Your plan allows no more sandboxes, or not this size.
-            CreateRateError: Too many were created in the last minute.
+            CreateRateError: Too many were created in too short a time.
 
         If the call is cancelled or interrupted, what it made is deleted within 10 seconds, and what
         could not be deleted is reported as a ``BeyondCleanupWarning``. A sandbox that an earlier
@@ -502,7 +535,8 @@ class AsyncSandbox(AsyncBound, SdkMade):
             env_vars = None  # not in a traceback's locals from here on
         core = cls._client()
         # Checked before anything is sent. A ``None`` here would make a blank sandbox instead.
-        for source, value in (("snapshot_id", snapshot_id), ("template", template)):
+        sources: dict[str, object] = {"snapshot_id": snapshot_id, "template": template}
+        for source, value in sources.items():
             if value is None:
                 msg = f"{source} is None. Leave it out for a blank sandbox."
                 raise BadInputError(msg)
@@ -659,14 +693,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
         cancel = Cancel(core, keyed, made_by)
 
         async def work() -> AsyncOwnedSandbox:
-            app = body.app_id
-            # The API looks a group up only in a project the create names.
-            if app is None and plan is not None and _names_group(plan):
-                app = await core.default_app(deadline)
-            if plan is not None:
-                await check_references(
-                    core, plan, app_id=app, secret_named=lambda _: False, deadline=deadline
-                )
+            app = await _checked_app(core, plan, body.app_id, deadline)
 
             async def attempt() -> SandboxDetail:
                 sealed = (
@@ -692,14 +719,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
             known.made = True
             sandbox = AsyncOwnedSandbox._from_sdk(core, made)
             cancel.answered(made)
-            # Only a repeated key can answer with one that is already going away.
-            if sandbox.state.status in ("draining", "deleting", "deleted"):
-                gone = StartFailedError(
-                    f"That idempotency_key made sandbox {made.id}, which has since been deleted.",
-                    sandbox_id=made.id,
-                )
-                gone.hint = "Create again with a new idempotency_key."
-                raise gone
+            _refuse_gone(sandbox)
             await sandbox._started(deadline, or_raise=True)
             return sandbox
 
@@ -994,7 +1014,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
         labels: Mapping[str, str | None] | None = None,
         vcpus: int | None = None,
         memory_mb: int | None = None,
-        http_ports: builtins.list[int] | tuple[int, ...] | None = None,
+        http_ports: Ports | None = None,
         public_traffic: bool | None = None,
         outbound: Outbound | None = None,
         ttl: Duration | None = None,
@@ -1009,15 +1029,15 @@ class AsyncSandbox(AsyncBound, SdkMade):
         Args:
             labels: Labels to set. One whose value is ``None`` is removed; the others stay.
             vcpus: The most CPUs it may use. ``state.needs_restart`` says that a restart is due.
-            memory_mb: The most memory in MiB, a multiple of 512. It also waits for a restart.
+            memory_mb: The most memory in MiB. It also waits for a restart.
             http_ports: The ports to publish, the first for ``url()``. They replace the published
                 ones.
             public_traffic: Whether anyone can reach its ports.
             outbound: Which addresses it may connect to.
             ttl: Seconds or a ``timedelta`` from now until it is deleted. ``math.inf`` takes the
                 deadline away.
-            idle_ttl: How long it may be idle before it is deleted, at least an hour. ``math.inf``
-                takes the limit away.
+            idle_ttl: How long it may be idle before it is deleted. ``math.inf`` takes the
+                limit away.
             if_version: Change it only if ``state.version`` is still this one. Left out, change it
                 as it is.
 
@@ -1150,7 +1170,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
         await _delete_sandbox(self._core, self.id, if_version, deadline)
 
     def _as_made(self) -> Made:
-        """For a cancel: how to tell whether to delete it, and how to."""
+        """For cleaning up: how to tell whether to delete it, and how to."""
         return Made(
             self.id,
             self._state.created_at,
@@ -1234,13 +1254,13 @@ class AsyncSandbox(AsyncBound, SdkMade):
             vcpus: The most CPUs of each copy, with ``"filesystem"`` only. Left out, this sandbox's.
             memory_mb: The most memory in MiB of each copy, with ``"filesystem"`` only. Left out,
                 this sandbox's.
-            count: How many copies, 1 to 20. Left out, 1.
+            count: How many copies. Left out, the API's default.
             env_vars: Variables as for ``create``; a name replaces this sandbox's. Left out, none
                 change.
             labels: Labels on the copies. One whose value is ``None`` is not carried over. Left out,
                 this sandbox's.
             ttl: Seconds or a ``timedelta`` until each copy is deleted. ``math.inf`` is no deadline.
-                Left out, each gets 20 minutes of its own.
+                Left out, each gets the API's default, counted from its own start.
             idle_ttl: How long a copy may be idle before it is deleted. ``math.inf`` is no limit.
                 Left out, the API's default.
             idempotency_key: The same key with the same options gives the same copies, so the call
@@ -1313,18 +1333,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
         cancel = Cancel(core, keyed, made_by)
 
         async def work() -> AsyncForks:
-            # A child's variable replaces the source's, one generation on.
-            generation_of = first_generation
-            if plan is not None:
-                source = await list_env(core, self.id, deadline)
-                await check_references(
-                    core,
-                    plan,
-                    app_id=self._state.app_id,
-                    secret_named=partial(stored_secret, source),
-                    deadline=deadline,
-                )
-                generation_of = partial(next_generation, source.vars)
+            generation_of = await self._generations(plan, deadline)
 
             async def attempt() -> ForkResult:
                 sealed = (
@@ -1346,26 +1355,51 @@ class AsyncSandbox(AsyncBound, SdkMade):
             known.made = True
             children = tuple(AsyncOwnedSandbox._from_sdk(core, child) for child in made.sandboxes)
             cancel.answered(made)
-            # No advice to keep a child: a failed fork deletes them.
-            results = await together(
-                [partial(c._started, deadline, or_raise=True, advice="") for c in children]
-            )
-            for child, result in zip(children, results, strict=True):
-                if isinstance(result, StartFailedError | NotFoundError):
-                    state = child.state
-                    otherwise = (
-                        state.error_message if isinstance(state, FailedState) else str(result)
-                    )
-                    await self._abandon(children, made.snapshot_id, child.id, otherwise, result)
-            for result in results:
-                if result is not None:
-                    raise result
+            await self._all_started(children, made.snapshot_id, deadline)
             if not children:
                 msg = "The fork made no sandbox."
                 raise ForkFailedError(msg, sandbox_id=self.id)
             return AsyncForks(children, self._core)
 
         return await with_deadline(f"fork of sandbox {self.id}", known, deadline, work, cancel)
+
+    async def _generations(self, plan: Plan | None, deadline: Deadline) -> Callable[[str], int]:
+        """The generation that each variable of a fork is sealed for.
+
+        The plan's references are checked against this sandbox's variables on the way.
+
+        Returns:
+            The generation, by the variable's name.
+        """
+        if plan is None:
+            return first_generation
+        source = await list_env(self._core, self.id, deadline)
+        await check_references(
+            self._core,
+            plan,
+            app_id=self._state.app_id,
+            secret_named=partial(stored_secret, source),
+            deadline=deadline,
+        )
+        # A child's variable replaces the source's, one generation on.
+        return partial(next_generation, source.vars)
+
+    async def _all_started(
+        self, children: Sequence[AsyncOwnedSandbox], snapshot_id: str, deadline: Deadline
+    ) -> None:
+        """Waits for every copy. One that will never run takes the others with it."""
+        # No advice to keep a child: a failed fork deletes them.
+        results = await together(
+            [partial(c._started, deadline, or_raise=True, advice="") for c in children]
+        )
+        for child, result in zip(children, results, strict=True):
+            if isinstance(result, StartFailedError | NotFoundError):
+                state = child.state
+                otherwise = state.error_message if isinstance(state, FailedState) else str(result)
+                await self._abandon(children, snapshot_id, child.id, otherwise, result)
+        for result in results:
+            if result is not None:
+                raise result
 
     async def _abandon(
         self,
@@ -1569,8 +1603,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
         """Make a token that lets another program run commands in this sandbox, as root.
 
         Args:
-            expires_at: When the token stops working, with a time zone, at most 24 hours ahead. Left
-                out, 24 hours from now.
+            expires_at: When the token stops working, with a time zone. Left out, the API's default.
 
         Returns:
             The token, the address it works at and its expiry.
@@ -1687,7 +1720,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
         execution_id: str | None = None,
         order: Order = "newest",
     ) -> AsyncStoredLogPager:
-        """Search what Beyond keeps of this sandbox's logs, for 90 days.
+        """Search what Beyond keeps of this sandbox's logs.
 
         It is ``logs.search`` for this sandbox. Output of jobs is stored only on plans with log
         export.
@@ -1776,8 +1809,8 @@ async def _leave(
 ) -> None:
     """The delete at the end of a block, which ``block`` ended.
 
-    A timeout, a cancel or Ctrl-C does not cut it off: it has ``CANCEL_LIMIT``, and what is left is
-    a ``BeyondCleanupWarning``.
+    No time limit or interruption, Ctrl-C included, cuts it off: it has ``CANCEL_LIMIT``, and
+    what is left is a ``BeyondCleanupWarning``.
     """
     left = {sandbox.id: sandbox for sandbox in sandboxes}
     failed: builtins.list[Exception] = []

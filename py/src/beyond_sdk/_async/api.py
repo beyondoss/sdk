@@ -5,8 +5,9 @@ from __future__ import annotations
 import builtins
 from typing import Literal, Self
 
-from .._generated import platform as operations
-from .._generated.platform import (
+from beyond_sdk._async.http import AsyncHttp
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._generated.platform import (
     AgentConnectionTools,
     AgentConnectorConsent,
     AgentEndUserToken,
@@ -149,8 +150,7 @@ from .._generated.platform import (
     VolumesListResponse,
     VolumesUpdateBody,
 )
-from .._made import SdkMade
-from .http import AsyncHttp
+from beyond_sdk._made import SdkMade
 
 
 class ApiGroup(SdkMade):

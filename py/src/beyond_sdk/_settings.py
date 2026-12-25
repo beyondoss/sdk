@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from urllib.parse import urlsplit
 
-from ._time import Duration
-from .errors import BadInputError, UnauthenticatedError
+from beyond_sdk._time import Duration
+from beyond_sdk.errors import BadInputError, UnauthenticatedError
 
 DEFAULT_BASE_URL = "https://api.beyond.dev"
 _TOKEN = re.compile(r"[\x21-\x7e]+")

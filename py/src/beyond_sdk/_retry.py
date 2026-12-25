@@ -8,7 +8,7 @@ import re
 from email.utils import parsedate_to_datetime
 from weakref import WeakSet
 
-from .errors import BeyondError
+from beyond_sdk.errors import BeyondError
 
 #: How long the API holds a ``wait=`` request.
 HOLD = 25.0

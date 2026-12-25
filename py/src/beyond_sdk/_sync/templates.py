@@ -7,11 +7,11 @@ import time
 from collections.abc import Callable
 from typing import Self, overload
 
-from .._generated import platform as operations
-from .._made import SdkMade
-from .._pages import Page, following
-from .._spell import Spell
-from .._stored import (
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._made import SdkMade
+from beyond_sdk._pages import Page, following
+from beyond_sdk._spell import Spell
+from beyond_sdk._stored import (
     AutoRebuild,
     BuildRepo,
     DefaultBuild,
@@ -19,14 +19,14 @@ from .._stored import (
     auto_rebuild,
     latest_build,
 )
-from .._time import Duration, duration
-from .._waiting import Deadline
-from ..errors import BadInputError
-from .builds import Build, start_build
-from .core import Core
-from .default import Bound
-from .held import delete_when_free, template_stays
-from .pager import Pager, paged
+from beyond_sdk._sync.builds import Build, start_build
+from beyond_sdk._sync.core import Core
+from beyond_sdk._sync.default import Bound
+from beyond_sdk._sync.held import delete_when_free, template_stays
+from beyond_sdk._sync.pager import Pager, paged
+from beyond_sdk._time import Duration, duration
+from beyond_sdk._waiting import Deadline
+from beyond_sdk.errors import BadInputError
 
 
 def _not_an_id(error: BadInputError, spell: Spell, id: str) -> BadInputError:
@@ -113,7 +113,7 @@ class Template(Bound, SdkMade):
     def update(self, *, auto_rebuild: bool) -> None:
         """Turn Auto-rebuild on or off.
 
-        When it is on, the followed branch is checked once an hour and a new commit is built once.
+        When it is on, the followed branch is checked regularly and a new commit is built once.
         So whoever can push to the branch changes what new sandboxes start from. Each automatic
         build is billed like any build, and older automatic ones are deleted: tag one to keep it.
 
@@ -180,7 +180,8 @@ class Template(Bound, SdkMade):
             name: The template's name. It is made if it is not there.
             repo: The code to check out, ``{"url": ...}`` with an optional ``ref``, ``sha`` and
                 ``connection_id``. Left out, none.
-            setup: Shell commands to run, at most 16 KiB, for at most 30 minutes. Left out, none.
+            setup: Shell commands to run. The API limits their size and how long they run. Left out,
+                none.
             auto_rebuild: Build each new commit of the branch from now on, which needs ``repo``.
                 Left out, off.
             app_id: The project. Left out, the workspace's default project.

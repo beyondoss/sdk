@@ -5,15 +5,15 @@ from __future__ import annotations
 
 from typing import Self
 
-from .._connection import Connection, connection_of
-from .._generated import platform as operations
-from .._guards import forget_frames
-from .._made import SdkMade
-from .._pages import Page, following
-from ..errors import BadInputError, BeyondError
-from .core import Core
-from .http import Http
-from .pager import Pager, paged
+from beyond_sdk._connection import Connection, connection_of
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._guards import forget_frames
+from beyond_sdk._made import SdkMade
+from beyond_sdk._pages import Page, following
+from beyond_sdk._sync.core import Core
+from beyond_sdk._sync.http import Http
+from beyond_sdk._sync.pager import Pager, paged
+from beyond_sdk.errors import BadInputError, BeyondError
 
 
 class Connections(SdkMade):
@@ -80,7 +80,7 @@ class Connections(SdkMade):
 
         Args:
             id: The connection's ID.
-            secret: The provider's signing secret, 1 to 1024 characters.
+            secret: The provider's signing secret.
 
         Raises:
             NotFoundError: There is no such connection.

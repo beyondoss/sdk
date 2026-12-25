@@ -11,17 +11,17 @@ from urllib.parse import urlsplit
 
 import httpx2
 
-from .._answer import api_error, read
-from .._auth import KeyAuth
-from .._error import BeyondError
-from .._generated.platform import Operation
-from .._guards import forget_frames
-from .._io_sync import Pool, exchange, sleep
-from .._retry import HOLD, Attempts, never_sent, retry_after
-from .._settings import RequestInfo, ResponseInfo, Settings, call_headers
-from .._spell import Spell
-from .._waiting import FOREVER, Deadline
-from ..errors import ProtocolError, RequestTimeoutError, TransportError
+from beyond_sdk._answer import api_error, read
+from beyond_sdk._auth import KeyAuth
+from beyond_sdk._error import BeyondError
+from beyond_sdk._generated.platform import Operation
+from beyond_sdk._guards import forget_frames
+from beyond_sdk._io_sync import Pool, exchange, sleep
+from beyond_sdk._retry import HOLD, Attempts, never_sent, retry_after
+from beyond_sdk._settings import RequestInfo, ResponseInfo, Settings, call_headers
+from beyond_sdk._spell import Spell
+from beyond_sdk._waiting import FOREVER, Deadline
+from beyond_sdk.errors import ProtocolError, RequestTimeoutError, TransportError
 
 A = TypeVar("A")
 
@@ -169,6 +169,20 @@ class Http:
                 else f"The connection to {host} failed during {what}."
             )
             return _failed(error, cause), None
+        return self._answered(operation, response, data, url=url)
+
+    def _answered(
+        self,
+        operation: Operation[A, Any],
+        response: httpx2.Response,
+        data: bytes | None,
+        *,
+        url: str,
+    ) -> tuple[tuple[A] | BeyondError, float | None]:
+        """What an answer that came means."""
+        method = operation.method
+        path = urlsplit(url).path
+        what = f"{method} {path}"
         status = response.status_code
         request_id = response.headers.get("x-request-id")
         self._set_clock(response.headers.get("date"))
@@ -187,7 +201,6 @@ class Http:
             error = api_error(status, data, request_id, path, self.spell)
             return error, retry_after(response.headers.get("retry-after"), time.time())
         value = read(operation.answer, data, what=what, status=status, request_id=request_id)
-        data = b""  # it may hold a secret: not in a traceback's locals
         if isinstance(value, ProtocolError):
             return value, None
         return (value,), None

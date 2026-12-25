@@ -17,10 +17,10 @@ from typing import Literal, TypeAlias, TypedDict
 
 from pyhpke import AEADId, CipherSuite, KDFId, KEMId, PyHPKEError
 
-from ._env_rules import Plan, PlannedFrom, PlannedSecret, PlannedSetting, refuse
-from ._guards import forget_frames
-from ._secret import Secret
-from .errors import BadInputError, ProtocolError
+from beyond_sdk._env_rules import Plan, PlannedFrom, PlannedSecret, PlannedSetting, refuse
+from beyond_sdk._guards import forget_frames
+from beyond_sdk._secret import Secret
+from beyond_sdk.errors import BadInputError, ProtocolError
 
 _SUITE = CipherSuite.new(
     KEMId.DHKEM_X25519_HKDF_SHA256,

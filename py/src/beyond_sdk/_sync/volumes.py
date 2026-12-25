@@ -6,15 +6,15 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Self
 
-from .._generated import platform as operations
-from .._made import SdkMade
-from .._pages import Page, following
-from .._time import moment
-from .._waiting import Deadline
-from .core import Core
-from .default import Bound
-from .held import delete_when_free, volume_stays
-from .pager import Pager, paged
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._made import SdkMade
+from beyond_sdk._pages import Page, following
+from beyond_sdk._sync.core import Core
+from beyond_sdk._sync.default import Bound
+from beyond_sdk._sync.held import delete_when_free, volume_stays
+from beyond_sdk._sync.pager import Pager, paged
+from beyond_sdk._time import moment
+from beyond_sdk._waiting import Deadline
 
 
 def _delete(core: Core, id: str) -> None:
@@ -74,7 +74,7 @@ class Volume(Bound, SdkMade):
         """The bytes it stores, which it is billed for, as last measured.
 
         It is 0 before the first mount. New writes count once they are saved outside the sandbox. An
-        empty volume holds about 82 MiB, its own file system. Deleting files does not lower it.
+        empty volume already holds a little, its own file system. Deleting files does not lower it.
         """
         return self._wire.size_bytes
 
@@ -130,8 +130,7 @@ class Volume(Bound, SdkMade):
         """Get the project's volume of this name, making it if there is none.
 
         It is safe to repeat. ``Sandbox.create`` with ``volumes=[{"name": ..., "path": ...}]`` makes
-        it too: call this only to have the volume before a sandbox. A volume has no size to choose
-        and holds up to 1 TiB.
+        it too: call this only to have the volume before a sandbox. A volume has no size to choose.
 
         Args:
             name: The volume's name, unique in the project.

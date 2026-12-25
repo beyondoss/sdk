@@ -10,7 +10,7 @@ from typing import Protocol, Self, TypeVar
 
 import msgspec
 
-from .._env_rules import (
+from beyond_sdk._env_rules import (
     EnvEntry,
     EnvGroup,
     EnvGroupSummary,
@@ -23,14 +23,14 @@ from .._env_rules import (
     next_generation,
     plan_vars,
 )
-from .._generated import platform as operations
-from .._generated.platform import SealedEnvVar
-from .._guards import forget_frames
-from .._made import SdkMade
-from .._waiting import FOREVER
-from ..errors import GenerationConflictError, NotFoundError
-from .core import Core
-from .sealing import check_references, seal, with_current_key
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._generated.platform import SealedEnvVar
+from beyond_sdk._guards import forget_frames
+from beyond_sdk._made import SdkMade
+from beyond_sdk._sync.core import Core
+from beyond_sdk._sync.sealing import check_references, seal, with_current_key
+from beyond_sdk._waiting import FOREVER
+from beyond_sdk.errors import GenerationConflictError, NotFoundError
 
 T = TypeVar("T")
 T_co = TypeVar("T_co", covariant=True)

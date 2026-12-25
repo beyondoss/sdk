@@ -13,7 +13,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from ._node_key import Pin, check_pin_owner, parse_pin, pin_content, untrusted_pin
+from beyond_sdk._node_key import Pin, check_pin_owner, parse_pin, pin_content, untrusted_pin
 
 _NO_FOLLOW: int = getattr(os, "O_NOFOLLOW", 0)
 #: So that a pipe standing where the file belongs cannot hang the call.

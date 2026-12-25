@@ -41,7 +41,7 @@ _HOSTS = "Give a secret a list of host names in allowed_hosts, and a setting non
 _GENERATIONS = (
     "Change variables with sandbox.env or beyond.env_groups, which number each change for you."
 )
-_JOBID = "Use 1 to 64 characters of 0-9, a-z, _ and -."
+_JOBID = "Use a short id of 0-9, a-z, _ and -."
 
 CODES: tuple[Code, ...] = (
     Code("bad_input", "Fix the argument the message names.", also="ValueError"),
@@ -92,7 +92,7 @@ CODES: tuple[Code, ...] = (
         "shape_fixed_by_snapshot",
         "Leave out vcpus and memory_mb, then resize with update() after it starts.",
     ),
-    Code("ports_invalid", "Pass up to 16 distinct ports; 8788 and 9444 are reserved."),
+    Code("ports_invalid", "Pass distinct ports that are not reserved, and not too many."),
     Code("ports_not_applied", _UPDATE, retryable=True),
     Code("public_traffic_not_applied", _UPDATE, retryable=True),
     Code("outbound_mode_conflict", _MODE),
@@ -109,7 +109,7 @@ CODES: tuple[Code, ...] = (
         "outbound_private_range",
         'Narrow outbound["allow"] to public addresses: private ranges cannot be listed.',
     ),
-    Code("outbound_too_many", 'Pass at most 100 entries in outbound["allow"]: use wider CIDRs.'),
+    Code("outbound_too_many", 'Pass fewer entries in outbound["allow"]: use wider CIDRs.'),
     Code("outbound_needs_isolated", "Create the sandbox with private_networking=False."),
     Code("outbound_unsupported", "Leave out outbound: it cannot be limited here."),
     Code("outbound_not_applied", _UPDATE, retryable=True),
@@ -126,7 +126,7 @@ CODES: tuple[Code, ...] = (
         "no_repository_build",
         "Build the template from a repository branch first: Template.build(name, repo=...).",
     ),
-    Code("setup_invalid", "Pass setup commands of at most 16 KiB, without a NUL."),
+    Code("setup_invalid", "Pass shorter setup commands, without a NUL."),
     Code("env_name_reserved", "Rename the variable: the platform sets that name itself."),
     Code("env_too_large", "Send fewer or shorter variables."),
     Code("refs_invalid", 'Check the name in each {"from": ...} and ${...} reference.'),
@@ -228,12 +228,12 @@ CODES: tuple[Code, ...] = (
     ),
     Code("invalid_job_id", _JOBID),
     Code("invalid_job_name", _JOBID),
-    Code("invalid_retain_bytes", "Pass retain_bytes of at least 8 MiB."),
+    Code("invalid_retain_bytes", "Pass a larger retain_bytes."),
     Code(
         "invalid_idempotency_key",
-        "Use 1 to 128 characters of 0-9, A-Z, a-z and . _ : - in idempotency_key.",
+        "Use a short idempotency_key of 0-9, A-Z, a-z and . _ : - only.",
     ),
-    Code("invalid_pty", "Pass cols and rows from 1 to 1024."),
+    Code("invalid_pty", "Pass cols and rows above 0, the size of a real terminal."),
     Code("invalid_notify", "Check the url and token in notify."),
     Code("spawn_failed", "Check that the program and cwd exist in the sandbox."),
     Code("too_many_writes", "Wait for earlier stdin writes before sending more."),

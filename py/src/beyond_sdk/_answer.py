@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TypeVar
 
 import msgspec
 
-from ._spell import Spell
-from .errors import (
+from beyond_sdk._spell import Spell
+from beyond_sdk.errors import (
     ERRORS,
     BeyondError,
     BuildInProgressError,
@@ -23,7 +24,6 @@ from .errors import (
     RateError,
     RequestTimeoutError,
     SnapshotInUseError,
-    SnapshotTaggedError,
     UnauthenticatedError,
     UnavailableError,
     UnknownCodeError,
@@ -145,6 +145,105 @@ def api_error(
     return error
 
 
+@dataclass(frozen=True, slots=True)
+class _Said:
+    """What the API said of a refusal, for the errors that carry more than a sentence."""
+
+    message: str
+    status: int
+    request_id: str | None
+    fields: dict[str, object]
+    #: What ``cause`` holds.
+    details: dict[str, object]
+
+
+def _plan_limit(said: _Said) -> PlanLimitError:
+    # Sandboxes say it beside the code, volumes in ``cause``.
+    limit = _text(said.fields.get("limit"))
+    return PlanLimitError(
+        said.message,
+        limit=_text(said.details.get("limit")) if limit is None else limit,
+        max=_or(_count(said.fields.get("max")), said.details.get("max")),
+        used=_or(_count(said.fields.get("used")), said.details.get("used")),
+        status=said.status,
+        request_id=said.request_id,
+    )
+
+
+def _volume_in_use(said: _Said) -> VolumeInUseError:
+    return VolumeInUseError(
+        said.message,
+        volume_id=_text(said.details.get("volume_id")) or "",
+        sandbox_id=_text(said.details.get("sandbox_id")) or "",
+        status=said.status,
+        request_id=said.request_id,
+    )
+
+
+def _conflict(said: _Said) -> ConflictError:
+    volume = _text(said.details.get("volume_id"))
+    taken = ConflictError(
+        said.message, volume_id=volume, status=said.status, request_id=said.request_id
+    )
+    if volume is not None:
+        taken.hint = (
+            "Pick another name, or reach the volume that has this one with Volume.get(volume_id)."
+        )
+    return taken
+
+
+def _not_found(said: _Said) -> NotFoundError:
+    missing = NotFoundError(said.message, status=said.status, request_id=said.request_id)
+    if _text(said.details.get("volume_id")) is not None:
+        missing.hint = (
+            "Find the volume with Volume.list(app_id=...), or mount by name, which makes it."
+        )
+    return missing
+
+
+def _generation_conflict(said: _Said) -> GenerationConflictError:
+    number = _text(said.details.get("next_generation"))
+    following = (
+        int(number)
+        if number is not None and number.isdecimal() and len(number) <= 20
+        else _count(said.details.get("next_generation"))
+    )
+    return GenerationConflictError(
+        said.message, next_generation=following, status=said.status, request_id=said.request_id
+    )
+
+
+def _snapshot_in_use(said: _Said) -> SnapshotInUseError:
+    return SnapshotInUseError(
+        said.message,
+        sandboxes=_count(said.details.get("sandboxes")) or 0,
+        status=said.status,
+        request_id=said.request_id,
+    )
+
+
+def _build_in_progress(said: _Said) -> BuildInProgressError:
+    return BuildInProgressError(
+        said.message,
+        builds=_count(said.details.get("builds")) or 0,
+        status=said.status,
+        request_id=said.request_id,
+    )
+
+
+#: The errors made from more than the sentence. ``SnapshotTaggedError`` is not one: the API sends
+#: only how many tags there are, and ``snapshot.delete()`` adds the names.
+_WITH_FIELDS: dict[type[BeyondError], Callable[[_Said], BeyondError]] = {
+    PlanLimitError: _plan_limit,
+    VolumeInUseError: _volume_in_use,
+    ConflictError: _conflict,
+    NotFoundError: _not_found,
+    GenerationConflictError: _generation_conflict,
+    SnapshotInUseError: _snapshot_in_use,
+    BuildInProgressError: _build_in_progress,
+}
+
+
 def _build(
     status: int,
     code: str | None,
@@ -163,65 +262,10 @@ def _build(
     # ``unknown`` is the SDK's own word: an API that sends it is sending a code we do not know.
     if cls is None or cls is UnknownCodeError:
         return UnknownCodeError(message, api_code=code, status=status, request_id=request_id)
-    if cls is PlanLimitError:
-        # Sandboxes say it beside the code, volumes in ``cause``.
-        limit = _text(fields.get("limit"))
-        return PlanLimitError(
-            message,
-            limit=_text(details.get("limit")) if limit is None else limit,
-            max=_or(_count(fields.get("max")), details.get("max")),
-            used=_or(_count(fields.get("used")), details.get("used")),
-            status=status,
-            request_id=request_id,
-        )
-    if cls is VolumeInUseError:
-        return VolumeInUseError(
-            message,
-            volume_id=_text(details.get("volume_id")) or "",
-            sandbox_id=_text(details.get("sandbox_id")) or "",
-            status=status,
-            request_id=request_id,
-        )
-    if cls is ConflictError and (volume := _text(details.get("volume_id"))) is not None:
-        taken = ConflictError(message, volume_id=volume, status=status, request_id=request_id)
-        taken.hint = (
-            "Pick another name, or reach the volume that has this one with Volume.get(volume_id)."
-        )
-        return taken
-    if cls is NotFoundError and _text(details.get("volume_id")) is not None:
-        missing = NotFoundError(message, status=status, request_id=request_id)
-        missing.hint = (
-            "Find the volume with Volume.list(app_id=...), or mount by name, which makes it."
-        )
-        return missing
-    if cls is GenerationConflictError:
-        number = _text(details.get("next_generation"))
-        following = (
-            int(number)
-            if number is not None and number.isdecimal() and len(number) <= 20
-            else _count(details.get("next_generation"))
-        )
-        return GenerationConflictError(
-            message, next_generation=following, status=status, request_id=request_id
-        )
-    if cls is SnapshotInUseError:
-        return SnapshotInUseError(
-            message,
-            sandboxes=_count(details.get("sandboxes")) or 0,
-            status=status,
-            request_id=request_id,
-        )
-    if cls is SnapshotTaggedError:
-        # The API sends how many; ``snapshot.delete()`` adds the names.
-        return SnapshotTaggedError(message, status=status, request_id=request_id)
-    if cls is BuildInProgressError:
-        return BuildInProgressError(
-            message,
-            builds=_count(details.get("builds")) or 0,
-            status=status,
-            request_id=request_id,
-        )
-    return cls(message, status=status, request_id=request_id)
+    make = _WITH_FIELDS.get(cls)
+    if make is None:
+        return cls(message, status=status, request_id=request_id)
+    return make(_Said(message, status, request_id, fields, details))
 
 
 def read(

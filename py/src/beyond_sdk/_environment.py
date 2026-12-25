@@ -7,7 +7,7 @@ from typing import Final
 
 import httpx2
 
-from .errors import BadInputError
+from beyond_sdk.errors import BadInputError
 
 #: A plain ``http://`` address goes through no proxy, which would read what is sent to it, the API
 #: key included. Only this machine is reached that way.

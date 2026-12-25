@@ -20,10 +20,10 @@ from typing import Generic, ParamSpec, TypeVar
 
 import httpx2
 
-from . import _fork
-from ._answer import MOST_BYTES
-from ._environment import DIRECT, UNUSABLE, unusable
-from ._guards import forget_frames
+from beyond_sdk import _fork
+from beyond_sdk._answer import MOST_BYTES
+from beyond_sdk._environment import DIRECT, UNUSABLE, unusable
+from beyond_sdk._guards import forget_frames
 
 P = ParamSpec("P")
 T = TypeVar("T")

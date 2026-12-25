@@ -116,6 +116,7 @@ select = [
   "PERF",
   "FURB",
   "PLR09",
+  "TID252",
 ]
 ignore = [
   # A class's docstring says what its ``__init__`` takes.
@@ -130,11 +131,17 @@ ignore = [
   # errors raised further down and leaves out misuse.
   # Too many arguments: every option of a call is keyword only, and a long list reads by name.
   "PLR0913",
-  # Branches, returns and statements are a matter of size, which review judges.
-  "PLR0911",
-  "PLR0912",
-  "PLR0915",
+  # TC001 to TC003 are not selected: an import moved under ``TYPE_CHECKING`` would break
+  # ``typing.get_type_hints`` on the public signatures that name it (``tools/public_names.py``).
 ]
+
+# A function is about 40 lines. Returns keep ruff's own limit.
+[tool.ruff.lint.pylint]
+max-statements = 40
+max-branches = 14
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
 
 [tool.ruff.lint.pydoclint]
 # A summary that is the whole docstring says what comes back.
@@ -165,6 +172,12 @@ convention = "google"
 "src/beyond_sdk/_sync/sandbox.py" = ["SLOT001"]
 # ``AsyncForks`` is a tuple that holds its client: a tuple's subclass cannot name a slot for it.
 "src/beyond_sdk/_async/sandbox.py" = ["SLOT001"]
+# An example is read from the top: its functions are named by what they do. ``/tmp`` in one is
+# inside the sandbox.
+"examples/*" = ["D103", "S108"]
+# The generator's long functions, which are not split.
+"tools/generate/render.py" = ["PLR0912", "PLR0915"]
+"tools/generate/schemas.py" = ["PLR0911"]
 # A command line tool runs the formatter it is given, and says what failed. Its module docstring is
 # its usage, and its functions are for itself: a name says what most of them do.
 "tools/*" = ["S603", "S607", "TRY301", "D101", "D102", "D103", "DOC201"]

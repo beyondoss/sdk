@@ -1,7 +1,7 @@
 """Check that every type a public signature names can be imported from ``beyond_sdk``.
 
 ``python tools/public_names.py``. ``pyright --verifytypes`` says that a type is known, not that a
-user can name it.
+user can name it. It also fails if ``typing.get_type_hints`` cannot resolve a public signature.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import inspect
 import sys
+import typing
 from collections.abc import Callable, Iterator
 from typing import get_overloads
 
@@ -92,6 +93,9 @@ def _signatures(kind: type) -> Iterator[tuple[str, object]]:
                 each: object = getattr(overload, "__func__", overload)
                 if not inspect.isfunction(each):
                     continue
+                # A dataclass's own ``__init__`` is written by the standard library, not here.
+                if not each.__code__.co_filename.startswith("<"):
+                    typing.get_type_hints(each)  # raises for a name that is not there at run time
                 for annotation in inspect.get_annotations(each).values():
                     yield f"{kind.__name__}.{name}", annotation
 

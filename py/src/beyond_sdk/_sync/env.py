@@ -8,7 +8,7 @@ from typing import Self
 
 import msgspec
 
-from .._env_rules import (
+from beyond_sdk._env_rules import (
     EnvChange,
     EnvList,
     EnvVar,
@@ -21,18 +21,18 @@ from .._env_rules import (
     next_generation,
     plan_vars,
 )
-from .._generated import platform as operations
-from .._generated.platform import (
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._generated.platform import (
     EnvVarsResult,
     SandboxesMergeEnvBody,
     SandboxesSetEnvBody,
 )
-from .._guards import forget_frames
-from .._made import SdkMade
-from .._waiting import FOREVER, Deadline
-from ..errors import GenerationConflictError
-from .core import Core
-from .sealing import check_references, seal, with_current_key
+from beyond_sdk._guards import forget_frames
+from beyond_sdk._made import SdkMade
+from beyond_sdk._sync.core import Core
+from beyond_sdk._sync.sealing import check_references, seal, with_current_key
+from beyond_sdk._waiting import FOREVER, Deadline
+from beyond_sdk.errors import GenerationConflictError
 
 
 def list_env(core: Core, sandbox_id: str, deadline: Deadline = FOREVER) -> EnvList:
@@ -98,8 +98,8 @@ class SandboxEnv(SdkMade):
     def set(self, name: str, variable: EnvVar) -> EnvChange:
         """Set one variable.
 
-        A secret that the program already had applies to the running program within 10 seconds.
-        Anything else applies at the next ``restart()``.
+        A secret that the program already had applies to the running program shortly,
+        with no restart. Anything else applies at the next ``restart()``.
 
         Args:
             name: The variable's name.

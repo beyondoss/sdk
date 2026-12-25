@@ -9,10 +9,10 @@ from typing import Final, Literal, NotRequired, TypeAlias, TypedDict
 
 from msgspec import UNSET, UnsetType
 
-from ._generated.platform import OutboundPolicy, SandboxRepoInput, SandboxVolumeInput
-from ._guards import Strings, bad, is_list, is_mapping
-from ._time import Duration, duration
-from .errors import OutboundEntryInvalidError
+from beyond_sdk._generated.platform import OutboundPolicy, SandboxRepoInput, SandboxVolumeInput
+from beyond_sdk._guards import Strings, bad, is_list, is_mapping
+from beyond_sdk._time import Duration, duration
+from beyond_sdk.errors import OutboundEntryInvalidError
 
 
 class VolumeByName(TypedDict):
@@ -44,7 +44,13 @@ class VolumeById(TypedDict):
 #: A volume to mount. ``path`` is absolute, not ``/`` and not under /proc, /sys, /dev or /run. No
 #: two volumes go at one path, or one inside another.
 VolumeMount: TypeAlias = VolumeByName | VolumeById
-"""A volume to mount. No two go at one path, or one inside another, and at most 8 in a sandbox."""
+"""A volume to mount. No two go at one path, or one inside another."""
+
+
+Ports: TypeAlias = list[int] | tuple[int, ...]
+"""A list or tuple of port numbers."""
+VolumeMounts: TypeAlias = list[VolumeMount] | tuple[VolumeMount, ...]
+"""A list or tuple of volumes to mount."""
 
 
 class OutboundAll(TypedDict):
@@ -62,7 +68,7 @@ class OutboundList(TypedDict):
 
     Attributes:
         mode: ``"allow_list"``.
-        allow: Up to 100 IP addresses and CIDRs, not host names and not private ranges.
+        allow: IP addresses and CIDRs, not host names and not private ranges.
     """
 
     mode: Literal["allow_list"]
@@ -203,7 +209,6 @@ def repo_input(value: RepoSpec) -> SandboxRepoInput:
     )
 
 
-_MOST_VOLUMES: Final = 8
 _SYSTEM: Final = ("/proc", "/sys", "/dev", "/run")
 
 
@@ -215,8 +220,6 @@ def volume_inputs(volumes: object) -> list[SandboxVolumeInput]:
     """Only what the API's document states is refused here. The API judges the rest."""
     if not is_list(volumes):
         bad("volumes must be a list.")
-    if len(volumes) > _MOST_VOLUMES:
-        bad(f"volumes takes at most {_MOST_VOLUMES}.")
     mounts: list[SandboxVolumeInput] = []
     for index, mount in enumerate(volumes):
         at = f"volumes[{index}]"
