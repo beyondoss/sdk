@@ -8,6 +8,7 @@ Generated from the package's types and examples. Do not edit.
 - SECURITY-LIMITS.md: what a secret is protected from, and what it is not.
 - dist/index.d.mts and dist/tools.d.mts: every type, with its documentation.
 - Entry points: `@beyond.dev/sdk`, and `@beyond.dev/sdk/tools` for tools a model can call.
+- Any API operation without a method of its own: `await beyond.api.GET("/v1/apps")`, typed, with POST, PUT, PATCH and DELETE too.
 - Every failure is a `BeyondError` with `code`, `hint` and `retryable`. A command that exits non-zero is a result, not an error.
 
 # Every method

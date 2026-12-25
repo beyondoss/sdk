@@ -34,6 +34,7 @@ await server.waitForOutput("Serving HTTP", { timeoutMs: 30_000 });
   `shell(line)` is `sh -c`: never build that line from untrusted text.
 - A sandbox is deleted at its `expiresAt`: set it with `ttlSeconds`.
 - `connect` and `list` never wake, resume or delete anything.
+- No method for it? `beyond.api.GET("/v1/apps")` calls any API operation, typed.
 - Every failure is a `BeyondError`: read `code` and `hint`. `outcome_unknown`
   means check before repeating.
 

@@ -210,8 +210,9 @@ console.log(state, end, endedAt);
 
 Ports are private unless you create with `publicTraffic: true`. A running or
 listening job keeps the sandbox awake, and billed. A job keeps the
-newest of its output, for a while after it ends. `collect()` waits for the end and
-returns the output; more than its `maxBytes` throws `output_too_large`.
+newest of its output, for a while after it ends. `info()` says when it ended,
+which `exec` does not. `collect()` waits for the end and returns the output; more
+than its `maxBytes` throws `output_too_large`.
 
 A terminal is a job with a `pty`:
 
@@ -222,6 +223,10 @@ const term = await sandbox.jobs.start("bash", [], {
 await term.stdin.write("echo hi; exit\n");
 for await (const chunk of term.output()) process.stdout.write(chunk.data);
 ```
+
+What it prints is raw, as a screen needs it: colors and other escape codes, and
+`\r`. To wait for something in it, look for plain text and don't match from the
+start of a line.
 
 Job output is also logged, and JSON lines can be queried. `exec` output is not
 logged.
@@ -524,6 +529,10 @@ console.log(exitCode); // not 0: blocked
 await sandbox.update({ outbound: { mode: "deny_all" } });
 console.log(await beyond.limits.list()); // your plan's limits and use
 ```
+
+To allow a site by name, look up its addresses and allow each as `/32`. They can
+change, and an allow list blocks DNS, so the sandbox needs the address too:
+`curl --resolve example.com:443:<address> https://example.com`.
 
 | Option              | Default       | Effect                                      |
 | ------------------- | ------------- | ------------------------------------------- |

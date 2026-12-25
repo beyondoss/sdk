@@ -508,8 +508,9 @@ class AsyncJob(SDKHandle):
 
         It reads from the oldest output still kept, so a line printed before the call counts. It
         never stops the job. A string is found however the output is cut. A compiled pattern is
-        matched as output arrives, and a very long match may be missed. When the output is not
-        yours, use a string: a pattern with nested repeats can hang your program.
+        matched as output arrives, and a very long match may be missed. A terminal's output is raw,
+        escape codes and carriage returns included, so don't match from the start of a line. When
+        the output is not yours, use a string: a pattern with nested repeats can hang your program.
 
         Args:
             pattern: A string, or a compiled pattern over ``str``.

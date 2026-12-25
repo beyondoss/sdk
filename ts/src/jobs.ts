@@ -117,7 +117,9 @@ interface AnyJob extends Omit<EngineJob, "collect" | "wait" | "position"> {
    * the oldest output still kept, so a line printed before the call counts.
    * If the job ends first, throws `ended_before_output` with the exit code and
    * the end of the output. It never stops the job. A string is found whatever
-   * its length; a `RegExp` match is found up to 16,384 UTF-16 units long.
+   * its length; a `RegExp` match is found up to 16,384 UTF-16 units long. A
+   * terminal's output is raw, escape codes and `\r` included, so don't match
+   * from the start of a line.
    *
    * A pattern runs on what the program prints. When that output is not yours,
    * use a string, or a pattern without nested repeats: one can hang your program.

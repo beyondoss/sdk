@@ -297,6 +297,7 @@ export type EnvEventSubject =
 export interface EnvEvent {
   readonly id: string;
   readonly at: Date;
+  /** `used`: the real value was sent to a host that may have it. */
   readonly action: "set" | "rotate" | "delete" | "refused" | "used" | "unknown";
   readonly key: string;
   readonly actorId?: string;

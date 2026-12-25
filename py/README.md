@@ -206,6 +206,10 @@ with Sandbox.create() as sandbox:
         sys.stdout.buffer.write(chunk.data)
 ```
 
+What it prints is raw, as a screen needs it: colors and other escape codes, and
+`\r`. To wait for something in it, look for plain text and don't match from the
+start of a line.
+
 Job output is also logged, and JSON lines can be queried. `exec` output is not
 logged.
 
@@ -467,6 +471,10 @@ with Sandbox.create(
 for limit in Beyond().limits.list():  # your plan's limits and use
     print(limit)
 ```
+
+To allow a site by name, look up its addresses and allow each as `/32`. They can
+change, and an allow list blocks DNS, so the sandbox needs the address too:
+`curl --resolve example.com:443:<address> https://example.com`.
 
 | Argument             | Left out           | Effect                                          |
 | -------------------- | ------------------ | ----------------------------------------------- |
