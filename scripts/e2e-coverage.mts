@@ -41,6 +41,11 @@ export function coverageGaps(
     const ours = sentBySdk(spec);
     for (const name of operations(`specs/${spec}.json`).keys()) {
       if (called.has(named(spec, name))) continue;
+      // The engine reads a sandbox's logs with GET, or with POST when that suits.
+      if (
+        spec === "guest" && name.startsWith("GET /v1/logs")
+        && called.has(named(spec, name.replace("GET", "POST")))
+      ) continue;
       uncalled.push(named(spec, name));
       if (ours.has(name)) required.push(named(spec, name));
     }
