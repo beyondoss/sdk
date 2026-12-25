@@ -1,19 +1,24 @@
 name: API changes
 # Once a day, takes Beyond's OpenAPI documents, regenerates the types and opens a
 # pull request showing what changed. The job that reads the fetched documents
-# can write nothing; the one that can write runs none of them. Skipped until the
-# repository variable CI is `on`. Opening the pull request also needs the
-# repository setting that lets Actions create pull requests.
+# can write nothing; the one that can write runs none of them. The daily run is
+# skipped until the repository variable CI is `on`. Opening the pull request also
+# needs the repository setting that lets Actions create pull requests.
 on:
   schedule:
     - cron: "23 13 * * *"
   workflow_dispatch:
+    inputs:
+      from:
+        description: The API's address, or a folder of the branch you start it on.
+        type: string
+        default: https://api.beyond.dev
 permissions: {}
 concurrency:
   group: sync-api
 jobs:
   fetch:
-    if: vars.CI == 'on'
+    if: vars.CI == 'on' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -29,11 +34,14 @@ jobs:
           version: 2026.12.10
           cache: false
       - run: mise run install:ts
+      - run: mise run install:py
       - id: sync
-        run: mise exec -- node scripts/sync-specs.mts --from https://api.beyond.dev --report "$RUNNER_TEMP/report.md"
+        env:
+          FROM: ${{ inputs.from || 'https://api.beyond.dev' }}
+        run: mise exec -- node scripts/sync-specs.mts --from "$FROM" --report "$RUNNER_TEMP/report.md"
       - if: steps.sync.outputs.changed == 'true'
         run: |
-          git add specs ts/src/generated
+          git add specs ts/src/generated py
           git diff --cached --binary > "$RUNNER_TEMP/sync.patch"
       - if: steps.sync.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -45,7 +53,7 @@ jobs:
           if-no-files-found: error
   propose:
     needs: fetch
-    if: vars.CI == 'on' && needs.fetch.outputs.changed == 'true'
+    if: needs.fetch.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -59,7 +67,7 @@ jobs:
         with:
           name: sync
           path: ${{ runner.temp }}/sync
-      # Only the documents and the generated types are taken from the patch.
+      # Only the documents and the generated code are taken from the patch.
       # One branch per content: a branch someone is working on is never changed.
       - name: open the pull request
         env:
@@ -67,7 +75,13 @@ jobs:
           PATCH: ${{ runner.temp }}/sync/sync.patch
           REPORT: ${{ runner.temp }}/sync/report.md
         run: |
-          git apply --index --include=specs/platform.json --include=specs/guest.json --include='ts/src/generated/*' "$PATCH"
+          git apply --index \
+            --include=specs/platform.json --include=specs/guest.json \
+            --include='ts/src/generated/*' --include='py/src/beyond_sdk/_generated/*' \
+            --include=py/src/beyond_sdk/api.py --include=py/src/beyond_sdk/errors.py \
+            --include=py/src/beyond_sdk/_async/api.py --include=py/src/beyond_sdk/_sync/api.py \
+            --include=py/tools/spec_gaps.txt \
+            "$PATCH"
           branch="sync-api/$(cat specs/platform.json specs/guest.json | sha256sum | cut -c1-12)"
           gh auth setup-git
           if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then

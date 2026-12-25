@@ -23,7 +23,7 @@ run = "node ts/tools/generate/docs.mts"
 
 [tasks."sync:specs"]
 description = "Take the current API documents and say what changed: -- --from <address or folder>"
-depends = ["install:ts"]
+depends = ["install:ts", "install:py"]
 run = "node scripts/sync-specs.mts"
 
 [tasks."test:runtimes:ts"]

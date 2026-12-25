@@ -70,8 +70,13 @@ execFileSync("node", ["ts/tools/generate/generate.mts"], {
 });
 
 /** A check's answer, indented so that nothing in it is read as Markdown. */
-function check(title: string, command: string, args: string[]): string {
-  const ran = spawnSync(command, args, { cwd: root, encoding: "utf8" });
+function check(
+  title: string,
+  command: string,
+  args: string[],
+  cwd = root,
+): string {
+  const ran = spawnSync(command, args, { cwd, encoding: "utf8" });
   if (ran.error) fail(`${command}: ${ran.error.message}`);
   const said = `${ran.stdout}${ran.stderr}`.trim();
   const verdict = ran.status === 0 ? "passes" : "fails";
@@ -81,21 +86,39 @@ function check(title: string, command: string, args: string[]): string {
   return `### ${title}: ${verdict}\n${block}`;
 }
 
+// Python's generator stops on some changes, such as a removed secret field. The
+// report says so, and the rest of the change still goes out.
+const uv = ["run", "--locked", "python"];
+const py = join(root, "py");
+const python = [
+  check("Python code", "uv", [...uv, "tools/generate"], py),
+  check("Python sync client", "uv", [
+    ...uv,
+    "tools/sync_twin.py",
+    "src/beyond_sdk/_async",
+    "src/beyond_sdk/_sync",
+    "--names",
+    "tools/sync_names.txt",
+  ], py),
+];
+
 const stat = execFileSync(
   "git",
-  ["diff", "--stat", "--", "specs", "ts/src/generated"],
+  ["diff", "--stat", "--", "specs", "ts/src/generated", "py"],
   { cwd: root, encoding: "utf8" },
 );
 const report = [
   "Beyond's API changed. This takes the new documents and regenerates the types.",
   "`beyond.api` has the change already. Before merging, account for every line",
-  "below in `specs/coverage.json` and the SDK, then run `mise run check:ts`.",
+  "below in `specs/coverage.json` and the SDK, then run `mise run check:ts` and",
+  "`mise run check:py`.",
   "Checks do not start by themselves on this pull request.",
   "",
   stat.trimEnd().replaceAll(/^/gm, "    "),
   "",
   check("Spec coverage", "node", ["scripts/coverage.mts"]),
   check("Types", "ts/node_modules/.bin/tsc", ["-p", "ts"]),
+  ...python,
 ].join("\n");
 console.log(report);
 if (values.report !== undefined) writeFileSync(values.report, report);

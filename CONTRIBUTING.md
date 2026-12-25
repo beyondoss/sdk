@@ -131,7 +131,7 @@ run all of them on that commit before you tag it.
 | ---------------- | -------------------------------------------- | -------------------------------------------------------------------------------- |
 | `check.yml`      | On a pull request, and before a release      | The checks above. No key.                                                        |
 | `e2e.yml`        | When someone starts it, and before a release | Every end-to-end test, on the SDK you choose. Never on a pull request.           |
-| `sync-api.yml`   | Daily                                        | Opens a pull request when the API's documents changed. No key.                   |
+| `sync-api.yml`   | Daily, and when someone starts it            | Opens a pull request when the API's documents changed. No key.                   |
 | `release-ts.yml` | On a tag `ts/vX.Y.Z` that is on `main`       | Both of these, then the package is staged on npm, where a maintainer approves it |
 | `release-py.yml` | On a tag `py/vX.Y.Z` that is on `main`       | Both of these, on both clients, then the package is published to PyPI            |
 
@@ -148,8 +148,8 @@ OpenAPI documents. Don't edit them. To take a change:
 
 1. Run `mise run sync:specs -- --from https://api.beyond.dev`, or give a folder
    holding `platform.json` and `guest.json`.
-2. Run `mise run check:ts`. It names every new or removed operation, field and
-   enum choice. Account for each one in `specs/coverage.json`.
+2. Run `mise run check:ts` and `mise run check:py`. They name every new or removed
+   operation, field and enum choice. Account for each one in `specs/coverage.json`.
 
 ## Dependencies
 
