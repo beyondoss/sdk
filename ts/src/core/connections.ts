@@ -18,6 +18,10 @@ const listKeys: Keys<NonNullable<Parameters<Connections["list"]>[0]>> = {
   sandboxId: true,
 };
 
+const webhookKeys: Keys<
+  NonNullable<Parameters<Connections["setWebhookSecret"]>[1]>
+> = { ...callKeys, secret: true };
+
 const statuses: Words<api.GetConnectionResponse["status"]> = {
   active: true,
   needs_reauth: true,
@@ -83,13 +87,12 @@ export function connections(core: Core): Connections {
     },
     setWebhookSecret: async (
       id: string,
-      secret: string,
-      options: CallOptions = {},
+      options: Parameters<Connections["setWebhookSecret"]>[1],
     ) => {
-      checkOptions("connections.setWebhookSecret()", options, callKeys);
+      checkOptions("connections.setWebhookSecret()", options, webhookKeys);
       await core.api.PUT("/v1/connections/{connection_id}/webhook-secret", {
         params: { path: { connection_id: id } },
-        body: { secret },
+        body: { secret: options.secret },
         signal: options.signal,
       });
     },

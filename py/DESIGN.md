@@ -117,8 +117,9 @@ shared end-to-end tests need an adapter entry for it.
 | `Build.start / get / list`                           | same                                                               |
 | `build.wait / follow / retry / delete / refresh`     | same                                                               |
 | `beyond.envGroups.*`                                 | `env_groups.list / get / replace / set_all / set / unset / delete` |
+| `envGroups.set / unset(name, key, …)`                | `set(name, key=, variable=)`, `unset(name, key=)` `*`              |
 | `beyond.envEvents.list`                              | `env_events.list(group_id= \| sandbox_id= \| session_id=)` `*`     |
-| `beyond.connections.*`                               | `connections.list / get / set_webhook_secret`                      |
+| `beyond.connections.*`                               | `connections.list / get / set_webhook_secret(id, secret=)`         |
 | `beyond.logs.search / count`                         | `logs.search / count`                                              |
 | `beyond.limits.list / get / increase`                | same                                                               |
 | `beyond.api.GET("/v1/apps")`                         | `beyond.api.apps.list()` `*`                                       |
@@ -144,6 +145,9 @@ sketched: the draft types two of them.
   is a sequence of strings in Python, so `exec("ls -la")` would check. A `str`
   that arrives anyway is refused before anything is sent, and the error names
   `shell`.
+- **Never two strings side by side in positions.** They swap without a checker
+  seeing it: a swapped webhook secret would go into a URL. From the second on
+  they are keyword only, in `beyond.api` too.
 - **A failing command does not raise.** `check=True` raises
   `CommandFailedError`.
 
@@ -177,6 +181,14 @@ Only `asyncio` is supported. It does not work under `trio` today.
 - If that happens during `create` or `fork`, the SDK deletes what it made,
   shielded from the cancellation and bounded at 10 seconds. The delete at the
   end of a `with` block runs the same way.
+- Ctrl-C can land inside the HTTP library between a lock being taken and the
+  block that releases it. So in sync code the main thread, the only one it raises
+  in, has connections of its own, all other threads share a set, and a client
+  that a call was interrupted in is dropped, not closed, for a new one. A client
+  given as `http_client` is never replaced: an interrupt can leave it locked.
+- Ctrl-C that lands as the exit of a `with` block begins, before its delete is
+  under way, deletes nothing: the sandbox lives to its time limit, and nothing in
+  Python can close that.
 - A forked process must not reuse the parent's connections:
   `os.register_at_fork` drops the pool in the child.
 - `delete()` of a volume, snapshot, template or build held only by sandboxes that

@@ -29,7 +29,7 @@ class Hidden(str):
         return "'[redacted]'"
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RequestInfo:
     """What ``on_request`` sees. No credential is in it."""
 
@@ -37,7 +37,7 @@ class RequestInfo:
     url: str
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ResponseInfo:
     """What ``on_response`` sees."""
 

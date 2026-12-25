@@ -353,9 +353,9 @@ class AgentSessionsApi(ApiGroup):
     def set_env(
         self,
         session_id: str,
+        *,
         key: str,
         body: AgentSessionsSetEnvBody,
-        *,
         x_tenant_id: str | None = None,
     ) -> EnvVarsResult:
         """Set an agent session env variable
@@ -371,7 +371,7 @@ class AgentSessionsApi(ApiGroup):
             operations.agent_sessions_set_env(session_id, key, body, x_tenant_id=x_tenant_id)
         )
 
-    def delete_env(self, session_id: str, key: str, *, x_tenant_id: str | None = None) -> None:
+    def delete_env(self, session_id: str, *, key: str, x_tenant_id: str | None = None) -> None:
         """Delete an agent session env variable
 
         Remove one variable. A name that is not there is not an error. The sandbox stops being able to use it on its next request; the delete is audited.
@@ -688,7 +688,7 @@ class AppsApi(ApiGroup):
         )
 
     def get_member(
-        self, app_id: str, member_id: str, *, x_tenant_id: str | None = None
+        self, app_id: str, *, member_id: str, x_tenant_id: str | None = None
     ) -> AppMember:
         """Get an app collaborator
 
@@ -706,9 +706,9 @@ class AppsApi(ApiGroup):
     def update_member(
         self,
         app_id: str,
+        *,
         member_id: str,
         body: AppsUpdateMemberBody,
-        *,
         x_tenant_id: str | None = None,
     ) -> AppMember:
         """Update an app collaborator
@@ -724,7 +724,7 @@ class AppsApi(ApiGroup):
             operations.apps_update_member(app_id, member_id, body, x_tenant_id=x_tenant_id)
         )
 
-    def delete_member(self, app_id: str, member_id: str, *, x_tenant_id: str | None = None) -> None:
+    def delete_member(self, app_id: str, *, member_id: str, x_tenant_id: str | None = None) -> None:
         """Delete an app collaborator
 
         Delete a member of an app.
@@ -752,7 +752,7 @@ class EnvGroupsApi(ApiGroup):
         ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
         return self._http.send(operations.env_groups_list(app_id, x_tenant_id=x_tenant_id))
 
-    def get(self, app_id: str, name: str, *, x_tenant_id: str | None = None) -> EnvGroupDetail:
+    def get(self, app_id: str, *, name: str, x_tenant_id: str | None = None) -> EnvGroupDetail:
         """Get an env group
 
         Get a group and its variables (decrypted).
@@ -765,7 +765,7 @@ class EnvGroupsApi(ApiGroup):
         return self._http.send(operations.env_groups_get(app_id, name, x_tenant_id=x_tenant_id))
 
     def put(
-        self, app_id: str, name: str, body: EnvGroupsPutBody, *, x_tenant_id: str | None = None
+        self, app_id: str, *, name: str, body: EnvGroupsPutBody, x_tenant_id: str | None = None
     ) -> EnvGroupDetail:
         """Create or replace an env group
 
@@ -781,7 +781,7 @@ class EnvGroupsApi(ApiGroup):
         )
 
     def merge(
-        self, app_id: str, name: str, body: EnvGroupsMergeBody, *, x_tenant_id: str | None = None
+        self, app_id: str, *, name: str, body: EnvGroupsMergeBody, x_tenant_id: str | None = None
     ) -> EnvGroupDetail:
         """Merge env group variables
 
@@ -796,7 +796,7 @@ class EnvGroupsApi(ApiGroup):
             operations.env_groups_merge(app_id, name, body, x_tenant_id=x_tenant_id)
         )
 
-    def delete(self, app_id: str, name: str, *, x_tenant_id: str | None = None) -> None:
+    def delete(self, app_id: str, *, name: str, x_tenant_id: str | None = None) -> None:
         """Delete an env group
 
         Delete a group and all its variables.
@@ -811,10 +811,10 @@ class EnvGroupsApi(ApiGroup):
     def set_var(
         self,
         app_id: str,
+        *,
         name: str,
         key: str,
         body: EnvGroupsSetVarBody,
-        *,
         x_tenant_id: str | None = None,
     ) -> None:
         """Set one env group variable
@@ -833,7 +833,7 @@ class EnvGroupsApi(ApiGroup):
         )
 
     def delete_var(
-        self, app_id: str, name: str, key: str, *, x_tenant_id: str | None = None
+        self, app_id: str, *, name: str, key: str, x_tenant_id: str | None = None
     ) -> None:
         """Delete one env group variable
 
@@ -1157,7 +1157,7 @@ class ConnectionsApi(ApiGroup):
             operations.connections_delete(connection_id, x_tenant_id=x_tenant_id)
         )
 
-    def link_app(self, connection_id: str, app_id: str, *, x_tenant_id: str | None = None) -> None:
+    def link_app(self, connection_id: str, *, app_id: str, x_tenant_id: str | None = None) -> None:
         """Allow a project to use a connection
 
         Link a connection to a project. Automations can only fire in linked projects, and only a linked project's agents can obtain credentials for it — this link is the authorization boundary.
@@ -1172,7 +1172,7 @@ class ConnectionsApi(ApiGroup):
         )
 
     def unlink_app(
-        self, connection_id: str, app_id: str, *, x_tenant_id: str | None = None
+        self, connection_id: str, *, app_id: str, x_tenant_id: str | None = None
     ) -> None:
         """Stop a project using a connection
 
@@ -1186,7 +1186,7 @@ class ConnectionsApi(ApiGroup):
         )
 
     def link_sandbox(
-        self, connection_id: str, sandbox_id: str, *, x_tenant_id: str | None = None
+        self, connection_id: str, *, sandbox_id: str, x_tenant_id: str | None = None
     ) -> None:
         """Allow a sandbox to use a connection
 
@@ -1202,7 +1202,7 @@ class ConnectionsApi(ApiGroup):
         )
 
     def unlink_sandbox(
-        self, connection_id: str, sandbox_id: str, *, x_tenant_id: str | None = None
+        self, connection_id: str, *, sandbox_id: str, x_tenant_id: str | None = None
     ) -> None:
         """Stop a sandbox using a connection
 
@@ -1267,7 +1267,7 @@ class ConnectorsApi(ApiGroup):
         ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
         return self._http.send(operations.connectors_versions(slug, x_tenant_id=x_tenant_id))
 
-    def delete_version(self, slug: str, hash_: str, *, x_tenant_id: str | None = None) -> None:
+    def delete_version(self, slug: str, *, hash_: str, x_tenant_id: str | None = None) -> None:
         """Delete a connector version
 
         Delete a version of one of your connectors. A version that is current, or that a connection pins, is not deleted: the answer is a conflict.
@@ -2009,7 +2009,7 @@ class IntegrationsApi(ApiGroup):
         return self._http.send(operations.integrations_list_identities(x_tenant_id=x_tenant_id))
 
     def unlink_identity(
-        self, connection_id: str, external_user_id: str, *, x_tenant_id: str | None = None
+        self, connection_id: str, *, external_user_id: str, x_tenant_id: str | None = None
     ) -> None:
         """Unlink a chat identity
 
@@ -2454,9 +2454,9 @@ class SandboxesApi(ApiGroup):
     def set_env(
         self,
         sandbox_id: str,
+        *,
         key: str,
         body: SandboxesSetEnvBody,
-        *,
         x_tenant_id: str | None = None,
     ) -> EnvVarsResult:
         """Set or rotate a sandbox env variable
@@ -2472,7 +2472,7 @@ class SandboxesApi(ApiGroup):
             operations.sandboxes_set_env(sandbox_id, key, body, x_tenant_id=x_tenant_id)
         )
 
-    def delete_env(self, sandbox_id: str, key: str, *, x_tenant_id: str | None = None) -> None:
+    def delete_env(self, sandbox_id: str, *, key: str, x_tenant_id: str | None = None) -> None:
         """Delete a sandbox env variable
 
         Remove one variable: a revoked secret stops being usable on the sandbox's next request. A name that is not there is not an error. The delete is audited.
@@ -2878,9 +2878,9 @@ class ServicesApi(ApiGroup):
     def set_env_var(
         self,
         service_id: str,
+        *,
         key: str,
         body: ServicesSetEnvVarBody,
-        *,
         ref: str | None = None,
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
@@ -2907,8 +2907,8 @@ class ServicesApi(ApiGroup):
     def delete_env_var(
         self,
         service_id: str,
-        key: str,
         *,
+        key: str,
         ref: str | None = None,
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,

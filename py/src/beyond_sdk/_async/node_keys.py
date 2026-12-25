@@ -14,6 +14,7 @@ from .._node_key import (
     check_expected,
     check_pin,
     expected_key,
+    pin_address,
     pin_path,
     pin_to_write,
 )
@@ -59,7 +60,7 @@ class AsyncNodeKeys:
 
     def _check(self, offered: Pin, tenant_id: str | None) -> None:
         # The address as TypeScript spells it, so that both find one file.
-        address = str(httpx2.URL(self._http.base_url)).rstrip("/")
+        address = pin_address(str(httpx2.URL(self._http.base_url)).rstrip("/"))
         home = _pin_file.home()
         path = None if home is None else pin_path(home, address, tenant_id)
         known: Pin | None = None

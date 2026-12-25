@@ -476,7 +476,9 @@ the same classes bound to that client, and a handle stays on the client that mad
 it (`_async/default.py`).
 
 The node key is fetched once per client and remembered in the same file, with
-the same name and bytes, as TypeScript's (`~/.beyond/node-keys/`). Sandbox and
+the same name and bytes, as TypeScript's (`~/.beyond/node-keys/`): a default port is left out, an IPv6 host
+is written in its short form for the name, and a symbolic link where the file
+belongs is refused. Sandbox and
 env group variables are sealed by one path (`_async/sealing.py`), and both send
 once more when the key was replaced.
 
@@ -492,7 +494,14 @@ cancel or Ctrl-C does not cut it off; what could not be deleted is a
 
 A running build's output is read from its builder with `httpx2`, with a
 short-lived exec token sent only to the builder's own address, and then from the
-stored copy.
+stored copy. A line of it over 1 MiB is refused.
+
+Ctrl-C raises in the main thread only, and can leave a lock of the HTTP library
+taken for good. So the sync client keeps one `httpx2.Client` for the main thread
+and one for all others, and marks each entry into the library until it ends
+cleanly (`_io_sync.py`). A client whose call was interrupted is dropped, never
+closed, and its socket is closed under the library. A client given as
+`http_client` is used as it is.
 
 The client is written once, in `_async/`. `tools/sync_twin.py` rewrites it token
 for token into `_sync/`, and fails on a name it has no sync spelling for. What

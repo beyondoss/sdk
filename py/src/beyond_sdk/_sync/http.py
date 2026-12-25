@@ -139,7 +139,7 @@ class Http:
         if deadline.passed:
             return RequestTimeoutError(f"No time was left for {what}."), None
         if self._on_request is not None:
-            self._on_request(RequestInfo(method, url))
+            self._on_request(RequestInfo(method=method, url=url))
         client = self._pool.client()
         request = client.build_request(method, url, headers=headers, content=operation.body)
         limit = self._settings.request_timeout
@@ -163,7 +163,9 @@ class Http:
         request_id = response.headers.get("x-request-id")
         self._set_clock(response.headers.get("date"))
         if self._on_response is not None:
-            self._on_response(ResponseInfo(method, url, status, request_id))
+            self._on_response(
+                ResponseInfo(method=method, url=url, status=status, request_id=request_id)
+            )
         if data is None:
             message = f"The answer to {what} is over 64 MiB, or compressed twice, and was refused."
             return ProtocolError(message, status=status, request_id=request_id), None

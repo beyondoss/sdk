@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import contextlib
 import math
+import socket
 import sys
 import threading
 import time
 import weakref
-from collections.abc import Callable, Generator, Iterator, Sequence
-from typing import Generic, ParamSpec, TypeVar
+from collections.abc import Callable, Generator, Sequence
+from types import TracebackType
+from typing import Generic, ParamSpec, Protocol, TypeVar, runtime_checkable
 
 import httpx2
 
@@ -22,55 +24,164 @@ P = ParamSpec("P")
 T = TypeVar("T")
 
 
+class _Call:
+    """One entry into the HTTP library, marked until it ends cleanly. Ctrl-C can land between one
+    of the library's locks being taken and the block that releases it, so a mark that stays says
+    that its client may be locked for good. An ``Exception`` is a clean end.
+    """
+
+    __slots__ = ("_handled", "_marks")
+
+    def __init__(self, marks: dict[_Call, int]) -> None:
+        self._marks = marks
+        self._handled: BaseException | None = None
+
+    def __enter__(self) -> None:
+        self._handled = sys.exception()
+        self._marks[self] = threading.get_ident()
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        if error is not None:
+            if not isinstance(error, Exception):
+                return
+            # An interrupt that the library's cleanup turned into an error of its own is still one.
+            cause = error.__context__
+            while cause is not None and cause is not self._handled:
+                if not isinstance(cause, Exception):
+                    raise cause
+                cause = cause.__context__
+        self._marks.pop(self, None)
+
+
+class _Client(httpx2.Client):
+    """A client the SDK made, and the calls now inside it."""
+
+    def __init__(self) -> None:
+        super().__init__(timeout=None, limits=_fork.LIMITS, mounts=DIRECT)
+        #: The thread of each call that has not ended cleanly.
+        self.marks: dict[_Call, int] = {}
+
+    def torn(self) -> bool:
+        """A call of this thread was interrupted inside the library."""
+        return threading.get_ident() in list(self.marks.values())
+
+
+def _entry(client: httpx2.Client) -> contextlib.AbstractContextManager[None]:
+    """``with _entry(client):`` around each call into the library. A given client is not watched."""
+    return _Call(client.marks) if isinstance(client, _Client) else contextlib.nullcontext()
+
+
+@runtime_checkable
+class _Network(Protocol):
+    def get_extra_info(self, info: str) -> object: ...
+
+
+def _close(client: httpx2.Client, response: httpx2.Response) -> None:
+    """Lets go of a response. After an interrupt inside the SDK's own client, without the library,
+    which could block on a lock left taken: the socket is closed under it.
+    """
+    if not (isinstance(client, _Client) and client.torn()):
+        with _entry(client):
+            response.close()
+        return
+    network: object = response.extensions.get("network_stream")
+    sock = network.get_extra_info("socket") if isinstance(network, _Network) else None
+    if isinstance(sock, socket.socket):
+        # The other side may have closed it already.
+        with contextlib.suppress(OSError):
+            sock.shutdown(socket.SHUT_RDWR)
+        sock.close()
+
+
+def _close_all(clients: dict[bool, _Client]) -> None:
+    """Closes each, but one that a call is inside or was interrupted in: closing it could block."""
+    for main in list(clients):
+        client = clients.pop(main, None)
+        if client is not None and not client.marks:
+            client.close()
+
+
 class Pool:
     """The connections of one client: made on first use, closed with the client or at exit, and
     never another process's.
+
+    Ctrl-C raises in the main thread only, and may leave a lock of the HTTP library taken. So the
+    main thread has a client of its own, all other threads share one, and one that a call was
+    interrupted in is dropped for a new one. A given client is used as it is.
     """
 
     def __init__(self, given: httpx2.Client | None) -> None:
         self._given = given
-        self._own: httpx2.Client | None = None
-        #: Closes ``_own`` when the pool is collected, and at exit.
-        self._closer: weakref.finalize[[], Pool] | None = None
-        self._lock = _fork.Lock()
+        #: By "is the main thread's". Every change to it is one dict operation.
+        self._own: dict[bool, _Client] = {}
+        # Holds them until the pool is collected, so that they are still whole to close.
+        weakref.finalize(self, _close_all, self._own)
         _fork.register(self)
 
     def client(self) -> httpx2.Client:
         if self._given is not None:
             return self._given
-        with self._lock.held:
-            if self._own is None:
-                try:
-                    self._own = httpx2.Client(timeout=None, limits=_fork.LIMITS, mounts=DIRECT)
-                except UNUSABLE as cause:
-                    raise unusable(cause) from None
-                self._closer = weakref.finalize(self, self._own.close)
-            return self._own
+        main = threading.get_ident() == threading.main_thread().ident
+        client = self._own.get(main)
+        if client is not None and client.torn():
+            self._own.pop(main, None)
+            client = None
+        if client is None:
+            try:
+                made = _Client()
+            except UNUSABLE as cause:
+                raise unusable(cause) from None
+            # Of two threads that make one at once, both get the same.
+            client = self._own.setdefault(main, made)
+        return client
 
     def forget(self) -> None:
         """Drops the connections without closing them: the parent still uses them."""
-        if self._closer is not None:
-            self._closer.detach()
-        _fork.keep(self._own)
-        self._own = self._closer = None
+        for client in self._own.values():
+            _fork.keep(client)
+        self._own.clear()
 
     def close(self) -> None:
         """Closes what this pool made, not a client that was given to it."""
-        with self._lock.held:
-            closer, self._own, self._closer = self._closer, None, None
-        if closer is not None:
-            closer()
+        _close_all(self._own)
+
+
+class Download:
+    """An answer whose body is read as it comes."""
+
+    def __init__(self, client: httpx2.Client, response: httpx2.Response) -> None:
+        self.status = response.status_code
+        self._entry = _entry(client)
+        self._chunks = response.iter_bytes()
+
+    def chunk(self, limit: float) -> bytes | None:
+        """The next bytes, None at the end. A blocking read cannot be cut off here: the request's
+        read timeout bounds it.
+        """
+        with self._entry:
+            return next(self._chunks, None)
+
+
+@contextlib.contextmanager
+def download(client: httpx2.Client, request: httpx2.Request) -> Generator[Download]:
+    """The answer to ``request``, open for the block. No redirect is followed, and no credential
+    that ``client`` carries of its own is added.
+    """
+    with _entry(client):
+        response = client.send(request, auth=httpx2.Auth(), follow_redirects=False, stream=True)
+    try:
+        yield Download(client, response)
+    finally:
+        _close(client, response)
 
 
 def sleep(seconds: float) -> None:
     time.sleep(seconds)
-
-
-def next_line(lines: Iterator[str], limit: float) -> str | None:
-    """The next line, None at the end. A blocking read cannot be cut off here: the request's read
-    timeout bounds it.
-    """
-    return next(lines, None)
 
 
 def exchange(
@@ -79,7 +190,7 @@ def exchange(
     """One request and its whole answer, in ``limit`` seconds. A redirect is the answer. No bytes:
     the answer is larger than ``MOST_BYTES``, or compressed more than once.
 
-    Ctrl-C closes the connection. A blocking call cannot be cut off without a thread for it, so
+    Ctrl-C closes the connection, and the SDK's own client is not used again. A blocking call cannot be cut off without a thread for it, so
     ``limit`` bounds each connect, write and read on its own, and the whole is checked only
     between reads of the body. A body that drips ends within twice the limit. Headers that drip,
     each piece inside the limit, are bounded only by their size, not by time.
@@ -98,23 +209,29 @@ def _answered(
 ) -> tuple[httpx2.Response, bytes | None]:
     deadline = time.monotonic() + limit
     request.extensions["timeout"] = httpx2.Timeout(None if limit == math.inf else limit).as_dict()
-    response = client.send(request, auth=auth, follow_redirects=False, stream=True)
+    entry = _entry(client)
+    with entry:
+        response = client.send(request, auth=auth, follow_redirects=False, stream=True)
     try:
         # Each layer of compression multiplies what one read can become.
         if "," in response.headers.get("content-encoding", ""):
             return response, None
         chunks: list[bytes] = []
         size = 0
-        for chunk in response.iter_bytes():
+        body = response.iter_bytes()
+        while True:
+            with entry:
+                chunk = next(body, None)
+            if chunk is None:
+                return response, b"".join(chunks)
             size += len(chunk)
             if size > MOST_BYTES:
                 return response, None
             chunks.append(chunk)
             if time.monotonic() > deadline:
                 raise TimeoutError
-        return response, b"".join(chunks)
     finally:
-        response.close()
+        _close(client, response)
 
 
 def pending(work: Callable[P, T]) -> Callable[P, T]:
@@ -138,6 +255,11 @@ class Gate:
                 timeout=-1 if limit == math.inf else min(limit, threading.TIMEOUT_MAX)
             )
             yield entered
+        except BaseException as error:
+            if not isinstance(error, Exception):
+                # Ctrl-C may have landed before ``entered`` was stored: this lock is given up.
+                self._lock.forget()
+            raise
         finally:
             if entered:
                 lock.release()

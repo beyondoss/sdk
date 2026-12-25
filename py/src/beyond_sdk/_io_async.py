@@ -7,7 +7,6 @@ import contextlib
 import weakref
 from collections.abc import (
     AsyncGenerator,
-    AsyncIterator,
     Callable,
     Coroutine,
     Generator,
@@ -136,10 +135,31 @@ async def sleep(seconds: float) -> None:
     await asyncio.sleep(seconds)
 
 
-async def next_line(lines: AsyncIterator[str], limit: float) -> str | None:
-    """The next line within ``limit`` seconds, or ``TimeoutError``. None at the end."""
-    async with asyncio.timeout(None if limit == float("inf") else limit):
-        return await anext(lines, None)
+class Download:
+    """An answer whose body is read as it comes."""
+
+    def __init__(self, response: httpx2.Response) -> None:
+        self.status = response.status_code
+        self._chunks = response.aiter_bytes()
+
+    async def chunk(self, limit: float) -> bytes | None:
+        """The next bytes within ``limit`` seconds, or ``TimeoutError``. None at the end."""
+        async with asyncio.timeout(None if limit == float("inf") else limit):
+            return await anext(self._chunks, None)
+
+
+@contextlib.asynccontextmanager
+async def download(
+    client: httpx2.AsyncClient, request: httpx2.Request
+) -> AsyncGenerator[Download, None]:
+    """The answer to ``request``, open for the block. No redirect is followed, and no credential
+    that ``client`` carries of its own is added.
+    """
+    response = await client.send(request, auth=httpx2.Auth(), follow_redirects=False, stream=True)
+    try:
+        yield Download(response)
+    finally:
+        await response.aclose()
 
 
 async def exchange(

@@ -103,7 +103,7 @@ e2e(
       ] as const
     ) {
       await assert.rejects(
-        t.beyond.connections.setWebhookSecret(UNKNOWN, secret),
+        t.beyond.connections.setWebhookSecret(UNKNOWN, { secret }),
         (error) => {
           assert.ok(isBeyondError(error, code), String(error));
           const printed = inspect(error, { depth: 10, showHidden: true })

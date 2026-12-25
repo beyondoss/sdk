@@ -45,7 +45,7 @@ class Connections(SdkMade):
     def get(self, id: str) -> Connection:
         return connection_of(self._http.send(operations.connections_get(id)))
 
-    def set_webhook_secret(self, id: str, secret: str) -> None:
+    def set_webhook_secret(self, id: str, *, secret: str) -> None:
         """Save the secret a provider signs its webhooks with, for a connection whose install
         returned an endpoint URL and no secret. Saving again replaces it (1 to 1024 characters).
         It is never returned.

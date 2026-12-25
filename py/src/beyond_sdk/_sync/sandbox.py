@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import builtins
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from functools import partial
 from types import TracebackType
@@ -1005,34 +1005,6 @@ class Sandbox(Bound, SdkMade):
     def _delete(self, if_version: int | None, deadline: Deadline) -> None:
         _delete_sandbox(self._core, self.id, if_version, deadline)
 
-    @classmethod
-    def __leave__(cls, sandboxes: Sequence[OwnedSandbox], block: BaseException | None) -> None:
-        """The delete at the end of a block, which ``block`` ended. A timeout, a cancel or Ctrl-C does
-        not cut it off: it has ``CANCEL_LIMIT``, and what is left is a ``BeyondCleanupWarning``.
-        """
-        left = {sandbox.id: sandbox for sandbox in sandboxes}
-        failed: builtins.list[Exception] = []
-        deadline = Deadline(CANCEL_LIMIT)
-
-        def remove(sandbox: OwnedSandbox) -> None:
-            sandbox._delete(None, deadline)
-            del left[sandbox.id]
-
-        def work() -> None:
-            results = together([partial(remove, sandbox) for sandbox in list(left.values())])
-            failed[:] = [result for result in results if result is not None]
-
-        try:
-            held = finishing(work)
-        finally:
-            if left:
-                warn_not_deleted(sandboxes[0]._core.spell, list(left))
-        if held is not None:
-            raise held
-        # An interrupt that ended the block is what the caller gets.
-        if failed and (block is None or isinstance(block, Exception)):
-            raise failed[0]
-
     def _as_made(self) -> Made:
         """For a cancel: how to tell whether to delete it, and how to."""
         return Made(
@@ -1225,7 +1197,7 @@ class Sandbox(Bound, SdkMade):
                     raise result
             if not children:
                 raise ForkFailedError("The fork made no sandbox.", sandbox_id=self.id)
-            return Forks(children)
+            return Forks(children, self._core)
 
         return with_deadline(f"fork of sandbox {self.id}", known, deadline, work, cancel)
 
@@ -1516,6 +1488,34 @@ class Sandbox(Bound, SdkMade):
         return SandboxConnections.__from_sdk__(self._core, self.id)
 
 
+def _leave(core: Core, sandboxes: Sequence[OwnedSandbox], block: BaseException | None) -> None:
+    """The delete at the end of a block, which ``block`` ended. A timeout, a cancel or Ctrl-C does
+    not cut it off: it has ``CANCEL_LIMIT``, and what is left is a ``BeyondCleanupWarning``.
+    """
+    left = {sandbox.id: sandbox for sandbox in sandboxes}
+    failed: builtins.list[Exception] = []
+    deadline = Deadline(CANCEL_LIMIT)
+
+    def remove(sandbox: OwnedSandbox) -> None:
+        _delete_sandbox(core, sandbox.id, None, deadline)
+        del left[sandbox.id]
+
+    def work() -> None:
+        results = together([partial(remove, sandbox) for sandbox in list(left.values())])
+        failed[:] = [result for result in results if result is not None]
+
+    try:
+        held = finishing(work)
+    finally:
+        if left:
+            warn_not_deleted(core.spell, list(left))
+    if held is not None:
+        raise held
+    # An interrupt that ended the block is what the caller gets.
+    if failed and (block is None or isinstance(block, Exception)):
+        raise failed[0]
+
+
 class OwnedSandbox(Sandbox):
     """A sandbox this program created: leaving its ``with`` block deletes it."""
 
@@ -1528,13 +1528,21 @@ class OwnedSandbox(Sandbox):
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        self.__leave__((self,), error)
+        _leave(self._core, (self,), error)
 
 
 class Forks(tuple[OwnedSandbox, ...]):
     """The copies a fork made. Leaving their ``with`` block deletes them all."""
 
-    __slots__ = ()
+    _core: Core
+
+    def __new__(cls, sandboxes: Iterable[OwnedSandbox], core: Core) -> Self:
+        forks = super().__new__(cls, sandboxes)
+        forks._core = core
+        return forks
+
+    def __getnewargs__(self) -> tuple[tuple[OwnedSandbox, ...], Core]:  # for ``copy``
+        return (tuple(self), self._core)
 
     def __enter__(self) -> Self:
         return self
@@ -1545,4 +1553,4 @@ class Forks(tuple[OwnedSandbox, ...]):
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        OwnedSandbox.__leave__(self, error)
+        _leave(self._core, self, error)

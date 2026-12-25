@@ -18,9 +18,10 @@ import httpx2
 import msgspec
 
 from .._answer import api_error
+from .._build_output import MOST_LINE, whole_lines
 from .._generated import guest
 from .._generated import platform as operations
-from .._io_sync import next_line, sleep
+from .._io_sync import Download, download, sleep
 from .._settings import Hidden
 from .._state import check_exec_url
 from .._time import rfc3339
@@ -73,6 +74,22 @@ def _bytes(text: str) -> bytes:
         raise ProtocolError("The builder sent output that is not base64.") from None
 
 
+def _too_long() -> ProtocolError:
+    return ProtocolError(f"The builder sent a line over {MOST_LINE} bytes.")
+
+
+def _lines(answer: Download, deadline: Deadline) -> Iterator[bytes]:
+    pending = bytearray()
+    while (chunk := answer.chunk(deadline.left)) is not None:
+        lines = whole_lines(pending, chunk)
+        if lines is None:
+            raise _too_long()
+        for line in lines:
+            yield line
+    if pending:
+        yield bytes(pending)
+
+
 def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tuple[str, bool]]:
     """The output from its start to its end, as ``(text, something was dropped before it)``.
 
@@ -94,26 +111,29 @@ def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tu
             params: dict[str, str | int] = {"scope": "default", "follow": "true", "offset": offset}
             if mark is not None:
                 params["mark"] = mark
-            with core.http.direct().stream(
+            client = core.http.direct()
+            request = client.build_request(
                 "GET",
                 door.url,
                 params=params,
                 headers=door.headers,
-                auth=httpx2.Auth(),  # not one that a given ``http_client`` carries
                 timeout=httpx2.Timeout(max(0.001, min(_SILENCE, deadline.left))),
-                follow_redirects=False,
-            ) as response:
-                status = response.status_code
+            )
+            with download(client, request) as answer:
+                status = answer.status
                 if status != 200:
-                    response.read()
-                    error = api_error(status, response.content, None, "/" + _PATH, core.spell)
+                    said = bytearray()
+                    while (chunk := answer.chunk(deadline.left)) is not None:
+                        said += chunk
+                        if len(said) > MOST_LINE:
+                            raise _too_long()
+                    error = api_error(status, bytes(said), None, "/" + _PATH, core.spell)
                     if status == 401 and not refused:
                         refused = True
                     else:
                         raise error
                 else:
-                    lines = response.iter_lines()
-                    while (line := next_line(lines, deadline.left)) is not None:
+                    for line in _lines(answer, deadline):
                         lost_since, delay = None, 0.2
                         if deadline.passed:
                             raise TimeoutError

@@ -125,6 +125,18 @@ def _or_empty(read: Callable[[bytes], A]) -> Callable[[bytes], A | None]:
 }
 
 
+def _api_signature(arguments: list[str], keywords: list[str]) -> str:
+    """The parameters of the ``beyond.api`` method. Two strings side by side in positions swap
+    without a checker seeing it, so from the second of them on each is keyword only.
+    """
+    strings = [argument.endswith(": str") for argument in arguments]
+    at = next((i for i in range(1, len(arguments)) if strings[i - 1] and strings[i]), None)
+    if at is None:
+        at = len(arguments)
+    named = [*arguments[at:], *keywords]
+    return ", ".join([*arguments[:at], *(["*", *named] if named else [])])
+
+
 def docstring(text: str, indent: str) -> str:
     text = text.strip().replace("\\", "\\\\").replace('"""', "'''")
     if not text:
@@ -340,7 +352,7 @@ class Renderer:
                 group=snake(group),
                 name=safe(snake(short or group)),
                 function=name,
-                signature=signature,
+                signature=_api_signature(arguments, keywords),
                 call=", ".join(names),
                 answer=answer.annotation,
                 doc="\n\n".join(d for d in docs if d),

@@ -9,6 +9,9 @@ SEAM = (
     "\n[beyond: the live output ended here; the stored copy follows and may repeat or miss lines]\n"
 )
 
+#: The most one line of the builder's live output may be. A frame holds at most 64 KiB of output.
+MOST_LINE = 1024 * 1024
+
 #: Enough of what was given to find its place in the stored copy.
 _KEPT = 128 * 1024
 #: The copy's first line, itself cut anywhere, and the next that says anything.
@@ -26,6 +29,20 @@ def _following(given: str, stored: str) -> str | None:
             return stored[len(given) - at :]
         at = given.find(proof[0], at + 1)
     return None
+
+
+def whole_lines(pending: bytearray, chunk: bytes) -> list[bytes] | None:
+    """The lines that ``chunk`` completes, without their newlines; ``pending`` keeps the rest
+    between calls. None: a line is over ``MOST_LINE``.
+    """
+    pending += chunk
+    if b"\n" not in chunk:
+        return None if len(pending) > MOST_LINE else []
+    *lines, rest = bytes(pending).split(b"\n")
+    pending[:] = rest
+    if len(rest) > MOST_LINE or any(len(line) > MOST_LINE for line in lines):
+        return None
+    return lines
 
 
 class Given:

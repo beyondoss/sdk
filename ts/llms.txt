@@ -218,7 +218,7 @@ Save the secret a provider signs its webhooks with, for a connection whose insta
 
 ```ts
 
-setWebhookSecret( id: string, secret: string, options?: CallOptions, ): Promise<void>;
+setWebhookSecret( id: string, options: CallOptions & { secret: string }, ): Promise<void>;
 
 ```
 
@@ -226,7 +226,9 @@ Example:
 
 ```ts
 
-await beyond.connections.setWebhookSecret(id, process.env["WEBHOOK_SECRET"] ?? "");
+await beyond.connections.setWebhookSecret(id, {
+  secret: process.env["WEBHOOK_SECRET"] ?? "",
+});
 
 ```
 

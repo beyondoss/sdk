@@ -102,7 +102,7 @@ class AsyncEnvGroups(SdkMade):
         return env_group(msgspec.to_builtins(await self._write(project, name, plan, send)))
 
     async def set(
-        self, name: str, key: str, variable: EnvVar, *, app_id: str | None = None
+        self, name: str, *, key: str, variable: EnvVar, app_id: str | None = None
     ) -> None:
         """Change one variable."""
         try:
@@ -143,7 +143,7 @@ class AsyncEnvGroups(SdkMade):
 
         return await with_current_key(self._core, attempt)
 
-    async def unset(self, name: str, key: str, *, app_id: str | None = None) -> None:
+    async def unset(self, name: str, *, key: str, app_id: str | None = None) -> None:
         """Remove one variable."""
         check_name(key)
         project = await self._project(app_id)

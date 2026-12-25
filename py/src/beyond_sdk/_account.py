@@ -118,7 +118,7 @@ class LogCounts:
     cursor: str | None = None
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class StoredLogRow:
     """One stored line."""
 

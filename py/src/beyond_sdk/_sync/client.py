@@ -44,8 +44,10 @@ class Beyond:
         accept_new_node_key: Take a node key that differs from the remembered one.
         max_retries: How often a request that is safe to repeat is sent again. 2 left out.
         request_timeout: The limit of one request, ``math.inf`` for none. 60 seconds left out.
-        http_client: A client of your own, used as it is and left open; do not share one with a
-            forked process.
+        http_client: A client of your own, used as it is: the SDK never replaces or closes it.
+            Do not share one with a forked process. In the sync client, Ctrl-C during a call can
+            leave a lock inside your client taken, so that later calls on it hang and closing it
+            blocks: after an interrupt, make a new one. The SDK does that with its own.
         on_request: Called before each request.
         on_response: Called after each answer.
 

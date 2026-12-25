@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import builtins
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from functools import partial
 from types import TracebackType
@@ -1014,36 +1014,6 @@ class AsyncSandbox(AsyncBound, SdkMade):
     async def _delete(self, if_version: int | None, deadline: Deadline) -> None:
         await _delete_sandbox(self._core, self.id, if_version, deadline)
 
-    @classmethod
-    async def __leave__(
-        cls, sandboxes: Sequence[AsyncOwnedSandbox], block: BaseException | None
-    ) -> None:
-        """The delete at the end of a block, which ``block`` ended. A timeout, a cancel or Ctrl-C does
-        not cut it off: it has ``CANCEL_LIMIT``, and what is left is a ``BeyondCleanupWarning``.
-        """
-        left = {sandbox.id: sandbox for sandbox in sandboxes}
-        failed: builtins.list[Exception] = []
-        deadline = Deadline(CANCEL_LIMIT)
-
-        async def remove(sandbox: AsyncOwnedSandbox) -> None:
-            await sandbox._delete(None, deadline)
-            del left[sandbox.id]
-
-        async def work() -> None:
-            results = await together([partial(remove, sandbox) for sandbox in list(left.values())])
-            failed[:] = [result for result in results if result is not None]
-
-        try:
-            held = await finishing(work)
-        finally:
-            if left:
-                warn_not_deleted(sandboxes[0]._core.spell, list(left))
-        if held is not None:
-            raise held
-        # An interrupt that ended the block is what the caller gets.
-        if failed and (block is None or isinstance(block, Exception)):
-            raise failed[0]
-
     def _as_made(self) -> Made:
         """For a cancel: how to tell whether to delete it, and how to."""
         return Made(
@@ -1242,7 +1212,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
                     raise result
             if not children:
                 raise ForkFailedError("The fork made no sandbox.", sandbox_id=self.id)
-            return AsyncForks(children)
+            return AsyncForks(children, self._core)
 
         return await with_deadline(f"fork of sandbox {self.id}", known, deadline, work, cancel)
 
@@ -1539,6 +1509,36 @@ class AsyncSandbox(AsyncBound, SdkMade):
         return AsyncSandboxConnections.__from_sdk__(self._core, self.id)
 
 
+async def _leave(
+    core: AsyncCore, sandboxes: Sequence[AsyncOwnedSandbox], block: BaseException | None
+) -> None:
+    """The delete at the end of a block, which ``block`` ended. A timeout, a cancel or Ctrl-C does
+    not cut it off: it has ``CANCEL_LIMIT``, and what is left is a ``BeyondCleanupWarning``.
+    """
+    left = {sandbox.id: sandbox for sandbox in sandboxes}
+    failed: builtins.list[Exception] = []
+    deadline = Deadline(CANCEL_LIMIT)
+
+    async def remove(sandbox: AsyncOwnedSandbox) -> None:
+        await _delete_sandbox(core, sandbox.id, None, deadline)
+        del left[sandbox.id]
+
+    async def work() -> None:
+        results = await together([partial(remove, sandbox) for sandbox in list(left.values())])
+        failed[:] = [result for result in results if result is not None]
+
+    try:
+        held = await finishing(work)
+    finally:
+        if left:
+            warn_not_deleted(core.spell, list(left))
+    if held is not None:
+        raise held
+    # An interrupt that ended the block is what the caller gets.
+    if failed and (block is None or isinstance(block, Exception)):
+        raise failed[0]
+
+
 class AsyncOwnedSandbox(AsyncSandbox):
     """A sandbox this program created: leaving its ``async with`` block deletes it."""
 
@@ -1551,13 +1551,21 @@ class AsyncOwnedSandbox(AsyncSandbox):
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        await self.__leave__((self,), error)
+        await _leave(self._core, (self,), error)
 
 
 class AsyncForks(tuple[AsyncOwnedSandbox, ...]):
     """The copies a fork made. Leaving their ``async with`` block deletes them all."""
 
-    __slots__ = ()
+    _core: AsyncCore
+
+    def __new__(cls, sandboxes: Iterable[AsyncOwnedSandbox], core: AsyncCore) -> Self:
+        forks = super().__new__(cls, sandboxes)
+        forks._core = core
+        return forks
+
+    def __getnewargs__(self) -> tuple[tuple[AsyncOwnedSandbox, ...], AsyncCore]:  # for ``copy``
+        return (tuple(self), self._core)
 
     async def __aenter__(self) -> Self:
         return self
@@ -1568,4 +1576,4 @@ class AsyncForks(tuple[AsyncOwnedSandbox, ...]):
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        await AsyncOwnedSandbox.__leave__(self, error)
+        await _leave(self._core, self, error)

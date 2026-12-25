@@ -98,7 +98,7 @@ class EnvGroups(SdkMade):
 
         return env_group(msgspec.to_builtins(self._write(project, name, plan, send)))
 
-    def set(self, name: str, key: str, variable: EnvVar, *, app_id: str | None = None) -> None:
+    def set(self, name: str, *, key: str, variable: EnvVar, app_id: str | None = None) -> None:
         """Change one variable."""
         try:
             check_name(key)
@@ -138,7 +138,7 @@ class EnvGroups(SdkMade):
 
         return with_current_key(self._core, attempt)
 
-    def unset(self, name: str, key: str, *, app_id: str | None = None) -> None:
+    def unset(self, name: str, *, key: str, app_id: str | None = None) -> None:
         """Remove one variable."""
         check_name(key)
         project = self._project(app_id)

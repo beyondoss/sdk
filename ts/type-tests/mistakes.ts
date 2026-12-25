@@ -278,3 +278,11 @@ export const plainVolume = Volume.create({ name: "w" });
 export const readOnly = Sandbox.create({
   volumes: [{ name: "w", path: "/w", readOnly: true }],
 });
+
+// mistake: webhook-secret-as-a-string
+// expect: TS2345 is not assignable to parameter of type
+export const hook = beyond.connections.setWebhookSecret("id", "whsec");
+// The fix compiles:
+export const hookNamed = beyond.connections.setWebhookSecret("id", {
+  secret: "whsec",
+});

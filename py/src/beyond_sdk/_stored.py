@@ -107,7 +107,7 @@ class BuildUnknown:
 BuildState: TypeAlias = BuildPending | BuildReady | BuildFailed | BuildUnknown
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class BuildOutput:
     """The stored setup text and output. ``text`` is empty until the build's commands end;
     ``truncated`` says that only the end (the last 64 KiB) was kept.
@@ -118,7 +118,7 @@ class BuildOutput:
     truncated: bool
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class BuiltRepo:
     url: str
     #: What was asked for.
@@ -135,7 +135,7 @@ class AutoRebuildError:
     message: str
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class AutoRebuild:
     """What a template with Auto-rebuild on follows, and how its last check went."""
 
@@ -236,13 +236,21 @@ def build_output(found: wire.Build) -> BuildOutput | None:
     # A saved sandbox ran nothing: there is nothing to be refused.
     if found.setup is None and found.output is None and found.source != "sandbox":
         return None
-    return BuildOutput(found.setup, found.output or "", found.output_truncated or False)
+    return BuildOutput(
+        setup=found.setup, text=found.output or "", truncated=found.output_truncated or False
+    )
 
 
 def built_repo(repo: wire.BuildRepo | None) -> BuiltRepo | None:
     if repo is None:
         return None
-    return BuiltRepo(repo.url, repo.ref, repo.sha, repo.commit_title, repo.connection_id)
+    return BuiltRepo(
+        url=repo.url,
+        ref=repo.ref,
+        sha=repo.sha,
+        commit_title=repo.commit_title,
+        connection_id=repo.connection_id,
+    )
 
 
 def auto_rebuild(found: wire.TemplateAutoRebuild | None) -> AutoRebuild | None:
@@ -255,7 +263,11 @@ def auto_rebuild(found: wire.TemplateAutoRebuild | None) -> AutoRebuild | None:
         else AutoRebuildError(known(code, CHECK_ERRORS) or "unknown", found.error_message or "")
     )
     return AutoRebuild(
-        found.url, found.branch, found.commit, optional_moment(found.checked_at), error
+        url=found.url,
+        branch=found.branch,
+        commit=found.commit,
+        checked_at=optional_moment(found.checked_at),
+        error=error,
     )
 
 

@@ -360,9 +360,9 @@ class AsyncAgentSessionsApi(ApiGroup):
     async def set_env(
         self,
         session_id: str,
+        *,
         key: str,
         body: AgentSessionsSetEnvBody,
-        *,
         x_tenant_id: str | None = None,
     ) -> EnvVarsResult:
         """Set an agent session env variable
@@ -379,7 +379,7 @@ class AsyncAgentSessionsApi(ApiGroup):
         )
 
     async def delete_env(
-        self, session_id: str, key: str, *, x_tenant_id: str | None = None
+        self, session_id: str, *, key: str, x_tenant_id: str | None = None
     ) -> None:
         """Delete an agent session env variable
 
@@ -709,7 +709,7 @@ class AsyncAppsApi(ApiGroup):
         )
 
     async def get_member(
-        self, app_id: str, member_id: str, *, x_tenant_id: str | None = None
+        self, app_id: str, *, member_id: str, x_tenant_id: str | None = None
     ) -> AppMember:
         """Get an app collaborator
 
@@ -727,9 +727,9 @@ class AsyncAppsApi(ApiGroup):
     async def update_member(
         self,
         app_id: str,
+        *,
         member_id: str,
         body: AppsUpdateMemberBody,
-        *,
         x_tenant_id: str | None = None,
     ) -> AppMember:
         """Update an app collaborator
@@ -746,7 +746,7 @@ class AsyncAppsApi(ApiGroup):
         )
 
     async def delete_member(
-        self, app_id: str, member_id: str, *, x_tenant_id: str | None = None
+        self, app_id: str, *, member_id: str, x_tenant_id: str | None = None
     ) -> None:
         """Delete an app collaborator
 
@@ -776,7 +776,7 @@ class AsyncEnvGroupsApi(ApiGroup):
         return await self._http.send(operations.env_groups_list(app_id, x_tenant_id=x_tenant_id))
 
     async def get(
-        self, app_id: str, name: str, *, x_tenant_id: str | None = None
+        self, app_id: str, *, name: str, x_tenant_id: str | None = None
     ) -> EnvGroupDetail:
         """Get an env group
 
@@ -792,7 +792,7 @@ class AsyncEnvGroupsApi(ApiGroup):
         )
 
     async def put(
-        self, app_id: str, name: str, body: EnvGroupsPutBody, *, x_tenant_id: str | None = None
+        self, app_id: str, *, name: str, body: EnvGroupsPutBody, x_tenant_id: str | None = None
     ) -> EnvGroupDetail:
         """Create or replace an env group
 
@@ -808,7 +808,7 @@ class AsyncEnvGroupsApi(ApiGroup):
         )
 
     async def merge(
-        self, app_id: str, name: str, body: EnvGroupsMergeBody, *, x_tenant_id: str | None = None
+        self, app_id: str, *, name: str, body: EnvGroupsMergeBody, x_tenant_id: str | None = None
     ) -> EnvGroupDetail:
         """Merge env group variables
 
@@ -823,7 +823,7 @@ class AsyncEnvGroupsApi(ApiGroup):
             operations.env_groups_merge(app_id, name, body, x_tenant_id=x_tenant_id)
         )
 
-    async def delete(self, app_id: str, name: str, *, x_tenant_id: str | None = None) -> None:
+    async def delete(self, app_id: str, *, name: str, x_tenant_id: str | None = None) -> None:
         """Delete an env group
 
         Delete a group and all its variables.
@@ -840,10 +840,10 @@ class AsyncEnvGroupsApi(ApiGroup):
     async def set_var(
         self,
         app_id: str,
+        *,
         name: str,
         key: str,
         body: EnvGroupsSetVarBody,
-        *,
         x_tenant_id: str | None = None,
     ) -> None:
         """Set one env group variable
@@ -862,7 +862,7 @@ class AsyncEnvGroupsApi(ApiGroup):
         )
 
     async def delete_var(
-        self, app_id: str, name: str, key: str, *, x_tenant_id: str | None = None
+        self, app_id: str, *, name: str, key: str, x_tenant_id: str | None = None
     ) -> None:
         """Delete one env group variable
 
@@ -1199,7 +1199,7 @@ class AsyncConnectionsApi(ApiGroup):
         )
 
     async def link_app(
-        self, connection_id: str, app_id: str, *, x_tenant_id: str | None = None
+        self, connection_id: str, *, app_id: str, x_tenant_id: str | None = None
     ) -> None:
         """Allow a project to use a connection
 
@@ -1215,7 +1215,7 @@ class AsyncConnectionsApi(ApiGroup):
         )
 
     async def unlink_app(
-        self, connection_id: str, app_id: str, *, x_tenant_id: str | None = None
+        self, connection_id: str, *, app_id: str, x_tenant_id: str | None = None
     ) -> None:
         """Stop a project using a connection
 
@@ -1229,7 +1229,7 @@ class AsyncConnectionsApi(ApiGroup):
         )
 
     async def link_sandbox(
-        self, connection_id: str, sandbox_id: str, *, x_tenant_id: str | None = None
+        self, connection_id: str, *, sandbox_id: str, x_tenant_id: str | None = None
     ) -> None:
         """Allow a sandbox to use a connection
 
@@ -1245,7 +1245,7 @@ class AsyncConnectionsApi(ApiGroup):
         )
 
     async def unlink_sandbox(
-        self, connection_id: str, sandbox_id: str, *, x_tenant_id: str | None = None
+        self, connection_id: str, *, sandbox_id: str, x_tenant_id: str | None = None
     ) -> None:
         """Stop a sandbox using a connection
 
@@ -1313,7 +1313,7 @@ class AsyncConnectorsApi(ApiGroup):
         return await self._http.send(operations.connectors_versions(slug, x_tenant_id=x_tenant_id))
 
     async def delete_version(
-        self, slug: str, hash_: str, *, x_tenant_id: str | None = None
+        self, slug: str, *, hash_: str, x_tenant_id: str | None = None
     ) -> None:
         """Delete a connector version
 
@@ -2078,7 +2078,7 @@ class AsyncIntegrationsApi(ApiGroup):
         )
 
     async def unlink_identity(
-        self, connection_id: str, external_user_id: str, *, x_tenant_id: str | None = None
+        self, connection_id: str, *, external_user_id: str, x_tenant_id: str | None = None
     ) -> None:
         """Unlink a chat identity
 
@@ -2529,9 +2529,9 @@ class AsyncSandboxesApi(ApiGroup):
     async def set_env(
         self,
         sandbox_id: str,
+        *,
         key: str,
         body: SandboxesSetEnvBody,
-        *,
         x_tenant_id: str | None = None,
     ) -> EnvVarsResult:
         """Set or rotate a sandbox env variable
@@ -2548,7 +2548,7 @@ class AsyncSandboxesApi(ApiGroup):
         )
 
     async def delete_env(
-        self, sandbox_id: str, key: str, *, x_tenant_id: str | None = None
+        self, sandbox_id: str, *, key: str, x_tenant_id: str | None = None
     ) -> None:
         """Delete a sandbox env variable
 
@@ -2957,9 +2957,9 @@ class AsyncServicesApi(ApiGroup):
     async def set_env_var(
         self,
         service_id: str,
+        *,
         key: str,
         body: ServicesSetEnvVarBody,
-        *,
         ref: str | None = None,
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
@@ -2986,8 +2986,8 @@ class AsyncServicesApi(ApiGroup):
     async def delete_env_var(
         self,
         service_id: str,
-        key: str,
         *,
+        key: str,
         ref: str | None = None,
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,

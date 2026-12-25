@@ -27,7 +27,6 @@ AsyncStoredLogPager StoredLogPager
 AsyncStoredLogs StoredLogs
 AsyncTemplate Template
 AsyncVolume Volume
-aiter_lines iter_lines
 AsyncBound Bound
 # What ``create`` and ``fork`` return is, in sync code, simply what was made.
 AsyncPending -

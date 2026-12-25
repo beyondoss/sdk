@@ -27,8 +27,10 @@ from base64 import b64decode, b64encode
 from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
+from ipaddress import IPv6Address
 from pathlib import PurePath
 from typing import Literal, Never, TypeAlias
+from urllib.parse import urlsplit
 
 from ._guards import is_mapping
 from ._seal import NodeKey, key_id_of
@@ -126,6 +128,26 @@ def check_expected(expected: str, offered: Pin, tenant_id: str | None) -> None:
     """With a named key, that key and no other."""
     if offered.public_key != expected:
         _changed(expected, tenant_id, offered, tenant_id is not None)
+
+
+def pin_address(address: str) -> str:
+    """``address`` as TypeScript writes it, so that every spelling of one address has one file:
+    a default port is left out, and an IPv6 host is in its short form.
+    """
+    parts = urlsplit(address)
+    host = parts.netloc.removesuffix({"https": ":443", "http": ":80"}.get(parts.scheme, ""))
+    literal = host[host.find("[") + 1 : host.find("]")] if "[" in host else ""
+    try:
+        number = IPv6Address(literal)
+    except ValueError:
+        pass
+    else:
+        short = number.compressed
+        if "." in short:  # an IPv4 address inside one: TypeScript writes it in hexadecimal too
+            high, low = divmod(int(number) & 0xFFFF_FFFF, 0x1_0000)
+            short = f"::ffff:{high:x}:{low:x}"
+        host = host.replace(f"[{literal}]", f"[{short}]")
+    return address.replace(parts.netloc, host, 1)
 
 
 def pin_path(home: str, address: str, tenant_id: str | None) -> str | None:

@@ -103,12 +103,13 @@ export interface Connections {
    * characters). It is never returned.
    *
    * @example
-   * await beyond.connections.setWebhookSecret(id, process.env["WEBHOOK_SECRET"] ?? "");
+   * await beyond.connections.setWebhookSecret(id, {
+   *   secret: process.env["WEBHOOK_SECRET"] ?? "",
+   * });
    */
   setWebhookSecret(
     id: string,
-    secret: string,
-    options?: CallOptions,
+    options: CallOptions & { secret: string },
   ): Promise<void>;
 }
 
