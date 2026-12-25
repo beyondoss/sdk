@@ -1,5 +1,5 @@
-// Linked accounts. Making one takes a person signing in with a provider, so
-// these cover what holds without one.
+// Linked accounts. Most take a person signing in with a provider. A webhook
+// connection does not, so it stands in for the rest.
 import { Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -120,5 +120,40 @@ e2e(
       t.requests,
       Array(2).fill(`PUT /v1/connections/${UNKNOWN}/webhook-secret`),
     );
+  },
+);
+
+e2e(
+  "a linked connection is active, and a fork does not keep it",
+  { sandboxes: 2 },
+  async (t) => {
+    const { api, connections } = t.beyond;
+    const { connection } = await api.POST(
+      "/v1/integrations/{connector}/install",
+      {
+        params: { path: { connector: "webhook" } },
+        body: { display_name: t.name("linked") },
+      },
+    );
+    assert.ok(connection !== undefined);
+    const { id } = connection;
+    t.defer(() =>
+      api.DELETE("/v1/connections/{connection_id}", {
+        params: { path: { connection_id: id } },
+      })
+    );
+    const sandbox = await t.sandbox();
+    await sandbox.connections.link(id);
+    assert.equal((await connections.get(id)).status, "active");
+    const linked = await sandbox.connections.list().page();
+    assert.deepEqual(linked.items.map((c) => [c.id, c.status]), [
+      [id, "active"],
+    ]);
+
+    await using forks = await sandbox.fork({ ...t.owned, count: 1 });
+    const [fork] = forks;
+    assert.ok(fork !== undefined);
+    assert.deepEqual((await fork.connections.list().page()).items, []);
+    assert.deepEqual((await connections.get(id)).sandboxIds, [sandbox.id]);
   },
 );
