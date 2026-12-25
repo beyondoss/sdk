@@ -182,40 +182,55 @@ e2e(
   { sandboxes: 2 },
   async (t) => {
     for (const mode of ["memory", "filesystem"] as const) {
-      const source = await t.sandbox();
-      const children: string[] = [];
-      // The source is deleted as soon as the API has accepted the fork, so the
-      // copy the child waits for cannot be made.
-      const here = await t.client({
-        fetch: async (input, init) => {
-          const url = new URL(input instanceof Request ? input.url : input);
-          const response = await fetch(input, init);
-          if (!url.pathname.endsWith("/fork")) return response;
-          const answer: unknown = await response.clone().json();
-          const made = field(answer, "sandboxes");
-          assert.ok(Array.isArray(made));
-          for (const child of made) children.push(String(field(child, "id")));
-          await source.delete();
-          return response;
-        },
-      }).sandboxes.connect(source.id);
-      await assert.rejects(
-        here.fork({ mode, ttlSeconds: 600 }),
-        (error) => {
-          assert.ok(isBeyondError(error, "fork_failed"), String(error));
-          assert.equal(error.sandboxId, children[0]);
-          // The platform's reason, which depends on how far the delete had come.
-          assert.match(error.message, /^The fork failed: The sandbox \w.*\.$/);
-          assert.deepEqual(error.sandboxIds, []);
-          return true;
-        },
-        mode,
-      );
-      assert.equal(children.length, 1);
-      for (const id of children) await gone(t.beyond, id);
+      // The copy can be done before the delete arrives, and then the fork works.
+      // So it is tried again until the delete comes first.
+      let failed = false;
+      for (let tries = 0; !failed && tries < 8; tries++) {
+        failed = await forkOfDeleted(t, mode);
+      }
+      assert.ok(failed, `${mode}: every copy was made before the delete`);
     }
   },
 );
+
+/**
+ * Forks a sandbox that is deleted as soon as the API has accepted the fork.
+ * Returns whether the fork failed, after checking how it did.
+ */
+async function forkOfDeleted(
+  t: TestContext,
+  mode: "memory" | "filesystem",
+): Promise<boolean> {
+  const source = await t.sandbox();
+  const children: string[] = [];
+  const here = await t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const response = await fetch(input, init);
+      if (!url.pathname.endsWith("/fork")) return response;
+      const answer: unknown = await response.clone().json();
+      const made = field(answer, "sandboxes");
+      assert.ok(Array.isArray(made));
+      for (const child of made) children.push(String(field(child, "id")));
+      await source.delete();
+      return response;
+    },
+  }).sandboxes.connect(source.id);
+  try {
+    const forked = await here.fork({ mode, ttlSeconds: 600 });
+    await forked[Symbol.asyncDispose]();
+    return false;
+  } catch (error) {
+    assert.ok(isBeyondError(error, "fork_failed"), String(error));
+    assert.equal(error.sandboxId, children[0]);
+    // The platform's reason, which depends on how far the delete had come.
+    assert.match(error.message, /^The fork failed: The sandbox \w.*\.$/);
+    assert.deepEqual(error.sandboxIds, []);
+  }
+  assert.equal(children.length, 1);
+  for (const id of children) await gone(t.beyond, id);
+  return true;
+}
 
 /** A client to which deleting any sandbox but `kept` seems to fail. */
 function undeletable(t: TestContext, kept: string, childFails: boolean) {

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { operationsCalled } from "../../scripts/e2e-coverage.mts";
 import { e2e, type TestContext } from "./kit/index.ts";
-import { PYTHON } from "./kit/mode.ts";
+import { PYTHON, SDK } from "./kit/mode.ts";
 
 /** An ID that nothing has. */
 const none = "zzzzzzzzzzzz";
@@ -397,8 +397,9 @@ async function connectors(t: TestContext): Promise<void> {
   const { api } = t.beyond;
   // The current version of a connector cannot be deleted, and a connector
   // cannot be either. So the slug is fixed, one version of it stays for good
-  // and is made current again, and each run's own version is deleted.
-  const slug = "e2e-probe-allops";
+  // and is made current again, and each run's own version is deleted. Runs of
+  // two clients at once must not share it, or one makes the other's current.
+  const slug = SDK === "ts" ? "e2e-probe-allops" : `e2e-probe-allops-${SDK}`;
   const manifest = (name: string) => ({
     body: {
       schema: 1,
