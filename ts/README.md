@@ -237,7 +237,7 @@ await base.files.write("/workspace/state", "ready");
 
 // Fork: copies of a live sandbox, running programs included.
 {
-  await using copies = await base.fork({ count: 1 }); // 1 to 20
+  await using copies = await base.fork({ count: 1 });
   for (const copy of copies) {
     console.log(await copy.files.read("/workspace/state"));
   }
