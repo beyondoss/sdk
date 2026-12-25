@@ -180,7 +180,7 @@ const server = await sandbox.jobs.start("python3", [
 // Throws `ended_before_output` if it exits first.
 await server.waitForOutput("Serving HTTP", { timeoutMs: 30_000 });
 
-// A link for a browser. Anyone who has it gets in until `expiresAt`.
+// A link for a browser, not for `fetch`. Anyone who has it gets in until `expiresAt`.
 const { url, expiresAt } = await sandbox.previewUrl({ port: 3000 });
 console.log(url, expiresAt);
 
@@ -581,6 +581,7 @@ server accepted. `waitTimeoutMs` deletes nothing.
 ```ts
 import { beyond } from "@beyond.dev/sdk";
 
+// Your projects: the API calls them apps.
 const { data: apps } = await beyond.api.GET("/v1/apps");
 for (const app of apps) console.log(app.id, app.name);
 ```

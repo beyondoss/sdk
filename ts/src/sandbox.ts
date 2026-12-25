@@ -507,6 +507,14 @@ export interface Sandbox {
    * });
    */
   url(port?: number): string | null;
+  /**
+   * A link that opens a private port in a browser. The link sets a cookie, so
+   * from code use `url()` with `trafficAccessToken` instead: `fetch` drops the
+   * cookie and gets a 403.
+   *
+   * @example
+   * const { url, expiresAt } = await sandbox.previewUrl({ port: 3000 });
+   */
   previewUrl(options?: PreviewOptions): Promise<PreviewLink>;
   /**
    * Sent as `Beyond-Traffic-Access-Token` to reach a private port from code.

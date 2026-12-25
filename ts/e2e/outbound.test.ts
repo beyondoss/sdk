@@ -130,3 +130,23 @@ e2e("deny_all leaves a secret's allowed host working", async (t) => {
   await sandbox.update({ outbound: { mode: "allow_all" } });
   assert.match(await answer(OTHER), fromSite);
 });
+
+e2e(
+  "a list built at run time is taken, and an empty one is refused",
+  async (t) => {
+    const [a, b] = await addresses();
+    const built: string[] = [a, b].map((address) => `${address}/32`);
+    const sandbox = await t.sandbox({
+      outbound: { mode: "allow_list", allow: built },
+    });
+    assert.deepEqual(
+      sandbox.state.outbound?.allow.toSorted(),
+      built.toSorted(),
+    );
+    assert.deepEqual(await reached(sandbox, [a, b]), [true, true]);
+    await assert.rejects(
+      sandbox.update({ outbound: { mode: "allow_list", allow: [] } }),
+      (error) => isBeyondError(error, "outbound_empty_allow_list"),
+    );
+  },
+);

@@ -1002,6 +1002,8 @@ await sandbox.pause();
 
 ### Sandbox.previewUrl
 
+A link that opens a private port in a browser.
+
 ```ts
 
 previewUrl(options?: PreviewOptions): Promise<PreviewLink>;
@@ -1012,7 +1014,7 @@ Example:
 
 ```ts
 
-const { url } = await sandbox.previewUrl({ port: 3000 });
+const { url, expiresAt } = await sandbox.previewUrl({ port: 3000 });
 
 ```
 

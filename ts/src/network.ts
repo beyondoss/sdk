@@ -10,7 +10,7 @@ import type { CallOptions, Paginated } from "./common.js";
  */
 export type Outbound =
   | { mode: "allow_all" | "deny_all"; allow?: never }
-  | { mode: "allow_list"; allow: readonly [string, ...string[]] };
+  | { mode: "allow_list"; allow: readonly string[] };
 
 /**
  * A secret or connection the sandbox can use, and where. No values.
