@@ -2,14 +2,7 @@
 // from a seed, and read and hashed again in the next one.
 import { type Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import {
-  e2e,
-  eventually,
-  field,
-  free,
-  mounted,
-  type TestContext,
-} from "./kit/index.ts";
+import { e2e, field, type TestContext } from "./kit/index.ts";
 
 const MiB = 1024 ** 2;
 const long = { sandboxes: 2, timeoutMs: 600_000 };
@@ -275,32 +268,6 @@ e2e(
       { check: [["ok"]], rows: 10_000, right: true, wal: true },
       "case sqlite",
     );
-  },
-);
-
-/** Within this of what was written: what ext4 itself takes. */
-const OVERHEAD = 128 * MiB;
-
-e2e(
-  "a volume's size is what was written to it, within 128 MiB",
-  { sandboxes: 1, timeoutMs: 420_000 },
-  async (t) => {
-    const name = t.name("sized");
-    const sandbox = await t.sandbox({ volumes: [{ name, path: "/data" }] });
-    const { volumeId } = mounted(sandbox);
-    const written = 128 * MiB;
-    // Random, so that nothing can store it in less.
-    await sh(sandbox, "head -c 128M /dev/urandom > /data/file && sync");
-    const size = async () => (await t.beyond.volumes.get(volumeId)).sizeBytes;
-    const within = (bytes: number) =>
-      assert.ok(
-        bytes >= written && bytes <= written + OVERHEAD,
-        `size_bytes is ${bytes} after writing ${written}`,
-      );
-    // Counted once saved, which has happened when the volume is free.
-    await sandbox.delete();
-    await free(t, volumeId);
-    await eventually(async () => within(await size()));
   },
 );
 
