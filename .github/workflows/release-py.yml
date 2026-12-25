@@ -1,16 +1,16 @@
 name: Release Python SDK
 # Publishes beyond-sdk to PyPI when a tag `py/vX.Y.Z` is pushed, once the checks
-# and every end-to-end test pass on both clients. The tag is the version.
+# pass. The tag is the version. The end-to-end tests need a key, so they run here
+# only when the repository variable CI is `on`: until then, run all of them on the
+# commit, on both clients, before you tag it.
 # `publish` runs none of our code: it uploads the files `build` made, by trusted
-# publishing, so no PyPI token is stored. Skipped until the repository variable
-# CI is `on`.
+# publishing, so no PyPI token is stored.
 on:
   push:
     tags: ["py/v*"]
 permissions: {}
 jobs:
   build:
-    if: vars.CI == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -39,6 +39,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/check.yml
+    with:
+      release: true
   e2e:
     needs: build
     permissions:
@@ -49,6 +51,7 @@ jobs:
   # After the other one: they share an account.
   e2e-sync:
     needs: e2e
+    if: vars.CI == 'on'
     permissions:
       contents: read
     uses: ./.github/workflows/e2e.yml
@@ -56,7 +59,11 @@ jobs:
       sdk: python-sync
   publish:
     needs: [build, check, e2e, e2e-sync]
-    if: vars.CI == 'on'
+    if: >-
+      !cancelled() && needs.build.result == 'success'
+      && needs.check.result == 'success'
+      && contains(fromJSON('["success", "skipped"]'), needs.e2e.result)
+      && (needs.e2e-sync.result == 'success' || needs.e2e.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pypi

@@ -22,9 +22,12 @@ Install it and set your API key. Yours is at [beyond.dev](https://beyond.dev),
 under **Settings → API keys**.
 
 ```sh
-npm install @beyond.dev/sdk
 export BEYOND_API_KEY=…
+npm install @beyond.dev/sdk   # TypeScript and JavaScript
+pip install beyond-sdk        # Python
 ```
+
+**TypeScript**
 
 ```ts
 // main.mts, then: node main.mts
@@ -39,7 +42,23 @@ console.log(stdout); // 42
 `await using` deletes the sandbox when your code is done with it. It needs Node 24;
 here's [the same thing on Node 22](ts/README.md#node-versions).
 
+**Python**
+
+```python
+from beyond_sdk import Sandbox
+
+with Sandbox.create() as sandbox:
+    result = sandbox.exec(["python3", "-c", "print(6 * 7)"])
+    print(result.stdout)  # 42
+```
+
+Leaving the `with` block deletes the sandbox. It needs Python 3.11 or newer. Every class has
+an [`asyncio` twin](py/README.md#run-many-at-once).
+
 ## What are you trying to do?
+
+These are in TypeScript. Python does every one of them too: the
+[Python guide](py/README.md) goes job by job.
 
 ### Run code you didn't write
 
@@ -129,12 +148,13 @@ await again.resume();
 ```
 
 Files, terminals, logs, builds, limits, errors and the rest are in the
-**[TypeScript guide](ts/README.md)**. There's a
-[complete program for each job](ts/examples), too.
+**[TypeScript guide](ts/README.md)** and the **[Python guide](py/README.md)**.
+There's a complete program for each job, too, in [TypeScript](ts/examples) and in
+[Python](py/examples).
 
 ## Working with a coding agent?
 
-The guide ships inside the package. Add this to your `AGENTS.md`:
+The TypeScript guide ships inside the package. Add this to your `AGENTS.md`:
 
 ```md
 Run untrusted or experimental code in a Beyond sandbox with `@beyond.dev/sdk`.
@@ -149,6 +169,7 @@ that says what to do next.
 | Path                            | What it is                                       |
 | ------------------------------- | ------------------------------------------------ |
 | [`ts`](ts)                      | `@beyond.dev/sdk`, for TypeScript and JavaScript |
+| [`py`](py)                      | `beyond-sdk`, for Python                         |
 | [`specs`](specs)                | The API documents its types are generated from   |
 | [ARCHITECTURE](ARCHITECTURE.md) | How it fits together                             |
 | [CONTRIBUTING](CONTRIBUTING.md) | Set up, test, open a pull request                |
