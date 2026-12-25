@@ -21,7 +21,7 @@ console.log(stdout); // 42
 ```
 
 `await using` deletes the sandbox when your code is done with it, even after an
-error. Without it, a sandbox lasts 20 minutes, or as long as you say with
+error. Without it, a sandbox lasts until its `expiresAt`, which you set with
 `ttlSeconds`.
 
 **What do you want to do?**
@@ -74,8 +74,8 @@ for await (const frame of sandbox.stream("sh", ["-c", "echo one; echo two"])) {
 - `timeoutMs` kills the command and throws `command_timeout`.
 - A command is sent once. If the reply is lost, `outcome_unknown` is thrown:
   check for side effects before running it again.
-- `exec` returns at most 16 MiB of output, then throws `output_too_large`. Use a
-  job for more.
+- `exec` throws `output_too_large` when there is more output than it can return.
+  Use a job for that.
 - Processes the command leaves in the background are killed and listed in
   `result.killed`. To keep one running, start a job.
 
@@ -159,7 +159,7 @@ A job keeps running when `exec` would have ended and when your program exits.
 import { Sandbox } from "@beyond.dev/sdk";
 
 await using sandbox = await Sandbox.create({
-  httpPorts: [3000], // default [8080]
+  httpPorts: [3000],
   ttlSeconds: 3600,
 });
 
@@ -196,9 +196,9 @@ await server.kill(); // stops it and what it started
 ```
 
 Ports are private unless you create with `publicTraffic: true`. A running or
-listening job keeps the sandbox awake, and billed. A job keeps at most 8 MiB of
-output, for up to 24 hours after it ends. `collect()` waits for the end and
-returns the output; more than 16 MiB throws `output_too_large`.
+listening job keeps the sandbox awake, and billed. A job keeps the
+newest of its output, for a while after it ends. `collect()` waits for the end and
+returns the output; more than its `maxBytes` throws `output_too_large`.
 
 A terminal is a job with a `pty`:
 
@@ -315,7 +315,7 @@ for await (const volume of Volume.list()) {
 - Storage bills until you delete the volume: `Volume.delete(id)`. Just after the
   sandbox's `delete()` it waits, up to 60 seconds, for that delete to finish.
 - Mount `{ volumeId, path }` for a volume that must exist already.
-- `Sandbox.create` takes up to 8. With `snapshotId` or `template`, yours takes
+- `Sandbox.create` takes several. With `snapshotId` or `template`, yours takes
   the place of the snapshot's at the same path, and the sandbox starts from the
   snapshot's files, not its memory.
 
@@ -426,7 +426,7 @@ const [template] = (await Template.list({ search: "app" }).page()).items;
 await template?.update({ autoRebuild: true });
 ```
 
-It follows the branch of the newest build, checks it once an hour, and each build is
+It follows the branch of the newest build, checks it for new commits, and each build is
 billed like any other. Whoever can push to that branch changes what new sandboxes
 start from.
 
@@ -470,7 +470,7 @@ import { Sandbox } from "@beyond.dev/sdk";
 
 await using sandbox = await Sandbox.create({
   ttlSeconds: null, // the deadline counts paused time, so have none
-  idleTtlSeconds: 7 * 86_400, // delete after a week unused (at least 3600)
+  idleTtlSeconds: 7 * 86_400, // delete after a week unused
 });
 
 await sandbox.pause(); // no compute billed; only `resume()` brings it back
@@ -487,8 +487,8 @@ sleeps by itself and the next command wakes it. If memory could not be saved,
 import { beyond, Sandbox } from "@beyond.dev/sdk";
 
 await using sandbox = await Sandbox.create({
-  vcpus: 2, // default: your plan's most. A cap, billed on use.
-  memoryMb: 2048, // a multiple of 512. Disk size can't be set.
+  vcpus: 2, // a cap, billed on use
+  memoryMb: 2048, // a cap too. Disk size can't be set.
   ttlSeconds: 900,
   outbound: { mode: "allow_list", allow: ["1.1.1.1/32"] }, // IPs, not names
 });
@@ -507,7 +507,7 @@ console.log(await beyond.limits.list()); // your plan's limits and use
 
 | Option              | Default       | Effect                                      |
 | ------------------- | ------------- | ------------------------------------------- |
-| `ttlSeconds`        | 1200          | deletes the sandbox, even if busy           |
+| `ttlSeconds`        | `expiresAt`   | deletes the sandbox, even if busy           |
 | `idleTtlSeconds`    | off           | deletes the sandbox after this long idle    |
 | `timeoutMs`         | none          | kills the command: `command_timeout`        |
 | `waitTimeoutMs`     | 600,000       | stops waiting: `wait_timeout`, work goes on |

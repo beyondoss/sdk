@@ -124,22 +124,22 @@ export type CreateSandboxOptions =
     /** The project. Default: your default project. */
     appId?: string | undefined;
     labels?: Labels | undefined;
-    /** A limit billed on use, not a reservation. Default: your plan's most. */
+    /** A limit billed on use, not a reservation. */
     vcpus?: number | undefined;
     /**
-     * A limit billed on use, not a reservation: a multiple of 512. Disk size
-     * can't be set.
+     * A limit billed on use, not a reservation. Disk size can't be set.
      */
     memoryMb?: number | undefined;
     envVars?: EnvVars | undefined;
-    /** The first serves `sandbox.url()`. Default `[8080]`; `[]` publishes none. */
+    /** The first serves `sandbox.url()`. `[]` publishes none. Left out, see
+     * `sandbox.httpPorts`. */
     httpPorts?: readonly number[] | undefined;
     /**
-     * Deleted after this long, even while busy or paused. Default 1200
-     * (20 minutes). `null`: no deadline.
+     * Deleted after this long, even while busy or paused. `null`: no
+     * deadline. Left out, the API sets one: see `sandbox.expiresAt`.
      */
     ttlSeconds?: number | null | undefined;
-    /** Deleted after this long idle (3600 at least). Default off. */
+    /** Deleted after this long idle. Default off. */
     idleTtlSeconds?: number | null | undefined;
     /** Reach the other sandboxes of the project. Default false. */
     privateNetworking?: boolean | undefined;
@@ -147,7 +147,7 @@ export type CreateSandboxOptions =
     publicTraffic?: boolean | undefined;
     outbound?: Outbound | undefined;
     /**
-     * Up to 8 volumes, which outlive the sandbox. One that another sandbox has
+     * Volumes outlive the sandbox. One that another sandbox has
      * throws `volume_in_use`; one whose sandbox is being deleted is waited for.
      * With `snapshotId` or `template`, yours takes the place of the snapshot's
      * at the same path, and the sandbox starts from the snapshot's files, not
@@ -581,7 +581,7 @@ export interface Sandbox {
    */
   readonly engine: Engine;
 
-  /** A command token for another program. Default and most: 24 hours. */
+  /** A command token for another program, until its `expiresAt`. */
   execToken(
     options?: CallOptions & { expiresAt?: Date | undefined },
   ): Promise<ExecToken>;

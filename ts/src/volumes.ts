@@ -31,8 +31,8 @@ export interface Volume {
   /**
    * What it stores, as last measured; 0 before its first mount. New writes
    * count once they are saved outside the sandbox: a little later while it is
-   * mounted, all of them once `inUse` is false. An empty volume holds about
-   * 82 MiB, its own file system. Deleting files does not lower it.
+   * mounted, all of them once `inUse` is false. An empty volume is not 0:
+   * it holds its own file system. Deleting files does not lower it.
    */
   readonly sizeBytes: number;
   /** A sandbox has it: `Sandbox.list({ volumeId })` says which. */
@@ -67,7 +67,7 @@ export interface Volume {
  * await volume.update({ name: "fix-login" });
  */
 export interface VolumeChanges {
-  /** A lowercase letter, then lowercase letters, digits and `-`, up to 63. */
+  /** A lowercase letter, then lowercase letters, digits and `-`. */
   name: string;
 }
 
@@ -80,7 +80,7 @@ export interface VolumeChanges {
 export interface CreateVolumeOptions extends CallOptions {
   /**
    * Unique in the app. A lowercase letter, then lowercase letters, digits and
-   * `-`, up to 63 characters.
+   * `-`.
    */
   name: string;
   /** The project. Default: your default project. */

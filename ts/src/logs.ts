@@ -29,7 +29,7 @@ export interface Logs extends AsyncIterable<LogEntry> {
   readonly before: string | undefined;
   /** A `tail` that holds fewer lines than asked, because of the size cap. */
   readonly truncated: boolean;
-  /** Lines over 1 MiB that a `query` left out, unsearched. */
+  /** Lines too long to search that a `query` left out, unsearched. */
   readonly skippedLongLines: number;
   /** Set once a read has ended without a single line: where else to look. */
   readonly hint: string | undefined;
@@ -112,7 +112,7 @@ export interface LogCounts {
 }
 
 /**
- * A field the program's JSON log lines carry. At most 200 are reported.
+ * A field the program's JSON log lines carry. Not all are reported when there are very many.
  *
  * @example
  * const fields = await sandbox.logFields();
@@ -124,7 +124,7 @@ export interface LogField {
 }
 
 /**
- * A search of the logs Beyond keeps (90 days). Job output is only stored on
+ * A search of the logs Beyond keeps. Job output is only stored on
  * plans with log export, and without it the answer is just empty (the API does
  * not say why). Live output is `sandbox.logs()`.
  *

@@ -6,6 +6,7 @@
 - **Write strict, idiomatic code.** TypeScript should feel like TypeScript, and Python like Python. TypeScript comes first. Python follows with the same features once the TypeScript design has settled. Both are as type safe as the language allows: strictest checker settings, and no `any`, `Any`, unchecked casts or ignore comments. Make mistakes fail to compile, and refuse them at runtime too. Model states as unions that narrow, and failures as typed errors.
 - **Use mise.** It installs every tool at an exact version and runs every task. Run `mise tasks` to see them. Don't document a raw command when a task exists.
 - **Keep docs true.** Change `ARCHITECTURE.md` in the same pull request as the behavior it describes.
+- **Never copy a limit.** A cap, default or duration that the API decides is not written or checked here: it would go stale. Show what the API returns.
 - **Generate API types.** They come from Beyond's OpenAPI spec. Never edit generated code. Fix the spec or the generator.
 - **Secure by construction.** Encrypt secrets before they leave the client. Keep credentials out of logs, errors and URLs, and send each one only to the host it belongs to. Fail closed. Every dependency needs a reason, a pinned version and a lockfile entry.
 - **Make failure safe.** Retry only what is safe to repeat. Time out, cancel and clean up predictably. Never hide a partial failure.

@@ -38,7 +38,7 @@ export interface AutoRebuild {
   readonly commit: string | undefined;
   /** When the branch was last checked. `undefined` while the first is due. */
   readonly checkedAt: Date | undefined;
-  /** Of the last check. It is tried again in an hour. */
+  /** Of the last check. It is tried again by itself. */
   readonly error:
     | { readonly code: AutoRebuildErrorCode; readonly message: string }
     | undefined;
@@ -54,7 +54,7 @@ export interface AutoRebuild {
 export interface TemplateChanges {
   /**
    * Whether to build each new commit of the followed branch. The branch is
-   * checked once an hour and a new commit is built once, so whoever can push to
+   * checked regularly and a new commit is built once, so whoever can push to
    * the branch changes what new sandboxes start from. Each automatic build runs
    * and is billed like any build. Older automatic builds are deleted as new
    * ones are made: tag a build to keep it.
@@ -63,7 +63,7 @@ export interface TemplateChanges {
    * repository build of the template that names a branch, and throws
    * `no_repository_build` with none. When already on, it does not change what
    * is followed (use `autoRebuild` of a build for that); if the last check left
-   * an error, it is cleared and the branch is checked again within a minute.
+   * an error, it is cleared and the branch is checked again soon.
    * `false` stops the checks and never stops a build already started.
    */
   autoRebuild: boolean;

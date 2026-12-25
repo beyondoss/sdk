@@ -44,8 +44,8 @@ export interface KilledProcess {
  * a missing command or `cwd`, and signal N gives 128+N.
  *
  * A command is sent once. If the reply is lost the call throws
- * `outcome_unknown`; check for side effects before running it again. Over
- * 16 MiB of output throws `output_too_large`: the command ran and its output
+ * `outcome_unknown`; check for side effects before running it again. More
+ * output than fits in one answer throws `output_too_large`: the command ran and its output
  * is gone, so use a job.
  *
  * @example

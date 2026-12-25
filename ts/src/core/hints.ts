@@ -5,7 +5,7 @@ type Hint = `${string} ${string}.`;
 
 const sameUpdate: Hint =
   "Send the same update() again: the change is saved and not yet in force.";
-const jobId: Hint = "Use 1 to 64 characters of 0-9, a-z, _ and -.";
+const jobId: Hint = "Use a short one of 0-9, a-z, _ and - only.";
 const oneMode: Hint =
   "Pass outbound.mode allow_all, deny_all or allow_list, with allow only for allow_list.";
 const later: Hint = "Wait a moment, then send it again.";
@@ -90,7 +90,7 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
   repo_not_with_snapshot: "Pass either repo or a snapshot, not both.",
   shape_fixed_by_snapshot:
     "Leave out vcpus and memoryMb, then resize with update() after it starts.",
-  ports_invalid: "Pass up to 16 distinct ports; 8788 and 9444 are reserved.",
+  ports_invalid: "Pass fewer ports, all different. A few are reserved.",
   ports_not_applied: sameUpdate,
   public_traffic_not_applied: sameUpdate,
   outbound_mode_conflict: oneMode,
@@ -101,8 +101,7 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
     "List IP addresses or CIDRs. For a host name, give a secret an allowedHosts.",
   outbound_private_range:
     "Narrow outbound.allow to public addresses: private ranges cannot be listed.",
-  outbound_too_many:
-    "Pass at most 100 entries in outbound.allow: use wider CIDRs.",
+  outbound_too_many: "Pass fewer entries in outbound.allow: use wider CIDRs.",
   outbound_needs_isolated: "Create the sandbox with privateNetworking: false.",
   outbound_unsupported: "Leave out outbound: it cannot be limited here.",
   outbound_not_applied: sameUpdate,
@@ -121,7 +120,7 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
   repo_connection_inactive: "Reconnect it in the dashboard, or pass another.",
   no_repository_build:
     "Build the template from a repository branch first: Template.build(name, { repo }).",
-  setup_invalid: "Pass setup commands of at most 16 KiB, without a NUL.",
+  setup_invalid: "Pass shorter setup commands, without a NUL.",
   env_name_reserved: "Rename the variable: the platform sets that name itself.",
   env_too_large: "Send fewer or shorter variables.",
   refs_invalid: "Check the name in each { from } and ${...} reference.",
@@ -194,10 +193,10 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
     "Use SIGHUP, SIGINT, SIGQUIT, SIGUSR1, SIGUSR2, SIGTERM or SIGKILL.",
   invalid_job_id: jobId,
   invalid_job_name: jobId,
-  invalid_retain_bytes: "Pass retainBytes of at least 8 MiB.",
+  invalid_retain_bytes: "Pass a larger retainBytes.",
   invalid_idempotency_key:
-    "Use 1 to 128 characters of 0-9, A-Z, a-z and . _ : - in idempotencyKey.",
-  invalid_pty: "Pass cols and rows from 1 to 1024.",
+    "Use a short idempotencyKey of 0-9, A-Z, a-z and . _ : - only.",
+  invalid_pty: "Pass whole numbers above 0 for cols and rows, or smaller ones.",
   invalid_notify: "Check the url and token in notify.",
   spawn_failed: "Check that the program and cwd exist in the sandbox.",
   too_many_writes: "Await earlier stdin writes before sending more.",

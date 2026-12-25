@@ -94,7 +94,7 @@ export interface FileEntry {
 export interface ListFilesOptions extends CallOptions {
   glob?: string | undefined;
   depth?: number | undefined;
-  /** 1 to 10,000. Default 1,000. */
+  /** The most entries to give. */
   limit?: number | undefined;
   /** `true` leaves out what `.gitignore` names, and `.git`. Default `false`. */
   ignore?: boolean | undefined;
@@ -130,7 +130,7 @@ export interface SearchFilesOptions extends CallOptions {
   before?: number | undefined;
   /** Context lines after each match. */
   after?: number | undefined;
-  /** Default 100. */
+  /** The most matches to give. */
   limit?: number | undefined;
   /** `false` searches what `.gitignore` names, and `.git`, too. Default `true`. */
   ignore?: boolean | undefined;
@@ -227,8 +227,7 @@ export interface Files {
   ): Promise<TaggedFileStat>;
   /**
    * `null` when the path does not exist. `etag: true` adds the `etag`, a hash of
-   * the whole file, so that call takes as long as the file is big: about 570 ms
-   * for 1 GB, against 15 ms without it.
+   * the whole file, so that call takes longer the bigger the file is.
    */
   stat(
     path: string,

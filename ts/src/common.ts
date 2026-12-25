@@ -71,7 +71,7 @@ export interface Paginated<T, P extends Page<T> = Page<T>>
 }
 
 /**
- * Up to 10 pairs used to find and group things.
+ * Pairs used to find and group things.
  *
  * @example
  * const labels: Labels = { run: "nightly" };

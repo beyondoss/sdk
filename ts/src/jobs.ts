@@ -5,12 +5,12 @@
  * output is counted in `chunk.dropped`, never silent. Failures are
  * `BeyondError`, like everywhere.
  *
- * Limits: 8 MiB of output per job, and ended output kept up to 24 hours. A
+ * The newest output of a job is kept, for a while after it ends. A
  * restart of the sandbox stops running jobs and keeps the list. A job that is
  * running or listening keeps the sandbox awake, and billed. `stdin.write` takes
  * input of any size, and waits until the program has room for it, as a pipe
- * does: if the program never reads, stop the job. One `stdin.writeAt` takes at
- * most 128 KiB.
+ * does: if the program never reads, stop the job. One `stdin.writeAt` is one
+ * request, so its size is limited.
  *
  * `jobs.list()` shows one scope (`"default"`). Jobs started by another client
  * may be in another: `sandbox.jobs.scope(name)`.

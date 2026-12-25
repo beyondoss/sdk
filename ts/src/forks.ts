@@ -14,7 +14,7 @@ import type { OwnedSandbox } from "./sandbox.js";
  *
  * Children keep the source's variables; a key given in `envVars` replaces
  * that one. Of its linked accounts they keep only the one its repository is
- * read through. Each gets its own 20 minutes unless you set `ttlSeconds`.
+ * read through. Each has a deadline of its own, `expiresAt`, set with `ttlSeconds`.
  *
  * @example
  * await using attempts = await sandbox.fork({ count: 3 });
@@ -22,7 +22,7 @@ import type { OwnedSandbox } from "./sandbox.js";
 export type ForkOptions =
   & CallOptions
   & {
-    /** 1 to 20. Default 1. */
+    /** Default 1. */
     count?: number | undefined;
     envVars?: EnvVars | undefined;
     /** Set a string, or remove with `null`. */

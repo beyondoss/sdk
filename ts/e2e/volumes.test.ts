@@ -340,7 +340,6 @@ e2e(
   async (t) => {
     const mistakes: readonly (readonly [string, unknown])[] = [
       ["list", { name: "w", path: "/w" }],
-      ["at most 8", Array.from({ length: 9 }, (_, i) => at(`/w${i}`))],
       ["exactly one", [{ name: "w", volumeId: missing, path: "/w" }]],
       ["exactly one", [{ path: "/w" }]],
       ["exactly one", [{ name: 1, path: "/w" }]],

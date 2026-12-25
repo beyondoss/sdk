@@ -45,7 +45,7 @@ export type SnapshotOptions =
     | {
       template: string;
       tags?: readonly string[] | undefined;
-      /** Shown with the build. 1 to 200 characters. */
+      /** Shown with the build. */
       note?: string | undefined;
     }
   );

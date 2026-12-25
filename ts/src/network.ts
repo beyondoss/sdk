@@ -99,8 +99,8 @@ export interface Connections {
    * Save the secret a provider signs its webhooks with, for a connection whose
    * install returned an endpoint URL and no secret. Add that URL as a webhook
    * at the provider, then save the secret it gives you here. Events start
-   * arriving once both are done. Saving again replaces the secret (1 to 1024
-   * characters). It is never returned.
+   * arriving once both are done. Saving again replaces the secret. It is never
+   * returned.
    *
    * @example
    * await beyond.connections.setWebhookSecret(id, {

@@ -134,9 +134,6 @@ function allowedHosts(name: string, given: unknown): readonly string[] {
   if (!Array.isArray(given)) {
     refuse(name, "invalid_host", "allowedHosts must be a list of host names.");
   }
-  if (given.length > 16) {
-    refuse(name, "invalid_host", "allowedHosts takes at most 16 entries.");
-  }
   const hosts = given.map((entry: unknown, index) => {
     const where = `allowedHosts entry ${index + 1}`;
     if (typeof entry !== "string") {

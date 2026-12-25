@@ -11,7 +11,6 @@ const mountKeys: Keys<VolumeMount> = {
   path: true,
 };
 
-const MOST = 8;
 const SYSTEM = ["/proc", "/sys", "/dev", "/run"];
 
 /** Whether `path` is `folder` or lies in it. */
@@ -38,7 +37,6 @@ function checkPath(path: unknown, at: string): string {
 
 export function checkMounts(volumes: unknown): void {
   if (!Array.isArray(volumes)) refuse("volumes must be a list.");
-  if (volumes.length > MOST) refuse(`volumes takes at most ${MOST}.`);
   const paths: string[] = [];
   for (const [index, mount] of volumes.entries()) {
     const at = `volumes[${index}]`;

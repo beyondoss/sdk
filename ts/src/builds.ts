@@ -72,7 +72,7 @@ export type BuildOptions =
       setup?: string | undefined;
       /**
        * Turn the template's Auto-rebuild on, following this build's branch:
-       * each new commit of it is built, checked once an hour, so whoever can
+       * each new commit of it is built once it is seen, so whoever can
        * push to it changes what new sandboxes start from. Each automatic build
        * is billed like any build. `repo.ref` must be a branch or absent (the
        * default branch). When already on, this replaces what is followed. Off:
@@ -126,7 +126,7 @@ export type BuildState =
  * has neither; call `refresh()`. The API does not say why they are absent, so a
  * build of a repository with no setup commands also reads `visible: false`.
  * `text` is empty until the build's commands end; `truncated` says that only the
- * end (the last 64 KiB) was kept.
+ * end was kept.
  *
  * @example
  * if (build.output.visible) console.log(build.output.text);
@@ -141,7 +141,7 @@ export type BuildOutput =
   };
 
 /**
- * One numbered build of a template. Failed builds are removed after 30 days.
+ * One numbered build of a template. Failed builds are removed after a while.
  *
  * @example
  * const build = await Build.get(id);
@@ -176,18 +176,16 @@ export interface Build {
   refresh(options?: CallOptions): Promise<BuildState>;
   /**
    * Wait until ready. A failed build throws `build_failed` with the exit code
-   * and the end of the output. The build takes at most 30 minutes to run its
-   * commands, but saving its disk can take longer: `waitTimeoutMs` (default 10
-   * minutes) is your limit, and running out of it leaves the build running.
+   * and the end of the output. `waitTimeoutMs` (default 10 minutes) is
+   * how long you wait: running out of it leaves the build running.
    */
   wait(options?: BuildWaitOptions): Promise<ReadyBuild>;
   /**
    * The output of the build's commands as it is produced, read from the builder
    * sandbox, whose ID is the build's. Once the builder is gone it goes on from
-   * the stored copy, which holds the last 64 KiB with secrets masked. Where the
+   * the stored copy, which holds the end of it with secrets masked. Where the
    * two cannot be joined exactly, a line starting `[beyond:` says so. It ends
-   * when the commands do, which have at most 30 minutes; a `signal` ends it
-   * sooner and leaves the build running.
+   * when the commands do; a `signal` ends it sooner and leaves the build running.
    *
    * @example
    * const signal = AbortSignal.timeout(10 * 60_000);

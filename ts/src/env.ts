@@ -29,7 +29,7 @@ export interface SettingVar {
  */
 export interface SecretVar {
   value: string;
-  /** 1 to 16 of `host`, `host:port`, `*.suffix`, `*.suffix:port`. */
+  /** Each a `host`, `host:port`, `*.suffix` or `*.suffix:port`. */
   allowedHosts: readonly [string, ...string[]];
   secret?: true | undefined;
   /**
@@ -127,7 +127,7 @@ export type EnvWarning =
 export interface EnvChange {
   /**
    * Secrets the program already had: it uses the new value on its next request
-   * (within 10 s; an idle or paused sandbox, after it wakes).
+   * (moments later; an idle or paused sandbox, after it wakes).
    */
   readonly appliesNow: readonly string[];
   /** Keys that wait for a restart: settings, and names that are new. */

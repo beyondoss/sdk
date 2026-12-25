@@ -897,7 +897,7 @@ await sandbox.exec("ls", ["-la", userPath]);
 
 ### Sandbox.execToken
 
-A command token for another program.
+A command token for another program, until its `expiresAt`.
 
 ```ts
 

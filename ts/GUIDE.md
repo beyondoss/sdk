@@ -32,7 +32,7 @@ await server.waitForOutput("Serving HTTP", { timeoutMs: 30_000 });
 - `exec` stops what a command leaves in the background. Use `jobs.start`.
 - `exec(program, args)` parses nothing, so untrusted text is safe in `args`.
   `shell(line)` is `sh -c`: never build that line from untrusted text.
-- A sandbox is deleted after 20 minutes unless you set `ttlSeconds`.
+- A sandbox is deleted at its `expiresAt`: set it with `ttlSeconds`.
 - `connect` and `list` never wake, resume or delete anything.
 - Every failure is a `BeyondError`: read `code` and `hint`. `outcome_unknown`
   means check before repeating.
@@ -75,7 +75,7 @@ one sandbox:
 
 ```ts
 await sandbox.exec("true"); // its command address now answers
-const { token, execUrl } = await sandbox.execToken(); // root, up to 24 hours
+const { token, execUrl } = await sandbox.execToken(); // root
 const env = {
   SANDBOX_URL: execUrl,
   SANDBOX_TOKEN: token.reveal(),

@@ -69,7 +69,7 @@ export function checkExecUrl(
   return execUrl;
 }
 
-/** Ask the API for a token. `expiresAt` is at most 24 hours ahead. */
+/** Ask the API for a token. The API limits how far ahead `expiresAt` is. */
 export async function mintToken(
   http: Http,
   sandboxId: string,
