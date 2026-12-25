@@ -253,6 +253,15 @@ export type ErrorDetails =
  */
 export type ErrorCode = keyof ErrorDetails;
 
+/** A sandbox may have written part of a message, and a terminal obeys some bytes. */
+function printable(text: string): string {
+  // Everything but a tab and a line break, shown as `\x1b`.
+  return text.replace(
+    /[^\P{Cc}\t\n]/gu,
+    (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`,
+  );
+}
+
 /**
  * Every failure the SDK throws, from the API, jobs, terminals, logs and files
  * alike. A failing command is not one, unless you asked with `check: true`.
@@ -304,7 +313,7 @@ export class BeyondError extends Error {
     } = {},
   ) {
     super(
-      message,
+      printable(message),
       options.cause === undefined ? undefined : { cause: options.cause },
     );
     this.name = "BeyondError";

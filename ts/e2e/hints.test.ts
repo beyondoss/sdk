@@ -117,3 +117,16 @@ e2e("jobs hands out no raw engine", async (t) => {
   assert.ok(!("transport" in sandbox.jobs));
   assert.ok(!("transport" in sandbox.jobs.scope("other")));
 });
+
+e2e(
+  "an error shows a control character, and never sends it to the terminal",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const error = await failure(
+      sandbox.exec("\x1b[2Jgone", [], { check: true }),
+    );
+    assert.equal(error.code, "command_failed");
+    assert.match(error.message, /\\x1b\[2Jgone/);
+    assert.ok(!error.message.includes("\x1b"));
+  },
+);

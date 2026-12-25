@@ -825,10 +825,13 @@ e2e("a folder download that stops changes nothing here", async (t) => {
     return new Response(
       response.body.pipeThrough(
         new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, controller) {
+          async transform(chunk, controller) {
             passed += chunk.length;
-            if (passed > 3 * MIB) abort.abort();
             controller.enqueue(chunk);
+            if (passed <= 3 * MIB) return;
+            abort.abort();
+            // Nothing more arrives, so only giving up can end it.
+            await new Promise<never>(() => {});
           },
         }),
       ),

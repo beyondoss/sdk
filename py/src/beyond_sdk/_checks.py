@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from typing import Never, TypeAlias, TypeGuard
 
+import httpx2
+
 from beyond_sdk.errors import BadInputError
 
 #: Several strings. Not one ``str``, which would pass for a sequence of its letters.
@@ -30,7 +32,11 @@ def as_sentence(text: str) -> str:
 
 
 def drop_tracebacks(error: BaseException) -> None:
-    """Drops the frames of an error and of those behind it: their locals hold keys and values."""
+    """Drops what an error and those behind it hold of a request: its headers have the key.
+
+    That is their frames, whose locals hold keys and values, and the request a transport's error
+    carries. Its method and address stay.
+    """
     seen: set[int] = set()
     links: list[BaseException | None] = [error]
     while links:
@@ -38,6 +44,8 @@ def drop_tracebacks(error: BaseException) -> None:
         if link is not None and id(link) not in seen:
             seen.add(id(link))
             link.__traceback__ = None
+            if isinstance(link, httpx2.RequestError) and link.__dict__.get("_request") is not None:
+                link.request = httpx2.Request(link.request.method, link.request.url)
             links += (link.__cause__, link.__context__)
 
 

@@ -68,6 +68,14 @@ only, the memory.
   sandbox and cannot be revoked. Preview links cannot be cancelled before they
   expire.
 
+## What comes out of a sandbox
+
+Treat it as input from a stranger. A folder download never writes outside the
+folder you name, and a link that leads out is listed, not made. But file names,
+file contents and command output are given to you exactly as the sandbox made
+them, control characters included: escape them before you print them. Error
+messages have theirs made visible. A download is as big as the sandbox makes it.
+
 ## A sandbox is not a permission system
 
 Code in a sandbox is root there. By default it can reach the internet: use

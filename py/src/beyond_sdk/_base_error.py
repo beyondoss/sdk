@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
-from typing import ClassVar
+import re
+from typing import ClassVar, Final
 
 #: What an uncaught error's note shows, so a change to one of them rewrites it.
 _SHOWN = frozenset({"hint", "request_id", "api_code", "exit_code", "output_tail"})
+
+
+#: A colour, which is dropped, or a control character other than a tab or a line break.
+_CONTROL: Final = re.compile(r"\x1b\[[0-9;]*m|[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def printable(text: str) -> str:
+    """``text`` safe to print: a sandbox may have written it, and a terminal obeys some bytes."""
+    return _CONTROL.sub(lambda m: "" if len(m[0]) > 1 else f"\\x{ord(m[0]):02x}", text)
 
 
 def _restore(
@@ -54,7 +64,7 @@ class BeyondError(Exception):
     def __init__(
         self, message: str, *, status: int | None = None, request_id: str | None = None
     ) -> None:
-        super().__init__(message)
+        super().__init__(printable(message))
         #: The HTTP status, when an answer caused it.
         self.status: int | None = status
         #: The API's ID of the request, to quote to support.
@@ -88,7 +98,7 @@ class BeyondError(Exception):
         if shown.get("exit_code") is not None:
             lines.append(f"exit code: {shown['exit_code']}")
         if shown.get("output_tail"):
-            lines.append(f"end of the output:\n{str(shown['output_tail']).rstrip()}")
+            lines.append(f"end of the output:\n{printable(str(shown['output_tail'])).rstrip()}")
         note = "\n".join(lines)
         notes: list[str] = shown.setdefault("__notes__", [])
         last = shown.get("_sdk_note")
