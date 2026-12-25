@@ -116,15 +116,17 @@ e2e(
   { sandboxes: 2 },
   async (t) => {
     const source = await t.sandbox();
-    // The count is in memory and on disk, and the program holds it.
+    // The count is in memory and on disk, and the program holds it. Each file
+    // is replaced whole, so a read never meets an empty one.
     await source.jobs.start("sh", [
       "-c",
-      "i=0; while true; do i=$((i+1)); echo $i | tee /dev/shm/count > /root/count; sleep 0.2; done",
+      "i=0; while true; do i=$((i+1)); for d in /dev/shm /root; do echo $i > $d/next; mv $d/next $d/count; done; sleep 0.2; done",
     ], { id: "counter" });
     const count = async (sandbox: typeof source, file = "/dev/shm/count") =>
       Number(await output(sandbox, `cat ${file}`));
-    const running = "pgrep -fc 'tee /dev/shm/coun[t]' || true";
+    const running = "pgrep -fc 'mv [$]d/next [$]d/coun[t]' || true";
     await eventually(async () => assert.ok(await count(source) > 10));
+    assert.equal(await output(source, running), "1");
     const before = await count(source);
     {
       await using forks = await source.fork({ ttlSeconds: 600 });

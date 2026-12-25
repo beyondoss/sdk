@@ -40,9 +40,10 @@ e2e(
     await sandbox.pause();
     await sandbox.resume();
     const window = around();
-    // The changes reach the history a moment after they happen.
+    // The changes reach the history a moment after they happen, in any order.
     const wake = await eventually(async () => {
       const events = await every(sandbox.events(window));
+      assert.equal(events[0]?.type, "create");
       const slept = events.findIndex((event) => event.type === "sleep");
       assert.ok(slept > 0, "no pause after the start");
       const woke = events.slice(slept).find((event) => event.type === "wake");
@@ -54,7 +55,6 @@ e2e(
     const list = (options: Partial<StatusEventsOptions> = {}) =>
       every(sandbox.events({ ...range, ...options }));
     const all = await list();
-    assert.equal(all[0]?.type, "create");
     assert.equal(all.at(-1)?.id, wake.id);
     assert.equal(wake.status, "running");
     const times = all.map((event) => event.at.getTime());

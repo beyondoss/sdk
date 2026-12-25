@@ -195,8 +195,14 @@ e2e(
     const cursor = reads.cursor;
     assert.ok(cursor !== undefined);
     await ran(sandbox, "echo after");
-    const more = sandbox.logs({ cursor });
-    assert.deepEqual(lines(await all(more)), ["after"]);
+    // The end of a command is logged a moment after its answer.
+    const more = await eventually(async () => {
+      const read = sandbox.logs({ cursor });
+      const entries = await all(read);
+      assert.deepEqual(lines(entries), ["after"]);
+      assert.ok(entries.some((entry) => entry.type === "exited"));
+      return read;
+    });
     const sent = traffic.sent.filter(isLogs).at(-1);
     assert.equal(field(JSON.parse(sent?.body ?? "{}"), "cursor"), cursor);
     // An empty page leaves a cursor to go on from.

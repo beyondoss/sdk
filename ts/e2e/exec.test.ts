@@ -7,6 +7,7 @@ import {
   e2e,
   isMint,
   lost,
+  ready,
   recording,
   setting,
   text,
@@ -124,8 +125,12 @@ e2e("a token renewed partway through delays no command", async (t) => {
       expires_at: new Date(Date.now() + 122_000).toISOString(),
     }));
   });
-  const sandbox = await t.client({ fetch: traffic.fetch }).sandboxes.create(
-    t.owned,
+  // Warm first: a first command that waits for the start would outlast the
+  // renewal, and nothing would run beside it.
+  const warm = await t.sandbox();
+  await ready(warm);
+  const sandbox = await t.client({ fetch: traffic.fetch }).sandboxes.connect(
+    warm.id,
   );
   await sandbox.exec("true", [], { check: true });
   let ranMeanwhile = 0;

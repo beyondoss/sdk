@@ -132,10 +132,7 @@ e2e(
     const sandbox = await withVolume(t, t.name("asleep"));
     const { volumeId } = mounted(sandbox);
     await sh(sandbox, "echo kept > /data/file && sync");
-    const uptime = async () =>
-      Number((await sh(sandbox, "cat /proc/uptime")).split(" ")[0]);
-    const before = await uptime();
-    const since = performance.now();
+    const start = new Date();
     // Nothing may be sent meanwhile, so this one is not an `eventually`. The
     // lab puts a sandbox to sleep after about four minutes of nothing.
     await sleep(360_000);
@@ -152,9 +149,14 @@ e2e(
       first = error;
     }
     await ready(sandbox);
-    const away = (performance.now() - since) / 1000;
-    const ran = await uptime() - before;
-    assert.ok(ran < away - 60, `it never slept: ran ${ran} s of ${away} s`);
+    await eventually(async () => {
+      const seen = await all(sandbox.events({ start, end: new Date() }));
+      const types = seen.map((event) => event.type);
+      assert.ok(
+        types.includes("sleep") && types.at(-1) === "wake",
+        `it never slept and woke: ${types.join(", ")}`,
+      );
+    });
     assert.equal(await read(sandbox, "/data/file"), "kept");
     await sh(sandbox, "mountpoint -q /data && echo more >> /data/file");
     assert.equal(await read(sandbox, "/data/file"), "kept\nmore");
