@@ -42,6 +42,7 @@ const createKeys: Keys<CreateSandboxOptions> = {
   ...waitingKeys,
   name: true,
   appId: true,
+  region: true,
   labels: true,
   vcpus: true,
   memoryMb: true,
@@ -87,6 +88,7 @@ function bodyOf(
     name,
     env_vars: envVars,
     app_id: options.appId,
+    region: options.region,
     snapshot_id: options.snapshotId,
     template: options.template,
     repo: repo === undefined ? undefined : defined({

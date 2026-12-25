@@ -92,6 +92,12 @@ CODES: tuple[Code, ...] = (
         "shape_fixed_by_snapshot",
         "Leave out vcpus and memory_mb, then resize with update() after it starts.",
     ),
+    Code("region_unknown", "Pass a region the message lists, or leave region out."),
+    Code(
+        "region_mismatch",
+        "Leave region out: a snapshot or template brings its own. A volume must be in the "
+        "sandbox's region.",
+    ),
     Code("ports_invalid", "Pass distinct ports that are not reserved, and not too many."),
     Code("ports_not_applied", _UPDATE, retryable=True),
     Code("public_traffic_not_applied", _UPDATE, retryable=True),
@@ -459,6 +465,8 @@ MEANINGS: dict[str, str] = {
     "repo_connection_ambiguous": "More than one connection can read the repository.",
     "repo_not_with_snapshot": "A repository and a snapshot were both given.",
     "shape_fixed_by_snapshot": "A size was given where the snapshot fixes it.",
+    "region_unknown": "There is no such region.",
+    "region_mismatch": "A snapshot, template or volume is in another region.",
     "ports_invalid": "The ports to publish cannot be used.",
     "ports_not_applied": "New ports were saved and are not in force yet.",
     "public_traffic_not_applied": "A change of public traffic is saved and not in force yet.",

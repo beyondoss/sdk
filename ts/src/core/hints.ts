@@ -90,6 +90,10 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
   repo_not_with_snapshot: "Pass either repo or a snapshot, not both.",
   shape_fixed_by_snapshot:
     "Leave out vcpus and memoryMb, then resize with update() after it starts.",
+  region_unknown:
+    "Pass a region the message lists, or leave region out for the default.",
+  region_mismatch:
+    "Leave region out: a snapshot or template brings its own. A volume must be in the sandbox's region.",
   ports_invalid: "Pass fewer ports, all different. A few are reserved.",
   ports_not_applied: sameUpdate,
   public_traffic_not_applied: sameUpdate,

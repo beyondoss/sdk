@@ -101,6 +101,8 @@ __all__ = [
     "RateError",
     "ReadFailedError",
     "RefsInvalidError",
+    "RegionMismatchError",
+    "RegionUnknownError",
     "RepoConnectionAmbiguousError",
     "RepoConnectionInactiveError",
     "RepoNotFoundError",
@@ -168,6 +170,8 @@ ErrorCode: TypeAlias = Literal[
     "repo_connection_ambiguous",
     "repo_not_with_snapshot",
     "shape_fixed_by_snapshot",
+    "region_unknown",
+    "region_mismatch",
     "ports_invalid",
     "ports_not_applied",
     "public_traffic_not_applied",
@@ -443,6 +447,23 @@ class ShapeFixedBySnapshotError(BeyondError):
 
     code = "shape_fixed_by_snapshot"
     default_hint = "Leave out vcpus and memory_mb, then resize with update() after it starts."
+
+
+class RegionUnknownError(BeyondError):
+    """``region_unknown``: There is no such region."""
+
+    code = "region_unknown"
+    default_hint = "Pass a region the message lists, or leave region out."
+
+
+class RegionMismatchError(BeyondError):
+    """``region_mismatch``: A snapshot, template or volume is in another region."""
+
+    code = "region_mismatch"
+    default_hint = (
+        "Leave region out: a snapshot or template brings its own. A volume must be in the "
+        "sandbox's region."
+    )
 
 
 class PortsInvalidError(BeyondError):
@@ -1785,6 +1806,8 @@ ERRORS: Final[dict[str, type[BeyondError]]] = {
     "repo_connection_ambiguous": RepoConnectionAmbiguousError,
     "repo_not_with_snapshot": RepoNotWithSnapshotError,
     "shape_fixed_by_snapshot": ShapeFixedBySnapshotError,
+    "region_unknown": RegionUnknownError,
+    "region_mismatch": RegionMismatchError,
     "ports_invalid": PortsInvalidError,
     "ports_not_applied": PortsNotAppliedError,
     "public_traffic_not_applied": PublicTrafficNotAppliedError,

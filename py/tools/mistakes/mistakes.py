@@ -113,6 +113,7 @@ def stored(beyond: Beyond, found: Snapshot) -> None:
     beyond.env_events.list(group_id="g", sandbox_id="s")  # mistake: two-event-subjects
     beyond.limits.get("max_snapshot")  # mistake: misspelt-limit
     beyond.env_groups.set("ai", key="PORT", variable="8080")  # mistake: bare-string-variable
+    beyond.env_groups.set("ai", key="A", variable={"from": "groups.b.A"})  # mistake: group-variable-from-another-group
     beyond.env_groups.unset("ai", "PORT")  # mistake: two-strings-in-positions
     beyond.connections.set_webhook_secret("id", "secret")  # mistake: secret-in-a-position
     beyond.api.sandboxes.delete_env("id", "KEY")  # mistake: two-ids-in-positions

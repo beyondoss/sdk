@@ -2267,6 +2267,11 @@ class TenantMember(Struct, frozen=True, kw_only=True):
     """The account ID of the member."""
     avatar: str | None = None
     """The avatar of the member."""
+    company_sign_in: str | None = None
+    """Where the member stands with the workspace's company sign-in: `connected` (they have signed
+    in with the company), `not_yet` or `exempt` (let in without it). Present only while the
+    workspace has a setup, and to whoever is shown `two_factor`.
+    """
     created_at: str
     """The time the member was created."""
     display_name: str
@@ -2293,8 +2298,14 @@ class TenantMember(Struct, frozen=True, kw_only=True):
 class TenantsUpdateMemberBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """``TenantsUpdateMemberBody``, as you send it."""
 
+    exempt: bool | None = None
+    """Let this member in without company sign-in; they need two-factor authentication instead. Only
+    a signed-in owner who has confirmed it's them may set it. Left out, it stays as it is.
+    """
     role: Literal["owner", "admin", "member"] | None = None
-    """The role of the member within the org."""
+    """The role of the member within the org. Left out, it stays as it is; give role, exempt, or
+    both.
+    """
 
 
 class MetricsResult(Struct, frozen=True, kw_only=True):
@@ -2448,10 +2459,9 @@ class Sandbox(Struct, frozen=True, kw_only=True):
     """
     public_traffic: bool | None = None
     """Whether anyone can reach the sandbox's ports without its traffic access token."""
-    region: str | None = None
-    """Region reported to the control plane for a single active placement. Omitted when paused,
-    unplaced, ambiguous or unknown, and on lifecycle action acknowledgments. The next wake may
-    use a different region.
+    region: str
+    """The region the sandbox was created in. Its disk, snapshots, forks and volumes are there, and
+    it never moves.
     """
     repo: SandboxRepo | None = None
     resources_pending: bool
@@ -2623,6 +2633,12 @@ class SandboxesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     """Let anyone reach the sandbox's ports without its traffic access token. Off by default:
     private URLs require a token. Turn it on or off later with PATCH.
     """
+    region: str | None = None
+    """The region to create the sandbox in. Omit for the home region, or, with `snapshot_id` or
+    `template`, the snapshot's region. A region that is not the snapshot's, or that is not
+    offered, is refused, as is mounting a volume of another region. Fork, restore and snapshot
+    stay in their source's region.
+    """
     repo: SandboxRepoInput | None = None
     snapshot_id: str | None = None
     """Create the sandbox from this snapshot: its disk starts as a copy of the snapshot's, in the
@@ -2756,10 +2772,9 @@ class SandboxDetail(_Hiding, frozen=True, kw_only=True):
     """
     public_traffic: bool | None = None
     """Whether anyone can reach the sandbox's ports without its traffic access token."""
-    region: str | None = None
-    """Region reported to the control plane for a single active placement. Omitted when paused,
-    unplaced, ambiguous or unknown, and on lifecycle action acknowledgments. The next wake may
-    use a different region.
+    region: str
+    """The region the sandbox was created in. Its disk, snapshots, forks and volumes are there, and
+    it never moves.
     """
     repo: SandboxRepo | None = None
     resources_pending: bool
@@ -3789,6 +3804,10 @@ class AuthMethod(Struct, frozen=True, kw_only=True):
     """The time the authentication method was created."""
     id: str
     """The ID of the authentication method."""
+    name: str | None = None
+    """Whose account it is at the provider: the email of a Google account, the username of a GitHub
+    one. Absent until its next sign-in if it was linked before names were kept.
+    """
     provider: str
     """The authentication method provider."""
     provider_id: str
@@ -4162,7 +4181,9 @@ class EnvFailure(Struct, frozen=True, kw_only=True):
     message: str
     """The message of the error."""
     url: str | None = None
-    """Where a person clears the refusal, for proof_required and two_factor_required."""
+    """Where a person clears the refusal, for proof_required, two_factor_required and
+    company_sign_in_required.
+    """
 
 
 class EnvFailureCause(Struct, frozen=True, kw_only=True):
@@ -4184,7 +4205,9 @@ class Failure(Struct, frozen=True, kw_only=True):
     message: str
     """The message of the error."""
     url: str | None = None
-    """Where a person clears the refusal, for proof_required and two_factor_required."""
+    """Where a person clears the refusal, for proof_required, two_factor_required and
+    company_sign_in_required.
+    """
 
 
 class FraudReviewCase(Struct, frozen=True, kw_only=True):
@@ -4486,15 +4509,18 @@ class RealtimeServerMessage(Struct, frozen=True, kw_only=True):
 
 class RealtimeSubResultPayload(Struct, frozen=True, kw_only=True):
     """Payload for sub_result messages. Sent as the payload field of RealtimeServerMessage after
-    subscribe/unsubscribe.
+    subscribe/unsubscribe, and unasked when a stream is dropped.
     """
 
     action: str
     """The action that was performed."""
     errors: list[str] | None = None
-    """Topics that failed (e.g., unauthorized)."""
+    """`topic: why` for each topic refused. A dropped topic has one only when a rule of its
+    workspace closed it (two-factor authentication or company sign-in): the failure code, what to
+    do and the link.
+    """
     topics: list[str] | None = None
-    """Topics that were successfully subscribed/unsubscribed."""
+    """Topics that were subscribed, unsubscribed or dropped."""
 
 
 class RealtimeSubscribePayload(Struct, frozen=True, kw_only=True):
@@ -4532,7 +4558,9 @@ class SandboxCreateForbidden(Struct, frozen=True, kw_only=True):
     message: str
     """The message of the error."""
     url: str | None = None
-    """Where a person clears the refusal, for proof_required and two_factor_required."""
+    """Where a person clears the refusal, for proof_required, two_factor_required and
+    company_sign_in_required.
+    """
     used: int | None = None
     """Live sandbox count at admission."""
 
@@ -4547,7 +4575,9 @@ class SandboxFailure(Struct, frozen=True, kw_only=True):
     message: str
     """The message of the error."""
     url: str | None = None
-    """Where a person clears the refusal, for proof_required and two_factor_required."""
+    """Where a person clears the refusal, for proof_required, two_factor_required and
+    company_sign_in_required.
+    """
 
 
 class Session(_Hiding, frozen=True, kw_only=True):
@@ -4609,7 +4639,9 @@ class SnapshotFailure(Struct, frozen=True, kw_only=True):
     message: str
     """The message of the error."""
     url: str | None = None
-    """Where a person clears the refusal, for proof_required and two_factor_required."""
+    """Where a person clears the refusal, for proof_required, two_factor_required and
+    company_sign_in_required.
+    """
 
 
 class SnapshotFailureCause(Struct, frozen=True, kw_only=True):
@@ -4619,6 +4651,44 @@ class SnapshotFailureCause(Struct, frozen=True, kw_only=True):
 
     sandboxes: int | None = None
     tags: int | None = None
+
+
+class SsoDomain(Struct, frozen=True, kw_only=True):
+    """An email domain and the DNS record that proves it is the workspace's."""
+
+    domain: str
+    """The domain."""
+    record_name: str
+    """The TXT record's name."""
+    record_value: str
+    """The TXT record's value."""
+    verified: bool
+    """Whether DNS has the record now. When it does, the domain is the workspace's."""
+
+
+class SsoSetup(Struct, frozen=True, kw_only=True):
+    """A workspace's company sign-in (OpenID Connect). The client secret is never returned. List
+    members to see who has connected (`company_sign_in`).
+    """
+
+    callback_url: str
+    """The redirect URI to register at the company's provider."""
+    client_id: str | None = None
+    """The app's client ID at the provider."""
+    domains: list[str] | None = None
+    """The email domains this workspace has proved are its own."""
+    google_domains: list[str] | None = None
+    """Google only: the Workspace domains whose accounts are accepted."""
+    issuer: str | None = None
+    """The provider's issuer URL. Absent until a setup is saved."""
+    open_joining: bool | None = None
+    """Whether the company's yes is enough to join, without an invite. Absent until a setup is
+    saved.
+    """
+    required_at: str | None = None
+    """When members were first required to sign in with the company. Absent while it is not
+    required.
+    """
 
 
 class StripePublishableKey(Struct, frozen=True, kw_only=True):
@@ -4653,9 +4723,13 @@ class UpdateAppMemberPayload(Struct, frozen=True, kw_only=True):
 class UpdateTenantMemberPayload(Struct, frozen=True, kw_only=True):
     """``UpdateTenantMemberPayload``, as the API sends it."""
 
+    exempt: bool | None = None
+    """Let this member in without company sign-in; they need two-factor authentication instead. Only
+    a signed-in owner who has confirmed it's them may set it. Left out, it stays as it is.
+    """
     member_id: str
     """The member ID to look up."""
-    role: str
+    role: str | None = None
     """The role of a member within an org."""
     tenant_id: str | None = None
     """The tenant ID to look up."""
@@ -4829,6 +4903,8 @@ KnownTenantMemberInviteRole: TypeAlias = Literal["owner", "admin", "member"]
 """The values this version knows of ``TenantMemberInviteRole``."""
 KnownTenantMemberInviteWithLinkRole: TypeAlias = Literal["owner", "admin", "member"]
 """The values this version knows of ``TenantMemberInviteWithLinkRole``."""
+KnownTenantMemberCompanySignIn: TypeAlias = Literal["connected", "not_yet", "exempt"]
+"""The values this version knows of ``TenantMemberCompanySignIn``."""
 KnownTenantMemberRole: TypeAlias = Literal["owner", "admin", "member"]
 """The values this version knows of ``TenantMemberRole``."""
 KnownMetricSeriesAggregation: TypeAlias = Literal["sum", "max", "quantile", "avg", "last"]
@@ -4998,6 +5074,7 @@ KnownFailureCode: TypeAlias = Literal[
     "unavailable",
     "proof_required",
     "two_factor_required",
+    "company_sign_in_required",
 ]
 """The values this version knows of ``FailureCode``."""
 KnownFraudSignalsEmailDomainReputation: TypeAlias = Literal[
@@ -5048,7 +5125,7 @@ KnownRealtimeErrorPayloadCode: TypeAlias = Literal[
 """The values this version knows of ``RealtimeErrorPayloadCode``."""
 KnownRealtimeServerMessageType: TypeAlias = Literal["sub_result", "event", "pong", "error"]
 """The values this version knows of ``RealtimeServerMessageType``."""
-KnownRealtimeSubResultPayloadAction: TypeAlias = Literal["subscribe", "unsubscribe"]
+KnownRealtimeSubResultPayloadAction: TypeAlias = Literal["subscribe", "unsubscribe", "revoked"]
 """The values this version knows of ``RealtimeSubResultPayloadAction``."""
 KnownSandboxCreateForbiddenLimit: TypeAlias = Literal["max_live_sandboxes"]
 """The values this version knows of ``SandboxCreateForbiddenLimit``."""
@@ -5345,12 +5422,12 @@ def agent_sessions_token(
     """Mint an end-user token.
 
     Sign a short-lived token that speaks for one of your end users, to hand to their browser or app.
-    With it, `Authorization: Bearer <token>` on the agent-session routes (open, list, get, send,
-    messages, events, abort, end, grant) reaches that end user's sessions and no others: anything
-    else is not found. It is good on no other route and has no other power. Sessions you open with
-    `end_user_id` belong to that end user. Tokens are signed by your tenant's own OIDC issuer with
-    `aud` set to this API, `typ` `at+jwt` and scope `agent_sessions`; a workload-identity token from
-    the same issuer is refused here.
+    Ask with an API key: a signed-in person is refused. With it, `Authorization: Bearer <token>` on
+    the agent-session routes (open, list, get, send, messages, events, abort, end, grant) reaches
+    that end user's sessions and no others: anything else is not found. It is good on no other route
+    and has no other power. Sessions you open with `end_user_id` belong to that end user. Tokens are
+    signed by your tenant's own OIDC issuer with `aud` set to this API, `typ` `at+jwt` and scope
+    `agent_sessions`; a workload-identity token from the same issuer is refused here.
     """
     return Operation(
         method="POST",

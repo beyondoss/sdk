@@ -121,6 +121,8 @@ FIELDS: dict[str, bool] = {
     "ServicesSetEnvVarBody.value": False,
     "Session.token": True,
     "SnapshotFailure.url": False,
+    "SsoDomain.record_value": False,
+    "SsoSetup.callback_url": False,
     "StripePublishableKey.key": False,
     "StripeSetupIntent.client_secret": True,
     "TemplateAutoRebuild.url": False,

@@ -116,7 +116,7 @@ export interface paths {
     put?: never;
     /**
      * Mint an end-user token
-     * @description Sign a short-lived token that speaks for one of your end users, to hand to their browser or app. With it, `Authorization: Bearer <token>` on the agent-session routes (open, list, get, send, messages, events, abort, end, grant) reaches that end user's sessions and no others: anything else is not found. It is good on no other route and has no other power. Sessions you open with `end_user_id` belong to that end user. Tokens are signed by your tenant's own OIDC issuer with `aud` set to this API, `typ` `at+jwt` and scope `agent_sessions`; a workload-identity token from the same issuer is refused here.
+     * @description Sign a short-lived token that speaks for one of your end users, to hand to their browser or app. Ask with an API key: a signed-in person is refused. With it, `Authorization: Bearer <token>` on the agent-session routes (open, list, get, send, messages, events, abort, end, grant) reaches that end user's sessions and no others: anything else is not found. It is good on no other route and has no other power. Sessions you open with `end_user_id` belong to that end user. Tokens are signed by your tenant's own OIDC issuer with `aud` set to this API, `typ` `at+jwt` and scope `agent_sessions`; a workload-identity token from the same issuer is refused here.
      */
     post: operations["AgentSessions/Token"];
     delete?: never;
@@ -2894,6 +2894,8 @@ export interface components {
       created_at: string;
       /** @description The ID of the authentication method. */
       id: string;
+      /** @description Whose account it is at the provider: the email of a Google account, the username of a GitHub one. Absent until its next sign-in if it was linked before names were kept. */
+      name?: string;
       /**
        * @description The authentication method provider
        * @enum {string}
@@ -3928,7 +3930,7 @@ export interface components {
       code: string;
       /** @description The message of the error */
       message: string;
-      /** @description Where a person clears the refusal, for proof_required and two_factor_required */
+      /** @description Where a person clears the refusal, for proof_required, two_factor_required and company_sign_in_required */
       url?: string;
     };
     /** @description A shared environment-variable group, referenced from service env via ${{ groups.NAME.KEY }}. */
@@ -4100,10 +4102,11 @@ export interface components {
         | "rate"
         | "unavailable"
         | "proof_required"
-        | "two_factor_required";
+        | "two_factor_required"
+        | "company_sign_in_required";
       /** @description The message of the error */
       message: string;
-      /** @description Where a person clears the refusal, for proof_required and two_factor_required */
+      /** @description Where a person clears the refusal, for proof_required, two_factor_required and company_sign_in_required */
       url?: string;
     };
     /** @description Fingerprint describes a device fingerprint. */
@@ -4981,16 +4984,16 @@ export interface components {
        */
       type: "sub_result" | "event" | "pong" | "error";
     };
-    /** @description Payload for sub_result messages. Sent as the payload field of RealtimeServerMessage after subscribe/unsubscribe. */
+    /** @description Payload for sub_result messages. Sent as the payload field of RealtimeServerMessage after subscribe/unsubscribe, and unasked when a stream is dropped. */
     RealtimeSubResultPayload: {
       /**
        * @description The action that was performed
        * @enum {string}
        */
-      action: "subscribe" | "unsubscribe";
-      /** @description Topics that failed (e.g., unauthorized) */
+      action: "subscribe" | "unsubscribe" | "revoked";
+      /** @description `topic: why` for each topic refused. A dropped topic has one only when a rule of its workspace closed it (two-factor authentication or company sign-in): the failure code, what to do and the link */
       errors?: string[];
-      /** @description Topics that were successfully subscribed/unsubscribed */
+      /** @description Topics that were subscribed, unsubscribed or dropped */
       topics?: string[];
     };
     /** @description Payload for subscribe messages. Sent as the payload field of RealtimeClientMessage when type is 'subscribe'. */
@@ -5064,8 +5067,8 @@ export interface components {
       private_networking?: boolean;
       /** @description Whether anyone can reach the sandbox's ports without its traffic access token. */
       public_traffic?: boolean;
-      /** @description Region reported to the control plane for a single active placement. Omitted when paused, unplaced, ambiguous or unknown, and on lifecycle action acknowledgments. The next wake may use a different region. */
-      region?: string;
+      /** @description The region the sandbox was created in. Its disk, snapshots, forks and volumes are there, and it never moves. */
+      region: string;
       repo?: components["schemas"]["SandboxRepo"];
       /** @description True until a boot confirms the changed size. Node configuration alone does not clear it. After delivery, restart the sandbox to apply the size. A resume or wake can retain the old size. */
       resources_pending: boolean;
@@ -5153,7 +5156,7 @@ export interface components {
       max?: number;
       /** @description The message of the error */
       message: string;
-      /** @description Where a person clears the refusal, for proof_required and two_factor_required */
+      /** @description Where a person clears the refusal, for proof_required, two_factor_required and company_sign_in_required */
       url?: string;
       /**
        * Format: int64
@@ -5218,8 +5221,8 @@ export interface components {
       private_networking?: boolean;
       /** @description Whether anyone can reach the sandbox's ports without its traffic access token. */
       public_traffic?: boolean;
-      /** @description Region reported to the control plane for a single active placement. Omitted when paused, unplaced, ambiguous or unknown, and on lifecycle action acknowledgments. The next wake may use a different region. */
-      region?: string;
+      /** @description The region the sandbox was created in. Its disk, snapshots, forks and volumes are there, and it never moves. */
+      region: string;
       repo?: components["schemas"]["SandboxRepo"];
       /** @description True until a boot confirms the changed size. Node configuration alone does not clear it. After delivery, restart the sandbox to apply the size. A resume or wake can retain the old size. */
       resources_pending: boolean;
@@ -5276,7 +5279,7 @@ export interface components {
       code: string;
       /** @description The message of the error */
       message: string;
-      /** @description Where a person clears the refusal, for proof_required and two_factor_required */
+      /** @description Where a person clears the refusal, for proof_required, two_factor_required and company_sign_in_required */
       url?: string;
     };
     SandboxPreviewToken: {
@@ -5711,7 +5714,7 @@ export interface components {
       code: string;
       /** @description The message of the error */
       message: string;
-      /** @description Where a person clears the refusal, for proof_required and two_factor_required */
+      /** @description Where a person clears the refusal, for proof_required, two_factor_required and company_sign_in_required */
       url?: string;
     };
     /** @description The memory half of a memory snapshot. */
@@ -5741,6 +5744,37 @@ export interface components {
       assigned_at: string;
       /** @description Case-sensitive tag name. */
       name: string;
+    };
+    /** @description An email domain and the DNS record that proves it is the workspace's. */
+    SsoDomain: {
+      /** @description The domain */
+      domain: string;
+      /** @description The TXT record's name */
+      record_name: string;
+      /** @description The TXT record's value */
+      record_value: string;
+      /** @description Whether DNS has the record now. When it does, the domain is the workspace's. */
+      verified: boolean;
+    };
+    /** @description A workspace's company sign-in (OpenID Connect). The client secret is never returned. List members to see who has connected (`company_sign_in`). */
+    SsoSetup: {
+      /** @description The redirect URI to register at the company's provider */
+      callback_url: string;
+      /** @description The app's client ID at the provider */
+      client_id?: string;
+      /** @description The email domains this workspace has proved are its own */
+      domains?: string[];
+      /** @description Google only: the Workspace domains whose accounts are accepted */
+      google_domains?: string[];
+      /** @description The provider's issuer URL. Absent until a setup is saved. */
+      issuer?: string;
+      /** @description Whether the company's yes is enough to join, without an invite. Absent until a setup is saved. */
+      open_joining?: boolean;
+      /**
+       * Format: date-time
+       * @description When members were first required to sign in with the company. Absent while it is not required.
+       */
+      required_at?: string;
     };
     StripePublishableKey: {
       /** @description The publishable key */
@@ -5897,6 +5931,11 @@ export interface components {
       account_id: string;
       /** @description The avatar of the member */
       avatar?: string;
+      /**
+       * @description Where the member stands with the workspace's company sign-in: `connected` (they have signed in with the company), `not_yet` or `exempt` (let in without it). Present only while the workspace has a setup, and to whoever is shown `two_factor`.
+       * @enum {string}
+       */
+      company_sign_in?: "connected" | "not_yet" | "exempt";
       /**
        * Format: date-time
        * @description The time the member was created
@@ -6102,13 +6141,15 @@ export interface components {
       role: "owner" | "contributor" | "viewer";
     };
     UpdateTenantMemberPayload: {
+      /** @description Let this member in without company sign-in; they need two-factor authentication instead. Only a signed-in owner who has confirmed it's them may set it. Left out, it stays as it is. */
+      exempt?: boolean;
       /** @description The member ID to look up */
       member_id: string;
       /**
        * @description The role of a member within an org.
        * @enum {string}
        */
-      role: "owner" | "admin" | "member";
+      role?: "owner" | "admin" | "member";
       /** @description The tenant ID to look up */
       tenant_id?: string;
     };
@@ -6224,7 +6265,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -6390,7 +6431,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -6530,7 +6571,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -6664,7 +6705,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -6803,7 +6844,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -6939,7 +6980,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7083,7 +7124,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7217,7 +7258,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7349,7 +7390,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7481,7 +7522,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7923,7 +7964,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8057,7 +8098,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8194,7 +8235,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8342,7 +8383,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8476,7 +8517,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8594,7 +8635,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8717,7 +8758,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8836,7 +8877,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11119,7 +11160,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11256,7 +11297,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11372,7 +11413,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11486,7 +11527,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11620,7 +11661,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11748,7 +11789,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11878,7 +11919,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -12457,7 +12498,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -12603,7 +12644,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -12737,7 +12778,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -12869,7 +12910,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -13014,7 +13055,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14367,7 +14408,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14489,7 +14530,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14605,7 +14646,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14721,7 +14762,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14858,7 +14899,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14978,7 +15019,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -15094,7 +15135,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -15208,7 +15249,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -15331,7 +15372,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -15447,7 +15488,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -15563,7 +15604,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -18423,8 +18464,10 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
+          /** @description Let this member in without company sign-in; they need two-factor authentication instead. Only a signed-in owner who has confirmed it's them may set it. Left out, it stays as it is. */
+          exempt?: boolean;
           /**
-           * @description The role of the member within the org
+           * @description The role of the member within the org. Left out, it stays as it is; give role, exempt, or both.
            * @enum {string}
            */
           role?: "owner" | "admin" | "member";
@@ -18786,7 +18829,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -19110,6 +19153,8 @@ export interface operations {
            * @default false
            */
           public_traffic?: boolean;
+          /** @description The region to create the sandbox in. Omit for the home region, or, with `snapshot_id` or `template`, the snapshot's region. A region that is not the snapshot's, or that is not offered, is refused, as is mounting a volume of another region. Fork, restore and snapshot stay in their source's region. */
+          region?: string;
           repo?: components["schemas"]["SandboxRepoInput"];
           /** @description Create the sandbox from this snapshot: its disk starts as a copy of the snapshot's, in the snapshot's app, at the shape the snapshot was captured at (a memory snapshot's shape is fixed: `vcpus` or `memory_mb` that differ are 400 `shape_fixed_by_snapshot`; PATCH the sandbox after, and restart). A snapshot that is still being captured is 409 `snapshot_not_ready`: retry once it is ready. One whose capture failed is 409 `snapshot_failed`: it is never retried, so take a new snapshot. One in another app or tenant is 404. */
           snapshot_id?: string;
@@ -19140,7 +19185,7 @@ export interface operations {
           "application/json": components["schemas"]["SandboxDetail"];
         };
       };
-      /** @description bad_input, value_not_sealed, shape_fixed_by_snapshot, repo_not_with_snapshot, ports_invalid, outbound_mode_conflict, outbound_empty_allow_list, outbound_entry_invalid, outbound_private_range, outbound_too_many, outbound_needs_isolated, outbound_mode_invalid */
+      /** @description bad_input, value_not_sealed, region_unknown, region_mismatch, shape_fixed_by_snapshot, repo_not_with_snapshot, ports_invalid, outbound_mode_conflict, outbound_empty_allow_list, outbound_entry_invalid, outbound_private_range, outbound_too_many, outbound_needs_isolated, outbound_mode_invalid */
       400: {
         headers: {
           [name: string]: unknown;
@@ -21653,7 +21698,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -21774,7 +21819,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -21895,7 +21940,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22025,7 +22070,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22155,7 +22200,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22282,7 +22327,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22403,7 +22448,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22526,7 +22571,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22645,7 +22690,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -23003,7 +23048,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -23122,7 +23167,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -23241,7 +23286,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -24097,7 +24142,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -24220,7 +24265,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description two_factor_required: Forbidden response. */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;

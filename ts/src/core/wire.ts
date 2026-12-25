@@ -45,7 +45,7 @@ export const sandbox: Check<WireSandbox> = object<Detail>({
   private_networking: optional(bool),
   public_traffic: optional(bool),
   resources_pending: bool,
-  region: optional(str),
+  region: str,
   volumes: optional(list(
     object<NonNullable<Detail["volumes"]>[number]>({
       volume_id: str,

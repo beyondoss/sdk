@@ -20,8 +20,7 @@ from beyond_sdk._models.env import (
     EnvEntry,
     EnvGroup,
     EnvGroupSummary,
-    EnvVar,
-    EnvVars,
+    GroupVar,
     env_group,
     is_secret,
     next_generation,
@@ -89,7 +88,7 @@ class AsyncEnvGroups(SDKHandle):
         return await self._get(await self._project(app_id), name)
 
     async def replace(
-        self, name: str, variables: EnvVars, *, app_id: str | None = None
+        self, name: str, variables: Mapping[str, GroupVar], *, app_id: str | None = None
     ) -> EnvGroup:
         """Make a group, or replace all it holds.
 
@@ -125,7 +124,7 @@ class AsyncEnvGroups(SDKHandle):
         return env_group(msgspec.to_builtins(await self._write(project, name, plan, send)))
 
     async def set_all(
-        self, name: str, variables: EnvVars, *, app_id: str | None = None
+        self, name: str, variables: Mapping[str, GroupVar], *, app_id: str | None = None
     ) -> EnvGroup:
         """Change several variables of a group and keep the rest.
 
@@ -158,7 +157,7 @@ class AsyncEnvGroups(SDKHandle):
         return env_group(msgspec.to_builtins(await self._write(project, name, plan, send)))
 
     async def set(
-        self, name: str, *, key: str, variable: EnvVar, app_id: str | None = None
+        self, name: str, *, key: str, variable: GroupVar, app_id: str | None = None
     ) -> None:
         """Change one variable of a group.
 

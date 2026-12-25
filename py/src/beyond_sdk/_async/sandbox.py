@@ -193,6 +193,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         repo: RepoSpec | None = None,
         name: str | None = None,
         app_id: str | None = None,
+        region: str | None = None,
         labels: Mapping[str, str] | None = None,
         vcpus: int | None = None,
         memory_mb: int | None = None,
@@ -216,6 +217,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         snapshot_id: str,
         name: str | None = None,
         app_id: str | None = None,
+        region: str | None = None,
         labels: Mapping[str, str] | None = None,
         vcpus: int | None = None,
         memory_mb: int | None = None,
@@ -239,6 +241,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         template: str,
         name: str | None = None,
         app_id: str | None = None,
+        region: str | None = None,
         labels: Mapping[str, str] | None = None,
         vcpus: int | None = None,
         memory_mb: int | None = None,
@@ -262,6 +265,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         *,
         name: str | None = None,
         app_id: str | None = None,
+        region: str | None = None,
         labels: Mapping[str, str] | None = None,
         vcpus: int | None = None,
         memory_mb: int | None = None,
@@ -285,6 +289,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         *,
         name: str | None = None,
         app_id: str | None = None,
+        region: str | None = None,
         labels: Mapping[str, str] | None = None,
         vcpus: int | None = None,
         memory_mb: int | None = None,
@@ -312,6 +317,8 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         Args:
             name: What to call it. Left out, a name is made up.
             app_id: The project it belongs to. Left out, the workspace's default project.
+            region: Where it runs, for good. A snapshot, template or volume of another region is
+                refused. Left out, the API picks: see ``state.region``.
             labels: Your own keys and values, to find it by with ``list``. Left out, none.
             vcpus: The most CPUs it may use, billed on use. Left out, the API's default.
             memory_mb: The most memory in MiB, billed on use. Left out, the API's default.
@@ -350,6 +357,8 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
             StartFailedError: It did not start. The sandbox stays until you delete it.
             WaitTimeoutError: ``wait_timeout`` ran out. The error names what exists.
             NotFoundError: There is no such template or snapshot.
+            RegionUnknownError: There is no such region. The message lists the ones there are.
+            RegionMismatchError: The snapshot, template or a volume is in another region.
             PlanLimitError: Your plan allows no more sandboxes, or not this size.
             CreateRateError: Too many were created in too short a time.
 
@@ -390,6 +399,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
             snapshot_id=None if snapshot_id is _LEFT_OUT else snapshot_id,
             template=None if template is _LEFT_OUT else template,
             app_id=app_id,
+            region=region,
             repo=None if repo is None else repo_input(repo),
             labels=None if labels is None else dict(labels),
             vcpus=vcpus,

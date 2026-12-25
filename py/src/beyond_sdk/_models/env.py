@@ -63,6 +63,10 @@ EnvVars: TypeAlias = Mapping[str, EnvVar]
 """Variables by name."""
 
 
+GroupVar: TypeAlias = SecretVar | SettingVar
+"""One variable of a shared group. A group takes none from another group."""
+
+
 # ---- what the API shows of stored variables: never a value ----
 
 

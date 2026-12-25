@@ -347,3 +347,20 @@ e2e("a start that fails throws the reason", async (t) => {
       && e.message.includes("no room on any node"),
   );
 });
+
+e2e(
+  "a sandbox says its region, and is made in the one asked for",
+  { sandboxes: 3 },
+  async (t) => {
+    const first = await t.sandbox();
+    const { region } = first.state;
+    assert.notEqual(region, "");
+    const second = await t.sandbox({ region });
+    assert.equal(second.state.region, region);
+
+    await assert.rejects(
+      t.beyond.sandboxes.create({ ...t.owned, region: "nowhere" }),
+      (e) => isBeyondError(e, "region_unknown") && e.message.includes(region),
+    );
+  },
+);

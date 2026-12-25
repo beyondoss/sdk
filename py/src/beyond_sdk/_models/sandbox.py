@@ -210,7 +210,7 @@ class _SandboxFacts:
     private_networking: bool
     public_traffic: bool
     outbound: OutboundState | None
-    region: str | None
+    region: str
     #: ``None`` when this read did not say, as on a sandbox from ``list``: ``refresh()`` reads them.
     volumes: tuple[SandboxVolume, ...] | None
     repo: SandboxRepo | None
@@ -248,7 +248,7 @@ class LiveState(_SandboxFacts):
         private_networking: Whether your other sandboxes can reach it privately.
         public_traffic: Whether anyone can reach its ports.
         outbound: What it may connect to.
-        region: Where it runs, or ``None`` if not said.
+        region: Where it is, for good. Its files, snapshots, forks and volumes are there too.
         volumes: What it mounts. ``None`` when this read did not say, as for a sandbox from
             ``list``.
         repo: The repository cloned into it, or ``None``.

@@ -46,11 +46,13 @@ from beyond_sdk._models.env import (
     EnvVar,
     EnvVars,
     EnvWarning,
+    GroupVar,
     SecretEntry,
     SecretVar,
     SettingEntry,
     SettingVar,
     SharedVar,
+    WarningCode,
 )
 from beyond_sdk._models.env_events import EnvAction, EnvEvent
 from beyond_sdk._models.hooks import RequestInfo, ResponseInfo
@@ -191,6 +193,7 @@ __all__ = [
     "ExecToken",
     "FailedState",
     "Forks",
+    "GroupVar",
     "LastFailure",
     "LatestBuild",
     "LifecycleOperation",
@@ -263,5 +266,6 @@ __all__ = [
     "VolumeByName",
     "VolumeMount",
     "VolumeMounts",
+    "WarningCode",
 ]
 __all__ += errors.__all__

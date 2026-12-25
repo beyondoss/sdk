@@ -29,6 +29,8 @@ type PlainCode =
   | "repo_connection_ambiguous"
   | "repo_not_with_snapshot"
   | "shape_fixed_by_snapshot"
+  | "region_unknown"
+  | "region_mismatch"
   | "ports_invalid"
   | "ports_not_applied"
   | "public_traffic_not_applied"

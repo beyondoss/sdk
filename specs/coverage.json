@@ -2,7 +2,7 @@
   "sharedInputs": "header:x-tenant-id",
   "errors": [
     "cause cause.next_generation cause.sandboxes cause.tags code",
-    "code=bad_input|conflict|forbidden|internal|not_found|not_implemented|outside_retention|proof_required|rate|timeout|two_factor_required|unauthenticated|unauthorized|unavailable",
+    "code=bad_input|company_sign_in_required|conflict|forbidden|internal|not_found|not_implemented|outside_retention|proof_required|rate|timeout|two_factor_required|unauthenticated|unauthorized|unavailable",
     "error.applied error.code error.message error.not_applied",
     "error.survivors.id error.survivors.pids error.written",
     "header:Retry-After limit=max_live_sandboxes max message name url used"
@@ -548,7 +548,7 @@
         "env_vars.*.sealed.kid env_vars.*.sealed.v=1 env_vars.*.secret",
         "http_ports idle_ttl_seconds labels.* memory_mb name outbound.allow",
         "outbound.mode=allow_all|deny_all|allow_list private_networking",
-        "public_traffic repo.connection_id repo.path repo.ref repo.url",
+        "public_traffic region repo.connection_id repo.path repo.ref repo.url",
         "snapshot_id template ttl_seconds vcpus",
         "volumes.name volumes.path volumes.volume_id"
       ],

@@ -360,12 +360,13 @@ class AsyncAgentSessionsApi(ApiGroup):
         """Mint an end-user token.
 
         Sign a short-lived token that speaks for one of your end users, to hand to their browser or
-        app. With it, `Authorization: Bearer <token>` on the agent-session routes (open, list, get,
-        send, messages, events, abort, end, grant) reaches that end user's sessions and no others:
-        anything else is not found. It is good on no other route and has no other power. Sessions
-        you open with `end_user_id` belong to that end user. Tokens are signed by your tenant's own
-        OIDC issuer with `aud` set to this API, `typ` `at+jwt` and scope `agent_sessions`; a
-        workload-identity token from the same issuer is refused here.
+        app. Ask with an API key: a signed-in person is refused. With it, `Authorization: Bearer
+        <token>` on the agent-session routes (open, list, get, send, messages, events, abort, end,
+        grant) reaches that end user's sessions and no others: anything else is not found. It is
+        good on no other route and has no other power. Sessions you open with `end_user_id` belong
+        to that end user. Tokens are signed by your tenant's own OIDC issuer with `aud` set to this
+        API, `typ` `at+jwt` and scope `agent_sessions`; a workload-identity token from the same
+        issuer is refused here.
 
         Args:
             body: The body of the request, a ``AgentSessionsTokenBody``.

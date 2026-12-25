@@ -19,8 +19,7 @@ from beyond_sdk._models.env import (
     EnvEntry,
     EnvGroup,
     EnvGroupSummary,
-    EnvVar,
-    EnvVars,
+    GroupVar,
     env_group,
     is_secret,
     next_generation,
@@ -89,7 +88,9 @@ class EnvGroups(SDKHandle):
         """
         return self._get(self._project(app_id), name)
 
-    def replace(self, name: str, variables: EnvVars, *, app_id: str | None = None) -> EnvGroup:
+    def replace(
+        self, name: str, variables: Mapping[str, GroupVar], *, app_id: str | None = None
+    ) -> EnvGroup:
         """Make a group, or replace all it holds.
 
         Names that you leave out are removed. A removed secret stays listed in ``vars`` as
@@ -123,7 +124,9 @@ class EnvGroups(SDKHandle):
 
         return env_group(msgspec.to_builtins(self._write(project, name, plan, send)))
 
-    def set_all(self, name: str, variables: EnvVars, *, app_id: str | None = None) -> EnvGroup:
+    def set_all(
+        self, name: str, variables: Mapping[str, GroupVar], *, app_id: str | None = None
+    ) -> EnvGroup:
         """Change several variables of a group and keep the rest.
 
         Args:
@@ -154,7 +157,7 @@ class EnvGroups(SDKHandle):
 
         return env_group(msgspec.to_builtins(self._write(project, name, plan, send)))
 
-    def set(self, name: str, *, key: str, variable: EnvVar, app_id: str | None = None) -> None:
+    def set(self, name: str, *, key: str, variable: GroupVar, app_id: str | None = None) -> None:
         """Change one variable of a group.
 
         Args:

@@ -123,6 +123,11 @@ export type CreateSandboxOptions =
     name?: string | undefined;
     /** The project. Default: your default project. */
     appId?: string | undefined;
+    /**
+     * Where it runs, for good. Left out, the API picks: see `state.region`.
+     * A snapshot, template or volume of another region is refused.
+     */
+    region?: string | undefined;
     labels?: Labels | undefined;
     /** A limit billed on use, not a reservation. */
     vcpus?: number | undefined;
@@ -223,7 +228,8 @@ interface SandboxFacts {
   readonly privateNetworking: boolean;
   readonly publicTraffic: boolean;
   readonly outbound: OutboundState | undefined;
-  readonly region: string | undefined;
+  /** Its files, snapshots, forks and volumes are there too. It never moves. */
+  readonly region: string;
   /**
    * The volumes it mounts. `undefined` when this read did not say, as on a
    * handle from `list`: `refresh()` reads them.
