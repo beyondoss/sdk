@@ -115,7 +115,8 @@ e2e(
     for (const path of ["core/env-seal.mjs", "dist/index.mjs", "core/seal"]) {
       await assert.rejects(
         import(`@beyond.dev/sdk/${path}`),
-        { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" },
+        // Node's word for it, then Bun's.
+        { code: /^ERR_(PACKAGE_PATH_NOT_EXPORTED|MODULE_NOT_FOUND)$/ },
       );
     }
   },

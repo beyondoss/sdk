@@ -3,9 +3,10 @@ import type { Beyond, EnvVars, Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { output } from "./inside.ts";
+import { skip } from "./skip.ts";
 import type { TestContext } from "./test.ts";
 
 /** A public site that answers with what it was sent, over HTTPS. */
@@ -84,5 +85,7 @@ export async function freshHome(t: TestContext): Promise<string> {
     process.env["HOME"] = home;
     await rm(path, { recursive: true, force: true });
   });
+  // Bun reads HOME once, when it starts: the test would use the real one.
+  if (homedir() !== path) skip("This runtime cannot change its home folder");
   return path;
 }

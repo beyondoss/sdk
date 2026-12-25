@@ -195,12 +195,10 @@ async function remove(path: string): Promise<void> {
 
 async function openUp(folder: Buffer): Promise<void> {
   await chmod(folder, 0o700);
-  const entries = await readdir(folder, {
-    encoding: "buffer",
-    withFileTypes: true,
-  });
-  for (const entry of entries) {
-    if (entry.isDirectory()) await openUp(child(folder, entry.name));
+  // Not `withFileTypes`: with it, Bun gives buffers and no types.
+  for (const name of await readdir(folder, { encoding: "buffer" })) {
+    const path = child(folder, name);
+    if ((await lstat(path)).isDirectory()) await openUp(path);
   }
 }
 
