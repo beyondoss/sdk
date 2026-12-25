@@ -3,6 +3,7 @@
 import { Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { e2e, proxy, setting, type TestContext } from "./kit/index.ts";
+import { PYTHON } from "./kit/mode.ts";
 
 const none = { sandboxes: 0 };
 const missing = "zzzzzzzzzzzz";
@@ -257,7 +258,10 @@ e2e("a cwd or env of the wrong type is refused", async (t) => {
     const [name, work] of [
       ["cwd", () => call(s, "exec", "true", [], { cwd: 5 })],
       ["env", () => call(s, "exec", "true", [], { env: { A: 1 } })],
-      ["env", () => call(s, "exec", "true", [], { env: null })],
+      // `None` is how Python leaves an argument out.
+      ...(PYTHON
+        ? []
+        : [["env", () => call(s, "exec", "true", [], { env: null })] as const]),
     ] as const
   ) {
     await assert.rejects(

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import time
 from datetime import UTC, datetime
 
@@ -17,18 +18,20 @@ from beyond_sdk._checks import drop_tracebacks
 from beyond_sdk._deadline import Deadline
 from beyond_sdk._http.answer import api_error
 from beyond_sdk._http.front import (
+    AHEAD_LIMIT,
     ASK_EVERY,
     REFUSALS,
     RETRY_FOR,
     TOKEN_LIFETIME,
     Grant,
     deleted,
+    due,
     next_step,
     pause_before,
     usable,
     why_blocked,
 )
-from beyond_sdk._io_sync import LoopLock, send_and_read, sleep
+from beyond_sdk._io_sync import LoopLock, in_background, send_and_read, sleep
 from beyond_sdk._models.secret import Secret
 from beyond_sdk._sync.sandbox_access import Reachable, new_exec_token
 from beyond_sdk.errors import (
@@ -94,6 +97,8 @@ class ApiFront:
         #: Rises on ``forget``, so a token asked for before it is not kept.
         self._epoch = 0
         self._lock = LoopLock()
+        #: Whether a renewal that nobody waits for is on its way.
+        self._renewing = False
         self._asked_why = -float("inf")
         #: The address the last request went to, for a message.
         self.url: str | None = None
@@ -114,6 +119,28 @@ class ApiFront:
         """Drop the token, as after a revoke or a delete."""
         self._epoch += 1
         self._grant = None
+
+    def prefetch(self) -> None:
+        """Gets a token behind the caller's back.
+
+        A failure is not lost: the next request asks again, and raises.
+        """
+        if not self._renewing:
+            self._renewing = True
+            in_background(self._renew_ahead)
+
+    def _renew_ahead(self) -> None:
+        try:
+            with contextlib.suppress(Exception):
+                self._renew(Deadline(AHEAD_LIMIT))
+        finally:
+            self._renewing = False
+
+    def _renew(self, deadline: Deadline) -> None:
+        with self._lock(deadline.left) as entered:
+            grant = self._grant
+            if entered and (grant is None or due(grant, self._now()) <= 0):
+                self._new_grant(deadline)
 
     def address(self, request: execd.Outgoing, deadline: float | None) -> execd.Address:
         until = _until(deadline)
@@ -187,7 +214,9 @@ class ApiFront:
         try:
             sandbox._read(deadline)
         except NotFoundError as error:
-            raise deleted(sandbox.id) from error
+            gone = deleted(sandbox.id)
+            gone.status, gone.request_id = error.status, error.request_id
+            raise gone from error
         except BeyondError:
             return
         why = why_blocked(sandbox.id, sandbox.state)
@@ -195,8 +224,11 @@ class ApiFront:
             raise why
 
     def _granted(self, deadline: Deadline) -> Grant:
+        """The token to send. One nearly over is renewed behind the caller's back."""
         grant = self._grant
         if grant is not None and usable(grant, self._now()):
+            if due(grant, self._now()) <= 0:
+                self.prefetch()
             return grant
         with self._lock(deadline.left) as entered:
             if not entered:

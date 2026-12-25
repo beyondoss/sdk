@@ -488,7 +488,8 @@ e2e("version numbers above 2^53 stay exact", async (t) => {
       isBeyondError(e, "generation_conflict")
       && e.nextGeneration === big + 2n,
   );
-  assert.ok(bodies.at(-1)?.includes(`"generation":${big}}`), bodies.at(-1));
+  // The whole number, wherever each language puts the field.
+  assert.match(bodies.at(-1) ?? "", new RegExp(`"generation":${big}[,}]`));
 });
 
 e2e(

@@ -3,13 +3,15 @@ import { type Beyond, isBeyondError, type Sandbox } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { eventually } from "./eventually.ts";
 import { field } from "./ledger.ts";
+import { real } from "./real.ts";
 
 export interface Ran {
   readonly exitCode: number;
   readonly stdout: string;
 }
 
-export async function inside(sandbox: Sandbox, script: string): Promise<Ran> {
+export async function inside(given: Sandbox, script: string): Promise<Ran> {
+  const sandbox = await real(given);
   const { token, execUrl } = await sandbox.execToken();
   await sandbox.refresh();
   const traffic = sandbox.trafficAccessToken?.reveal();

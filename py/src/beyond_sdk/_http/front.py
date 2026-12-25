@@ -25,6 +25,10 @@ _LONGEST_PAUSE: Final = 0.25
 TOKEN_LIFETIME: Final = timedelta(minutes=10)
 #: A token this close to its end is not sent.
 _UNUSABLE_BEFORE: Final = 30.0
+#: A token in use is renewed this long before its end, behind the caller's back.
+_RENEW_BEFORE: Final = 120.0
+#: How long a renewal nobody waits for is tried.
+AHEAD_LIMIT: Final = 5.0
 #: The answers a front is asked about.
 REFUSALS: Final = frozenset({401, 403, 409, 503})
 
@@ -44,6 +48,11 @@ class Grant:
 def usable(grant: Grant | None, now: float) -> bool:
     """Whether ``grant`` can still be sent at ``now``, on the API's clock."""
     return grant is not None and grant.expires_at - now >= _UNUSABLE_BEFORE
+
+
+def due(grant: Grant, now: float) -> float:
+    """Seconds from ``now``, on the API's clock, until ``grant`` should be renewed."""
+    return grant.expires_at - now - _RENEW_BEFORE
 
 
 Step: TypeAlias = Literal["new_token", "read_again", "wait", "conflict", "give_up"]

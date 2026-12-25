@@ -17,7 +17,7 @@ from beyond_sdk._async.delete_when_free import build_still_held, delete_when_fre
 from beyond_sdk._async.pager import AsyncPager, paged
 from beyond_sdk._async.polling import poll_while, read_until_answered
 from beyond_sdk._async.unfinished import run_with_deadline, send_repeatable
-from beyond_sdk._build_log import GAP_NOTICE, SeenOutput
+from beyond_sdk._build_log import GAP_NOTICE, BeyondOutputWarning, SeenOutput
 from beyond_sdk._checks import as_sentence
 from beyond_sdk._deadline import NO_DEADLINE, Deadline, Progress, RepeatableRequest, got_no_answer
 from beyond_sdk._generated import platform as operations
@@ -265,8 +265,8 @@ class AsyncBuild(AsyncClientBound, SDKHandle):
                 # The build's outcome matters more than its log, but say so.
                 message = f"The output of build {self.id} stopped: {error}"
                 try:
-                    warnings.warn(message, stacklevel=2)
-                except UserWarning:
+                    warnings.warn(message, BeyondOutputWarning, stacklevel=2)
+                except BeyondOutputWarning:
                     # Warnings are turned into errors: the wait must still go on.
                     logging.getLogger("beyond_sdk").warning("%s", message)
                 return

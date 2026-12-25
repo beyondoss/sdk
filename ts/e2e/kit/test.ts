@@ -8,13 +8,18 @@ import {
 } from "@beyond.dev/sdk";
 import { createHash } from "node:crypto";
 import { relative } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { getCallSites, inspect } from "node:util";
 import { Admission, PerMinute } from "./admission.ts";
 import { Ledger, type Rates } from "./ledger.ts";
+import { PYTHON } from "./mode.ts";
 import { PREFIX, run, RUN_LABEL, TEST_LABEL, TTL_SECONDS } from "./names.ts";
+import { close as closeDriver, throughPython } from "./python/bridge.ts";
+import * as stand from "./python/sdk.ts";
+import { NOT_FOR_PYTHON } from "./python/skipped.ts";
 import { records } from "./report.ts";
+import { type Skip, skip, skipping } from "./skip.ts";
 
 export interface TestOptions {
   /** The most sandboxes it holds at once. Default 1; 0 makes none. */
@@ -49,6 +54,10 @@ interface Run {
   readonly admission: Admission;
   readonly rates: Rates;
 }
+
+// Runs after the last test. The driver ends when its input does, and until it
+// has, the process cannot.
+if (PYTHON) after(closeDriver);
 
 let started: Promise<Run> | undefined;
 let count = 0;
@@ -97,7 +106,7 @@ async function perform(
   options: TestOptions,
   body: (context: TestContext) => Promise<void>,
   note: (message: string) => void,
-): Promise<void> {
+): Promise<string | undefined> {
   const { admission, rates } = await (started ??= start());
   const id = `${PREFIX}${run}-${++count}`;
   const sandboxes = options.sandboxes ?? 1;
@@ -123,10 +132,14 @@ async function perform(
     // Cleanup is safe to repeat, so it is patient with a failing API.
     new Beyond({ maxRetries: 6 }),
   );
+  // The client the test drives. With Python, a `fetch` of its own still sends
+  // from here; without one, Python sends and the ledger only watches.
+  const Client = PYTHON ? stand.Beyond : Beyond;
+  const send = PYTHON ? throughPython : fetch;
   const client = (given: ClientOptions = {}) =>
-    new Beyond({
+    new Client({
       ...given,
-      fetch: ledger.watch(given.fetch ?? fetch),
+      fetch: ledger.watch(given.fetch ?? send),
     });
   const beyond = client();
   const owned = {
@@ -134,24 +147,30 @@ async function perform(
     labels: { [RUN_LABEL]: run, [TEST_LABEL]: id },
   };
   let failure: { readonly error: unknown } | undefined;
+  const skipped: Skip = {};
   try {
-    await within(
-      timeoutMs,
-      body({
-        beyond,
-        client,
-        owned,
-        sandbox: (given = {}) =>
-          beyond.sandboxes.create({
-            ...owned,
-            ...given,
-            labels: { ...given.labels, ...owned.labels },
-          }),
-        name: (word) => `${id}-${word}`,
-        requests: ledger.requests,
-        defer: (cleanup) => ledger.defer(cleanup),
-      }),
-    );
+    const unfit = PYTHON ? NOT_FOR_PYTHON.get(name) : undefined;
+    if (unfit !== undefined) {
+      await skipping.run(skipped, async () => skip(unfit));
+    }
+    await skipping.run(skipped, () =>
+      within(
+        timeoutMs,
+        body({
+          beyond,
+          client,
+          owned,
+          sandbox: (given = {}) =>
+            beyond.sandboxes.create({
+              ...owned,
+              ...given,
+              labels: { ...given.labels, ...owned.labels },
+            }),
+          name: (word) => `${id}-${word}`,
+          requests: ledger.requests,
+          defer: (cleanup) => ledger.defer(cleanup),
+        }),
+      ));
   } catch (error) {
     failure = { error };
   }
@@ -166,14 +185,24 @@ async function perform(
       error: new AggregateError(cleanups, "The test passed; cleanup failed."),
     };
   }
+  // Whatever a skipped test did after being skipped says nothing.
+  if (skipped.reason !== undefined && cleanups.length === 0 && !broken) {
+    failure = undefined;
+  }
   records.push({
     name,
     file,
-    result: failure === undefined ? "pass" : "fail",
+    result: failure !== undefined
+      ? "fail"
+      : skipped.reason === undefined
+      ? "pass"
+      : "skip",
+    ...(skipped.reason === undefined ? {} : { reason: skipped.reason }),
     ms: Math.round(performance.now() - since),
     calls: ledger.answered,
   });
   if (failure !== undefined) throw failure.error;
+  return skipped.reason;
 }
 
 /**
@@ -208,7 +237,10 @@ export function e2e(
   );
   void test(
     name,
-    async (t) =>
-      await perform(name, file, options, body, (m) => t.diagnostic(m)),
+    async (t) => {
+      const note = (m: string) => t.diagnostic(m);
+      const reason = await perform(name, file, options, body, note);
+      if (reason !== undefined) t.skip(reason);
+    },
   );
 }

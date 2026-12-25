@@ -136,7 +136,13 @@ async def start_sandbox(
         sandbox = handle(detail)
         cancel.record(detail)
         _reject_deleted(sandbox)
-        await sandbox._wait_until_started(deadline)
+        # The first command then has its token already.
+        sandbox._prefetch_token()
+        try:
+            await sandbox._wait_until_started(deadline)
+        except BaseException:
+            sandbox._forget_token()
+            raise
         return sandbox
 
     return await run_with_deadline(f"start of sandbox {named}", progress, deadline, work, cancel)

@@ -8,6 +8,7 @@ export { gone, inside, output, ready } from "./inside.ts";
 export { field } from "./ledger.ts";
 export {
   downAfter,
+  holdReads,
   holdReply,
   listen,
   loseFirstReply,
@@ -15,6 +16,7 @@ export {
   readsDown,
   slowReply,
 } from "./network.ts";
+export { atOnce, gaveUp, lostAnswer } from "./refused.ts";
 export {
   changed,
   cut,

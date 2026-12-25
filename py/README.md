@@ -375,6 +375,9 @@ A failed build raises `BuildFailedError` with `exit_code` and `output_tail`.
 `Template.build` waits at most `wait_timeout` (10 minutes); running out leaves
 the build running. Put no secret in `setup`: it is stored.
 
+If the builder's output can't be read to its end, the build goes on and you get
+a `BeyondOutputWarning`, a `UserWarning`.
+
 `template.update(auto_rebuild=True)` builds each new commit of the newest build's
 branch, billed like any other build. Whoever can push to that branch changes what
 new sandboxes start from.

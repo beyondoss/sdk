@@ -583,6 +583,12 @@ class Sandbox(ClientBound, SDKHandle):
             partial(self._read, deadline),
         )
 
+    def _prefetch_token(self) -> None:
+        self._guest.front.prefetch()
+
+    def _forget_token(self) -> None:
+        self._guest.front.forget()
+
     def _wait_until_started(self, deadline: Deadline, *, advice: str | None = None) -> None:
         """Waits out ``starting``. Anything but a running sandbox is ``StartFailedError``.
 

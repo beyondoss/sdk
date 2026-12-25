@@ -9,7 +9,10 @@ import { basename, resolve } from "node:path";
 import { run } from "node:test";
 import { spec } from "node:test/reporters";
 import { parseArgs } from "node:util";
+import { PYTHON, SDK } from "../ts/e2e/kit/mode.ts";
 import { run as runId } from "../ts/e2e/kit/names.ts";
+import { driveTests } from "../ts/e2e/kit/python/hook.ts";
+import { NOT_FOR_PYTHON } from "../ts/e2e/kit/python/skipped.ts";
 import { records } from "../ts/e2e/kit/report.ts";
 import { coverageGaps, operationsCalled } from "./e2e-coverage.mts";
 
@@ -65,7 +68,14 @@ function sdkVersion(): string {
   return manifest.version;
 }
 
-console.log(`run ${runId}`);
+if (PYTHON) {
+  // The tests drive the package as installed from this folder.
+  execFileSync("uv", ["sync", "--locked", "--project", "py"], {
+    stdio: "inherit",
+  });
+  driveTests();
+}
+console.log(`run ${runId} against ${SDK}`);
 const startedAt = new Date();
 const stream = run({
   files: files.map((file) => resolve(file)),
@@ -78,17 +88,36 @@ let passed = false;
 stream.on("test:summary", (summary) => {
   passed = summary.success;
 });
+const counted = (result: string) =>
+  records.filter((each) => each.result === result);
 stream.on("end", () => {
   const tests = records.map(({ calls, ...record }) => ({
     ...record,
     operations: operationsCalled(calls),
   }));
+  const reasons = new Map<string, number>();
+  for (const { reason = "" } of counted("skip")) {
+    reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+  }
+  if (PYTHON) {
+    // Said every time, so that none of them is forgotten.
+    console.log("\nTests of TypeScript alone, by name:");
+    for (const [name, why] of NOT_FOR_PYTHON) console.log(`  ${name}: ${why}`);
+  }
+  console.log(
+    `\n${SDK}: ${counted("pass").length} passed, ${
+      counted("fail").length
+    } failed, ${counted("skip").length} skipped${
+      [...reasons].map(([why, count]) => `\n  ${count}  ${why}`).join("")
+    }`,
+  );
   writeFileSync(
     "e2e-report.json",
     `${
       JSON.stringify(
         {
           sdk: sdkVersion(),
+          language: SDK,
           commit: commit(),
           run: runId,
           startedAt,

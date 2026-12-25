@@ -76,6 +76,7 @@ from beyond_sdk._async.sandbox_connections import AsyncSandboxConnections
 from beyond_sdk._async.snapshots import AsyncSnapshot
 from beyond_sdk._async.templates import AsyncTemplate
 from beyond_sdk._async.volumes import AsyncVolume
+from beyond_sdk._build_log import BeyondOutputWarning
 from beyond_sdk._checks import Strings
 from beyond_sdk._cleanup import BeyondCleanupWarning
 from beyond_sdk._io_async import AsyncPending
@@ -247,6 +248,7 @@ __all__ = [
     "AutoRebuildError",
     "Beyond",
     "BeyondCleanupWarning",
+    "BeyondOutputWarning",
     "Brokered",
     "BrokeredSource",
     "Build",

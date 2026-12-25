@@ -16,8 +16,7 @@ _KILLED_HINT = (
     "with sandbox.jobs.start()."
 )
 _SHELL_HINT = (
-    "The command is one program, not a shell line: run it as a list, one argument each, or use "
-    "shell()."
+    'The command is one program, not a shell line: run it as ["sh", "-c", line], or use shell().'
 )
 #: How much of the end of its output a failed command's error carries.
 _TAIL_BYTES = 4096

@@ -143,6 +143,26 @@ export function holdReply(path: RegExp, ms: number): typeof fetch {
 }
 
 /**
+ * A `fetch` whose answers to reads of `path` do not arrive for `ms`, once
+ * `armed` says so: what was asked for is answered, the wait for it is not.
+ */
+export function holdReads(
+  path: RegExp,
+  ms: number,
+  armed: () => boolean = () => true,
+): typeof fetch {
+  return async (input, init) => {
+    const response = await fetch(input, init);
+    const url = new URL(input instanceof Request ? input.url : input);
+    const method = init?.method ?? "GET";
+    if (method === "GET" && path.test(url.pathname) && armed()) {
+      await sleep(ms, undefined, { signal: init?.signal ?? undefined });
+    }
+    return response;
+  };
+}
+
+/**
  * A `fetch` that answers 502 to every GET for `ms` from the first one after a
  * change was accepted (a POST or PATCH answered). `served` counts them.
  */

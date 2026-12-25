@@ -434,6 +434,24 @@ label, and a template or group without a name that `e2e:sweep` can find: its
 name carries the run and the time. The snapshot under a template is found by the
 template's name, so a test cannot take a snapshot without one.
 
+With `SDK=python` or `python-sync` the same tests drive `beyond_sdk`:
+
+```
+test file ─> stand-in (kit/python) ─ a line of JSON a message ─> py/e2e/driver.py
+                 │                                                  │ public calls
+                 └─ the client's fetch <─ each request, from a transport ┘
+```
+
+The test's `fetch`, and so the ledger, sees every request. Both bodies are pulled
+a chunk at a time, so a test can cut or slow a response: from Python to the
+`fetch`, and from what the `fetch` gave back into the SDK. The driver ends when
+its input does, which the runner's `after` hook closes after the last test.
+
+Python's sandbox requests are made by `beyond-execd`, which takes no
+`http_client`, so the driver catches them where `httpx2` sends them
+(`intercept` in `py/e2e/relay.py`). A user's `http_client` does not see them: a
+test's `fetch` is more than a Python program gets.
+
 A full run fails when an operation the SDK sends was never called: each one
 `specs/coverage.json` lists fields for, the sandbox's included.
 

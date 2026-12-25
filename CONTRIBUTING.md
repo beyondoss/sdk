@@ -51,6 +51,29 @@ whole run fails when the SDK has a method for one of them. It holds at most
 `BEYOND_E2E_SANDBOXES` sandboxes at once (default 20), and never more than your
 account allows.
 
+### The same tests against Python
+
+```sh
+SDK=python mise run test:e2e:ts -- fork       # AsyncBeyond
+SDK=python-sync mise run test:e2e:ts -- fork  # Beyond
+```
+
+The kit gives the test files a stand-in for `@beyond.dev/sdk`
+(`ts/e2e/kit/python`) whose calls run in `py/e2e/driver.py` on the public
+`beyond_sdk`. What a test does inside a sandbox only to check or prepare
+something goes through `kit/inside.ts` or `real()`, which use TypeScript. A test
+of something only TypeScript has is one line in
+`ts/e2e/kit/python/skipped.ts`, by name, with its reason; a run prints the list.
+A refusal that TypeScript makes before the call returns is asserted with
+`atOnce()`.
+
+A method found by the rules in [py/DESIGN.md](py/DESIGN.md) (`snake_case`,
+keyword arguments, seconds) needs nothing. A name that differs on purpose is one
+entry in `py/e2e/spelling.py`, with its reason, and a word that messages and
+hints spell another way is one entry in `WORDS` of `words.ts`. The adapter
+translates: never change the Python API to make a test pass, and never loosen a
+test.
+
 ## Writing tests
 
 The rules are the same in every language; [AGENTS.md](AGENTS.md#testing) has the

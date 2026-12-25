@@ -316,7 +316,10 @@ def command_error(error: execd.ExecdError, sandbox: ErrorContext, program: str) 
     if not may_have_run(error):
         made = translate(error, sandbox)
         if isinstance(made, ours.SpawnFailedError) and " " in program:
-            made.hint = "The command is one program, not a shell line: use shell()."
+            made.hint = (
+                'The command is one program, not a shell line: run it as ["sh", "-c", line], '
+                "or use shell()."
+            )
         return made
     drop_tracebacks(error)
     unknown = ours.OutcomeUnknownError(

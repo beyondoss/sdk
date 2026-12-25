@@ -4,7 +4,7 @@ import {
   type StatusEventsOptions,
 } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import { e2e, eventually, output, ready } from "./kit/index.ts";
+import { atOnce, e2e, eventually, output, ready } from "./kit/index.ts";
 import { made, OTHER, secret } from "./kit/variables.ts";
 
 const badInput = (error: unknown) => isBeyondError(error, "bad_input");
@@ -119,11 +119,11 @@ e2e("without names, metrics are the sandbox's own, each known", async (t) => {
 e2e("an empty filter is bad input, not everything", async (t) => {
   const sandbox = await t.sandbox();
   await assert.rejects(sandbox.metrics({ ...around(), names: [] }), badInput);
-  assert.throws(() => sandbox.storedLogs({ sources: [] }), badInput);
+  await atOnce(() => sandbox.storedLogs({ sources: [] }), badInput);
   const { sandboxes, snapshots } = t.beyond;
-  assert.throws(() => sandboxes.list({ status: [] }), badInput);
-  assert.throws(() => snapshots.list({ status: [] }), badInput);
-  assert.throws(() => sandboxes.list({ labels: {} }), badInput);
+  await atOnce(() => sandboxes.list({ status: [] }), badInput);
+  await atOnce(() => snapshots.list({ status: [] }), badInput);
+  await atOnce(() => sandboxes.list({ labels: {} }), badInput);
   const range = { start: around().start, end: around().end };
   await assert.rejects(
     t.beyond.logs.count(

@@ -13,6 +13,7 @@ import {
   field,
   isMint,
   lost,
+  ready,
   recording,
   type Sent,
   severable,
@@ -467,6 +468,8 @@ e2e("a job start whose reply is cut gives the one job", async (t) => {
         ? lost(response)
         : response,
   );
+  // A start refused just after `active` would be another request to count.
+  await ready(sandbox);
   const job = await sandbox.jobs.start("sh", ["-c", "echo ran >> /tmp/runs"]);
   await job.wait();
   assert.equal(posts(sent, /\/v1\/jobs$/).length, 2);
@@ -694,13 +697,20 @@ e2e("a job says its process and mark, and prints as its name", async (t) => {
     JSON.stringify(job),
     JSON.stringify({ id: "shown", scope: "default" }),
   );
-  // The same ID started again is another job, with another mark.
-  const { mark } = job;
-  assert.ok(mark);
-  await job.kill({ remove: true });
-  const again = await sandbox.jobs.start("true", [], { id: "shown" });
-  assert.notEqual(again.mark, mark);
 });
+
+e2e(
+  "the same ID started again is another job, with another mark",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const job = await sandbox.jobs.start("sleep", ["60"], { id: "shown" });
+    const { mark } = job;
+    assert.ok(mark);
+    await job.kill({ remove: true });
+    const again = await sandbox.jobs.start("true", [], { id: "shown" });
+    assert.notEqual(again.mark, mark);
+  },
+);
 
 e2e("what a person was shown is remembered with the job", async (t) => {
   const sandbox = await t.sandbox();
@@ -845,6 +855,8 @@ e2e(
         return response;
       },
     }).sandboxes.create(t.owned);
+    // A start refused just after `active` would be another request to count.
+    await ready(sandbox);
     await sandbox.jobs.start("sleep", ["60"], { id: "taken" });
     // No token, so the start waits for one and is aborted before it leaves.
     await sandbox.revokeExecTokens();

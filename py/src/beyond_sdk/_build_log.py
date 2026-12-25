@@ -4,6 +4,11 @@ from __future__ import annotations
 
 import re
 
+
+class BeyondOutputWarning(UserWarning):
+    """A build's output could not be read to its end. The build itself goes on."""
+
+
 #: Says, in the output itself, that it may repeat or miss lines.
 GAP_NOTICE = (
     "\n[beyond: the live output ended here; the stored copy follows and may repeat or miss lines]\n"

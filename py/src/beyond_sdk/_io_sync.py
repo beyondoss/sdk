@@ -17,11 +17,17 @@ import httpx2
 
 from beyond_sdk import _after_fork
 from beyond_sdk._checks import drop_tracebacks
+from beyond_sdk._deadline import Deadline
 from beyond_sdk._http.answer import MAX_ANSWER_BYTES
 from beyond_sdk._http.environment import CLIENT_SETUP_ERRORS, NO_PROXY_FOR_HTTP, client_setup_error
 
 P = ParamSpec("P")
 T = TypeVar("T")
+
+
+def in_background(work: Callable[[], None]) -> None:
+    """Runs ``work`` without anyone waiting for it, on a thread that does not hold the exit."""
+    threading.Thread(target=work, daemon=True).start()
 
 
 class _Call:
@@ -198,6 +204,10 @@ def sleep(seconds: float) -> None:
     time.sleep(seconds)
 
 
+#: The longest a socket can be told to wait, in seconds: it counts milliseconds in 32 bits.
+_LONGEST_SOCKET_WAIT = (2**31 - 1) // 1000
+
+
 def send_and_read(
     client: httpx2.Client, request: httpx2.Request, auth: httpx2.Auth, limit: float
 ) -> tuple[httpx2.Response, bytes | None]:
@@ -228,7 +238,8 @@ def _answered(
     client: httpx2.Client, request: httpx2.Request, auth: httpx2.Auth, limit: float
 ) -> tuple[httpx2.Response, bytes | None]:
     deadline = time.monotonic() + limit
-    request.extensions["timeout"] = httpx2.Timeout(None if limit == math.inf else limit).as_dict()
+    wait = None if limit == math.inf else min(limit, _LONGEST_SOCKET_WAIT)
+    request.extensions["timeout"] = httpx2.Timeout(wait).as_dict()
     entry = _entry(client)
     with entry:
         response = client.send(request, auth=auth, follow_redirects=False, stream=True)
@@ -294,6 +305,16 @@ def gather_results(calls: Sequence[Callable[[], T]]) -> list[T | Exception]:
         except Exception as error:  # noqa: BLE001
             results.append(error)
     return results
+
+
+class SharedCall(Generic[T]):
+    """A lookup that the caller makes itself.
+
+    ``_io_async`` shares one among those who wait: a blocking call cannot be cancelled.
+    """
+
+    def run(self, work: Callable[[Deadline], T], deadline: Deadline) -> T:
+        return work(deadline)
 
 
 class ShieldedRequest(Generic[T]):

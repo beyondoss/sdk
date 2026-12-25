@@ -22,12 +22,24 @@ import httpx2
 
 from beyond_sdk import _after_fork
 from beyond_sdk._checks import drop_tracebacks
+from beyond_sdk._deadline import NO_DEADLINE, Deadline
 from beyond_sdk._http.answer import MAX_ANSWER_BYTES
 from beyond_sdk._http.environment import CLIENT_SETUP_ERRORS, NO_PROXY_FOR_HTTP, client_setup_error
 
 P = ParamSpec("P")
 T = TypeVar("T")
 C = TypeVar("C", bound=AbstractAsyncContextManager[object])
+
+
+#: Work nobody waits for, held so it is not collected half done.
+_behind: set[asyncio.Task[None]] = set()
+
+
+def in_background(work: Callable[[], Coroutine[None, None, None]]) -> None:
+    """Runs ``work`` without anyone waiting for it."""
+    task = asyncio.get_running_loop().create_task(work())
+    _behind.add(task)
+    task.add_done_callback(_behind.discard)
 
 
 class _Client(httpx2.AsyncClient):
@@ -349,6 +361,24 @@ def _seen(task: asyncio.Task[T]) -> None:
     # Its error is the caller's, or nobody's once they have left.
     if not task.cancelled():
         task.exception()
+
+
+class SharedCall(Generic[T]):
+    """One lookup for all who wait for it. One that is cancelled leaves it running."""
+
+    def __init__(self) -> None:
+        self._task: asyncio.Task[T] | None = None
+
+    async def run(
+        self, work: Callable[[Deadline], Coroutine[object, None, T]], deadline: Deadline
+    ) -> T:
+        task = self._task
+        if task is None or task.done() or task.get_loop() is not asyncio.get_running_loop():
+            task = self._task = asyncio.ensure_future(work(NO_DEADLINE))
+            task.add_done_callback(_seen)
+        limit = deadline.left
+        async with asyncio.timeout(None if limit == float("inf") else limit):
+            return await asyncio.shield(task)
 
 
 class ShieldedRequest(Generic[T]):

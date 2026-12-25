@@ -22,15 +22,17 @@ from beyond_sdk._build_log import MAX_LINE, split_lines
 from beyond_sdk._deadline import OUTAGE, Deadline, got_no_answer
 from beyond_sdk._generated import guest
 from beyond_sdk._generated import platform as operations
+from beyond_sdk._generated.platform import SandboxDetail
 from beyond_sdk._http.answer import api_error
 from beyond_sdk._http.auth import check_exec_url
-from beyond_sdk._io_async import Download, download, sleep
+from beyond_sdk._io_async import Download, download, send_and_read, sleep
 from beyond_sdk._models.secret import Hidden
 from beyond_sdk._models.times import rfc3339
 from beyond_sdk.errors import BeyondError, JobNotFoundError, ProtocolError, TransportError
 
 #: The builder runs the setup commands as this job.
-_PATH = "v1/jobs/setup/output"
+_JOB = "v1/jobs/setup"
+_PATH = f"{_JOB}/output"
 #: The builder sends heartbeats far more often: this much silence is a cut connection.
 _SILENCE = 20.0
 _FRAME = msgspec.json.Decoder(guest.Frame)
@@ -42,11 +44,23 @@ class _BuilderEndpoint:
     headers: dict[str, str]
 
 
+async def _builder(core: AsyncCore, sandbox_id: str, deadline: Deadline) -> SandboxDetail:
+    """The builder's sandbox, once it is no longer starting: before then it has no output."""
+    delay = 0.2
+    while True:
+        operation = operations.sandboxes_get(sandbox_id, wait="active")
+        sandbox = await core.http.send(operation, deadline=deadline)
+        if sandbox.status != "created":
+            return sandbox
+        await sleep(deadline.clamp(delay))
+        delay = min(delay * 1.5, 2.0)
+
+
 async def _builder_endpoint(
     core: AsyncCore, sandbox_id: str, deadline: Deadline
 ) -> _BuilderEndpoint:
     http = core.http
-    sandbox = await http.send(operations.sandboxes_get(sandbox_id), deadline=deadline)
+    sandbox = await _builder(core, sandbox_id, deadline)
     now = time.time()
     server = http.server_time(now)
     expires = datetime.fromtimestamp(now if server is None else server, UTC) + timedelta(minutes=10)
@@ -66,7 +80,7 @@ async def _builder_endpoint(
     url = check_exec_url(
         sandbox_id, exec_url, own=own_url, preview_url=preview_url, http_ports=ports
     )
-    return _BuilderEndpoint(url + _PATH, headers)
+    return _BuilderEndpoint(url, headers)
 
 
 def _bytes(text: str) -> bytes:
@@ -141,11 +155,35 @@ def _request(
         params["mark"] = cursor.mark
     return client.build_request(
         "GET",
-        endpoint.url,
+        endpoint.url + _PATH,
         params=params,
         headers=endpoint.headers,
         timeout=httpx2.Timeout(max(0.001, min(_SILENCE, deadline.left))),
     )
+
+
+async def _reach(
+    core: AsyncCore, build_id: str, cursor: _OutputCursor, deadline: Deadline
+) -> tuple[httpx2.AsyncClient, _BuilderEndpoint]:
+    """The builder, ready to be followed: until it has the job, this raises.
+
+    A request to follow sent to a builder that is still coming up can be held until it is gone.
+
+    Returns:
+        What follows it, and where to.
+    """
+    endpoint = await _builder_endpoint(core, build_id, deadline)
+    client = core.http.direct()
+    if cursor.mark is not None:
+        return client, endpoint  # it was followed before
+    request = client.build_request(
+        "GET", endpoint.url + _JOB, params={"scope": "default"}, headers=endpoint.headers
+    )
+    limit = min(_SILENCE, deadline.left)
+    response, body = await send_and_read(client, request, httpx2.Auth(), limit)
+    if response.status_code != 200:
+        raise api_error(response.status_code, body or b"", None, "/" + _JOB, core.call_name)
+    return client, endpoint
 
 
 async def _refusal(core: AsyncCore, answer: Download, deadline: Deadline) -> BeyondError:
@@ -183,8 +221,7 @@ async def builder_output(
     refused = False
     while True:
         try:
-            endpoint = await _builder_endpoint(core, build_id, deadline)
-            client = core.http.direct()
+            client, endpoint = await _reach(core, build_id, cursor, deadline)
             async with download(client, _request(client, endpoint, cursor, deadline)) as answer:
                 if answer.status != 200:
                     error = await _refusal(core, answer, deadline)

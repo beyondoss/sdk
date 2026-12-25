@@ -11,11 +11,12 @@ import {
   free,
   gone,
   goneVolume,
+  holdReply,
   loseFirstReply,
+  lostAnswer,
   mounted,
   proxy,
   ready,
-  slowReply,
   type TestContext,
 } from "./kit/index.ts";
 
@@ -405,26 +406,21 @@ e2e(
   "giving up on a create says which sandbox has the volume",
   async (t) => {
     const name = t.name("gaveup");
-    const slow = t.client({ fetch: slowReply(/^\/v1\/sandboxes$/, 6000) });
-    let id: string | undefined;
-    await assert.rejects(
-      slow.sandboxes.create({
-        ...t.owned,
-        volumes: [{ name, path: "/data" }],
-        waitTimeoutMs: 6000,
-      }),
-      (e) => {
-        assert.ok(isBeyondError(e, "wait_timeout"), String(e));
-        [id] = e.sandboxIds;
-        assert.ok(id !== undefined && e.message.includes(id), e.message);
-        return true;
-      },
+    const slow = t.client({ fetch: holdReply(/^\/v1\/sandboxes$/, 12_000) });
+    const options = { ...t.owned, volumes: [{ name, path: "/data" }] };
+    const { idempotencyKey } = await lostAnswer(
+      slow.sandboxes.create({ ...options, waitTimeoutMs: 6000 }),
     );
+    // The same call with that key finds the same one, not a second.
+    const sandbox = await t.beyond.sandboxes.create({
+      ...options,
+      idempotencyKey,
+    });
     const [volume, ...more] = await all(t.beyond.volumes.list({ name }));
     assert.ok(volume !== undefined && more.length === 0);
     assert.equal(volume.inUse, true);
     const users = await all(t.beyond.sandboxes.list({ volumeId: volume.id }));
-    assert.deepEqual(users.map((s) => s.id), [id]);
+    assert.deepEqual(users.map((s) => s.id), [sandbox.id]);
   },
 );
 
@@ -434,25 +430,20 @@ e2e(
   async (t) => {
     const source = await withVolume(t, t.name("slowfork"));
     const original = mounted(source).volumeId;
-    const slow = t.client({ fetch: slowReply(/\/fork$/, 6000) });
+    const slow = t.client({ fetch: holdReply(/\/fork$/, 12_000) });
     const here = await slow.sandboxes.connect(source.id);
-    let children: readonly string[] = [];
-    await assert.rejects(
-      here.fork({ count: 2, ttlSeconds: 600, waitTimeoutMs: 6000 }),
-      (e) => {
-        assert.ok(isBeyondError(e, "wait_timeout"), String(e));
-        children = e.sandboxIds;
-        for (const id of children) assert.ok(e.message.includes(id), e.message);
-        return true;
-      },
+    const options = { count: 2, ttlSeconds: 600 };
+    const { idempotencyKey } = await lostAnswer(
+      here.fork({ ...options, waitTimeoutMs: 6000 }),
     );
-    assert.equal(children.length, 2);
-    const copies = await Promise.all(children.map(async (id) => {
-      const child = await t.beyond.sandboxes.connect(id);
-      return mounted(child).volumeId;
-    }));
+    // The same call with that key finds the same ones, each with its copy.
+    const again = await (await t.beyond.sandboxes.connect(source.id)).fork({
+      ...options,
+      idempotencyKey,
+    });
+    assert.equal(again.length, 2);
     assert.deepEqual(
-      copies.toSorted(),
+      again.map((child) => mounted(child).volumeId).toSorted(),
       (await copiesOf(t, source.state.appId, original)).toSorted(),
     );
   },

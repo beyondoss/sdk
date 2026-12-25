@@ -14,6 +14,7 @@ from beyond_sdk._call_names import CallNames
 from beyond_sdk._deadline import NO_DEADLINE, Deadline
 from beyond_sdk._generated import platform as operations
 from beyond_sdk._http.settings import Settings, settings
+from beyond_sdk._io_async import SharedCall
 from beyond_sdk._models.hooks import RequestInfo, ResponseInfo
 from beyond_sdk._models.secret import Hidden
 from beyond_sdk._models.times import Duration
@@ -56,24 +57,28 @@ class AsyncCore:
         self.sealed: dict[str, tuple[str, dict[str, WireVar]]] = {}
         self.sealed_lock: _after_fork.Lock = _after_fork.Lock()
         self._default_app: str | None = None
+        self._app_lookup: SharedCall[str] = SharedCall()
 
     async def default_app(self, deadline: Deadline = NO_DEADLINE) -> str:
         """The ID of the project a sandbox lands in when ``create`` names none. Looked up once."""
         if self._default_app is None:
-            try:
-                app = await self.http.send(operations.apps_get(_DEFAULT_APP), deadline=deadline)
-            except (NotFoundError, UnauthorizedError) as error:
-                # A missing app is answered 403 ``unauthorized``, not 404.
-                msg = (
-                    "The default project was not found. A workspace has one once it has made a"
-                    " sandbox without an app_id; or pass app_id."
-                )
-                raise NotFoundError(
-                    msg,
-                    status=error.status,
-                ) from error
-            self._default_app = app.id
+            self._default_app = await self._app_lookup.run(self._find_default_app, deadline)
         return self._default_app
+
+    async def _find_default_app(self, deadline: Deadline) -> str:
+        try:
+            app = await self.http.send(operations.apps_get(_DEFAULT_APP), deadline=deadline)
+        except (NotFoundError, UnauthorizedError) as error:
+            # A missing app is answered 403 ``unauthorized``, not 404.
+            msg = (
+                "The default project was not found. A workspace has one once it has made a"
+                " sandbox without an app_id; or pass app_id."
+            )
+            raise NotFoundError(
+                msg,
+                status=error.status,
+            ) from error
+        return app.id
 
 
 def new_core(

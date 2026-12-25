@@ -12,6 +12,7 @@ import {
   type Sent,
   type TestContext,
 } from "./kit/index.ts";
+import { atOnce } from "./kit/refused.ts";
 
 const isLogs = (sent: Sent) =>
   sent.method === "POST" && sent.url.pathname.endsWith("/v1/logs");
@@ -127,7 +128,7 @@ e2e("a bad query says where it is wrong", async (t) => {
     );
   }
   const misspelt = { follow: false, folow: true };
-  assert.throws(
+  await atOnce(
     () => sandbox.logs(misspelt),
     (e) => isBeyondError(e, "bad_input") && e.message.includes("folow"),
   );
@@ -156,7 +157,7 @@ e2e(
     )) {
       assert.equal(typeof row.message, "string");
     }
-    assert.throws(
+    await atOnce(
       () => beyond.logs.search({ sandboxId: "" }),
       (e) => isBeyondError(e, "bad_input"),
     );

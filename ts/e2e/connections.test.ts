@@ -51,8 +51,10 @@ e2e(
   "an empty sandboxId is refused, never read as no filter",
   { sandboxes: 0 },
   async (t) => {
-    assert.throws(
-      () => t.beyond.connections.list({ sandboxId: "" }),
+    // Refused as `list` is called, before there is anything to read. Wrapped, so
+    // that a bridge to another SDK can say so too.
+    await assert.rejects(
+      async () => t.beyond.connections.list({ sandboxId: "" }),
       (error) => isBeyondError(error, "bad_input"),
     );
     assert.deepEqual(t.requests, []);
