@@ -316,7 +316,9 @@ class UnauthorizedError(BeyondError):
     """``unauthorized``: The key may not do this."""
 
     code = "unauthorized"
-    default_hint = "Use a key that has the permission for this action."
+    default_hint = (
+        "Use a key that has the permission for this action, and check tenant_id if you set one."
+    )
 
 
 class NotFoundError(BeyondError):

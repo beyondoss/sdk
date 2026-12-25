@@ -64,7 +64,8 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
   unauthenticated:
     "Set BEYOND_API_KEY, or pass apiKey, with a key that is still valid.",
   forbidden: "Use a key that has the permission for this action.",
-  unauthorized: "Use a key that has the permission for this action.",
+  unauthorized:
+    "Use a key that has the permission for this action, and check tenantId if you set one.",
   not_found:
     "Check the ID, name or path you passed, and that tenantId names the right workspace.",
   conflict: "Read the current state, then decide whether to try again.",

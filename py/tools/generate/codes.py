@@ -47,7 +47,10 @@ CODES: tuple[Code, ...] = (
     Code("bad_input", "Fix the argument the message names.", also="ValueError"),
     Code("unauthenticated", "Set BEYOND_API_KEY, or pass api_key, with a key that is still valid."),
     Code("forbidden", "Use a key that has the permission for this action."),
-    Code("unauthorized", "Use a key that has the permission for this action."),
+    Code(
+        "unauthorized",
+        "Use a key that has the permission for this action, and check tenant_id if you set one.",
+    ),
     Code(
         "not_found",
         "Check the ID, name or path you passed, and that tenant_id names the right workspace.",
