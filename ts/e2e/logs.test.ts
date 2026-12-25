@@ -192,18 +192,18 @@ e2e(
     assert.ok(cuts === 2 && traffic.sent.filter(isLogs).length >= 3);
     // The cursor goes back to the sandbox as it came.
     const reads = sandbox.logs({ since: "10m" });
-    await all(reads);
+    const before = await all(reads);
     const cursor = reads.cursor;
     assert.ok(cursor !== undefined);
     await ran(sandbox, "echo after");
-    // The end of a command is logged a moment after its answer.
+    // The end of a command is logged a moment after its answer, and the end of
+    // the job can come as late: both must be in before the log is quiet.
     const more = await eventually(async () => {
       const read = sandbox.logs({ cursor });
       const entries = await all(read);
       assert.deepEqual(lines(entries), ["after"]);
-      // The first command's end can be logged as late, so not just any end.
-      const said = entries.findIndex((entry) => entry.type === "line");
-      assert.ok(entries.slice(said).some((entry) => entry.type === "exited"));
+      const ends = [...before, ...entries].filter((e) => e.type === "exited");
+      assert.equal(ends.length, 2);
       return read;
     });
     const sent = traffic.sent.filter(isLogs).at(-1);

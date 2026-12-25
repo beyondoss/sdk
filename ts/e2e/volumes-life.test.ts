@@ -135,8 +135,9 @@ e2e(
     await sh(sandbox, "echo kept > /data/file && sync");
     const start = new Date();
     // Nothing may be sent meanwhile, so this one is not an `eventually`. The
-    // lab puts a sandbox to sleep after about four minutes of nothing.
-    await sleep(360_000);
+    // lab puts a sandbox to sleep after five minutes of nothing, counted from
+    // when its own start has settled.
+    await sleep(480_000);
 
     await assert.rejects(
       t.sandbox({ volumes: [{ volumeId, path: "/a" }] }),
