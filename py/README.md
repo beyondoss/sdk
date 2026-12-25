@@ -137,8 +137,8 @@ with Sandbox.create() as sandbox:
 
 A relative path starts at `/root`, as commands do. `read` of a missing file
 raises `NotFoundError`. `search` skips what `.gitignore` names; `list` does not.
-A server failure can lose a write made moments before: download or snapshot what
-you must keep.
+
+If the server running a sandbox fails, its recent writes can be lost, and a small one can stay at risk for hours, even after `fsync`. Download what you must keep, or take a snapshot.
 
 ## Run a server or a long build
 
@@ -255,7 +255,7 @@ with Sandbox.create() as base:
 ## Keep files between sandboxes
 
 A volume is a folder that outlives its sandbox. Mount it by name, and it is made
-if there is none.
+if there is none. A server failure can lose recent writes to it too.
 
 ```python
 import time

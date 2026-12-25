@@ -52,8 +52,8 @@ class Files(SDKHandle):
     """The sandbox's files, as ``sandbox.files``.
 
     A relative path starts at the sandbox's working directory. A write replaces a file in one step
-    and makes missing folders, but is not flushed to storage: a server failure can lose a write
-    that was answered. Paths show up in logs, so keep secrets out of them.
+    and makes missing folders. A server failure can lose one that was answered, even hours before:
+    a snapshot or a download keeps it. Paths show up in logs, so keep secrets out of them.
     """
 
     _guest: Guest

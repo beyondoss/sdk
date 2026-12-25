@@ -186,9 +186,9 @@ export type SearchFilesResult = Truncation & {
 
 /**
  * The sandbox's files. A relative path starts at the sandbox's working folder.
- * Writes are atomic and create missing folders, but are not flushed to storage:
- * a server failure can lose a write that was answered. Paths show up in logs,
- * so keep secrets out of them.
+ * Writes are atomic and create missing folders. A server failure can lose one
+ * that was answered, even hours before: a snapshot or a download keeps it.
+ * Paths show up in logs, so keep secrets out of them.
  *
  * A `write` or `delete` that may have been carried out, with no answer to say
  * so, throws `outcome_unknown`. Without a guard, doing a write of text or bytes,
