@@ -1007,6 +1007,9 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
 
         Returns:
             The URL, or ``None`` if that port is not published.
+
+        Raises:
+            BadInputError: The sandbox came from ``list``, which reads no URLs: ``refresh()`` it.
         """
         self._require_full_read()
         ports = self._state.http_ports
@@ -1023,6 +1026,9 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
 
         Send it as the ``Beyond-Traffic-Access-Token`` header. It lasts as long as the sandbox and
         cannot be revoked: if it leaks, delete the sandbox.
+
+        Raises:
+            BadInputError: The sandbox came from ``list``, which reads no token: ``refresh()`` it.
         """
         self._require_full_read()
         return self._traffic
@@ -1241,7 +1247,7 @@ class AsyncOwnedSandbox(AsyncSandbox):
 
     async def __aexit__(
         self,
-        kind: type[BaseException] | None,
+        exc_type: type[BaseException] | None,
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
@@ -1270,7 +1276,7 @@ class AsyncForks(tuple[AsyncOwnedSandbox, ...]):
 
     async def __aexit__(
         self,
-        kind: type[BaseException] | None,
+        exc_type: type[BaseException] | None,
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:

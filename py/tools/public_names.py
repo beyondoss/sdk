@@ -82,6 +82,8 @@ def _signatures(kind: type) -> Iterator[tuple[str, object]]:
         for name, annotation in inspect.get_annotations(owner).items():
             if not name.startswith("_"):
                 yield f"{kind.__name__}.{name}", annotation
+        if owner is kind:
+            typing.get_type_hints(vars(kind).get("__init__", kind))
         for name, member in vars(owner).items():
             if name.startswith("_") and name != "__init__":
                 continue

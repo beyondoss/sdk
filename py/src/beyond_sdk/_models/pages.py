@@ -1,7 +1,7 @@
 """One page of a list."""
 
-from __future__ import annotations
-
+# No ``from __future__ import annotations``: a page of one kind inherits these fields, and as text
+# their ``T`` would be looked up in its module.
 from dataclasses import dataclass
 from typing import Generic, Literal, Protocol, TypeAlias, TypeVar
 

@@ -281,12 +281,12 @@ class AsyncPending(Coroutine[object, None, C]):
 
     async def __aexit__(
         self,
-        kind: type[BaseException] | None,
+        exc_type: type[BaseException] | None,
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
         if self._made is not None:
-            await self._made.__aexit__(kind, error, traceback)
+            await self._made.__aexit__(exc_type, error, traceback)
 
 
 def pending(
