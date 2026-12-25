@@ -291,7 +291,7 @@ for volume in Volume.list():
 ## Use a secret the sandbox never sees
 
 The value is encrypted on your machine. The program sees a placeholder; the real
-value is put into HTTPS request headers to `allowed_hosts` only.
+value is put into HTTPS request headers to `allowed_hosts` only. Plain HTTP and gRPC do not work to those hosts, from any program in the sandbox: use the host's HTTPS API.
 
 ```python
 import os

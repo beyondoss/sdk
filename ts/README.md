@@ -327,7 +327,7 @@ for await (const volume of Volume.list()) {
 ## Use a secret the sandbox never sees
 
 The value is encrypted on your machine. The program sees a placeholder; the real
-value is put into HTTPS request headers to `allowedHosts` only.
+value is put into HTTPS request headers to `allowedHosts` only. Plain HTTP and gRPC do not work to those hosts, from any program in the sandbox: use the host's HTTPS API.
 
 ```ts
 import { beyond, Sandbox } from "@beyond.dev/sdk";

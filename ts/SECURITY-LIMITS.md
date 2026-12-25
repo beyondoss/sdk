@@ -32,7 +32,9 @@ What that does not stop:
   of your values that has the same name, or run commands in your sandbox and use
   its secrets.
 
-Only HTTPS request headers (and URLs, with `inUrl`) are swapped. A program that
+Only HTTPS request headers (and URLs, with `inUrl`) are swapped. To an allowed
+host, plain HTTP is refused and gRPC cannot connect, whether or not the program
+uses the secret. A program that
 computes with a key, such as request signing, needs a setting instead.
 
 Deleting a secret stops its use from the next request. After changing one,
