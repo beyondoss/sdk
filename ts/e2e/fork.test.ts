@@ -204,10 +204,8 @@ e2e(
         (error) => {
           assert.ok(isBeyondError(error, "fork_failed"), String(error));
           assert.equal(error.sandboxId, children[0]);
-          assert.equal(
-            error.message,
-            "The fork failed: The sandbox is gone.",
-          );
+          // The platform's reason, which depends on how far the delete had come.
+          assert.match(error.message, /^The fork failed: The sandbox \w.*\.$/);
           assert.deepEqual(error.sandboxIds, []);
           return true;
         },

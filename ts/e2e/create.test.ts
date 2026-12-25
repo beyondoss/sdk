@@ -347,8 +347,10 @@ e2e(
       await (await t.beyond.sandboxes.connect(id).catch(() => undefined))
         ?.delete();
     });
-    assert.deepEqual(await listed(["starting"]), [id]);
-    assert.deepEqual(await listed(["active"]), []);
+    // It can be active before the first look, but is never in neither list.
+    if ((await listed(["starting"])).length === 0) {
+      assert.deepEqual(await listed(["active"]), [id]);
+    }
     await eventually(async () =>
       assert.deepEqual(await listed(["active"]), [id])
     );
@@ -358,7 +360,9 @@ e2e(
     assert.deepEqual(await listed(["paused"]), [id]);
     assert.deepEqual(await listed(["active"]), []);
     await sandbox.delete();
-    assert.deepEqual(await listed(["draining"]), [id]);
+    // It can be gone before this look.
+    const draining = await listed(["draining"]);
+    assert.ok(draining.length === 0 || draining[0] === id);
     assert.deepEqual(await listed(["paused"]), []);
     // Once gone, no status lists it, `deleted` neither.
     await eventually(async () =>

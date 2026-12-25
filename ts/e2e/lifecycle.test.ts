@@ -96,21 +96,26 @@ e2e("a restart during another one sends its own after it", async (t) => {
   const second = await t.client(restartsOf(answers)).sandboxes.connect(
     sandbox.id,
   );
-  const first = await restarting(t, sandbox.id);
-  const controller = new AbortController();
-  const enough = new Error("accepted");
-  const own = second.restart({ signal: controller.signal }).catch((error) => {
-    if (error !== enough) throw error;
-  });
-  // Only that it is sent and accepted: the API can be slow to confirm a restart
-  // sent right behind another.
-  await eventually(() => {
-    assert.equal(answers[0], 409, "the first restart ended too soon to tell");
-    assert.equal(answers.at(-1), 202, "its own restart was never accepted");
-  });
-  controller.abort(enough);
-  await own;
-  await first.done;
+  // The first one can end before the second is sent. Then the two did not meet,
+  // and the next round tries again.
+  for (let round = 0; answers[0] !== 409 && round < 5; round++) {
+    answers.length = 0;
+    const first = await restarting(t, sandbox.id);
+    const controller = new AbortController();
+    const enough = new Error("accepted");
+    const own = second.restart({ signal: controller.signal }).catch((error) => {
+      if (error !== enough) throw error;
+    });
+    // Only that it is sent and accepted: the API can be slow to confirm a
+    // restart sent right behind another.
+    await eventually(() =>
+      assert.equal(answers.at(-1), 202, "its own restart was never accepted")
+    );
+    controller.abort(enough);
+    await own;
+    await first.done;
+  }
+  assert.equal(answers[0], 409, "the two restarts never met");
 });
 
 e2e("a restart the API is still sending is not called refused", async (t) => {
