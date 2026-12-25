@@ -30,6 +30,11 @@ description = "The packed package on Node, Bun, Workers and Edge, against real B
 depends = ["build:ts"]
 run = "node ts/tools/runtimes/run.mts"
 
+[tasks."speed:ts"]
+description = "Time to the first command and per command, SDK against bare HTTP (uses billable resources)"
+depends = ["build:ts"]
+run = "node ts/e2e/speed/speed.ts"
+
 [tasks."build:ts"]
 description = "Build @beyond.dev/sdk into ts/dist"
 depends = ["install:ts"]
