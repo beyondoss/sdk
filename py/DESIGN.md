@@ -170,7 +170,8 @@ Ctrl-C, does not prove that it did not run.
 The engine alone reconnects: a job's output goes on from its offset and a followed
 log from its cursor. The SDK sends nothing again. A start that Ctrl-C or a task
 cancel interrupts is heard out and the job stopped, as TypeScript's aborted start
-is. `max_bytes` of `collect` is this package's cap (16 MiB). `stdin.write` sends
+is. With the caller's own `idempotency_key` nothing is stopped: an earlier call may
+have started the job, and the same key gives it back. `max_bytes` of `collect` is this package's cap (16 MiB). `stdin.write` sends
 input of any size in pieces, so two large writes at once can mix.
 
 ## Guide rules not followed

@@ -159,7 +159,7 @@ class EnvChange:
     """When a change of variables reaches the programs in a sandbox.
 
     Attributes:
-        applies_now: Secrets the programs already had: they use the new value within 10 seconds, or
+        applies_now: Secrets the programs already had: they use the new value within seconds, or
             after an idle or paused sandbox wakes.
         applies_at_restart: Names that wait for ``restart()``: settings, and names that are new.
         warnings: What you should know about the change.

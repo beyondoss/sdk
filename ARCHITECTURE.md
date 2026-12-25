@@ -124,8 +124,11 @@ throws `wait_timeout` with the sandbox and snapshot IDs known by then.
 While a pause, resume or restart is pending,
 a `last_failure` for it is the API's note that the node is being asked again, not
 an outcome, so it is read once the action has ended or timed out.
-`fork_failed` is never turned into it. A failed fork deletes every child, whether
-or not the reason can be read, and names in `sandboxIds` only those it could not. A time
+`fork_failed` is never turned into it. A fork with a child that
+failed deletes every child, whether or not the reason can be read, and names in
+`sandboxIds` only those it could not. When a child cannot be read at all, such as
+in an outage, nothing says that it failed: the children are kept, and the error
+names them and how to reach them. A time
 limit that is not above 0 is `bad_input` before anything is sent. A refusal is `action_refused` and a missed confirmation is
 `action_timed_out`. A sandbox can be `active` a moment before its command
 address answers: until then it replies 503 and runs nothing.
@@ -299,7 +302,8 @@ again ends the same way: a `delete`, and a write of text or bytes with no guard.
 `upload` is all or nothing, and keeps the engine's code.
 
 **Copies.** `download` asks `stat` first. A file is `readStream` into a new
-file beside its place, renamed over it when whole, so a cut copy leaves nothing,
+file beside its place, renamed over it when whole, so a cut copy leaves nothing
+but the empty folders made for it,
 a link standing there is replaced and the sandbox names nothing on this machine.
 A folder is the engine's archive copy, which refuses members that would land
 outside the folder, FIFOs and devices, and leaves out and reports links that lead
