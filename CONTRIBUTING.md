@@ -122,8 +122,10 @@ Beyond key. Never run unreviewed code with a secret, including through
 
 ## CI and releases
 
-The workflows are in `.github/workflows`. Every job is skipped until the repository
-variable `CI` is `on`.
+The workflows are in `.github/workflows`. While the repository variable `CI` is not
+`on`, nothing runs by itself on a pull request or on a schedule. You can still start
+the checks by hand, and a `ts/v` tag still releases, without the end-to-end tests:
+run all of them on that commit before you tag it.
 
 | Workflow         | Runs                                         | What                                                                             |
 | ---------------- | -------------------------------------------- | -------------------------------------------------------------------------------- |

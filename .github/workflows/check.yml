@@ -1,14 +1,19 @@
 name: Check
-# The checks that need no key. Every job here is skipped until the repository
-# variable CI is `on`.
+# The checks that need no key. On a pull request they are skipped until the
+# repository variable CI is `on`. A release and a run asked for by hand always
+# do them.
 on:
   pull_request:
   workflow_call:
+    inputs:
+      release:
+        description: Run whatever the variable CI says.
+        type: boolean
   workflow_dispatch:
 permissions: {}
 jobs:
   check:
-    if: vars.CI == 'on'
+    if: vars.CI == 'on' || inputs.release || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -26,7 +31,7 @@ jobs:
       - run: mise run check:ts
       - run: mise run pack:ts
   python:
-    if: vars.CI == 'on'
+    if: vars.CI == 'on' || inputs.release || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -41,7 +46,7 @@ jobs:
           cache: false
       - run: mise run check:py
   examples:
-    if: vars.CI == 'on'
+    if: vars.CI == 'on' || inputs.release || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
