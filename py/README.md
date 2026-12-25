@@ -109,7 +109,9 @@ with Sandbox.create() as sandbox:
     files.delete("/workspace/site", recursive=True)
 ```
 
-A download arrives whole or not at all: one that fails changes nothing here. A
+A download moves nothing into place until all of it has arrived. A new folder,
+or a single file, then appears whole. Into a folder that exists, files move in
+one at a time, so a disk failure at that point can leave only some of them. A
 downloaded folder holds whatever the sandbox put there, so give untrusted output
 a folder of its own. A link that leads out of that folder is left out, and
 `skipped_links` in the result lists it. A virtual environment has such links:
@@ -144,6 +146,7 @@ A job keeps running when `exec` would have ended and when your program exits.
 
 ```python
 import sys
+from urllib.request import Request, urlopen
 
 from beyond_sdk import Sandbox
 
@@ -162,15 +165,24 @@ with Sandbox.create(http_ports=[3000], ttl=3600) as sandbox:
     link = sandbox.preview_url(port=3000)
     print(link.url, link.expires_at)
 
+    # From code: the port's address, plus the traffic token.
+    url, token = sandbox.url(3000), sandbox.traffic_access_token()
+    if url is None:
+        raise SystemExit("port 3000 is not published")
+    headers: dict[str, str] = {}  # a public sandbox has no token and needs none
+    if token is not None:
+        headers["Beyond-Traffic-Access-Token"] = token.reveal()
+    with urlopen(Request(url, headers=headers)) as response:
+        print(response.status)
+
     server.kill()  # stops it and what it started
 ```
 
-Ports are private unless you create with `public_traffic=True`. From code, call
-`sandbox.url(3000)` with the header `Beyond-Traffic-Access-Token`, set to
-`sandbox.traffic_access_token`'s `reveal()`. A running or listening job keeps the
-sandbox awake, and billed. A job keeps the newest of its output, for a while
-after it ends. `collect()` waits for the end and returns the output; more than its
-`max_bytes` raises `OutputTooLargeError`.
+Ports are private unless you create with `public_traffic=True`. A running or
+listening job keeps the sandbox awake, and billed. The sandbox keeps the newest
+part of a job's output. Some time after the job ends it drops the output, and
+later the job. `collect()` waits for the end and returns the output; more than
+its `max_bytes` raises `OutputTooLargeError`.
 
 A terminal is a job with a `pty`:
 

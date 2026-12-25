@@ -1,6 +1,7 @@
 """This machine's side of a download: what arrives is made out of sight, then moved into place.
 
-A copy that fails leaves nothing of itself behind. It blocks: the async client runs it in a thread.
+A new folder or a file appears whole or not at all (see ``StagedFolder``). It blocks: the async
+client runs it in a thread.
 """
 
 from __future__ import annotations

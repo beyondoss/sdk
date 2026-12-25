@@ -37,10 +37,10 @@ class Jobs(SDKHandle):
         return made
 
     def __repr__(self) -> str:
-        return f"{type(self).__name__}(scope={self.name!r})"
+        return f"{type(self).__name__}(scope={self.scope_name!r})"
 
     @property
-    def name(self) -> str:
+    def scope_name(self) -> str:
         """The scope: ``"default"`` unless ``scope`` chose another."""
         return self._jobs.name
 

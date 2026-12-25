@@ -82,6 +82,8 @@ shared end-to-end tests need an adapter entry for it.
 | `sandbox.shell / stream`                             | same; `stream` is a context manager `*`                            |
 | `sandbox.jobs.start / get / resume`                  | same; `terminal: {cols, rows}` is `pty=PtySize(...)` `*`           |
 | `jobs.list / scope / removeEnded / wipe`             | `list / scope / remove_ended / wipe`                               |
+| `jobs.name`                                          | `jobs.scope_name` `*`                                              |
+| `job.mark`                                           | none: `job.cursor` carries it, `info().mark` reads it `*`          |
 | `job.output / wait / info`                           | same                                                               |
 | `job.collect({ encoding: "utf8" })`                  | `job.collect(text=True)` `*`                                       |
 | `job.waitForOutput`                                  | `job.wait_for_output`                                              |
@@ -100,7 +102,7 @@ shared end-to-end tests need an adapter entry for it.
 | `env.setAll`                                         | `env.set_all`                                                      |
 | `sandbox.connections.list / link / unlink`           | same                                                               |
 | `sandbox.url / previewUrl`                           | `url / preview_url`                                                |
-| `sandbox.trafficAccessToken`                         | `traffic_access_token`, a `Secret`                                 |
+| `sandbox.trafficAccessToken`                         | `traffic_access_token()`, a `Secret` `*`                           |
 | `sandbox.update / pause / resume / restart / delete` | same                                                               |
 | `sandbox.activity / fork / snapshot`                 | same                                                               |
 | `sandbox.engine`                                     | same; `AsyncEngine` / `Engine`, raising its own errors             |

@@ -462,8 +462,8 @@ export interface Sandbox {
    * Copy one file, or a folder's contents, out of the sandbox, as `cp` would.
    *
    * A file becomes the file `local`, or goes into `local` under its own name
-   * when that is a folder or ends in `/`. It arrives whole or not at all, and a
-   * link standing where it lands is replaced, not written through.
+   * when that is a folder or ends in `/`. A link standing where it lands is
+   * replaced, not written through.
    *
    * A folder's contents go into the folder `local`. The sandbox decides what
    * arrives, so give what untrusted code made a folder of its own. An entry that
@@ -471,10 +471,11 @@ export interface Sandbox {
    * the rest arrives, and the result lists it in `skippedLinks`. A FIFO or a
    * device is refused, and the error names it.
    *
-   * It is all or nothing: a copy that fails or is aborted changes nothing here.
-   * A folder not there yet appears whole. Into one that is, the files are moved
-   * once all have arrived, each whole, and what else it holds stays. There is no
-   * cap on its size: `signal` stops it.
+   * A folder not there yet, or a single file, arrives whole or not at all. Into
+   * a folder that is there, the files are moved once all have arrived, each
+   * whole, and what else it holds stays. What can be refused is refused before
+   * anything moves, but a disk failure half way through the move can leave some
+   * files moved. There is no cap on its size: `signal` stops it.
    *
    * A missing `remotePath` throws `not_found` and makes nothing here.
    */

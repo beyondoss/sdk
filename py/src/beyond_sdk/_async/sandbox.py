@@ -356,7 +356,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
             private_networking: Whether your other sandboxes can reach it over the private network.
                 It cannot be changed later. Left out, off.
             public_traffic: Whether anyone can reach its ports. Left out, off: requests then need
-                ``traffic_access_token``.
+                ``traffic_access_token()``.
             outbound: Which addresses it may connect to. Left out, all of them.
             volumes: Disks to mount, which outlive the sandbox and are billed until deleted. Left
                 out, none.
@@ -803,11 +803,14 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
     async def download(self, remote_path: str, local: LocalPath) -> Transfer:
         """Copy a file or a folder of the sandbox to this machine.
 
-        What arrives is made beside its place and then moved there, so a copy that fails leaves
-        nothing behind. A folder is copied into ``local``, which keeps what else it holds. A file
-        goes into ``local`` when that is a folder, else it becomes ``local``. The sandbox is not
-        trusted: nothing is written through a link or outside ``local``, links that lead out are
-        skipped and listed, and pipes and devices are refused.
+        A folder is copied into ``local``, which keeps what else it holds. A file goes into
+        ``local`` when that is a folder, else it becomes ``local``. A new folder or a single file
+        arrives whole or not at all. Into a folder that is there, each file arrives whole and what
+        can be refused is refused before anything moves, but a disk failure half way through the
+        move can leave some files moved.
+
+        The sandbox is not trusted: nothing is written through a link or outside ``local``, links
+        that lead out are skipped and listed, and pipes and devices are refused.
 
         Args:
             remote_path: The file or folder in the sandbox.
@@ -1237,7 +1240,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         """Give the public address of a published port.
 
         A request to a port that is not public needs the header ``Beyond-Traffic-Access-Token`` with
-        ``traffic_access_token``.
+        ``traffic_access_token()``.
 
         Args:
             port: One of ``state.http_ports``. Left out, the first of them.
@@ -1257,12 +1260,14 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
             return self._preview_url
         return self._port_urls.get(str(wanted))
 
-    @property
     def traffic_access_token(self) -> Secret | None:
-        """The token that reaches a private port from code, or ``None`` for a public sandbox.
+        """Give the token that reaches a private port from code.
 
         Send it as the ``Beyond-Traffic-Access-Token`` header. It lasts as long as the sandbox and
         cannot be revoked: if it leaks, delete the sandbox.
+
+        Returns:
+            The token, or ``None`` for a public sandbox, which needs none.
 
         Raises:
             BadInputError: The sandbox came from ``list``, which reads no token: ``refresh()`` it.
@@ -1277,7 +1282,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
 
         Anyone holding the link can use the app until it expires, and it cannot be revoked. A public
         sandbox answers with its plain URL, which does not expire. The link sets a cookie, so from
-        code send ``traffic_access_token`` instead.
+        code send ``traffic_access_token()`` instead.
 
         Args:
             port: A published port. Left out, the first.

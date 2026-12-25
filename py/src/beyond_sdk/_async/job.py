@@ -214,23 +214,26 @@ class AsyncJob(SDKHandle):
         return self._job.scope
 
     @property
-    def mark(self) -> str:
-        """Which job of this ID the handle names, when an ID is used again."""
-        return self._job.mark
-
-    @property
     def pid(self) -> int:
         """The job's process group; 0 for a handle from ``get`` or ``resume``."""
         return self._job.pid
 
     @property
     def position(self) -> int:
-        """The furthest byte of the output this handle has given."""
+        """The furthest byte of the output this handle has given.
+
+        It is the number ``mark_seen`` and ``offset=`` take. To save your place and come back to it
+        with ``jobs.resume``, use ``cursor``.
+        """
         return self._job.position
 
     @property
     def cursor(self) -> str:
-        """Where this handle has read to, as a string to keep: ``jobs.resume`` goes on from it."""
+        """Where this handle has read to, as a string to save and give to ``jobs.resume``.
+
+        It names the job too. For a byte offset, as ``mark_seen`` and ``offset=`` take, use
+        ``position``.
+        """
         with self._guest.translating_now():
             return self._job.cursor
 
