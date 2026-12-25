@@ -11,7 +11,13 @@ import type {
 import type { Core } from "./core.js";
 import { defined, oneOf, type Words } from "./json.js";
 import { checkDate } from "./logs.js";
-import { callKeys, checkOptions, type Keys, pageKeys } from "./options.js";
+import {
+  callKeys,
+  checkFilter,
+  checkOptions,
+  type Keys,
+  pageKeys,
+} from "./options.js";
 import { paginated } from "./pages.js";
 import * as answers from "./wire.js";
 
@@ -82,6 +88,7 @@ export async function sandboxMetrics(
   checkOptions("metrics()", options, metricsKeys);
   checkDate("start", options.start);
   checkDate("end", options.end);
+  checkFilter("names", options.names);
   const answer = await core.api.GET("/v1/metrics", {
     params: {
       query: defined({
@@ -89,7 +96,8 @@ export async function sandboxMetrics(
         start: options.start.toISOString(),
         end: options.end.toISOString(),
         granularity: options.granularitySeconds,
-        names: options.names?.join(","),
+        // Left out, the API answers with billing totals and none of these.
+        names: (options.names ?? Object.keys(names)).join(","),
       }),
     },
     signal: options.signal,

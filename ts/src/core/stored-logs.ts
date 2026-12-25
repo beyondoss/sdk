@@ -14,7 +14,7 @@ import type {
 import type { Core } from "./core.js";
 import { defined, oneOf, type Words } from "./json.js";
 import { checkDate, checkRange, countKeys } from "./logs.js";
-import { callKeys, checkOptions, type Keys } from "./options.js";
+import { callKeys, checkFilter, checkOptions, type Keys } from "./options.js";
 import { paginated } from "./pages.js";
 import * as answers from "./wire.js";
 
@@ -76,6 +76,7 @@ export function storedLogs(core: Core): StoredLogs {
       const { start, end, order } = filter;
       if (start !== undefined) checkDate("start", start);
       if (end !== undefined) checkDate("end", end);
+      checkFilter("sources", filter.sources);
       if (order !== undefined && order !== "newest" && order !== "oldest") {
         throw new BeyondError("bad_input", "order is newest or oldest.");
       }

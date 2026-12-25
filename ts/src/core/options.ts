@@ -52,6 +52,16 @@ export function checkOptions(
   }
 }
 
+/** An empty filter is refused: the API would read it as no filter at all. */
+export function checkFilter(name: string, given: unknown): void {
+  if (Array.isArray(given) && given.length === 0) {
+    throw new BeyondError(
+      "bad_input",
+      `${name} is an empty list. Leave it out for the default ones.`,
+    );
+  }
+}
+
 const outboundKeys: Keys<Outbound> = { mode: true, allow: true };
 
 /** An IPv4 or IPv6 address, or a CIDR. The API judges it further. */

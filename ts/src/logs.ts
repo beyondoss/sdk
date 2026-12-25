@@ -136,6 +136,7 @@ export interface StoredLogFilter extends CallOptions {
   /** Not included. */
   end?: Date | undefined;
   query?: string | undefined;
+  /** Any of `app`, `lifecycle` and `platform`. Default: all of them. */
   sources?: readonly string[] | undefined;
   executionId?: string | undefined;
   /** Default `newest`. */

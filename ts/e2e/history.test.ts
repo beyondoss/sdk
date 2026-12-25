@@ -106,6 +106,22 @@ e2e("with an idle limit, activity says when it applies", async (t) => {
   assert.ok(on.eligibleAt && on.eligibleAt > sandbox.state.createdAt);
 });
 
+e2e("without names, metrics are the sandbox's own, each known", async (t) => {
+  const sandbox = await t.sandbox();
+  const { metrics } = await sandbox.metrics(around());
+  const names = metrics.map((metric) => metric.name);
+  assert.equal(names.length, 17);
+  assert.equal(new Set(names).size, 17);
+  assert.ok(!names.includes("unknown"));
+  assert.ok(names.includes("cpu_utilization"));
+});
+
+e2e("an empty filter is bad input, not everything", async (t) => {
+  const sandbox = await t.sandbox();
+  await assert.rejects(sandbox.metrics({ ...around(), names: [] }), badInput);
+  assert.throws(() => sandbox.storedLogs({ sources: [] }), badInput);
+});
+
 e2e("a date that is not one is bad input", async (t) => {
   const sandbox = await t.sandbox();
   const bad = new Date("x");

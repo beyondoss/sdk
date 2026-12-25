@@ -35,6 +35,7 @@ export interface MetricsOptions extends CallOptions {
   start: Date;
   end: Date;
   granularitySeconds?: number | undefined;
+  /** Default: all of them. */
   names?: readonly MetricName[] | undefined;
 }
 
