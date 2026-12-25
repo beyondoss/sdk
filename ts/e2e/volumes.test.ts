@@ -7,6 +7,7 @@ import {
   e2e,
   eventually,
   free,
+  gone,
   goneVolume,
   inside,
   mounted,
@@ -333,6 +334,41 @@ function call(owner: object, name: string, ...args: unknown[]): unknown {
   assert.ok(typeof method === "function", `no method ${name}`);
   return Reflect.apply(method, owner, args);
 }
+
+e2e(
+  "a start that fails lets go of its volume once the sandbox is deleted",
+  { sandboxes: 3 },
+  async (t) => {
+    const name = t.name("stuck");
+    const before = await t.sandbox({ volumes: [{ name, path: "/data" }] });
+    const { volumeId } = mounted(before);
+    await write(before, "/data/file", "kept");
+    await before.delete();
+    await free(t, volumeId);
+
+    // A volume cannot be mounted on a file: the API takes the create, and the
+    // start fails.
+    let failed: string | undefined;
+    await assert.rejects(
+      t.sandbox({ volumes: [{ volumeId, path: "/etc/hostname" }] }),
+      (e) => {
+        assert.ok(isBeyondError(e, "start_failed"), String(e));
+        failed = e.sandboxId;
+        return true;
+      },
+    );
+    assert.ok(failed !== undefined);
+    const sandbox = await t.beyond.sandboxes.connect(failed);
+    assert.equal(sandbox.state.status, "failed");
+    await sandbox.delete();
+    await gone(t.beyond, failed);
+    await free(t, volumeId);
+
+    const after = await t.sandbox({ volumes: [{ name, path: "/data" }] });
+    assert.equal(mounted(after).volumeId, volumeId);
+    assert.equal(await read(after, "/data/file"), "kept");
+  },
+);
 
 e2e(
   "a mistake in a volume is refused before anything is sent",

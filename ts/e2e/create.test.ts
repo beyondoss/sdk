@@ -255,7 +255,48 @@ e2e(
     }).page();
     assert.deepEqual(rest.items.map((s) => s.id), [source.id]);
 
+    // The same list over `beyond.api`, in each spelling of the order.
+    const label = Object.entries(t.owned.labels).map(([k, v]) => `${k}:${v}`);
+    const asked = async (
+      query: NonNullable<
+        NonNullable<
+          Parameters<typeof t.beyond.api.GET<"/v1/sandboxes">>[1]
+        >["params"]
+      >["query"],
+    ) => {
+      const { data } = await t.beyond.api.GET("/v1/sandboxes", {
+        params: { query: { label, ...query } },
+      });
+      return data.map((each) => each.id);
+    };
+    assert.deepEqual(await asked({ sort_by: "created_at" }), [
+      copy.id,
+      source.id,
+    ]);
+    assert.deepEqual(await asked({ sort_by: "-created_at" }), [
+      copy.id,
+      source.id,
+    ]);
+    assert.deepEqual(await asked({ sort_by: "+created_at" }), [
+      source.id,
+      copy.id,
+    ]);
+
     await copy.pause();
+    assert.deepEqual(await asked({ status: ["active"] }), [source.id]);
+    assert.deepEqual(await asked({ status: ["paused"] }), [copy.id]);
+    for (
+      const status of [
+        "created",
+        "degraded",
+        "inactive",
+        "failed",
+        "stopping",
+        "draining",
+        "deleting",
+        "deleted",
+      ] as const
+    ) assert.deepEqual(await asked({ status: [status] }), [], status);
     assert.deepEqual(await listed({ status: ["paused"] }), [copy.id]);
     assert.deepEqual(await listed({ status: ["active"] }), [source.id]);
     assert.deepEqual(

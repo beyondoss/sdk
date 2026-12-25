@@ -437,6 +437,91 @@ e2e("counts take every calculation, a breakdown and a range", async (t) => {
   assert.ok(later.series.every((s) => s.values.every((v) => v === 0)));
 });
 
+e2e(
+  "fields and counts of more than one search reads go on where it stopped",
+  async (t) => {
+    const made = await t.sandbox({ memoryMb: 4096 });
+    // Every page of a search: the cursor it was sent and what it answered.
+    const pages: {
+      path: string;
+      sent: unknown;
+      more: boolean;
+      next: unknown;
+    }[] = [];
+    const traffic = recording(async (sent, response) => {
+      const { pathname } = sent.url;
+      if (!/\/v1\/logs\/(fields|aggregations)$/.test(pathname)) return response;
+      const answer: unknown = await response.clone().json();
+      pages.push({
+        path: pathname.slice(pathname.lastIndexOf("/") + 1),
+        sent: sent.url.searchParams.get("cursor")
+          ?? (sent.body === ""
+            ? undefined
+            : field(JSON.parse(sent.body), "cursor")),
+        more: field(answer, "more") === true,
+        next: field(answer, "cursor") ?? undefined,
+      });
+      return response;
+    });
+    const sandbox = await t.client({ fetch: traffic.fetch }).sandboxes.connect(
+      made.id,
+    );
+    // Far more lines than one search gets through: it runs out of time and says
+    // where it stopped. `b` is only in the second half.
+    const half = 16_000_000;
+    const line = (name: string) => `yes '{"${name}":1}' | head -n ${half}`;
+    const written = await sandbox.jobs.start(
+      "sh",
+      ["-c", `${line("a")}; ${line("b")}`],
+      // Each line is 8 bytes, and all are kept.
+      { retainBytes: 2 * half * 8 },
+    );
+    await written.wait();
+    // The sandbox is kept busy, so that a fast node takes more than one page too.
+    await sandbox.jobs.start("sh", [
+      "-c",
+      "for i in $(seq 1000); do (while :; do :; done) & done; wait",
+    ]);
+    const paged = (path: string) => {
+      const of = pages.filter((page) => page.path === path);
+      assert.ok(of.length > 1, `${path} came in ${of.length} page`);
+      for (const [i, page] of of.entries()) {
+        assert.equal(page.more, i < of.length - 1);
+        assert.equal(page.sent, of[i - 1]?.next);
+      }
+      return of.length;
+    };
+
+    const fields = await sandbox.logFields();
+    assert.deepEqual(
+      fields
+        .toSorted((a, b) => a.name.localeCompare(b.name))
+        .map((f) => [f.name, f.type, f.commonValues]),
+      [["a", "number", ["1"]], ["b", "number", ["1"]]],
+    );
+    paged("fields");
+
+    const range = {
+      start: new Date(Date.now() - 600_000),
+      end: new Date(Date.now() + 60_000),
+      query: "a:1 OR b:1",
+      calculations: [{ op: "count" }],
+    } as const;
+    let total = 0;
+    let cursor: string | undefined;
+    let asked = 0;
+    do {
+      const counts = await sandbox.countLogs({ ...range, cursor });
+      assert.equal(counts.complete, counts.cursor === undefined);
+      total += counts.series.reduce((sum, s) => sum + (s.total ?? 0), 0);
+      cursor = counts.cursor;
+      asked++;
+    } while (cursor !== undefined);
+    assert.equal(total, 2 * half);
+    assert.equal(paged("aggregations"), asked);
+  },
+);
+
 e2e("a follow with nothing to say goes on, and shows a gap", async (t) => {
   const sandbox = await t.sandbox();
   await ran(sandbox, "echo old");

@@ -158,6 +158,7 @@ OPERATIONS: Final = {
     ("POST", "/v1/apps"): ("apps", "create"),
     ("DELETE", "/v1/apps/{app_id}"): ("apps", "delete"),
     ("GET", "/v1/node-key"): ("node_keys", "get"),
+    ("GET", "/v1/sandboxes"): ("sandboxes", "list"),
     ("GET", "/v1/sandboxes/{sandbox_id}"): ("sandboxes", "get"),
     ("POST", "/v1/sandboxes"): ("sandboxes", "create"),
     ("DELETE", "/v1/sandboxes/{sandbox_id}"): ("sandboxes", "delete"),
