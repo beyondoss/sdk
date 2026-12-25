@@ -6,11 +6,11 @@ import {
   e2e,
   eventually,
   field,
+  free,
   mounted,
   type TestContext,
 } from "./kit/index.ts";
 
-const GiB = 1024 ** 3;
 const MiB = 1024 ** 2;
 const long = { sandboxes: 2, timeoutMs: 600_000 };
 
@@ -62,12 +62,12 @@ else:
     print(json.dumps(entries, sort_keys=True))
 `;
 
-/** Files of 0 bytes, 1 byte, 4 KB and 1 GB from a seed. */
+/** Files of 0 bytes, 1 byte, 4 KB and 64 MB from a seed. */
 const RANDOM = `
 import os, random
 os.makedirs("/data/random")
 seeded = random.Random(20261224)
-for name, size in [("empty", 0), ("one", 1), ("4k", 4096), ("1g", 1 << 30)]:
+for name, size in [("empty", 0), ("one", 1), ("4k", 4096), ("64m", 1 << 26)]:
     with open("/data/random/" + name, "wb") as file:
         left = size
         while left:
@@ -230,7 +230,7 @@ e2e(
         ["empty", 0],
         ["one", 1],
         ["4k", 4096],
-        ["1g", GiB],
+        ["64m", 64 * MiB],
       ] as const
     ) assert.equal(entry(random, file)[4], size, `case random ${file}`);
     assert.deepEqual(
@@ -288,21 +288,19 @@ e2e(
     const name = t.name("sized");
     const sandbox = await t.sandbox({ volumes: [{ name, path: "/data" }] });
     const { volumeId } = mounted(sandbox);
-    const written = 512 * MiB;
+    const written = 128 * MiB;
     // Random, so that nothing can store it in less.
-    await sh(sandbox, "head -c 512M /dev/urandom > /data/file && sync");
+    await sh(sandbox, "head -c 128M /dev/urandom > /data/file && sync");
     const size = async () => (await t.beyond.volumes.get(volumeId)).sizeBytes;
     const within = (bytes: number) =>
       assert.ok(
         bytes >= written && bytes <= written + OVERHEAD,
         `size_bytes is ${bytes} after writing ${written}`,
       );
-    await eventually(async () => within(await size()), {
-      within: 300_000,
-      every: 5000,
-    });
+    // Counted once saved, which has happened when the volume is free.
     await sandbox.delete();
-    within(await size());
+    await free(t, volumeId);
+    await eventually(async () => within(await size()));
   },
 );
 

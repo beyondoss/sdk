@@ -12,11 +12,11 @@ export function mounted(sandbox: Sandbox) {
   return volume;
 }
 
-/** Deletion of the sandbox that had it finishes a moment after `delete()`. */
+/** After `delete()`, what the sandbox last wrote is uploaded first. */
 export async function free(t: TestContext, id: string): Promise<void> {
   await eventually(
     async () => assert.equal((await t.beyond.volumes.get(id)).inUse, false),
-    { within: 90_000, every: 1000 },
+    { within: 240_000, every: 1000 },
   );
 }
 

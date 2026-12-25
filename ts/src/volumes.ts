@@ -29,8 +29,9 @@ export interface Volume {
   /** Whether many sandboxes can mount it at once. Today always `false`. */
   readonly shared: boolean;
   /**
-   * What it stores, as last measured while mounted. 0 before the first
-   * measurement. It does not go down when files are deleted.
+   * What it stores, as last measured while mounted; 0 before that. New writes
+   * count once they are saved outside the sandbox: at a pause, fork or delete,
+   * or after about 64 MB of them. It does not go down when files are deleted.
    */
   readonly sizeBytes: number;
   /** A sandbox has it: `Sandbox.list({ volumeId })` says which. */

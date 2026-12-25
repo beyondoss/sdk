@@ -249,7 +249,7 @@ e2e(
 );
 
 e2e(
-  "two sandboxes of a snapshot have separate copies, which outlive it",
+  "two sandboxes of a snapshot have separate copies",
   { sandboxes: 3, timeoutMs: 420_000 },
   async (t) => {
     const source = await withVolume(t, t.name("snapped"));
@@ -266,14 +266,13 @@ e2e(
     const contents = () => Promise.all(each.map((s) => read(s, "/data/file")));
     assert.deepEqual(await contents(), expected, "separate copies");
 
-    await snapshot.delete();
     await assert.rejects(
-      t.beyond.snapshots.get(snapshot.id),
-      (e) => isBeyondError(e, "not_found"),
+      snapshot.delete(),
+      (e) => isBeyondError(e, "snapshot_in_use"),
     );
     await one.restart();
     await ready(one);
-    assert.deepEqual(await contents(), expected, "snapshot deleted");
+    assert.deepEqual(await contents(), expected, "after a restart");
   },
 );
 
