@@ -409,6 +409,7 @@ CODES: tuple[Code, ...] = (
             Field("signal", "str | None", "None"),
             Field("output_tail", "str | None", "None"),
             Field("job_id", "str | None", "None"),
+            Field("result", "ExecResult | None", "None"),
         ),
     ),
     Code(
@@ -585,6 +586,7 @@ FIELDS: dict[str, str] = {
     "output_too_large.job_id": "The job that runs the command, or ``None``.",
     "outcome_unknown.job_id": "The job the change was for, or ``None``.",
     "command_failed.job_id": "The job the command ran as, or ``None``.",
+    "result": "What the command did, when ``exec`` or ``shell`` raised this, else ``None``.",
     "limit": "Which limit was reached, or ``None``.",
     "max": "What the limit allows, or ``None``.",
     "used": "How much of it is used, or ``None``.",

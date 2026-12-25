@@ -30,8 +30,8 @@ def rows(value: object) -> list[object]:
 def sources() -> list[str]:
     project = tomllib.loads((PY / "pyproject.toml").read_text())
     wrong: list[str] = []
-    if "sources" in table(table(project.get("tool")).get("uv")):
-        wrong.append("pyproject.toml: [tool.uv.sources] is not allowed")
+    local = table(table(table(project.get("tool")).get("uv")).get("sources"))
+    wrong += [f"pyproject.toml: [tool.uv.sources] {name} is not allowed" for name in local]
     declared = rows(table(project.get("project")).get("dependencies"))
     for group in table(project.get("dependency-groups")).values():
         declared += rows(group)

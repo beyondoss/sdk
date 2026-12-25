@@ -59,3 +59,22 @@ AsyncSnapshotsApi SnapshotsApi
 AsyncTemplatesApi TemplatesApi
 AsyncTenantsApi TenantsApi
 AsyncVolumesApi VolumesApi
+# What runs inside a sandbox.
+AsyncApiFront ApiFront
+AsyncFront Front
+AsyncFrames Frames
+AsyncFiles Files
+AsyncGuest Guest
+AsyncTranslated Translated
+AsyncWriteData WriteData
+AsyncEngine Engine
+AsyncJob Job
+AsyncJobStdin JobStdin
+AsyncJobs Jobs
+AsyncLogs Logs
+# The engine's names for what it hands back.
+AsyncLogStream LogStream
+AsyncReading Reading
+AsyncOutput Output
+AsyncPipedJob PipedJob
+AsyncPtyJob PtyJob

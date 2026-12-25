@@ -8,7 +8,7 @@ from typing import Protocol
 
 import msgspec
 
-from beyond_sdk._deadline import NO_DEADLINE
+from beyond_sdk._deadline import NO_DEADLINE, Deadline
 from beyond_sdk._generated import platform as operations
 from beyond_sdk._generated.platform import SandboxesExecTokenBody, SandboxesIssueSshCertificateBody
 from beyond_sdk._http.auth import check_exec_url
@@ -23,6 +23,7 @@ class Reachable(Handle, Protocol):
     """A handle that knows the sandbox's addresses."""
 
     _listed: bool
+    _traffic: Secret | None
     _exec_url: str | None
     _preview_url: str | None
 
@@ -59,14 +60,18 @@ def preview_link(sandbox: Reachable, port: int | None, ttl: Duration | None) -> 
     return PreviewLink(url=link.url, expires_at=optional_moment(link.expires_at))
 
 
-def new_exec_token(sandbox: Reachable, expires_at: datetime | None) -> ExecToken:
+def new_exec_token(
+    sandbox: Reachable, expires_at: datetime | None, deadline: Deadline = NO_DEADLINE
+) -> ExecToken:
     """A command token, given out only for the sandbox's own address."""
     body = SandboxesExecTokenBody(
         expires_at=None if expires_at is None else rfc3339("expires_at", expires_at)
     )
     if sandbox._listed or sandbox._exec_url is None:
-        sandbox._read(NO_DEADLINE)
-    minted = sandbox._core.http.send(operations.sandboxes_exec_token(sandbox.id, body))
+        sandbox._read(deadline)
+    minted = sandbox._core.http.send(
+        operations.sandboxes_exec_token(sandbox.id, body), deadline=deadline
+    )
     token = Secret(minted.token)
     minted = msgspec.structs.replace(minted, token=Hidden(minted.token))
     url = check_exec_url(

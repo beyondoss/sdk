@@ -330,3 +330,12 @@ def run_block_exit(work: Callable[[], None]) -> BaseException | None:
         work()
         return interrupt
     return None
+
+
+def run_blocking(work: Callable[[], T]) -> T:
+    """``work()``: a blocking caller has nothing else to keep going.
+
+    Returns:
+        What ``work`` returns.
+    """
+    return work()

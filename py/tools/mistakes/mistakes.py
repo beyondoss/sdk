@@ -2,7 +2,7 @@
 # pyrefly; with those lines taken out, the file must pass all four. Adding one is adding a line.
 # After `, pyright says`, words that pyright's error for the line must hold.
 from beyond_sdk import AsyncBeyond, AsyncSandbox, AsyncVolume, Beyond, Build, ErrorCode, Page
-from beyond_sdk import PausedError, RequestInfo, Sandbox, Snapshot, Template, Volume
+from beyond_sdk import PausedError, PtySize, RequestInfo, Sandbox, Snapshot, Template, Volume
 from beyond_sdk.api import AppsCreateBody
 
 
@@ -119,6 +119,78 @@ def stored(beyond: Beyond, found: Snapshot) -> None:
     beyond.api.sandboxes.delete_env("id", "KEY")  # mistake: two-ids-in-positions
 
 
+def commands(box: Sandbox) -> None:
+    ran = box.exec(["true"], cwd="/w", env={"A": "v"}, timeout=5, stdin="in", check=True)
+    print(ran.stdout.upper(), ran.stdout_bytes)
+    box.exec("ls -l")  # mistake: command-as-one-string
+    box.shell(["ls", "-l"])  # mistake: shell-script-as-a-list
+    box.exec(["true"], timeout_ms=5_000)  # mistake: command-timeout-in-milliseconds
+    box.exec(["true"], "/tmp")  # mistake: working-folder-by-position
+    print(ran.stdout_bytes + "x")  # mistake: bytes-where-text-goes
+    ran.exit_code = 0  # mistake: writing-a-command-result
+    with box.stream(["true"]) as frames: print(next(iter(frames)).data)  # mistake: data-of-any-frame
+    box.files.write("/a", "x", if_unchanged="e")
+    box.files.write("/a", b"x", create_only=True)
+    box.files.write("/a", "x", create_only=True, if_unchanged="e")  # mistake: create-only-and-if-unchanged
+    box.files.write("/a", 1)  # mistake: number-as-file-content
+    box.files.read("/a", encoding="latin-1")  # mistake: encoding-of-a-read
+    print(box.files.read_bytes("/a") + "x")  # mistake: text-added-to-read-bytes
+    print(box.files.stat("/a").size)  # mistake: missing-file-not-checked
+    there = box.files.stat("/a")
+    if there is not None:
+        print(there.size)
+        print(there.etag)  # mistake: etag-not-asked-for
+    box.files.search("TODO", "/w")  # mistake: two-strings-to-search
+    box.files.list()  # mistake: list-without-a-folder
+
+
+async def commands_async(box: AsyncSandbox) -> None:
+    print((await box.exec(["true"])).stdout)
+    print(box.exec(["true"]).stdout)  # mistake: forgotten-await-on-exec
+    with box.files.open("/a") as chunks: pass  # mistake: plain-with-on-open
+    async with box.stream(["true"]) as frames:
+        print(frames)
+        for frame in frames: print(frame)  # mistake: plain-for-on-a-stream
+
+
 async def stored_async() -> None:
     print((await AsyncVolume.get("v")).name)
     print(AsyncVolume.get("v").name)  # mistake: forgotten-await-on-a-class-method
+
+
+def jobs(box: Sandbox) -> None:
+    size = PtySize(cols=80, rows=24)
+    term = box.jobs.start(["bash"], pty=size)
+    server = box.jobs.start(["npm", "start"], stdin=True)
+    term.resize(100, 30)
+    server.stdin.write("y\n")
+    server.resize(100, 30)  # mistake: resize-of-a-job-with-no-terminal
+    box.jobs.start(["bash"], pty=size, stdin=False)  # mistake: terminal-with-stdin-closed
+    box.jobs.start("npm start")  # mistake: job-command-as-one-string
+    box.jobs.start(["ls"], pty=(80, 24))  # mistake: terminal-size-as-a-tuple
+    box.jobs.start(["ls"], terminal=size)  # mistake: typescript-terminal-option
+    term.stdin.write(3)  # mistake: number-as-input
+    server.stdin.end()  # mistake: typescript-end-of-input
+    print(server.output(text=True).data)  # mistake: output-not-iterated
+    for chunk in server.output(): print(chunk.data + "x")  # mistake: text-added-to-output-bytes
+    server.collect(encoding="utf8")  # mistake: typescript-encoding
+    server.wait(timeout_ms=5)  # mistake: wait-timeout-in-milliseconds
+    server.wait_for_output(b"ready")  # mistake: bytes-pattern
+    server.send_signal(9)  # mistake: signal-by-number
+    server.send_signal("SIGSTOP")  # mistake: signal-not-offered
+    with box.logs() as logs:
+        for entry in logs:
+            print(entry.type)
+            print(entry.line)  # mistake: line-of-any-log-entry
+    box.logs("error")  # mistake: query-by-position
+    box.count_logs(calculations=[])  # mistake: count-without-a-range
+
+
+async def jobs_async(box: AsyncSandbox) -> None:
+    job = await box.jobs.start(["true"])
+    print((await job.wait()))
+    print(job.wait().__class__.exit_code)  # mistake: wait-without-await
+    box.jobs.start(["true"]).id  # mistake: forgotten-await-on-job-start
+    for chunk in job.output(): print(chunk)  # mistake: plain-for-on-job-output
+    with box.logs(): pass  # mistake: plain-with-on-logs
+    await box.logs()  # mistake: await-on-logs

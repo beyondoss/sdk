@@ -3,19 +3,26 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import assert_never
+from typing import BinaryIO, assert_never
 
 from beyond_sdk import (
     AsyncBeyond,
+    AsyncPipedJob,
     AsyncSandbox,
     AsyncTemplate,
     AsyncVolume,
     BuildState,
     EnvEntry,
     EnvVar,
+    JobEnd,
+    JobExited,
+    JobKilled,
+    JobLost,
+    LogEntry,
     Outbound,
     SandboxState,
     SnapshotState,
+    Stdout,
     VolumeMount,
 )
 
@@ -25,12 +32,17 @@ __all__ = [
     "AsyncSandbox",
     "AsyncTemplate",
     "AsyncVolume",
+    "Stdout",
     "VolumeMount",
     "api_key",
     "app_id",
+    "build",
     "datetime",
+    "job",
+    "out",
     "sandbox",
     "sandbox_id",
+    "server",
     "tenant_id",
     "timedelta",
 ]
@@ -38,8 +50,12 @@ __all__ = [
 api_key: str = ""
 app_id: str = ""
 sandbox_id: str = ""
+out: BinaryIO
 tenant_id: str = ""
 sandbox: AsyncSandbox
+job: AsyncPipedJob
+build: AsyncPipedJob
+server: AsyncPipedJob
 
 
 # Each union of the public types, matched to the end: a checker refuses a member that is left over.
@@ -136,3 +152,31 @@ def volume_mount(mount: VolumeMount) -> None:
         print(mount["volume_id"])
     else:
         assert_never(mount)
+
+
+def log_entry(entry: LogEntry) -> None:
+    match entry.type:
+        case "line":
+            print(entry.line)
+        case "started":
+            print(entry.run)
+        case "exited":
+            print(entry.code)
+        case "gap":
+            print(entry.bytes)
+        case "unknown":
+            print(entry.raw)
+        case _ as other:
+            assert_never(other)
+
+
+def job_end(end: JobEnd) -> None:
+    match end:
+        case JobExited():
+            print(end.exit_code)
+        case JobKilled():
+            print(end.signal)
+        case JobLost():
+            print(end.ended_at)
+        case _ as other:
+            assert_never(other)

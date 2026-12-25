@@ -5,6 +5,51 @@ failure is a ``BeyondError``, with a subclass per code. The request and response
 ``beyond_sdk.api``.
 """
 
+from beyond_execd import (
+    AsyncSandbox as AsyncEngine,
+)
+from beyond_execd import (
+    AsyncWriteData,
+    Chunk,
+    Collected,
+    Exit,
+    Frame,
+    Gaps,
+    JobEnd,
+    JobExited,
+    JobInfo,
+    JobKilled,
+    JobList,
+    JobLost,
+    JobState,
+    Killed,
+    LocalPath,
+    LogEntry,
+    LogExited,
+    LogGap,
+    LogLine,
+    LogStarted,
+    LogUnknown,
+    Notify,
+    Process,
+    PtyInfo,
+    PtySize,
+    Reconnecting,
+    ShellExit,
+    SignalName,
+    SkippedLink,
+    Stderr,
+    StdinWritten,
+    Stdout,
+    Survivor,
+    TimedOut,
+    Transfer,
+    WriteData,
+)
+from beyond_execd import (
+    Sandbox as Engine,
+)
+
 from beyond_sdk import errors
 from beyond_sdk._async.api import AsyncApi
 from beyond_sdk._async.builds import AsyncBuild
@@ -13,7 +58,17 @@ from beyond_sdk._async.connections import AsyncConnections
 from beyond_sdk._async.env import AsyncSandboxEnv
 from beyond_sdk._async.env_events import AsyncEnvEvents
 from beyond_sdk._async.env_groups import AsyncEnvGroups
+from beyond_sdk._async.files import AsyncFiles
+from beyond_sdk._async.job import (
+    AsyncJob,
+    AsyncJobStdin,
+    AsyncOutput,
+    AsyncPipedJob,
+    AsyncPtyJob,
+)
+from beyond_sdk._async.jobs import AsyncJobs
 from beyond_sdk._async.limits import AsyncLimits
+from beyond_sdk._async.live_logs import AsyncLogs
 from beyond_sdk._async.logs import AsyncStoredLogPager, AsyncStoredLogs
 from beyond_sdk._async.pager import AsyncPager
 from beyond_sdk._async.sandbox import AsyncForks, AsyncOwnedSandbox, AsyncSandbox
@@ -36,6 +91,7 @@ from beyond_sdk._models.builds import (
     BuildUnknown,
     BuiltRepo,
 )
+from beyond_sdk._models.commands import ExecResult, KilledProcess
 from beyond_sdk._models.connections import Connection
 from beyond_sdk._models.env import (
     EnvChange,
@@ -55,11 +111,23 @@ from beyond_sdk._models.env import (
     WarningCode,
 )
 from beyond_sdk._models.env_events import EnvAction, EnvEvent
+from beyond_sdk._models.files import (
+    FileEntry,
+    FileKind,
+    FileListing,
+    FileStat,
+    SearchFilesResult,
+    SearchLine,
+    TaggedFileStat,
+    TruncationLimit,
+)
 from beyond_sdk._models.hooks import RequestInfo, ResponseInfo
 from beyond_sdk._models.limits import Limit, LimitName
 from beyond_sdk._models.logs import (
     LogCalculation,
     LogCounts,
+    LogField,
+    LogFieldType,
     LogLevel,
     LogOp,
     LogSeries,
@@ -122,7 +190,17 @@ from beyond_sdk._sync.connections import Connections
 from beyond_sdk._sync.env import SandboxEnv
 from beyond_sdk._sync.env_events import EnvEvents
 from beyond_sdk._sync.env_groups import EnvGroups
+from beyond_sdk._sync.files import Files
+from beyond_sdk._sync.job import (
+    Job,
+    JobStdin,
+    Output,
+    PipedJob,
+    PtyJob,
+)
+from beyond_sdk._sync.jobs import Jobs
 from beyond_sdk._sync.limits import Limits
+from beyond_sdk._sync.live_logs import Logs
 from beyond_sdk._sync.logs import StoredLogPager, StoredLogs
 from beyond_sdk._sync.pager import Pager
 from beyond_sdk._sync.sandbox import Forks, OwnedSandbox, Sandbox
@@ -140,13 +218,22 @@ __all__ = [
     "AsyncBeyond",
     "AsyncBuild",
     "AsyncConnections",
+    "AsyncEngine",
     "AsyncEnvEvents",
     "AsyncEnvGroups",
+    "AsyncFiles",
     "AsyncForks",
+    "AsyncJob",
+    "AsyncJobStdin",
+    "AsyncJobs",
     "AsyncLimits",
+    "AsyncLogs",
+    "AsyncOutput",
     "AsyncOwnedSandbox",
     "AsyncPager",
     "AsyncPending",
+    "AsyncPipedJob",
+    "AsyncPtyJob",
     "AsyncSandbox",
     "AsyncSandboxConnections",
     "AsyncSandboxEnv",
@@ -155,6 +242,7 @@ __all__ = [
     "AsyncStoredLogs",
     "AsyncTemplate",
     "AsyncVolume",
+    "AsyncWriteData",
     "AutoRebuild",
     "AutoRebuildError",
     "Beyond",
@@ -173,10 +261,13 @@ __all__ = [
     "BuildUnknown",
     "BuiltRepo",
     "CheckErrorCode",
+    "Chunk",
+    "Collected",
     "Connection",
     "Connections",
     "DefaultBuild",
     "Duration",
+    "Engine",
     "EnvAction",
     "EnvChange",
     "EnvEntry",
@@ -190,10 +281,31 @@ __all__ = [
     "EnvVarReason",
     "EnvVars",
     "EnvWarning",
+    "ExecResult",
     "ExecToken",
+    "Exit",
     "FailedState",
+    "FileEntry",
+    "FileKind",
+    "FileListing",
+    "FileStat",
+    "Files",
     "Forks",
+    "Frame",
+    "Gaps",
     "GroupVar",
+    "Job",
+    "JobEnd",
+    "JobExited",
+    "JobInfo",
+    "JobKilled",
+    "JobList",
+    "JobLost",
+    "JobState",
+    "JobStdin",
+    "Jobs",
+    "Killed",
+    "KilledProcess",
     "LastFailure",
     "LatestBuild",
     "LifecycleOperation",
@@ -203,27 +315,45 @@ __all__ = [
     "ListStatus",
     "LiveState",
     "LiveStatus",
+    "LocalPath",
     "LogCalculation",
     "LogCounts",
+    "LogEntry",
+    "LogExited",
+    "LogField",
+    "LogFieldType",
+    "LogGap",
     "LogLevel",
+    "LogLine",
     "LogOp",
     "LogSeries",
+    "LogStarted",
     "LogStream",
+    "LogUnknown",
+    "Logs",
     "Metric",
     "MetricName",
     "MetricUnit",
     "Metrics",
+    "Notify",
     "Order",
     "Outbound",
     "OutboundAll",
     "OutboundList",
     "OutboundMode",
     "OutboundState",
+    "Output",
     "OwnedSandbox",
     "Page",
     "Pager",
+    "PipedJob",
     "Ports",
     "PreviewLink",
+    "Process",
+    "PtyInfo",
+    "PtyJob",
+    "PtySize",
+    "Reconnecting",
     "RepoSpec",
     "RequestInfo",
     "ResponseInfo",
@@ -236,12 +366,17 @@ __all__ = [
     "SandboxState",
     "SandboxStatus",
     "SandboxVolume",
+    "SearchFilesResult",
+    "SearchLine",
     "Secret",
     "SecretEntry",
     "SecretVar",
     "SettingEntry",
     "SettingVar",
     "SharedVar",
+    "ShellExit",
+    "SignalName",
+    "SkippedLink",
     "Snapshot",
     "SnapshotCreating",
     "SnapshotFailed",
@@ -254,12 +389,20 @@ __all__ = [
     "StartupSpec",
     "StatusEvent",
     "StatusEventType",
+    "Stderr",
+    "StdinWritten",
+    "Stdout",
     "StoredLogPage",
     "StoredLogPager",
     "StoredLogRow",
     "StoredLogs",
     "Strings",
+    "Survivor",
+    "TaggedFileStat",
     "Template",
+    "TimedOut",
+    "Transfer",
+    "TruncationLimit",
     "UnknownState",
     "Volume",
     "VolumeById",
@@ -267,5 +410,6 @@ __all__ = [
     "VolumeMount",
     "VolumeMounts",
     "WarningCode",
+    "WriteData",
 ]
 __all__ += errors.__all__

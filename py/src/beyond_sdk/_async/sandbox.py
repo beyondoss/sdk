@@ -4,15 +4,29 @@ from __future__ import annotations
 
 import builtins
 import uuid
-from collections.abc import Iterable, Mapping
-from datetime import datetime
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
+from datetime import datetime, timedelta
 from functools import partial
 from types import TracebackType
 from typing import Final, Literal, Never, Self, TypeAlias, TypeVar, overload
 
+from beyond_execd import AsyncSandbox as AsyncEngine
+from beyond_execd import Frame, LocalPath, Reconnecting, Transfer
+
+from beyond_sdk._async.commands import run_command, streaming
 from beyond_sdk._async.core import AsyncCore
 from beyond_sdk._async.default_client import AsyncClientBound
 from beyond_sdk._async.env import AsyncSandboxEnv
+from beyond_sdk._async.files import AsyncFiles
+from beyond_sdk._async.guest import AsyncGuest
+from beyond_sdk._async.jobs import AsyncJobs
+from beyond_sdk._async.live_logs import (
+    AsyncLogs,
+    count_live_logs,
+    live_log_fields,
+    open_logs,
+)
 from beyond_sdk._async.logs import AsyncStoredLogPager, AsyncStoredLogs
 from beyond_sdk._async.pager import AsyncPager, paged
 from beyond_sdk._async.polling import poll_while
@@ -26,6 +40,7 @@ from beyond_sdk._async.sandbox_status import change_status
 from beyond_sdk._async.sandbox_update import update_sandbox
 from beyond_sdk._async.snapshots import AsyncSnapshot
 from beyond_sdk._async.snapshotting import take_snapshot
+from beyond_sdk._async.transfers import download, upload
 from beyond_sdk._async.unfinished import CreatedSandbox, run_with_deadline
 from beyond_sdk._checks import (
     Strings,
@@ -35,6 +50,7 @@ from beyond_sdk._checks import (
     drop_tracebacks,
     reject_unknown_arguments,
 )
+from beyond_sdk._command_checks import check_flag, check_script, check_stdin, checked_command
 from beyond_sdk._deadline import NO_DEADLINE, Deadline, Progress, RepeatableRequest
 from beyond_sdk._generated import platform as operations
 from beyond_sdk._generated.platform import (
@@ -44,7 +60,9 @@ from beyond_sdk._generated.platform import (
 )
 from beyond_sdk._handle import SDKHandle
 from beyond_sdk._io_async import AsyncPending, pending
+from beyond_sdk._models.commands import ExecResult
 from beyond_sdk._models.env import EnvVars
+from beyond_sdk._models.logs import LogCalculation, LogCounts, LogField
 from beyond_sdk._models.metrics import METRIC_NAMES, MetricName, Metrics, metrics
 from beyond_sdk._models.pages import Order, Page, following
 from beyond_sdk._models.sandbox import (
@@ -135,6 +153,8 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
     _exec_url: str | None
     _port_urls: Mapping[str, str]
     _state: SandboxState
+    #: Its commands and files.
+    _guest: AsyncGuest
 
     @classmethod
     def _from_sdk(cls, core: AsyncCore, wire: SandboxAnswer, *, listed: bool = False) -> Self:
@@ -149,6 +169,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         sandbox._port_urls = {}
         sandbox._state = sandbox_state(wire)
         sandbox._update_from(wire)
+        sandbox._guest = AsyncGuest(sandbox)
         return sandbox
 
     def __repr__(self) -> str:
@@ -593,6 +614,221 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         await self._read(NO_DEADLINE)
         return self._state
 
+    # Run.
+
+    async def exec(
+        self,
+        command: Strings,
+        *,
+        cwd: str | None = None,
+        env: Mapping[str, str] | None = None,
+        stdin: str | bytes | None = None,
+        timeout: Duration | None = None,
+        check: bool = False,
+    ) -> ExecResult:
+        """Run a command in the sandbox and wait for what it did.
+
+        No shell reads the arguments (``shell`` does). A command that fails is a result, not an
+        error, unless ``check`` is set. It is sent once: if the answer is lost, the error says so
+        and you look at what it changed before running it again.
+
+        With ``asyncio``, cancelling the task stops the wait. The command may have run.
+
+        Args:
+            command: The program and its arguments, such as ``["ls", "-la"]``.
+            cwd: The directory to run in. Left out, the sandbox's working directory.
+            env: Plain variables for this command only, which it can read. Secrets belong in the
+                sandbox's ``env_vars``. Left out, none are added.
+            stdin: What the command reads from stdin, which is then closed. Left out, stdin is
+                empty.
+            timeout: Seconds or a ``timedelta`` after which the sandbox stops it. ``math.inf`` is no
+                limit. Left out, no limit.
+            check: Raise when it does not exit 0. Left out, the result says.
+
+        Returns:
+            The exit code and what was written.
+
+        Raises:
+            CommandFailedError: ``check`` is set and it did not exit 0.
+            CommandTimeoutError: It ran longer than ``timeout``.
+            OutputTooLargeError: It ran, and printed more than one answer carries.
+            OutcomeUnknownError: No answer came: it may or may not have run.
+            PausedError: The sandbox is paused.
+            NotFoundError: The sandbox is deleted.
+
+        If the call is cancelled or interrupted, the command may have run.
+
+        Example:
+            ```python
+            result = await sandbox.exec(["git", "status"], cwd="/workspace", timeout=30)
+            print(result.exit_code, result.stdout)
+            ```
+        """
+        try:
+            checked = checked_command(command, cwd, env, timeout)
+            check_stdin(stdin)
+            check_flag("check", check)
+        finally:
+            env = None  # not in a traceback's locals
+        return await run_command(self._guest, checked, stdin, check=check)
+
+    async def shell(
+        self,
+        script: str,
+        *,
+        cwd: str | None = None,
+        env: Mapping[str, str] | None = None,
+        stdin: str | bytes | None = None,
+        timeout: Duration | None = None,
+        check: bool = False,
+    ) -> ExecResult:
+        """Run a line or a script of shell, as ``exec(["sh", "-c", script])`` does.
+
+        Never put text you do not trust into ``script``: pass it in ``env`` or ``stdin``.
+
+        Args:
+            script: The shell code.
+            cwd: The directory to run in. Left out, the sandbox's working directory.
+            env: Plain variables for this script only, which it can read. Left out, none are
+                added.
+            stdin: What the script reads from stdin, which is then closed. Left out, stdin is empty.
+            timeout: Seconds or a ``timedelta`` after which the sandbox stops it. ``math.inf`` is no
+                limit. Left out, no limit.
+            check: Raise when it does not exit 0. Left out, the result says.
+
+        Returns:
+            The exit code and what was written.
+
+        Raises:
+            CommandFailedError: ``check`` is set and it did not exit 0.
+            CommandTimeoutError: It ran longer than ``timeout``.
+            OutputTooLargeError: It ran, and printed more than one answer carries.
+            OutcomeUnknownError: No answer came: it may or may not have run.
+            PausedError: The sandbox is paused.
+            NotFoundError: The sandbox is deleted.
+
+        If the call is cancelled or interrupted, the script may have run.
+
+        Example:
+            ```python
+            await sandbox.shell("npm ci && npm test", cwd="/workspace", check=True)
+            ```
+        """
+        try:
+            check_script(script)
+            checked = checked_command(("sh", "-c", script), cwd, env, timeout)
+            check_stdin(stdin)
+            check_flag("check", check)
+        finally:
+            env = None  # not in a traceback's locals
+        return await run_command(self._guest, checked, stdin, check=check)
+
+    def stream(
+        self,
+        command: Strings,
+        *,
+        cwd: str | None = None,
+        env: Mapping[str, str] | None = None,
+        timeout: Duration | None = None,
+    ) -> AbstractAsyncContextManager[AsyncIterator[Frame]]:
+        """Run a command and get its output as it comes.
+
+        The last frame is ``Exit``, ``Killed`` or ``TimedOut``. Leaving the block ends the command.
+        For one that should go on, use ``jobs``.
+
+        Args:
+            command: The program and its arguments.
+            cwd: The directory to run in. Left out, the sandbox's working directory.
+            env: Plain variables for this command only, which it can read. Left out, none are
+                added.
+            timeout: Seconds or a ``timedelta`` after which the sandbox stops it: the loop then
+                gives ``TimedOut`` and raises. ``math.inf`` is no limit. Left out, no limit.
+
+        Returns:
+            A context manager that gives the frames.
+
+        Raises:
+            CommandTimeoutError: It ran longer than ``timeout``.
+            OutcomeUnknownError: The stream broke: it may or may not have run to its end.
+            PausedError: The sandbox is paused.
+            NotFoundError: The sandbox is deleted.
+
+        Example:
+            ```python
+            async with sandbox.stream(["npm", "install"], cwd="/workspace") as frames:
+                async for frame in frames:
+                    if isinstance(frame, Stdout):
+                        print(frame.data.decode(errors="replace"), end="")
+            ```
+        """
+        try:
+            checked = checked_command(command, cwd, env, timeout)
+        finally:
+            env = None  # not in a traceback's locals
+        return streaming(self._guest, checked)
+
+    # Files.
+
+    @property
+    def files(self) -> AsyncFiles:
+        """The sandbox's files: read, write, list, search and delete."""
+        return AsyncFiles._from_sdk(self._guest)
+
+    async def upload(self, sources: LocalPath | Sequence[LocalPath], remote_dir: str) -> Transfer:
+        """Copy a folder's contents, or files and folders, into a folder of the sandbox.
+
+        What else the folder holds stays. It is all or nothing, and the tree is read as it is sent.
+
+        Args:
+            sources: A folder on this machine, whose contents are copied, or one file, or a list of
+                paths, each copied under its own name.
+            remote_dir: The folder in the sandbox, made if missing.
+
+        Returns:
+            What was copied.
+
+        Raises:
+            NotFoundError: A source is not on this machine.
+            ArchiveConflictError: A file would go where a folder is, or the reverse.
+            TransportError: The connection failed; if the message says that nothing was written,
+                it was not.
+
+        Example:
+            ```python
+            await sandbox.upload("project", "/workspace/project")
+            ```
+        """
+        return await upload(self._guest, sources, remote_dir)
+
+    async def download(self, remote_path: str, local: LocalPath) -> Transfer:
+        """Copy a file or a folder of the sandbox to this machine.
+
+        What arrives is made beside its place and then moved there, so a copy that fails leaves
+        nothing behind. A folder is copied into ``local``, which keeps what else it holds. A file
+        goes into ``local`` when that is a folder, else it becomes ``local``. The sandbox is not
+        trusted: nothing is written through a link or outside ``local``, links that lead out are
+        skipped and listed, and pipes and devices are refused.
+
+        Args:
+            remote_path: The file or folder in the sandbox.
+            local: Where it goes on this machine.
+
+        Returns:
+            What was copied.
+
+        Raises:
+            NotFoundError: Nothing is at ``remote_path``.
+            IsDirectoryError: A file would go where a folder is on this machine.
+            ProtocolError: The sandbox sent what would be written outside ``local``.
+
+        Example:
+            ```python
+            copied = await sandbox.download("/workspace/dist", "dist")
+            print(copied.files)
+            ```
+        """
+        return await download(self._guest, remote_path, local)
+
     # Pause, resume, restart.
 
     async def pause(
@@ -760,6 +996,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
 
     async def _delete(self, if_version: int | None, deadline: Deadline) -> None:
         await delete_sandbox(self._core, self.id, if_version, deadline)
+        self._guest.front.forget()
 
     def _for_cleanup(self) -> CreatedSandbox:
         """For cleaning up: how to tell whether to delete it, and how to."""
@@ -1073,6 +1310,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         It takes a moment to reach the sandbox. Preview links keep working.
         """
         await self._core.http.send(operations.sandboxes_end_session(self.id))
+        self._guest.front.forget()
 
     async def ssh_certificate(
         self, *, public_key: str, ttl: Duration | None = None
@@ -1108,6 +1346,150 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
             freshness=None if freshness is None else span(freshness),
             stale_after=span(answer.stale_after_seconds),
         )
+
+    # Jobs and their logs.
+
+    @property
+    def jobs(self) -> AsyncJobs:
+        """Background jobs and terminals: commands that the sandbox keeps."""
+        return AsyncJobs._from_sdk(self._guest, self._guest.engine.jobs)
+
+    def logs(
+        self,
+        *,
+        query: str | None = None,
+        job: str | Strings | None = None,
+        since: str | datetime | timedelta | None = None,
+        until: str | datetime | timedelta | None = None,
+        tail: int | None = None,
+        limit: float | None = None,
+        context: int | None = None,
+        follow: bool = False,
+        cursor: str | None = None,
+        before: str | None = None,
+        run: int | None = None,
+        stream: Literal["stdout", "stderr", "both"] | None = None,
+        all_scopes: bool = True,
+        busy_timeout: Duration | None = None,
+        on_reconnecting: Callable[[Reconnecting], object] | None = None,
+    ) -> AsyncLogs:
+        """Read what the jobs wrote, as typed entries in time order.
+
+        The output of ``exec`` and ``shell`` is not logged. Match on ``entry.type``.
+
+        Args:
+            query: Words, ``"phrases"``, ``/regex/``, ``field:value`` on JSON lines, ``OR`` and
+                ``-x``. Left out, every line.
+            job: A job's name, or its ID when it has none, or a list of them. Left out, every job.
+            since: The earliest time, included: ``"15m"`` or a ``timedelta`` for that long ago, or
+                a ``datetime`` or RFC 3339 string with its zone. Left out, from the oldest kept.
+            until: The end time, not included, written as ``since`` is. Left out, up to now.
+            tail: The newest this many lines. Left out, the sandbox chooses.
+            limit: The most lines in all; ``math.inf`` for every line. Left out, the sandbox
+                chooses.
+            context: With ``query``, this many lines before and after each match. Left out, none.
+            follow: Go on with new lines as they are written. Left out, stop at the last one.
+            cursor: The ``cursor`` of an earlier read, to go on from it. Left out, a new read.
+            before: The ``before`` of an earlier read, for what is older. Left out, the newest.
+            run: One run of the job's name. Left out, every run.
+            stream: ``"stdout"``, ``"stderr"`` or ``"both"``. Left out, both.
+            all_scopes: The jobs of every scope. Left out, ``True``; ``False``, the default scope.
+            busy_timeout: How long to wait while other searches run. Left out, the sandbox client's
+                default; ``math.inf``: no limit.
+            on_reconnecting: Called on each attempt to reconnect. Left out, nothing is.
+
+        Returns:
+            The entries, as a context manager and an iterator.
+
+        Raises:
+            InvalidQueryError: ``query`` cannot be read; ``at`` says where.
+            SearchBusyError: Other searches ran for longer than ``busy_timeout``.
+
+        Example:
+            ```python
+            async with sandbox.logs(query="level:error", since="15m") as logs:
+                async for entry in logs:
+                    if entry.type == "line":
+                        print(entry.job, entry.line)
+            ```
+        """
+        return open_logs(
+            self._guest,
+            query=query,
+            job=job,
+            run=run,
+            stream=stream,
+            since=since,
+            until=until,
+            tail=tail,
+            limit=limit,
+            context=context,
+            follow=follow,
+            all_scopes=all_scopes,
+            cursor=cursor,
+            before=before,
+            busy_timeout=busy_timeout,
+            on_reconnecting=on_reconnecting,
+        )
+
+    async def count_logs(
+        self,
+        *,
+        start: datetime,
+        end: datetime,
+        calculations: builtins.list[LogCalculation] | tuple[LogCalculation, ...],
+        query: str | None = None,
+        breakdowns: Strings | None = None,
+        granularity: Duration | None = None,
+        cursor: str | None = None,
+    ) -> LogCounts:
+        """Count the live log lines of every job over time, or calculate over their fields.
+
+        Args:
+            start: The earliest moment, with a time zone.
+            end: The moment to stop before, with a time zone.
+            calculations: What to work out, at least one, such as ``LogCalculation("count")``.
+            query: What a line must match. Left out, every line.
+            breakdowns: Fields to count apart. Left out, one series for each calculation.
+            granularity: The length of a bucket, in seconds or as a ``timedelta``. Left out, the
+                sandbox chooses.
+            cursor: The ``cursor`` of an answer that was not ``complete``. Left out, from the
+                start.
+
+        Returns:
+            The buckets' start times and a series for each calculation and group.
+
+        Raises:
+            InvalidQueryError: ``query`` cannot be read; ``at`` says where.
+        """
+        return await count_live_logs(
+            self._guest,
+            start=start,
+            end=end,
+            calculations=calculations,
+            query=query,
+            breakdowns=breakdowns,
+            granularity=granularity,
+            cursor=cursor,
+        )
+
+    async def log_fields(self) -> tuple[LogField, ...]:
+        """Say which fields the JSON log lines of every job carry, over all the logs kept.
+
+        Returns:
+            Each field with its type and commonest values.
+        """
+        return await live_log_fields(self._guest)
+
+    @property
+    def engine(self) -> AsyncEngine:
+        """The client of the sandbox underneath (``beyond_execd``), already authorised.
+
+        It is for what this package does not wrap. It is that package's own client: what it raises
+        is its ``ExecdError``, not a ``BeyondError``, and its jobs and logs are of the default
+        scope.
+        """
+        return self._guest.engine
 
     async def metrics(
         self,

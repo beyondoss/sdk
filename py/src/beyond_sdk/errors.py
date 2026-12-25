@@ -6,6 +6,7 @@ from typing import Final, Literal, TypeAlias
 
 from beyond_sdk._base_error import BeyondError
 from beyond_sdk._literals import BuildErrorCode, EnvVarReason, LifecycleOperation
+from beyond_sdk._models.commands import ExecResult
 
 __all__ = [
     "ERRORS",
@@ -1664,6 +1665,7 @@ class CommandFailedError(BeyondError):
         signal: The signal that ended it, or ``None``.
         output_tail: The end of the output, or ``None``.
         job_id: The job the command ran as, or ``None``.
+        result: What the command did, when ``exec`` or ``shell`` raised this, else ``None``.
     """
 
     code = "command_failed"
@@ -1677,6 +1679,7 @@ class CommandFailedError(BeyondError):
         signal: str | None = None,
         output_tail: str | None = None,
         job_id: str | None = None,
+        result: ExecResult | None = None,
         status: int | None = None,
         request_id: str | None = None,
     ) -> None:
@@ -1685,6 +1688,7 @@ class CommandFailedError(BeyondError):
         self.signal: str | None = signal
         self.output_tail: str | None = output_tail
         self.job_id: str | None = job_id
+        self.result: ExecResult | None = result
 
 
 class OutcomeUnknownError(BeyondError):

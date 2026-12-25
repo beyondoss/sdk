@@ -28,7 +28,8 @@ def errors() -> str:
             "from __future__ import annotations\n\n"
             "from typing import Final, Literal, TypeAlias\n\n"
             "from beyond_sdk._base_error import BeyondError\n"
-            "from beyond_sdk._literals import BuildErrorCode, EnvVarReason, LifecycleOperation",
+            "from beyond_sdk._literals import BuildErrorCode, EnvVarReason, LifecycleOperation\n"
+            "from beyond_sdk._models.commands import ExecResult",
             f"__all__ = [{', '.join(repr(n) for n in names)}]",
             f'ErrorCode: TypeAlias = Literal[{literal}]\n"""Every code an error can carry."""',
             *classes,

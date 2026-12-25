@@ -473,10 +473,10 @@ publish date of each locked version.
 
 ## Python
 
-`py/` holds `beyond-sdk`: `Beyond` and `AsyncBeyond`; `Sandbox` without
-commands, jobs, files or live logs; snapshots, volumes, templates and builds;
-limits, stored logs, variable events, connections and env groups; `beyond.api`,
-`Pager`, the errors and sealing. The public shape is in
+`py/` holds `beyond-sdk`: `Beyond` and `AsyncBeyond`; `Sandbox` with commands,
+files and copies, without jobs, terminals or live logs; snapshots, volumes,
+templates and builds; limits, stored logs, variable events, connections and env
+groups; `beyond.api`, `Pager`, the errors and sealing. The public shape is in
 [py/DESIGN.md](py/DESIGN.md).
 
 `Sandbox`, `Snapshot`, `Volume`, `Template` and `Build` use a default client made
@@ -512,20 +512,56 @@ cleanly (`_io_sync.py`). A client whose call was interrupted is dropped, never
 closed, and its socket is closed under the library. A client given as
 `http_client` is used as it is.
 
+### Commands and files
+
+`beyond-execd`, pinned to one version, speaks the protocol inside a sandbox. It
+asks `_async/front.py` before every attempt where to send it and with which
+token, and again after a 401, 403, 409 or 503. The rules are TypeScript's
+(`ts/src/core/guest.ts`), and the decisions are pure functions in
+`_http/front.py`:
+
+- One command token is kept until it is refused or nearly over, and one request
+  for it is in flight however many commands wait. A 401 gets one new token.
+- A 403 reads the sandbox again, and the request is sent again only if the
+  traffic token changed.
+- A 503 ran nothing: it is asked again for up to 30 seconds, and the API is
+  asked why every 5. A paused, deleted or failed sandbox says so at once.
+- A request that can be sent only once waits first, on a probe that changes
+  nothing, until the sandbox takes requests.
+
+What the front raises reaches the caller as it is, so it raises only
+`BeyondError`, which the engine never takes for one of its own. Errors of the
+engine become ours at the edge of each call. A missing route is
+`NotOfferedError`; as in TypeScript, the daemon's version is not asked for first.
+
+What the engine does not do for a copy, the SDK does: `download` makes a file or
+a folder beside its place and moves it in (`_local_files.py`). The engine keeps
+names from the sandbox inside the folder, refuses pipes and devices, and counts
+`max_bytes` as the bytes arrive; the SDK only sets the default of 64 MiB.
+
 ### Module map
 
 Under `py/src/beyond_sdk/`. Imports are absolute and have no cycles.
 
-| Where            | Holds                                                                                           |
-| ---------------- | ----------------------------------------------------------------------------------------------- |
-| `_models/`       | What a program reads and passes, a module for each subject: classes, options, wire parsers.     |
-| `_http/`         | Requests and answers as values: `settings`, `auth`, `environment`, `retry`, `answer`.           |
-| `_sealing/`      | `env_vars` checks, `seal`, the node key's decisions and the file that remembers it.             |
-| `_async/`        | The client, by hand: a module for each handle.                                                  |
-| `_async/sandbox` | The sandbox classes. `sandbox_start`, `_fork`, `_status`, `_update`, `_delete`, `_access` do.   |
-| `_sync/`         | Generated from `_async/`.                                                                       |
-| `_generated/`    | Wire types, from `specs/`.                                                                      |
-| top level        | What the rest shares: argument checks, time limits (`_deadline.py`), cleanup, `_base_error.py`. |
+| Where                | Holds                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| `_models/`           | What a program reads and passes, a module for each subject: classes, options, wire parsers.     |
+| `_http/`             | Requests and answers as values: `settings`, `auth`, `environment`, `retry`, `answer`, `front`.  |
+| `_sealing/`          | `env_vars` checks, `seal`, the node key's decisions and the file that remembers it.             |
+| `_async/`            | The client, by hand: a module for each handle.                                                  |
+| `_async/sandbox`     | The sandbox classes. `sandbox_start`, `_fork`, `_status`, `_update`, `_delete`, `_access` do.   |
+| `_async/front`       | Gives `beyond-execd` an address and token for each request, and says what a refusal means.      |
+| `_async/guest`       | One sandbox's engine client, and the turning of its errors into ours.                           |
+| `_async/commands`    | `exec`, `shell` and `stream`.                                                                   |
+| `_async/jobs`        | `sandbox.jobs`. `_async/job` is the handles; `_async/job_start` a failed or interrupted start.  |
+| `_async/live_logs`   | `sandbox.logs`, `count_logs`, `log_fields`. (`_async/logs` is the logs the API keeps.)          |
+| `_async/files`       | `sandbox.files`. `_async/transfers` is `upload` and `download`.                                 |
+| `_command_checks.py` | A command's arguments and result. `_job_checks.py` is a job's.                                  |
+| `_engine_errors.py`  | Each error of `beyond-execd` and ours for it (`tools/engine_errors.py` holds it complete).      |
+| `_local_files.py`    | This machine's side of a download: made out of sight, then moved into place.                    |
+| `_sync/`             | Generated from `_async/`.                                                                       |
+| `_generated/`        | Wire types, from `specs/`.                                                                      |
+| top level            | What the rest shares: argument checks, time limits (`_deadline.py`), cleanup, `_base_error.py`. |
 
 `_models/`, `_http/` and `_sealing/` serve both clients, so none of them imports
 `asyncio`, `_async/`, `_sync/` or the two I/O modules (`tools/policy.py`). The
@@ -586,15 +622,17 @@ ends within twice the limit; headers that drip are bounded only by their size.
 have a known type, with annotations that resolve at run time, docstrings and
 their examples (`tools/docstrings.py`), format and lint of the package, the
 tools and the examples (imports are absolute), wrong programs that four checkers
-must refuse, generated code, coverage and dependencies. The examples are not
-type-checked until `beyond-execd` exists.
+must refuse, the examples but for those that wait for jobs, terminals and live
+logs (`tools/examples.py`), an error of ours for each of the engine's, generated
+code, coverage and dependencies.
 
-| Package   | Why                                                               |
-| --------- | ----------------------------------------------------------------- |
-| `httpx2`  | Sync and async HTTP, proxies, system certificates.                |
-| `anyio`   | Used by `httpx2`; the floor keeps a release with an advisory out. |
-| `msgspec` | Checks each response against its type and ignores new fields.     |
-| `pyhpke`  | Seals secrets (HPKE) as the TypeScript SDK does.                  |
+| Package        | Why                                                               |
+| -------------- | ----------------------------------------------------------------- |
+| `httpx2`       | Sync and async HTTP, proxies, system certificates.                |
+| `anyio`        | Used by `httpx2`; the floor keeps a release with an advisory out. |
+| `msgspec`      | Checks each response against its type and ignores new fields.     |
+| `pyhpke`       | Seals secrets (HPKE) as the TypeScript SDK does.                  |
+| `beyond-execd` | Commands and files in a sandbox. Pinned exactly; has native code. |
 
 ## Dependencies
 

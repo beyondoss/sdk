@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal, Self, overload
+from typing import Self, overload
 
-from beyond_sdk._checks import Strings, check_filter, check_list, strings
+from beyond_sdk._checks import Strings, check_filter, strings
 from beyond_sdk._generated import platform as operations
 from beyond_sdk._handle import SDKHandle
 from beyond_sdk._models.logs import (
@@ -15,14 +15,16 @@ from beyond_sdk._models.logs import (
     LogSeries,
     StoredLogPage,
     StoredLogRow,
+    check_calculations,
     log_row,
+    requested_calculation,
 )
 from beyond_sdk._models.pages import Order, following
 from beyond_sdk._models.times import Duration, moment, rfc3339, whole_seconds
 from beyond_sdk._sync.core import Core
 from beyond_sdk._sync.http import Http
 from beyond_sdk._sync.pager import Pager
-from beyond_sdk.errors import BadInputError, ProtocolError
+from beyond_sdk.errors import BadInputError
 
 
 def _subject(
@@ -34,10 +36,6 @@ def _subject(
         msg = "Name exactly one of sandbox_id, app_id and service_id."
         raise BadInputError(msg)
     return sandbox_id, app_id, service_id
-
-
-def is_calculation(value: object) -> bool:
-    return isinstance(value, LogCalculation)
 
 
 class StoredLogPager(Pager[StoredLogRow]):
@@ -299,13 +297,7 @@ class StoredLogs(SDKHandle):
             InvalidQueryError: ``query`` cannot be read; ``at`` says where.
         """
         sandbox_id, app_id, service_id = _subject(sandbox_id, app_id, service_id)
-        check_list("calculations", calculations)
-        if not calculations:
-            msg = "calculations is empty. Ask for at least one."
-            raise BadInputError(msg)
-        if not all(is_calculation(each) for each in calculations):
-            msg = "calculations takes LogCalculation values."
-            raise BadInputError(msg)
+        check_calculations(calculations)
         seconds = None if granularity is None else whole_seconds("granularity", granularity)
         body = operations.LogsAggregateBody(
             sandbox_id=sandbox_id,
@@ -325,7 +317,7 @@ class StoredLogs(SDKHandle):
             tuple(moment(at) for at in answer.timestamps),
             tuple(
                 LogSeries(
-                    _requested_calculation(
+                    requested_calculation(
                         calculations, series.calculation.op, series.calculation.field
                     ),
                     series.group,
@@ -335,19 +327,3 @@ class StoredLogs(SDKHandle):
                 for series in answer.series
             ),
         )
-
-
-def _requested_calculation(
-    calculations: list[LogCalculation] | tuple[LogCalculation, ...],
-    op: str,
-    field: str | None,
-) -> LogCalculation:
-    """The calculation of a series is one the caller asked for."""
-    for calculation in calculations:
-        if calculation.op == op and calculation.field == field:
-            return calculation
-    count: Literal["count"] = "count"
-    if op == count:
-        return LogCalculation(count)
-    msg = f"The API's answer has a series for {op}, which was not asked for."
-    raise ProtocolError(msg)

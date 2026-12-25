@@ -3,10 +3,9 @@
 The capabilities, behaviour, error codes, defaults and limits are those of the
 TypeScript SDK. The signatures are what a Python programmer would expect.
 
-`beyond-sdk` holds everything here except what runs inside a sandbox: commands,
-jobs, files, uploads and live logs are `beyond-execd`'s, which this package does
-not yet depend on. Those calls, `sandbox.engine`, and the examples in
-[examples/](examples), which use them, are a design: they do not type-check.
+What runs inside a sandbox (commands, files, jobs, terminals, live logs) goes
+over `beyond-execd`, the client for the daemon in a sandbox. Every example in
+[examples/](examples) type-checks.
 
 ## Packages
 
@@ -15,7 +14,7 @@ not yet depend on. Those calls, `sandbox.engine`, and the examples in
 | `beyond-sdk`   | `beyond_sdk`   | The SDK. Pure Python.                                             |
 | `beyond-execd` | `beyond_execd` | The client for the exec daemon in a sandbox. Carries native code. |
 
-`beyond-sdk` will pin one exact version of `beyond-execd`. The import name is
+`beyond-sdk` pins one exact version of `beyond-execd`. The import name is
 not `beyond`: an unrelated package on PyPI already installs a module of that name.
 
 ## The shape, by job
@@ -45,8 +44,10 @@ sandbox.files.read / read_bytes / open / write / stat / list / search / delete
 sandbox.upload(sources, remote_dir) / download(remote_path, local) -> Transfer
 
 # look
-sandbox.logs(*, query, job, since, until, tail, limit, context, follow, cursor)
+sandbox.logs(*, query, job, since, until, tail, limit, context, follow, cursor,
+             before, run, stream, all_scopes, busy_timeout, on_reconnecting)
 sandbox.count_logs / stored_logs / log_fields / metrics / events / activity
+sandbox.engine                          # the engine's own client
 
 # keep, stop, copy
 sandbox.pause() / resume() / restart() / update(...) / delete()
@@ -86,6 +87,8 @@ shared end-to-end tests need an adapter entry for it.
 | `job.waitForOutput`                                  | `job.wait_for_output`                                              |
 | `job.kill / sendSignal / remove / keep`              | `kill / send_signal / remove / keep`                               |
 | `job.markSeen`, `job.stdin`, `job.resize`            | `mark_seen`, `job.stdin`, `job.resize`                             |
+| `job.stdin.end()`                                    | `job.stdin.close()` `*`                                            |
+| `waitForOutput` resolves with nothing                | gives the string, or the `re.Match` `*`                            |
 | `files.read / readBytes`                             | `files.read / read_bytes`                                          |
 | `files.readStream`                                   | `files.open`, a context manager of `bytes` `*`                     |
 | `files.write / stat / list / search / delete`        | same                                                               |
@@ -100,7 +103,7 @@ shared end-to-end tests need an adapter entry for it.
 | `sandbox.trafficAccessToken`                         | `traffic_access_token`, a `Secret`                                 |
 | `sandbox.update / pause / resume / restart / delete` | same                                                               |
 | `sandbox.activity / fork / snapshot`                 | same                                                               |
-| `sandbox.engine`                                     | Not designed yet                                                   |
+| `sandbox.engine`                                     | same; `AsyncEngine` / `Engine`, raising its own errors             |
 | `execToken / revokeExecTokens`                       | `exec_token / revoke_exec_tokens`                                  |
 | `sshCertificate`                                     | `ssh_certificate`                                                  |
 | `Snapshot.get / list`                                | same                                                               |
@@ -124,6 +127,59 @@ shared end-to-end tests need an adapter entry for it.
 | `beyond.api.GET("/v1/apps")`                         | `beyond.api.apps.list()` `*`                                       |
 | `new Beyond(options)`                                | `Beyond(...)`                                                      |
 | `isBeyondError(e, "not_found")`                      | `except NotFoundError` `*`                                         |
+
+## Types of `beyond-execd`
+
+A frozen type of the engine that reads as this package's own would is
+re-exported. A handle that sends requests is ours, since its
+failures are. One that needs our words, or that the other calls must agree with,
+gets our own.
+
+| Type                                   | Here        | Why                                                                                                |
+| -------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| `Stdout`, `Stderr`                     | re-exported | Frozen, one field of bytes, nothing to rename.                                                     |
+| `ShellExit`, `Exit`, `Killed`          | re-exported | Frozen facts about a process, which a `match` takes apart.                                         |
+| `TimedOut`, `Frame`, `Process`         | re-exported | The rest of what a stream gives and what its frames name.                                          |
+| `Transfer`, `SkippedLink`              | re-exported | Frozen counts of a copy, the same for a file and a folder.                                         |
+| `WriteData`, `LocalPath`               | re-exported | What `write` and `upload` take: a copy of the union could drift from what the engine accepts.      |
+| Its `ExecResult`                       | ours        | Ours has text, `killed` and `hint`, and `CommandFailedError` carries it.                           |
+| Its `FileStat`                         | ours        | With `etag=True` the etag must be a `str`, not `str \| None`, which takes a type of its own.       |
+| Its file entry, listing, search result | ours        | Paths here are joined to the folder asked about, to pass back to `read`, and the limits are named. |
+| Its errors                             | ours        | Every failure is a `BeyondError`, with the engine's error as its cause.                            |
+| `Chunk`, `Collected`                   | re-exported | Frozen output of a job, generic over `bytes` and `str`, with `stdout` and `stderr`.                |
+| `JobEnd`, `JobExited`, `JobKilled`     | re-exported | How a job ended, as a union that a `match` takes apart.                                            |
+| `JobLost`, `JobInfo`, `JobList`        | re-exported | Frozen facts about jobs, with nothing to rename.                                                   |
+| `JobState`, `SignalName`, `Gaps`       | re-exported | Closed words that a signature takes or a result gives.                                             |
+| `PtySize`, `PtyInfo`, `Notify`         | re-exported | Small frozen values a call takes; `Notify` keeps its token out of its `repr`.                      |
+| `Survivor`, `StdinWritten`             | re-exported | Frozen answers of `kill`, `wipe` and `stdin.write_at`.                                             |
+| `LogEntry` and its five classes        | re-exported | Frozen entries that narrow on `type`.                                                              |
+| `Reconnecting`                         | re-exported | What `on_reconnecting` is given.                                                                   |
+| `AsyncSandbox`, `Sandbox`              | re-exported | As `AsyncEngine` and `Engine`, the type of `sandbox.engine`.                                       |
+| Its jobs, job handles, stdin, output   | ours        | Errors, argument checks, `outcome_unknown` for a lost change, and our error for `check`.           |
+| Its log stream                         | ours        | Errors as ours, and `hint` when a read holds no line.                                              |
+| Its `LogField`, `LogCounts`            | ours        | As TypeScript's; counts are the same types `beyond.logs.count` gives.                              |
+
+A `timeout` over, a command that fails under `check` and a result that may or may
+not have happened are all errors of this package. Cancelling a command, or
+Ctrl-C, does not prove that it did not run.
+
+## Jobs and live logs
+
+The engine alone reconnects: a job's output goes on from its offset and a followed
+log from its cursor. The SDK sends nothing again. A start that Ctrl-C or a task
+cancel interrupts is heard out and the job stopped, as TypeScript's aborted start
+is. `max_bytes` of `collect` is this package's cap (16 MiB). `stdin.write` sends
+input of any size in pieces, so two large writes at once can mix.
+
+## Guide rules not followed
+
+- `files.write(path, data)`, `upload(sources, remote_dir)` and
+  `download(remote_path, local)` take two values in positions that can both be
+  strings. Each reads as `cp` and `Path.write_text` do, from the source or the
+  target to the other, and the examples are written so.
+- The async calls that take `timeout` take it as an argument, where `asyncio`
+  would have the caller wrap them: it ends the command in the sandbox, which a
+  cancelled task does not.
 
 ## Choices that break a habit
 

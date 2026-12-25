@@ -9,6 +9,7 @@ requires-python = ">=3.11"
 classifiers = ["Typing :: Typed"]
 dependencies = [
   "anyio>=4.14.2",
+  "beyond-execd==0.1.0.dev1",
   "httpx2>=2.18.1,<3",
   "msgspec>=0.23,<1",
   "pyhpke>=0.6.5,<0.7",
@@ -34,6 +35,8 @@ dev = [
 required-version = "==0.14.0"
 # Nothing published in the last three days, and no source builds of dependencies.
 exclude-newer = "3 days"
+# Our own, pinned to one version.
+exclude-newer-package = { beyond-execd = false }
 no-build = true
 
 [tool.pyright]
@@ -49,6 +52,8 @@ include = [
   "tools/docstrings.py",
   "tools/around.py",
   "tools/around_sync.py",
+  "tools/engine_errors.py",
+  "tools/examples.py",
 ]
 extraPaths = ["src", "tools/generate", "tools"]
 reportUnnecessaryTypeIgnoreComment = "error"
@@ -69,6 +74,8 @@ files = [
   "tools/docstrings.py",
   "tools/around.py",
   "tools/around_sync.py",
+  "tools/engine_errors.py",
+  "tools/examples.py",
 ]
 mypy_path = ["src", "tools/generate", "tools"]
 
@@ -131,6 +138,8 @@ ignore = [
   # errors raised further down and leaves out misuse.
   # Too many arguments: every option of a call is keyword only, and a long list reads by name.
   "PLR0913",
+  # ``timeout`` of ``exec`` is not ``asyncio``'s: the sandbox stops the command at it.
+  "ASYNC109",
   # TC001 to TC003 are not selected: an import moved under ``TYPE_CHECKING`` would break
   # ``typing.get_type_hints`` on the public signatures that name it (``tools/public_names.py``).
 ]
@@ -151,6 +160,8 @@ ignore-one-line-docstrings = true
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
+# Names that arrive are bytes, and a link is never to be followed: ``os`` does both, ``Path`` not.
+"src/beyond_sdk/_local_files.py" = ["PTH"]
 # Generated from the API: its names (`max`, `list`) and its prose. ``_generated`` is private.
 "src/beyond_sdk/_generated/*" = [
   "A",

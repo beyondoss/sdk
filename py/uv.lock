@@ -12,6 +12,9 @@ resolution-markers = [
 exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P3D"
 
+[options.exclude-newer-package]
+beyond-execd = false
+
 [[package]]
 name = "anyio"
 version = "4.16.0"
@@ -90,11 +93,32 @@ wheels = [
 ]
 
 [[package]]
+name = "beyond-execd"
+version = "0.1.0.dev1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "httpx2" },
+    { name = "msgspec" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/64/84/33a527d82083198979d092183cb862d0b619a5f6a57730ecf57fa8f5dc99/beyond_execd-0.1.0.dev1-py3-none-macosx_10_13_x86_64.whl", hash = "sha256:b0ee90eb57ad2b5ced57664d3ae5ad78bffe9741ea8015ff5482bbf43df948de", size = 338343, upload-time = "2026-12-25T06:33:37.319Z" },
+    { url = "https://files.pythonhosted.org/packages/91/7d/c4f463ffef5a43c6973a23baeb648b84df3cc43549fa4a14a228a63ae31a/beyond_execd-0.1.0.dev1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:b739a1d2b68a286696050cef376fa68e9f179c05fb5e6d514e1398ed5dea118b", size = 331029, upload-time = "2026-12-25T06:33:38.902Z" },
+    { url = "https://files.pythonhosted.org/packages/4c/46/40f5fd6fbabfee1316972139dcc519e7fffb7939f57fb55dfe24a3be614a/beyond_execd-0.1.0.dev1-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:1f728e44d486eb1033866d305201b1d35beae3ad033a2ed9f0c60a0e5ef37439", size = 343951, upload-time = "2026-12-25T06:33:40.44Z" },
+    { url = "https://files.pythonhosted.org/packages/da/04/5f41045e483b59a24e2c1d7299a823cb12b9f30b4657d6baf2ae08708f37/beyond_execd-0.1.0.dev1-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:8fdbf6166f8155acf9520b688b9e26a67495cbb4009e30d40057ebc02d2aade7", size = 353368, upload-time = "2026-12-25T06:33:41.737Z" },
+    { url = "https://files.pythonhosted.org/packages/47/21/79f5060def24f21acc0422d33c563ec76f39025363cb86d2c4e1d1ab33ff/beyond_execd-0.1.0.dev1-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:34a96497892a5c34d83cb8a25e2efad792a03dccd0b40a2716d57c703505debc", size = 410665, upload-time = "2026-12-25T06:33:43.338Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/5d/423ffbc43257c4093d819bf507105786d4b465745bdf641fc5fbf0cb96c8/beyond_execd-0.1.0.dev1-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:596e7f67dff391427c2e91f9d0af563ed8dc5775a138b2025eb9b62011450bee", size = 431661, upload-time = "2026-12-25T06:33:44.582Z" },
+    { url = "https://files.pythonhosted.org/packages/34/4e/0cc627a542e7b31f9031f743e7022395128c0bdd07eddd50927e3d57ccd7/beyond_execd-0.1.0.dev1-py3-none-win_amd64.whl", hash = "sha256:6b3693bee009874213c8ab7eca4ced589b329a4e98d2232375eba15da9fbd1c0", size = 254031, upload-time = "2026-12-25T06:33:46.42Z" },
+    { url = "https://files.pythonhosted.org/packages/18/23/ed52ff3774b57f224a37843d4f597dd42e6ba6529992aa550089ac185137/beyond_execd-0.1.0.dev1-py3-none-win_arm64.whl", hash = "sha256:0bfbde33d28b6651c5d58d23bed58a39577bba95e15416ceaebcc76f9ec9862d", size = 251519, upload-time = "2026-12-25T06:33:47.79Z" },
+]
+
+[[package]]
 name = "beyond-sdk"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "anyio" },
+    { name = "beyond-execd" },
     { name = "httpx2" },
     { name = "msgspec" },
     { name = "pyhpke" },
@@ -112,6 +136,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anyio", specifier = ">=4.14.2" },
+    { name = "beyond-execd", specifier = "==0.1.0.dev1" },
     { name = "httpx2", specifier = ">=2.18.1,<3" },
     { name = "msgspec", specifier = ">=0.23,<1" },
     { name = "pyhpke", specifier = ">=0.6.5,<0.7" },

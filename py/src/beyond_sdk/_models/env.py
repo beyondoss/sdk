@@ -121,6 +121,7 @@ EnvEntry: TypeAlias = SecretEntry | SettingEntry
 
 
 WarningCode: TypeAlias = Literal["in_url_enabled", "allowed_hosts_widened", "unknown"]
+"""What an ``EnvWarning`` is about. ``"unknown"`` is one this version has no name for."""
 
 
 @dataclass(frozen=True, slots=True)

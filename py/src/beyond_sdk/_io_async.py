@@ -408,3 +408,24 @@ async def run_shielded(
 
 #: For the delete at the end of a block: a cancel that lands during it does not cut it off.
 run_block_exit = run_shielded
+
+
+async def run_blocking(work: Callable[[], T]) -> T:
+    """``work()`` in a thread.
+
+    A cancel waits for it to end before it is raised, so that nothing still uses what the caller is
+    about to remove.
+
+    Returns:
+        What ``work`` returns.
+    """
+    running = asyncio.ensure_future(asyncio.to_thread(work))
+    try:
+        return await asyncio.shield(running)
+    except asyncio.CancelledError:
+        while not running.done():
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.wait([running])
+        if not running.cancelled():
+            running.exception()
+        raise

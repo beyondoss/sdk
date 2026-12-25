@@ -128,6 +128,8 @@ run = [
   "uv run --locked python tools/docstrings.py beyond_sdk --around tools/around.py --gaps tools/spec_gaps.txt --generated beyond_sdk._sync.api",
   "uv run --locked mypy",
   "uv run --locked python tools/mistakes/check.py",
+  "uv run --locked python tools/examples.py",
+  "uv run --locked python tools/engine_errors.py",
   "uv run --locked python tools/generate --check",
   "uv run --locked python tools/sync_twin.py src/beyond_sdk/_async src/beyond_sdk/_sync --names tools/sync_names.txt --check",
   "uv run --locked python tools/policy.py",
