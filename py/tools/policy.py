@@ -16,7 +16,9 @@ from typing import Final
 
 PY = Path(__file__).resolve().parents[1]
 INDEX = "https://pypi.org/simple"
-_IGNORE = re.compile(r"#\s*(type:\s*ignore|pyright:|mypy:|ty:\s*ignore|pyrefly:)")
+_IGNORE = re.compile(
+    r"#\s*(type:\s*ignore|pyright:|mypy:|ty:\s*ignore|pyrefly:|(ruff|flake8):\s*noqa)"
+)
 
 
 def table(value: object) -> dict[object, object]:
@@ -46,7 +48,8 @@ def sources() -> list[str]:
 
 def ignores() -> list[str]:
     wrong: list[str] = []
-    for path in sorted([*(PY / "src").rglob("*.py"), *(PY / "tools").rglob("*.py")]):
+    folders = ("src", "tools", "e2e", "examples")
+    for path in sorted(file for folder in folders for file in (PY / folder).rglob("*.py")):
         wrong += [
             f"{path.relative_to(PY)}:{token.start[0]}: {token.string}"
             for token in tokenize.generate_tokens(io.StringIO(path.read_text()).readline)
