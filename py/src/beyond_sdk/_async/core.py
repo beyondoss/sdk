@@ -71,8 +71,8 @@ class AsyncCore:
         except (NotFoundError, UnauthorizedError) as error:
             # A missing app is answered 403 ``unauthorized``, not 404.
             msg = (
-                "The default project was not found. A workspace has one once it has made a"
-                " sandbox without an app_id; or pass app_id."
+                "The default project was not found, or this key may not read it. A workspace has "
+                "one once it has made a sandbox without an app_id; or pass app_id."
             )
             raise NotFoundError(
                 msg,

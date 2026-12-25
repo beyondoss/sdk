@@ -345,12 +345,11 @@ export async function takeSnapshot(
     sandbox_id: sandboxId,
     mode: options.mode,
     note: options.note,
-    startup: startup === undefined ? undefined : {
+    startup: startup === undefined ? undefined : defined({
       command: startup.command,
       ready_command: startup.readyCommand,
-      // The API's own default.
-      timeout_seconds: startup.timeoutSeconds ?? 60,
-    },
+      timeout_seconds: startup.timeoutSeconds,
+    }),
     template: options.template,
     tags: tags === undefined ? undefined : [...tags],
   });

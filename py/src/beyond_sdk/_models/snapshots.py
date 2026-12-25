@@ -93,11 +93,11 @@ SnapshotState: TypeAlias = SnapshotCreating | SnapshotReady | SnapshotFailed | S
 def startup_body(startup: StartupSpec) -> wire.SnapshotStartup:
     fields = known_fields("startup", startup, ("command", "ready_command", "timeout"))
     string_fields("startup", fields, ("command", "ready_command"))
-    seconds = whole_seconds("startup timeout", startup.get("timeout", 60))
+    timeout = startup.get("timeout")
     return wire.SnapshotStartup(
         command=startup["command"],
         ready_command=startup["ready_command"],
-        timeout_seconds=seconds,
+        timeout_seconds=None if timeout is None else whole_seconds("startup timeout", timeout),
     )
 
 

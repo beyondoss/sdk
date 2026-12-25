@@ -70,7 +70,10 @@ function inline(
 
 async function types(spec: string, document: Json): Promise<string> {
   // The parser mutates what it is given and takes only a JSON string or object.
-  const ast = await openapiTS(JSON.stringify(document));
+  const ast = await openapiTS(JSON.stringify(document), {
+    // A field with a default may be left out: the API fills it in.
+    defaultNonNullable: false,
+  });
   return `// Generated from ${spec} by \`mise run generate:types\`. Do not edit.\n\n${
     astToString(ast)
   }`;

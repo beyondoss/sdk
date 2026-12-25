@@ -5733,7 +5733,7 @@ export interface components {
        * @description How long to wait for `ready_command` to pass, 1 to 180 seconds. A snapshot whose process is not ready by then is `failed`, with the reason in `error_message`.
        * @default 60
        */
-      timeout_seconds: number;
+      timeout_seconds?: number;
     };
     /** @description A tag currently held by this build. */
     SnapshotTagAssignment: {

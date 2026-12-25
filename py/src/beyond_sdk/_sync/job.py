@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable
+from contextlib import nullcontext, suppress
 from functools import partial
 from types import TracebackType
 from typing import Generic, Literal, Self, overload
@@ -39,7 +40,7 @@ from beyond_sdk._job_checks import (
 from beyond_sdk._models.times import Duration
 from beyond_sdk._sync.guest import Guest, Translated
 from beyond_sdk._sync.polling import Call, T
-from beyond_sdk.errors import ProtocolError
+from beyond_sdk.errors import BeyondError, ProtocolError
 
 #: How much of the end of a failed job's output is read for its error.
 _TAIL_READ = 4096
@@ -375,7 +376,9 @@ class Job(SDKHandle):
         if check:
             failure = job_failed(self.id, end, self._tail()) if failed(end) else None
             if remove:
-                self.remove()
+                # Why the job failed matters more than that it could not be removed.
+                with suppress(BeyondError) if failure is not None else nullcontext():
+                    self.remove()
             if failure is not None:
                 raise failure
         return end

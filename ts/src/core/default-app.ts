@@ -25,7 +25,7 @@ async function find(api: ApiClient): Promise<string> {
     ) throw error;
     throw new BeyondError(
       "not_found",
-      "The default project was not found. A workspace has one once it has made a sandbox without an appId; or pass appId.",
+      "The default project was not found, or this key may not read it. A workspace has one once it has made a sandbox without an appId; or pass appId.",
       { status: error.status, cause: error },
     );
   }

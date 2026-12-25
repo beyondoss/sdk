@@ -418,7 +418,7 @@ export interface components {
        * @description Arguments.
        * @default []
        */
-      args: string[];
+      args?: string[];
       /** @description The program to run (no shell unless you name one). */
       command: string;
       /** @description Working directory. Default: execd's root. */
@@ -433,7 +433,7 @@ export interface components {
        * @description `true` answers with NDJSON frames (`application/x-ndjson`) instead of one JSON document.
        * @default false
        */
-      stream: boolean;
+      stream?: boolean;
       /** @description Kills the whole process group at the deadline. Default: none. */
       timeout_ms?: number;
     };
@@ -638,7 +638,7 @@ export interface components {
     };
     JobStartRequest: {
       /** @default [] */
-      args: string[];
+      args?: string[];
       /** @description The program to run. */
       command: string;
       cwd?: string;
@@ -650,14 +650,14 @@ export interface components {
        * @description `true`: answer as an NDJSON stream whose first frame is the started object, and the job dies with the connection unless kept (`PATCH {"kept":true}`). `false`: the job is kept from the start.
        * @default false
        */
-      hold: boolean;
+      hold?: boolean;
       /** @description 1 to 64 characters of `[0-9a-z_-]`. Callers name jobs. */
       id: string;
       /**
        * @description Free text, echoed in the job row.
        * @default
        */
-      label: string;
+      label?: string;
       /** @description The name the job's output goes by in `GET /v1/logs`, where each start under it is a new `run`. One running job of the scope at a time: `409 name_taken`. */
       name?: string;
       pty?: components["schemas"]["Pty"];
@@ -667,7 +667,7 @@ export interface components {
        * @description Keep stdin open for `POST /v1/jobs/{id}/stdin`. Default: `/dev/null`. Ignored with `pty`.
        * @default false
        */
-      stdin_open: boolean;
+      stdin_open?: boolean;
     };
     JobStarted: {
       /** @description The job runs in its own cgroup, so no child escapes it. */
@@ -822,7 +822,7 @@ export interface components {
        * @description Read every scope's jobs, each entry carrying its `scope`. `403` unless the server's embedder grants it to this request; `400` with `scope`.
        * @default false
        */
-      all_scopes: boolean;
+      all_scopes?: boolean;
       /** @description From an answer that said `more`: read the rest. */
       cursor?: string;
       /** @description Only these jobs: each its name, or its id when it has none (default: every job of the scope). */
@@ -835,7 +835,7 @@ export interface components {
        * @description The job namespace; `id` is unique within one. Default `""`.
        * @default
        */
-      scope: string;
+      scope?: string;
       /** @description Lines at or after this time: `10m`, `2h` or RFC 3339. */
       since?: string;
       /**
@@ -843,7 +843,7 @@ export interface components {
        * @default both
        * @enum {string}
        */
-      stream: "stdout" | "stderr" | "both";
+      stream?: "stdout" | "stderr" | "both";
       /** @description Lines before this time. */
       until?: string;
     };
@@ -965,26 +965,26 @@ export interface components {
        * @description Read every scope's jobs, each entry carrying its `scope`. `403` unless the server's embedder grants it to this request; `400` with `scope`.
        * @default false
        */
-      all_scopes: boolean;
+      all_scopes?: boolean;
       /** @description The page of the newest `tail` (default 100) matching lines older than an earlier answer: that answer's `before`, with the same `job`, `run`, `stream`, `query`, `context`, `since`, `until` and scope. Not with `cursor`, `limit` or `follow`. */
       before?: string;
       /**
        * @description With each match, up to this many lines before and after it, of the same run and stream. Matching lines then say `match`.
        * @default 0
        */
-      context: number;
+      context?: number;
       /** @description Where to resume: the `cursor` of an earlier answer to the same query (`limit` and `follow_ms` may differ). */
       cursor?: string;
       /**
        * @description Answer `application/x-ndjson` and keep the connection open: entries as they come, a `{"cursor":..}` frame after each batch covering everything before it, `{}` heartbeats, and `{"error":..}` if it must stop. Starts from `cursor`, `since` or `tail` (default 100); with a `cursor`, `tail` and `since` are accepted and the cursor wins. With `until`, ends with a cursor frame saying `end` once it has passed. Not with `follow_ms` or `before`.
        * @default false
        */
-      follow: boolean;
+      follow?: boolean;
       /**
        * @description The same read, and only when that has nothing to give, wait up to this many milliseconds (at most 60000) for an entry to come.
        * @default 0
        */
-      follow_ms: number;
+      follow_ms?: number;
       /** @description Only these jobs: each its name, or its id when it has none (default: every job of the scope). */
       job?: string[];
       /** @description With `since` or `cursor` (or alone, from the oldest kept): at most this many lines (1 to 10000; 1000 when absent), oldest first. */
@@ -997,7 +997,7 @@ export interface components {
        * @description The job namespace; `id` is unique within one. Default `""`.
        * @default
        */
-      scope: string;
+      scope?: string;
       /** @description Only entries from this time on, the time included: how long ago (`30s`, `10m`, `2h`, `7d`) or an RFC 3339 time with its zone. A relative time is fixed when the first request arrives and carried in the `cursor` and `before`; sent again with them it is accepted and the carried time wins. Read oldest first; with `tail`, the newest inside the range. */
       since?: string;
       /**
@@ -1005,7 +1005,7 @@ export interface components {
        * @default both
        * @enum {string}
        */
-      stream: "stdout" | "stderr" | "both";
+      stream?: "stdout" | "stderr" | "both";
       /** @description The newest this many lines (1 to 10000) and the entries among them, then a `cursor` after them. With none of `cursor`, `limit`, `since`, `before` or `tail`, the read is `tail=100`. Not with `cursor` (but with `follow`, where the cursor wins) or `limit`. The whole tail is one document. A part of a long line counts as a line. */
       tail?: number;
       /** @description Only entries before this time, the time excluded. Written as `since` is. With `follow`, the stream ends once this time has passed and everything before it was given. `400` when it is not after `since`. */
@@ -1095,7 +1095,7 @@ export interface components {
         retain_bytes?: number;
         rows?: number;
         /** @default  */
-        scope: string;
+        scope?: string;
         seen?: number;
         signal?: string;
         stdin_open?: boolean;
@@ -1155,7 +1155,7 @@ export interface components {
        * @description SIGTERM, wait this long for the group to empty, then SIGKILL.
        * @default 300
        */
-      grace_ms: number;
+      grace_ms?: number;
       /** @description The incarnation the request means (the `mark` a start answered). Another incarnation's mark is `409 mark_mismatch`; nothing is changed or stopped. */
       mark?: string;
     };

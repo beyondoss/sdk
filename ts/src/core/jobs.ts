@@ -365,8 +365,12 @@ abstract class JobHandle implements Omit<PipedJob, "terminal"> {
     const failure = failed(end)
       ? jobFailure(this.id, end, await this.#tail(options.signal))
       : undefined;
+    if (failure !== undefined) {
+      // Why the job failed matters more than that it could not be removed.
+      if (remove === true) await this.remove().catch(() => {});
+      throw failure;
+    }
     if (remove === true) await this.remove();
-    if (failure !== undefined) throw failure;
     return end;
   }
 

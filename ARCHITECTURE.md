@@ -384,8 +384,8 @@ no way to encrypt or decrypt by hand.
 | `core/default-app.ts` | The default project's ID                             |
 
 - **The default project** is the app the API names `default`, a name only it
-  may give. It is looked up once per client, when `beyond.envGroups` is called
-  without `appId`, or a create without one names a group: the API looks groups up
+  may give. It is looked up once per client, when a `beyond.envGroups` call
+  that needs it has no `appId`, or a create without one names a group: the API looks groups up
   only in a project the create names.
 - **Refused first.** A call with a mistake sends nothing. No message repeats a
   value, or a field or host that could be one.
