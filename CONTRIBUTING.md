@@ -48,7 +48,8 @@ mise run test:runtimes:ts                   # Node, Bun, Workers, Edge and a bro
 mise run speed:ts                           # timings, from a quiet machine
 ```
 
-It fails if there is no key or there are no tests. Each run writes
+A run first deletes what a killed run left over an hour ago, by the names and labels
+only these tests give. It fails if there is no key or there are no tests. Each run writes
 `e2e-report.json` (no keys or tokens) and lists the operations no test called; a
 whole run fails when the SDK has a method for one of them. It holds at most
 `BEYOND_E2E_SANDBOXES` sandboxes at once (default 20), and never more than your

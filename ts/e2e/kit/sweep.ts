@@ -19,15 +19,20 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 const { values } = parseArgs({ options: { run: { type: "string" } } });
 const beyond = new Beyond();
 const hourAgo = Date.now() - 3_600_000;
+const RUN_NAME = new RegExp(`^${PREFIX}([0-9a-z]{6})-([0-9a-f]{4})-`);
+/** No run is older than the kit. */
+const FIRST_RUN = Date.UTC(2026, 11, 1);
 
-/** A name starts `e2e-<run's second, base 36>-<luck>-`. */
+/**
+ * Whether a test run made this and is over: `e2e-<run's second, base 36>-<luck>-`.
+ * A name of someone's own that only begins alike, such as `e2e-data`, is not one.
+ */
 function stale(name: string): boolean {
-  if (!name.startsWith(PREFIX)) return false;
-  if (values.run !== undefined) {
-    return name.startsWith(`${PREFIX}${values.run}-`);
-  }
-  const second = Number.parseInt(name.slice(PREFIX.length), 36);
-  return second * 1000 < hourAgo;
+  const [, second = "", luck = ""] = RUN_NAME.exec(name) ?? [];
+  if (second === "") return false;
+  if (values.run !== undefined) return `${second}-${luck}` === values.run;
+  const madeAt = Number.parseInt(second, 36) * 1000;
+  return madeAt > FIRST_RUN && madeAt < hourAgo;
 }
 
 const failed: unknown[] = [];

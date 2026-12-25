@@ -93,7 +93,8 @@ run = "node scripts/installed-types.mts"
 [tasks."test:e2e:ts"]
 description = "End-to-end tests against real Beyond (uses billable resources)"
 depends = ["build:ts"]
-run = "node scripts/e2e.mts"
+# What earlier runs left when they were killed goes first. Arguments reach the last one.
+run = ["node ts/e2e/kit/sweep.ts", "node scripts/e2e.mts"]
 
 [tasks."e2e:sweep"]
 description = "Delete what a killed test run left behind (only the tests' own, over an hour old)"
