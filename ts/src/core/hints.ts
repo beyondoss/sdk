@@ -17,7 +17,7 @@ const generations: Hint =
 /** What to do next, for every code. It is also the list of codes we know. */
 export const hints: Readonly<Record<ErrorCode, Hint>> = {
   plan_limit:
-    "Delete what you no longer need, or raise the limit with beyond.limits.increase().",
+    "Delete what you no longer need, or move to a plan with a higher limit.",
   start_failed:
     "Delete that sandbox with delete(), fix the cause, then create another.",
   fork_failed:

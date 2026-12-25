@@ -1203,7 +1203,7 @@ export interface paths {
     put?: never;
     /**
      * Increase feature limit
-     * @description Pay to increase a feature limit by 1. Uses credits first, then charges the payment method for the remainder. Reuse the same key in this tenant after a lost response. A successful replay returns the current allowance. A different flag or an unresolved payment returns 409. If this persists, contact support before starting another purchase.
+     * @description Pay to increase a feature limit by 1. Charges the payment method on file. Credits do not pay for it. Reuse the same key in this tenant after a lost response. A successful replay returns the current allowance. A different flag or an unresolved payment returns 409. If this persists, contact support before starting another purchase.
      */
     post: operations["Tenants/IncreaseLimit"];
     delete?: never;
@@ -3334,7 +3334,7 @@ export interface components {
       ok: boolean;
     };
     CheckFlagResult: {
-      /** @description Cost in credits to increase limit by 1 (absent if not increasable) */
+      /** @description Cost in US dollars to increase limit by 1 (absent if not increasable) */
       bypass_cost?: string;
       /** @description Plan value before tenant overrides */
       default: number | boolean | string;
@@ -16157,7 +16157,7 @@ export interface operations {
       };
       path: {
         /** @description The feature flag to increase */
-        flag: string;
+        flag: "max_apps" | "max_team_members" | "max_team_member_invites";
       };
       cookie?: never;
     };

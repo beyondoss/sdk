@@ -909,7 +909,7 @@ Raise by one.
 
 ```ts
 
-increase( name: LimitName, options: CallOptions & { idempotencyKey: string }, ): Promise<Limit>;
+increase( name: BuyableLimit, options: CallOptions & { idempotencyKey: string }, ): Promise<Limit>;
 
 ```
 
@@ -917,7 +917,7 @@ Example:
 
 ```ts
 
-await beyond.limits.increase("max_live_sandboxes", { idempotencyKey: "raise-2026-12-a" });
+await beyond.limits.increase("max_apps", { idempotencyKey: "raise-2026-12-a" });
 
 ```
 

@@ -1,4 +1,4 @@
-import { isBeyondError, type LimitName } from "@beyond.dev/sdk";
+import { type BuyableLimit, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { e2e } from "./kit/index.ts";
 
@@ -16,7 +16,7 @@ e2e("limits can be read", { sandboxes: 0 }, async ({ beyond }) => {
 // Raising a real limit costs money. A name that does not exist costs nothing.
 e2e("raising an unknown limit is refused", { sandboxes: 0 }, async (t) => {
   // What a JavaScript caller, without the types, might pass.
-  const known: { name: LimitName } = { name: "max_apps" };
+  const known: { name: BuyableLimit } = { name: "max_apps" };
   const { name } = Object.assign(known, { name: "e2e-no-such-limit" });
   await assert.rejects(
     t.beyond.limits.increase(name, { idempotencyKey: t.name("increase") }),

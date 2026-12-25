@@ -1103,9 +1103,7 @@ class PlanLimitError(BeyondError):
     """
 
     code = "plan_limit"
-    default_hint = (
-        "Delete what you no longer need, or raise the limit with beyond.limits.increase()."
-    )
+    default_hint = "Delete what you no longer need, or move to a plan with a higher limit."
 
     def __init__(
         self,

@@ -255,7 +255,7 @@ CODES: tuple[Code, ...] = (
     Code("retiring", _LATER),
     Code(
         "plan_limit",
-        "Delete what you no longer need, or raise the limit with beyond.limits.increase().",
+        "Delete what you no longer need, or move to a plan with a higher limit.",
         fields=(
             Field("limit", "str | None", "None"),
             Field("max", "int | None", "None"),

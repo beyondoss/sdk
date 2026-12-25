@@ -27,6 +27,9 @@ LimitName: TypeAlias = Literal[
 ]
 """A limit of your plan."""
 
+BuyableLimit: TypeAlias = Literal["max_apps", "max_team_members", "max_team_member_invites"]
+"""A limit that ``beyond.limits.increase`` can buy one more of."""
+
 
 _LIMITS: Final = tuple[LimitName, ...](get_args(LimitName))
 
@@ -41,7 +44,7 @@ class Limit:
         value: The limit: a number, whether a feature is on, or a word.
         used: How much of it is used, or ``None`` where that is not counted.
         remaining: How much is left, or ``None``.
-        increase_cost: What raising it by one costs, or ``None`` if it cannot be bought.
+        increase_cost: What one more costs in US dollars, or ``None`` if it cannot be bought.
     """
 
     name: LimitName | Literal["unknown"]

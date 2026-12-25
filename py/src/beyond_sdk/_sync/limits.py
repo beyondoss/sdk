@@ -9,7 +9,7 @@ import msgspec
 
 from beyond_sdk._generated import platform as operations
 from beyond_sdk._handle import SDKHandle
-from beyond_sdk._models.limits import Limit, LimitName, limit_of
+from beyond_sdk._models.limits import BuyableLimit, Limit, LimitName, limit_of
 from beyond_sdk._sync.core import Core
 from beyond_sdk._sync.http import Http
 from beyond_sdk.errors import ProtocolError
@@ -82,10 +82,10 @@ class Limits(SDKHandle):
         """
         return _limit_from_flag(self._http.send(operations.tenants_check_flag(name)))
 
-    def increase(self, name: LimitName, *, idempotency_key: str) -> Limit:
+    def increase(self, name: BuyableLimit, *, idempotency_key: str) -> Limit:
         """Raise a limit by one. This costs money.
 
-        It uses credits first, then charges the payment method.
+        It charges the card on file. Credits do not pay for it.
 
         Args:
             name: Which limit.

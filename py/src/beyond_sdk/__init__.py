@@ -123,7 +123,7 @@ from beyond_sdk._models.files import (
     TruncationLimit,
 )
 from beyond_sdk._models.hooks import RequestInfo, ResponseInfo
-from beyond_sdk._models.limits import Limit, LimitName
+from beyond_sdk._models.limits import BuyableLimit, Limit, LimitName
 from beyond_sdk._models.logs import (
     LogCalculation,
     LogCounts,
@@ -262,6 +262,7 @@ __all__ = [
     "BuildStatus",
     "BuildUnknown",
     "BuiltRepo",
+    "BuyableLimit",
     "CheckErrorCode",
     "Chunk",
     "Collected",

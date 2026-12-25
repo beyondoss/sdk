@@ -387,7 +387,7 @@
     },
     "POST /v1/flags/{flag}/increase": {
       "name": "RaiseLimit",
-      "in": "path:flag idempotency_key",
+      "in": "path:flag=max_apps|max_team_members|max_team_member_invites idempotency_key",
       "out": "@Flag",
       "skip": {
         "default": "the value in use is `value`; the plan default is not shown",

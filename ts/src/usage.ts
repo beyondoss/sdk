@@ -142,6 +142,17 @@ export type LimitName =
   | "chat_support";
 
 /**
+ * A limit `beyond.limits.increase` can buy one more of.
+ *
+ * @example
+ * const name: BuyableLimit = "max_apps";
+ */
+export type BuyableLimit =
+  | "max_apps"
+  | "max_team_members"
+  | "max_team_member_invites";
+
+/**
  * A limit, what is used of it, and what one more costs.
  *
  * @example
@@ -153,7 +164,7 @@ export interface Limit {
   readonly value: number | boolean | string;
   readonly used?: number;
   readonly remaining?: number;
-  /** What raising it by one costs, when it can be bought. */
+  /** What raising it by one costs, in US dollars, when it can be bought. */
   readonly increaseCost?: string;
 }
 
@@ -162,14 +173,14 @@ export interface Limit {
  * you. It needs your own key, so running it again never charges twice.
  *
  * @example
- * await beyond.limits.increase("max_live_sandboxes", { idempotencyKey: "raise-2026-12-a" });
+ * await beyond.limits.increase("max_apps", { idempotencyKey: "raise-2026-12-a" });
  */
 export interface Limits {
   list(options?: CallOptions): Promise<readonly Limit[]>;
   get(name: LimitName, options?: CallOptions): Promise<Limit>;
-  /** Raise by one. Uses credits first, then charges the payment method. */
+  /** Raise by one. It charges the card on file. Credits do not pay for it. */
   increase(
-    name: LimitName,
+    name: BuyableLimit,
     options: CallOptions & { idempotencyKey: string },
   ): Promise<Limit>;
 }

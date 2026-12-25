@@ -1697,7 +1697,7 @@ class CheckFlagResult(Struct, frozen=True, kw_only=True):
     """``CheckFlagResult``, as the API sends it."""
 
     bypass_cost: str | None = None
-    """Cost in credits to increase limit by 1 (absent if not increasable)."""
+    """Cost in US dollars to increase limit by 1 (absent if not increasable)."""
     default: int | bool | str
     """Plan value before tenant overrides."""
     name: str
@@ -6948,14 +6948,17 @@ def tenants_check_flag(
 
 
 def tenants_increase_limit(
-    flag: str, body: TenantsIncreaseLimitBody, *, x_tenant_id: str | None = None
+    flag: Literal["max_apps", "max_team_members", "max_team_member_invites"],
+    body: TenantsIncreaseLimitBody,
+    *,
+    x_tenant_id: str | None = None,
 ) -> Operation[CheckFlagResult, Never]:
     """Increase feature limit.
 
-    Pay to increase a feature limit by 1. Uses credits first, then charges the payment method for
-    the remainder. Reuse the same key in this tenant after a lost response. A successful replay
-    returns the current allowance. A different flag or an unresolved payment returns 409. If this
-    persists, contact support before starting another purchase.
+    Pay to increase a feature limit by 1. Charges the payment method on file. Credits do not pay for
+    it. Reuse the same key in this tenant after a lost response. A successful replay returns the
+    current allowance. A different flag or an unresolved payment returns 409. If this persists,
+    contact support before starting another purchase.
     """
     return Operation(
         method="POST",

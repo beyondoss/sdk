@@ -173,11 +173,19 @@ export const p2 = Sandbox.create({ repo: { url: "https://github.com/a/b" } });
 
 // mistake: raising-a-limit-without-a-key
 // expect: TS2554 Expected 2 arguments, but got 1
-export const q = beyond.limits.increase("max_live_sandboxes");
+export const q = beyond.limits.increase("max_apps");
 // The fix compiles:
-export const q2 = beyond.limits.increase("max_live_sandboxes", {
+export const q2 = beyond.limits.increase("max_apps", {
   idempotencyKey: "a",
 });
+
+// mistake: buying-a-limit-that-is-not-sold
+// expect: TS2345 Argument of type '"max_live_sandboxes"' is not assignable to parameter of type 'BuyableLimit'
+export const q3 = beyond.limits.increase("max_live_sandboxes", {
+  idempotencyKey: "a",
+});
+// The fix compiles:
+export const q4 = beyond.limits.increase("max_apps", { idempotencyKey: "a" });
 
 // mistake: resize-a-job-that-may-have-no-terminal
 // expect: TS2339 Property 'resize' does not exist on type 'Job'

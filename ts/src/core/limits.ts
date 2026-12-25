@@ -1,6 +1,6 @@
 import type { CallOptions } from "../common.js";
 import type { paths } from "../generated/platform.js";
-import type { Limit, LimitName, Limits } from "../usage.js";
+import type { BuyableLimit, Limit, LimitName, Limits } from "../usage.js";
 import type { Core } from "./core.js";
 import { oneOf, type Words } from "./json.js";
 import { callKeys, checkOptions, type Keys } from "./options.js";
@@ -76,7 +76,7 @@ export function limits(core: Core): Limits {
     );
   }
   async function increase(
-    name: LimitName,
+    name: BuyableLimit,
     options: CallOptions & { idempotencyKey: string },
   ) {
     checkOptions("limits.increase()", options, increaseKeys);
