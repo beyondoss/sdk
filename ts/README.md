@@ -111,13 +111,15 @@ await sandbox.download("/workspace/site/index.html", join(local, "one.html"));
 await files.delete("/workspace/site", { recursive: true });
 ```
 
-A downloaded file arrives whole or not at all. A downloaded folder holds whatever
-the sandbox put there, so give untrusted output a folder of its own. A link that
-leads out of that folder is left out, and `skippedLinks` in the result lists it.
-A Python virtual environment has such links: make it again on your side.
+A download arrives whole or not at all: one that fails or is aborted changes
+nothing here. A downloaded folder holds whatever the sandbox put there, so give
+untrusted output a folder of its own. A link that leads out of that folder is
+left out, and `skippedLinks` in the result lists it. A Python virtual
+environment has such links: make it again on your side.
 
-For a file too big for memory, stream it. To avoid overwriting someone else's
-change, say which version you read:
+`read` and `readBytes` hold up to 64 MiB, then throw `output_too_large`; pass
+`maxBytes` to change that. For a file too big for memory, stream it. To avoid
+overwriting someone else's change, say which version you read:
 
 ```ts
 import { isBeyondError, Sandbox } from "@beyond.dev/sdk";

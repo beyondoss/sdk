@@ -462,8 +462,13 @@ export interface Sandbox {
    * A folder's contents go into the folder `local`. The sandbox decides what
    * arrives, so give what untrusted code made a folder of its own. An entry that
    * would land outside it is refused. A link that leads out of it is left out,
-   * the rest arrives, and the result lists it in `skippedLinks`. A copy that
-   * fails throws; what had arrived by then stays.
+   * the rest arrives, and the result lists it in `skippedLinks`. A FIFO or a
+   * device is refused, and the error names it.
+   *
+   * It is all or nothing: a copy that fails or is aborted changes nothing here.
+   * A folder not there yet appears whole. Into one that is, the files are moved
+   * once all have arrived, each whole, and what else it holds stays. There is no
+   * cap on its size: `signal` stops it.
    *
    * A missing `remotePath` throws `not_found` and makes nothing here.
    */

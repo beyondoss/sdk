@@ -117,6 +117,9 @@ interface AnyJob extends Omit<EngineJob, "collect" | "wait" | "position"> {
    * the end of the output. It never stops the job. A string is found whatever
    * its length; a `RegExp` match is found up to 16,384 UTF-16 units long.
    *
+   * A pattern runs on what the program prints. When that output is not yours,
+   * use a string, or a pattern without nested repeats: one can hang your program.
+   *
    * @example
    * await server.waitForOutput(/ready in \d+ ms/);
    */

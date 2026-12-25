@@ -43,6 +43,20 @@ export interface ReadFileOptions extends CallOptions {
 }
 
 /**
+ * A read that gives the whole of what it asks for in one value.
+ *
+ * @example
+ * await sandbox.files.readBytes("dump.bin", { maxBytes: 256 * 1024 * 1024 });
+ */
+export interface ReadWholeFileOptions extends ReadFileOptions {
+  /**
+   * The most bytes to hold. More throws `output_too_large`. Default 64 MiB, or
+   * `length` for a part.
+   */
+  maxBytes?: number | undefined;
+}
+
+/**
  * Guards against overwriting someone else's change: at most one of the two.
  * `precondition_failed` is thrown and nothing is written.
  *
@@ -195,9 +209,12 @@ export interface Files {
    * The file as UTF-8 text. A missing file throws `not_found`, never returns "".
    * Bytes that are not UTF-8 are replaced: use `readBytes` for those.
    */
-  read(path: string, options?: ReadFileOptions): Promise<string>;
-  /** The file's exact bytes. */
-  readBytes(path: string, options?: ReadFileOptions): Promise<Uint8Array>;
+  read(path: string, options?: ReadWholeFileOptions): Promise<string>;
+  /**
+   * The file's exact bytes. `read` and `readBytes` hold at most `maxBytes`:
+   * `readStream` holds nothing.
+   */
+  readBytes(path: string, options?: ReadWholeFileOptions): Promise<Uint8Array>;
   /**
    * The file as a stream, for files too big to hold. Cancel it to stop.
    *

@@ -25,6 +25,7 @@ import type {
   FileStat,
   ListFilesOptions,
   ReadFileOptions,
+  ReadWholeFileOptions,
   SearchFilesOptions,
   TaggedFileStat,
   Transfer,
@@ -33,7 +34,9 @@ import type {
 import { changeError, engine, fromEngine } from "./engine-errors.js";
 import { hinted } from "./fail.js";
 import type { Guest } from "./guest.js";
+import { MOST_HELD_BYTES } from "./http.js";
 import { callKeys, checkOptions, type Keys } from "./options.js";
+import { stageFolder } from "./staged-folder.js";
 
 type DeleteOptions = CallOptions & { recursive?: boolean | undefined };
 
@@ -42,6 +45,7 @@ const readKeys: Keys<ReadFileOptions> = {
   offset: true,
   length: true,
 };
+const wholeKeys: Keys<ReadWholeFileOptions> = { ...readKeys, maxBytes: true };
 const writeKeys: Keys<WriteFileOptions> = {
   ...callKeys,
   ifUnchanged: true,
@@ -139,19 +143,60 @@ function isMissing(error: unknown, path: string): boolean {
     || (error instanceof NotADirectoryError && !path.endsWith("/"));
 }
 
-async function readBytes(
+/** All that was asked for, in one piece, and no more of it than may be held. */
+async function readWhole(
   guest: Guest,
   what: string,
   path: string,
-  options: ReadFileOptions,
+  options: ReadWholeFileOptions,
 ): Promise<Uint8Array> {
-  const { offset, max, signal } = range(what, path, options);
+  checkOptions(what, options, wholeKeys);
+  const { maxBytes, ...asked } = options;
+  if (
+    maxBytes !== undefined
+    && !(Number.isSafeInteger(maxBytes) && maxBytes > 0)
+  ) bad("maxBytes must be a whole number above 0.");
+  const { offset, max, signal } = range(what, path, asked);
+  const { length } = asked;
+  // A part asks for its own length, and `maxBytes` can only lower that.
+  const most = maxBytes === undefined
+    ? length ?? MOST_HELD_BYTES
+    : Math.min(maxBytes, length ?? maxBytes);
   const files = open(guest, signal);
-  return await engine(
-    guest,
-    signal,
-    () => files.read(path, { ...offset, ...max }),
+  return await engine(guest, signal, async () => {
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const source = files.readStream(path, { ...offset, ...max });
+    for await (const chunk of source) {
+      size += chunk.length;
+      // Leaving the loop cancels the request.
+      if (size > most) throw tooMuch(what, path, most);
+      chunks.push(chunk);
+    }
+    return joined(chunks, size);
+  });
+}
+
+function tooMuch(what: string, path: string, most: number): BeyondError {
+  return hinted(
+    new BeyondError(
+      "output_too_large",
+      `${what}: ${path} is more than the ${most} bytes this read holds.`,
+    ),
+    "Read it in parts with offset and length, or pass it on with files.readStream(). maxBytes raises the cap.",
   );
+}
+
+function joined(chunks: readonly Uint8Array[], size: number): Uint8Array {
+  const [first] = chunks;
+  if (first !== undefined && chunks.length === 1) return first;
+  const whole = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    whole.set(chunk, at);
+    at += chunk.length;
+  }
+  return whole;
 }
 
 function range(what: string, path: string, options: ReadFileOptions) {
@@ -345,12 +390,24 @@ async function searched<T extends { readonly path: string }>(
 export function filesOf(guest: Guest): Files {
   return {
     async read(path, options = {}) {
-      const bytes = await readBytes(guest, "files.read()", path, options);
-      // A byte order mark is part of the file.
-      return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+      const bytes = await readWhole(guest, "files.read()", path, options);
+      try {
+        // A byte order mark is part of the file.
+        return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+      } catch (error) {
+        // The runtime holds longer bytes than it does text.
+        throw hinted(
+          new BeyondError(
+            "output_too_large",
+            `files.read(): ${path} is more text than a string can hold here.`,
+            { cause: error },
+          ),
+          "Use files.readBytes() or files.readStream().",
+        );
+      }
     },
     async readBytes(path, options = {}) {
-      return await readBytes(guest, "files.readBytes()", path, options);
+      return await readWhole(guest, "files.readBytes()", path, options);
     },
     async readStream(path, options = {}) {
       return await readStream(guest, path, options);
@@ -518,11 +575,15 @@ function localPath(error: unknown): string | undefined {
     : undefined;
 }
 
-/** `engine`, where a local failure says what to check on this machine. */
+/**
+ * `engine`, where a local failure says what to check on this machine. `shown`
+ * gives a path there the name the caller knows it by.
+ */
 async function transferred<T>(
   guest: Guest,
   signal: AbortSignal | undefined,
   call: () => Promise<T>,
+  shown: (text: string) => string = (text) => text,
 ): Promise<T> {
   try {
     return await call();
@@ -530,9 +591,9 @@ async function transferred<T>(
     signal?.throwIfAborted();
     const made = fromEngine(error, guest);
     const path = localPath(error);
-    throw path === undefined || !(made instanceof BeyondError)
-      ? made
-      : hinted(made, localHint(path));
+    if (path === undefined || !(made instanceof BeyondError)) throw made;
+    made.message = shown(made.message);
+    throw hinted(made, localHint(shown(path)));
   }
 }
 
@@ -609,10 +670,49 @@ export async function download(
   if (found.kind === "file") {
     return await downloadFile(guest, remotePath, found, local, signal);
   }
+  return await downloadFolder(guest, remotePath, local, signal);
+}
+
+/**
+ * The engine's words for an entry it will not make: a character or block device
+ * or a FIFO, by the archive's type for each.
+ */
+const SPECIAL = /^(?:io: )?(.*): unsupported member type '[346]'$/s;
+
+async function downloadFolder(
+  guest: Guest,
+  remotePath: string,
+  local: string,
+  signal: AbortSignal | undefined,
+): Promise<Transfer> {
   const transport = transportFor(guest, signal);
-  return await transferred(
-    guest,
-    signal,
-    () => engineDownload(transport, remotePath, local),
-  );
+  const staged = await stageFolder(local).catch((error: unknown) => {
+    throw localFailure(local, error);
+  });
+  try {
+    const copied = await transferred(
+      guest,
+      signal,
+      () => engineDownload(transport, remotePath, staged.path),
+      (text) => text.replaceAll(staged.path, local),
+    );
+    signal?.throwIfAborted();
+    await staged.commit();
+    return copied;
+  } catch (error) {
+    const entry = error instanceof BeyondError
+      ? SPECIAL.exec(error.message)?.[1]
+      : undefined;
+    if (entry === undefined) throw localFailure(local, error);
+    throw hinted(
+      new BeyondError(
+        "io",
+        `download ${remotePath}: ${entry} is a FIFO or a device, which cannot be copied. Nothing was changed.`,
+        { cause: error },
+      ),
+      "Delete it in the sandbox, or pack the folder there with tar and download that one file.",
+    );
+  } finally {
+    await staged.discard();
+  }
 }

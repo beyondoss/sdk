@@ -739,6 +739,156 @@ e2e("a download writes nothing outside its folder", async (t) => {
   assert.ok((await lstat(join(to, "sub"))).isDirectory());
 });
 
+const MIB = 1024 * 1024;
+
+e2e("a whole read holds no more than it may", async (t) => {
+  const sandbox = await t.sandbox();
+  const { files } = sandbox;
+  await inside(
+    sandbox,
+    "truncate -s 65M /tmp/huge && printf abcdefgh > /tmp/small",
+  );
+  await assert.rejects(files.readBytes("/tmp/huge"), is("output_too_large"));
+  await assert.rejects(files.read("/tmp/huge"), is("output_too_large"));
+  const raised = await files.readBytes("/tmp/huge", { maxBytes: 65 * MIB });
+  assert.equal(raised.length, 65 * MIB);
+  await assert.rejects(
+    files.readBytes("/tmp/small", { maxBytes: 7 }),
+    is("output_too_large"),
+  );
+  assert.equal(await files.read("/tmp/small", { maxBytes: 8 }), "abcdefgh");
+  await assert.rejects(
+    files.read("/tmp/small", { maxBytes: 0 }),
+    is("bad_input"),
+  );
+  // A range is held to its own length, whatever is then sent.
+  const unbounded = await t.client({
+    fetch: async (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set("range", "bytes=0-7");
+      return await fetch(input, { ...init, headers });
+    },
+  }).sandboxes.connect(sandbox.id);
+  await assert.rejects(
+    unbounded.files.readBytes("/tmp/small", { length: 3 }),
+    is("output_too_large"),
+  );
+});
+
+e2e("a folder download that stops changes nothing here", async (t) => {
+  const sandbox = await t.sandbox();
+  await inside(
+    sandbox,
+    "mkdir -p /tmp/whole/ro /tmp/whole/sub && cd /tmp/whole"
+      + " && echo new > same && echo r > ro/f && chmod 555 ro"
+      + " && head -c 8000000 /dev/urandom > sub/big",
+  );
+  const abort = new AbortController();
+  // The caller gives up once part of the folder has arrived.
+  const traffic = recording((sent, response) => {
+    if (!sent.url.pathname.endsWith("/files/archive") || !response.body) {
+      return response;
+    }
+    let passed = 0;
+    return new Response(
+      response.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            passed += chunk.length;
+            if (passed > 3 * MIB) abort.abort();
+            controller.enqueue(chunk);
+          },
+        }),
+      ),
+      response,
+    );
+  });
+  const through = await t.client({ fetch: traffic.fetch }).sandboxes.connect(
+    sandbox.id,
+  );
+  const base = await local(t);
+  const stopped = () =>
+    assert.rejects(
+      through.download("/tmp/whole", join(base, "made/to"), {
+        signal: abort.signal,
+      }),
+      { name: "AbortError" },
+    );
+  await stopped();
+  assert.deepEqual(await readdir(base), []);
+
+  // A folder already there is merged into, and only by a copy that finishes.
+  const to = join(base, "to");
+  await mkdir(to);
+  await writeFile(join(to, "same"), "old");
+  await writeFile(join(to, "mine"), "mine");
+  const untouched = async () => {
+    assert.deepEqual((await readdir(to)).toSorted(), ["mine", "same"]);
+    assert.equal(await readFile(join(to, "same"), "utf8"), "old");
+  };
+  const cutting = recording((sent, response) =>
+    sent.url.pathname.endsWith("/files/archive")
+      ? cut(response, 3 * MIB)
+      : response
+  );
+  const halved = await t.client({ fetch: cutting.fetch }).sandboxes.connect(
+    sandbox.id,
+  );
+  await assert.rejects(halved.download("/tmp/whole", to), is("transport"));
+  await untouched();
+  // A folder where a file is to land is refused before anything moves.
+  await rm(join(to, "mine"));
+  await rm(join(to, "same"));
+  await mkdir(join(to, "same"));
+  await writeFile(join(to, "mine"), "mine");
+  await assert.rejects(
+    sandbox.download("/tmp/whole", to),
+    is("is_directory"),
+  );
+  assert.deepEqual((await readdir(to)).toSorted(), ["mine", "same"]);
+  await rm(join(to, "same"), { recursive: true });
+  await mkdir(join(to, "sub"));
+  await writeFile(join(to, "sub/kept"), "kept");
+  try {
+    await sandbox.download("/tmp/whole", to);
+    assert.deepEqual((await readdir(to)).toSorted(), [
+      "mine",
+      "ro",
+      "same",
+      "sub",
+    ]);
+    assert.deepEqual((await readdir(join(to, "sub"))).toSorted(), [
+      "big",
+      "kept",
+    ]);
+    assert.equal(await readFile(join(to, "same"), "utf8"), "new\n");
+    assert.equal((await lstat(join(to, "ro"))).mode & 0o777, 0o555);
+  } finally {
+    await chmod(join(to, "ro"), 0o755).catch(() => {});
+  }
+});
+
+e2e("a folder with a pipe or a device in it is refused", async (t) => {
+  const sandbox = await t.sandbox();
+  await inside(
+    sandbox,
+    "mkdir -p /tmp/odd/a /tmp/dev && cd /tmp/odd && echo x > a/f"
+      + " && mkfifo a/pipe && echo y > z && mknod /tmp/dev/null c 1 3",
+  );
+  const base = await local(t);
+  for (const [folder, entry] of [["/tmp/odd", "pipe"], ["/tmp/dev", "null"]]) {
+    await assert.rejects(
+      sandbox.download(folder ?? "", join(base, "to")),
+      (error) => {
+        assert.ok(isBeyondError(error, "io"), String(error));
+        assert.match(error.message, new RegExp(`${entry}.*FIFO or a device`));
+        return true;
+      },
+    );
+    assert.deepEqual(await readdir(base), []);
+  }
+});
+
 e2e("files throw paused on a paused sandbox, and leave it so", async (t) => {
   const sandbox = await t.sandbox();
   const { files } = sandbox;

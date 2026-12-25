@@ -167,12 +167,13 @@ function retryAfter(headers: Headers): number | undefined {
 }
 
 /**
- * Far above any answer the API gives, once decompressed: what a broken or
- * hostile server or proxy can make the program hold.
+ * What the other side can make the program hold in one value, once
+ * decompressed: far above any answer the API gives, and what a whole read of a
+ * file stops at unless told otherwise. The SDK's own number, not the API's.
  */
-const MOST_BYTES = 64 * 1024 * 1024;
+export const MOST_HELD_BYTES = 64 * 1024 * 1024;
 
-/** The whole body as text, or `undefined` if it is over `MOST_BYTES`. */
+/** The whole body as text, or `undefined` if it is over `MOST_HELD_BYTES`. */
 async function wholeText(response: Response): Promise<string | undefined> {
   const body: ReadableStream<Uint8Array> | null = response.body;
   if (body === null) return "";
@@ -182,7 +183,7 @@ async function wholeText(response: Response): Promise<string | undefined> {
   for await (const chunk of body) {
     size += chunk.byteLength;
     // Leaving the loop cancels the body, and so closes the connection.
-    if (size > MOST_BYTES) return undefined;
+    if (size > MOST_HELD_BYTES) return undefined;
     text += decoder.decode(chunk, { stream: true });
   }
   return text + decoder.decode();

@@ -303,7 +303,15 @@ again ends the same way: a `delete`, and a write of text or bytes with no guard.
 file beside its place, renamed over it when whole, so a cut copy leaves nothing,
 a link standing there is replaced and the sandbox names nothing on this machine.
 A folder is the engine's archive copy, which refuses members that would land
-outside the folder, and leaves out and reports links that lead out of it. `upload` of a string that is a file sends a list of
+outside the folder, FIFOs and devices, and leaves out and reports links that lead
+out of it. It is extracted into a staging folder (`core/staged-folder.ts`),
+beside a target not there yet and inside one that is, so a copy that fails or is
+aborted changes nothing. A new target is one rename. An existing one is merged:
+every entry is checked first, then moved, each whole.
+
+**Whole reads.** `read` and `readBytes` count bytes as they arrive and cancel the
+request past `maxBytes`: by default the SDK's own `MOST_HELD_BYTES`, the same
+bound an API answer is held to, or a part's `length`. `readStream` holds nothing. `upload` of a string that is a file sends a list of
 one.
 
 **Errors** (`core/engine-errors.ts`). The one place an engine error becomes a

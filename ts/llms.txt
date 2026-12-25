@@ -467,7 +467,7 @@ The file as UTF-8 text.
 
 ```ts
 
-read(path: string, options?: ReadFileOptions): Promise<string>;
+read(path: string, options?: ReadWholeFileOptions): Promise<string>;
 
 ```
 
@@ -486,7 +486,7 @@ The file's exact bytes.
 
 ```ts
 
-readBytes(path: string, options?: ReadFileOptions): Promise<Uint8Array>;
+readBytes(path: string, options?: ReadWholeFileOptions): Promise<Uint8Array>;
 
 ```
 
