@@ -512,3 +512,62 @@ e2e(
     assert.equal(stdout, "200");
   },
 );
+
+e2e("a deleted variable is gone inside after a restart", async (t) => {
+  const sandbox = await t.sandbox({
+    envVars: {
+      KEPT: { value: "kept", secret: false },
+      GONE: { value: "gone", secret: false },
+      TOKEN: secret(),
+    },
+  });
+  const names = () =>
+    output(sandbox, "env | grep -Eo '^(KEPT|GONE|TOKEN)' | sort | xargs");
+  assert.equal(await names(), "GONE KEPT TOKEN");
+  await sandbox.env.delete("GONE");
+  await sandbox.env.delete("TOKEN");
+  await sandbox.restart();
+  await ready(sandbox);
+  assert.equal(await names(), "KEPT");
+});
+
+/** Sends the first `times` sealed writes as if sealed to a key since replaced. */
+function staleKey(times: number, sent: { count: number }): typeof fetch {
+  return async (input, init) => {
+    const body = init?.body;
+    if (typeof body !== "string" || !body.includes("\"sealed\":")) {
+      return await fetch(input, init);
+    }
+    sent.count++;
+    // The key's ID is in two places; the API goes by the one inside `sealed`.
+    return await fetch(input, {
+      ...init,
+      body: sent.count > times
+        ? body
+        : body.replace(/"(kid|key_id)":"[^"]*"/g, `"$1":"${"0".repeat(16)}"`),
+    });
+  };
+}
+
+e2e(
+  "a write sealed to a replaced key is sealed again once, then key_changed",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const through = async (times: number) => {
+      const sent = { count: 0 };
+      const beyond = t.client({ fetch: staleKey(times, sent) });
+      return { sent, handle: await beyond.sandboxes.connect(sandbox.id) };
+    };
+    const first = await through(1);
+    await first.handle.env.set("ONCE", secret());
+    assert.equal(first.sent.count, 2);
+    const always = await through(Infinity);
+    await assert.rejects(
+      always.handle.env.set("NEVER", secret()),
+      (e) => isBeyondError(e, "key_changed"),
+    );
+    assert.equal(always.sent.count, 2);
+    const { vars } = await sandbox.env.list();
+    assert.deepEqual(Object.keys(vars), ["ONCE"]);
+  },
+);

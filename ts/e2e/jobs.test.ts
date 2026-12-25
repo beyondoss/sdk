@@ -9,6 +9,7 @@ import {
   cut,
   e2e,
   eventually,
+  field,
   isMint,
   lost,
   recording,
@@ -949,5 +950,108 @@ e2e(
     }
     const left = await now.info();
     assert.deepEqual([left.state, left.num], ["running", null]);
+  },
+);
+
+e2e(
+  "retainBytes is how much output is kept: the oldest goes, and is counted",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    const mib = 1024 * 1024;
+    const run = async (retainBytes: number) => {
+      const job = await sandbox.jobs.start(
+        "head",
+        ["-c", `${20 * mib}`, "/dev/zero"],
+        { retainBytes },
+      );
+      await job.wait();
+      const { outputStart } = await job.info();
+      let got = 0;
+      let dropped = 0;
+      for await (const chunk of job.output({ from: 0 })) {
+        got += chunk.data.length;
+        dropped += chunk.dropped;
+      }
+      assert.equal(dropped, outputStart);
+      assert.equal(got + dropped, 20 * mib);
+      return got;
+    };
+    const small = await run(8 * mib);
+    const large = await run(16 * mib);
+    assert.ok(small >= 8 * mib && small < 16 * mib, `${small} kept`);
+    assert.ok(large >= 16 * mib && large < 20 * mib, `${large} kept`);
+    await assert.rejects(
+      sandbox.jobs.start("true", [], { retainBytes: mib }),
+      /retain_bytes/,
+    );
+  },
+);
+
+e2e(
+  "input nobody reads outlasts the sandbox's 30 s wait, and fails with what got in when the job is stopped",
+  async (t) => {
+    const answers: unknown[] = [];
+    const traffic = recording(async (sent, response) => {
+      if (sent.url.pathname.endsWith("/stdin")) {
+        answers.push(await response.clone().json());
+      }
+      return response;
+    });
+    const sandbox = await t.client({ fetch: traffic.fetch }).sandboxes.create(
+      t.owned,
+    );
+    const job = await sandbox.jobs.start("sleep", ["120"], { stdin: true });
+    let settled = false;
+    const refused = assert.rejects(
+      job.stdin.write(new Uint8Array(1 << 17)),
+      (e) => isBeyondError(e, "stdin_closed") && e.written === 65_536,
+    ).finally(() => settled = true);
+    // A pipe's worth got in. The wait ran out, and the rest was sent again.
+    await eventually(
+      () => assert.equal(field(answers[0], "written"), 65_536),
+      { within: 45_000 },
+    );
+    assert.equal(settled, false);
+    await job.kill();
+    await refused;
+  },
+);
+
+e2e(
+  "heartbeatSeconds is sent as Keepalive-Ping-Interval, and sets how often a quiet job's stream beats",
+  async (t) => {
+    const streams: { asked: string | null; text: string }[] = [];
+    const sandbox = await t.client({
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const response = await fetch(input, init);
+        if (!url.pathname.endsWith("/output") || response.body === null) {
+          return response;
+        }
+        const asked = new Headers(init?.headers).get("keepalive-ping-interval");
+        const stream = { asked, text: "" };
+        streams.push(stream);
+        const decoder = new TextDecoder();
+        const seen = new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, controller) {
+            stream.text += decoder.decode(chunk, { stream: true });
+            controller.enqueue(chunk);
+          },
+        });
+        return new Response(response.body.pipeThrough(seen), response);
+      },
+    }).sandboxes.create(t.owned);
+    for (const heartbeatSeconds of [undefined, 1]) {
+      const job = await sandbox.jobs.start("sleep", ["8"]);
+      for await (const _ of job.output(
+        heartbeatSeconds === undefined ? {} : { heartbeatSeconds },
+      )) continue;
+    }
+    const beats = streams.map((s) =>
+      s.text.split("\n").filter((line) => line === "{}").length
+    );
+    assert.deepEqual(streams.map((s) => s.asked), [null, "1"]);
+    const [usual = 0, often = 0] = beats;
+    assert.ok(usual <= 2 && often >= 5, `${beats.join()} beats`);
   },
 );

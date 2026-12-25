@@ -319,3 +319,15 @@ e2e(
     );
   },
 );
+
+e2e("input that nobody reads runs into the command's timeout", async (t) => {
+  const sandbox = await t.sandbox();
+  const stdin = new Uint8Array(1 << 20);
+  // Read, the same input is no trouble in the same time.
+  const read = await sandbox.exec("wc", ["-c"], { stdin, timeoutMs: 5000 });
+  assert.equal(read.stdout.trim(), `${stdin.length}`);
+  await assert.rejects(
+    sandbox.exec("sleep", ["60"], { stdin, timeoutMs: 5000 }),
+    (e) => isBeyondError(e, "command_timeout") && e.timeoutMs === 5000,
+  );
+});

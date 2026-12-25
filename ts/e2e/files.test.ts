@@ -116,6 +116,14 @@ e2e("files arrive exactly, both ways", async (t) => {
     "abc",
   );
   assert.equal(await files.read("/tmp/exact/made", { offset: 100 }), "");
+  // A later range reads the file as it is then, and only the etag says so.
+  const before = await files.stat("/tmp/exact/made", { etag: true });
+  await inside(sandbox, "printf 'XYZXYZXY' > /tmp/exact/made");
+  assert.equal(await files.read("/tmp/exact/made", part), "ZXY");
+  const after = await files.stat("/tmp/exact/made", { etag: true });
+  assert.ok(before && after);
+  assert.equal(after.size, before.size);
+  assert.notEqual(after.etag, before.etag);
   for (
     const missing of [
       () => files.read("/tmp/exact/none"),
@@ -988,4 +996,14 @@ e2e("an oversized reply is refused, not held", async (t) => {
       () => through.files.list("/tmp/big"),
     ]
   ) await assert.rejects(call(), is("too_large"), String(call));
+});
+
+e2e("a literal search takes pattern characters as they are", async (t) => {
+  const sandbox = await t.sandbox();
+  await sandbox.files.write("/tmp/literal/a", "a.c(1)\nabc1\n");
+  const found = async (literal?: boolean) =>
+    (await sandbox.files.search("a.c(1)", { path: "/tmp/literal", literal }))
+      .matches.map((m) => m.text);
+  assert.deepEqual(await found(true), ["a.c(1)"]);
+  assert.deepEqual(await found(), ["abc1"]);
 });

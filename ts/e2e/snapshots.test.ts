@@ -248,4 +248,11 @@ e2e("a snapshot is named later, and a moved tag leaves the rest", async (t) => {
   assert.deepEqual(newer.tags.toSorted(), ["new", "prod"]);
   await older.refresh();
   assert.deepEqual(older.tags, ["old"]);
+  // Both are in the template: the tag picks one.
+  const tagged = async (tag?: string) =>
+    (await t.beyond.snapshots.list({ template, tag }).page()).items
+      .map((each) => each.id);
+  assert.deepEqual(await tagged(), [newer.id, older.id]);
+  assert.deepEqual(await tagged("old"), [older.id]);
+  assert.deepEqual(await tagged("prod"), [newer.id]);
 });

@@ -6,9 +6,11 @@
  * `BeyondError`, like everywhere.
  *
  * Limits: 8 MiB of output per job, and ended output kept up to 24 hours. A
- * restart of the sandbox stops running jobs and keeps the list. A job that is running or
- * listening keeps the sandbox awake, and billed. `stdin.write` takes input of
- * any size; one `stdin.writeAt` takes at most 128 KiB.
+ * restart of the sandbox stops running jobs and keeps the list. A job that is
+ * running or listening keeps the sandbox awake, and billed. `stdin.write` takes
+ * input of any size, and waits until the program has room for it, as a pipe
+ * does: if the program never reads, stop the job. One `stdin.writeAt` takes at
+ * most 128 KiB.
  *
  * `jobs.list()` shows one scope (`"default"`). Jobs started by another client
  * may be in another: `sandbox.jobs.scope(name)`.

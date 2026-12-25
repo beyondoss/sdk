@@ -5,6 +5,7 @@ import { inspect } from "node:util";
 import {
   all,
   e2e,
+  eventually,
   free,
   goneVolume,
   inside,
@@ -12,6 +13,7 @@ import {
   output,
   type TestContext,
 } from "./kit/index.ts";
+import { defaultApp } from "./kit/variables.ts";
 
 const missing = "zzzzzzzzzzzz";
 const none = { sandboxes: 0 };
@@ -366,5 +368,46 @@ e2e(
     );
     await refused("size", () => call(t.beyond.volumes, "list", { size: 1 }));
     assert.deepEqual(t.requests, []);
+  },
+);
+
+e2e(
+  "a volume made in a named app is in it, and lists by app leave the other's out",
+  { sandboxes: 2 },
+  async (t) => {
+    const usual = await defaultApp(t.beyond);
+    const app = await t.beyond.api.POST("/v1/apps", {
+      body: { name: t.name("app") },
+    });
+    // Registered first, so run after what is in it has been deleted.
+    t.defer(() =>
+      eventually(
+        () =>
+          t.beyond.api.DELETE("/v1/apps/{app_id}", {
+            params: { path: { app_id: app.id } },
+          }),
+        { within: 120_000, every: 2000 },
+      )
+    );
+    const elsewhere = await t.beyond.volumes.create({
+      name: t.name("there"),
+      appId: app.id,
+    });
+    const here = await make(t, "here");
+    assert.deepEqual([elsewhere.appId, here.appId], [app.id, usual]);
+    const volumes = async (appId: string) =>
+      (await all(t.beyond.volumes.list({ appId }))).map((each) => each.id);
+    assert.deepEqual(await volumes(app.id), [elsewhere.id]);
+    const inUsual = await volumes(usual);
+    assert.ok(inUsual.includes(here.id) && !inUsual.includes(elsewhere.id));
+
+    const other = await t.sandbox({ appId: app.id });
+    const own = await t.sandbox();
+    const sandboxes = async (appId: string) =>
+      (await all(
+        t.beyond.sandboxes.list({ appId, labels: t.owned.labels }),
+      )).map((each) => each.id);
+    assert.deepEqual(await sandboxes(app.id), [other.id]);
+    assert.deepEqual(await sandboxes(usual), [own.id]);
   },
 );

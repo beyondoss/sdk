@@ -470,3 +470,78 @@ e2e("a follow with nothing to say goes on, and shows a gap", async (t) => {
   }
   assert.ok(gap);
 });
+
+const written = (entries: readonly LogEntry[]) =>
+  entries.flatMap((e) => e.type === "line" ? [e] : []);
+
+e2e("context gives the lines around a match, and marks it", async (t) => {
+  const sandbox = await withApp(t);
+  const read = async (context?: number) =>
+    written(
+      await all(sandbox.logs({
+        query: "\"disk full\"",
+        ...(context === undefined ? {} : { context }),
+      })),
+    )
+      .map((e) => [e.line.replace(/^.*"msg":"([^"]+)".*$/, "$1"), e.match]);
+  assert.deepEqual(await read(), [["disk full now", undefined]]);
+  assert.deepEqual(await read(1), [
+    ["started", undefined],
+    ["disk full now", true],
+    ["plain disk text", undefined],
+  ]);
+});
+
+e2e("a limit stops the read, and its cursor gives the rest", async (t) => {
+  const sandbox = await t.sandbox();
+  await ran(sandbox, "seq 1 5");
+  const first = sandbox.logs({ since: "10m", limit: 2 });
+  assert.deepEqual(lines(await all(first)), ["1", "2"]);
+  assert.ok(first.cursor !== undefined);
+  const rest = sandbox.logs({ since: "10m", cursor: first.cursor });
+  assert.deepEqual(lines(await all(rest)), ["3", "4", "5"]);
+});
+
+e2e(
+  "a line goes by its job's name or ID, with its scope; fields and counts take every scope",
+  async (t) => {
+    const sandbox = await t.sandbox();
+    await (await sandbox.jobs.start("echo", [`{"mine":1}`], {
+      id: "web-1",
+      name: "web",
+    })).wait();
+    const ci = sandbox.jobs.scope("ci");
+    await (await ci.start("echo", [`{"theirs":2}`], { id: "unnamed" })).wait();
+    await ran(sandbox, "echo other", "third");
+    const of = async (options: Parameters<Sandbox["logs"]>[0]) =>
+      written(await all(sandbox.logs(options)))
+        .map((e) => `${e.scope ?? "-"} ${e.job} ${e.line}`).toSorted();
+    assert.deepEqual(await of({}), [
+      "ci unnamed {\"theirs\":2}",
+      "default third other",
+      "default web {\"mine\":1}",
+    ]);
+    assert.deepEqual(await of({ job: ["web", "unnamed"] }), [
+      "ci unnamed {\"theirs\":2}",
+      "default web {\"mine\":1}",
+    ]);
+    assert.deepEqual(await of({ allScopes: false }), [
+      "- third other",
+      "- web {\"mine\":1}",
+    ]);
+    const fields = (await sandbox.logFields()).map((f) => f.name);
+    assert.deepEqual(fields.toSorted(), ["mine", "theirs"]);
+    const range = {
+      start: new Date(Date.now() - 600_000),
+      end: new Date(Date.now() + 60_000),
+      calculations: [{ op: "count" }],
+    } as const;
+    const counts = await sandbox.countLogs(range);
+    assert.deepEqual(counts.series.map((s) => s.total), [3]);
+    // The cursor goes to the sandbox, which reads it.
+    await assert.rejects(
+      sandbox.countLogs({ ...range, cursor: "not-a-cursor" }),
+      (e) => isBeyondError(e, "cursor_query_mismatch"),
+    );
+  },
+);

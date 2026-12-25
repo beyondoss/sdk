@@ -2,7 +2,15 @@
 import { type EnvEvent, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { changed, e2e, lost, output, ready } from "./kit/index.ts";
-import { defaultApp, made, received, secret } from "./kit/variables.ts";
+import {
+  defaultApp,
+  ECHO,
+  made,
+  OTHER,
+  received,
+  recorder,
+  secret,
+} from "./kit/variables.ts";
 
 e2e("a sandbox takes a group's secrets and settings", async (t) => {
   const appId = await defaultApp(t.beyond);
@@ -173,6 +181,8 @@ e2e(
     const appId = await defaultApp(t.beyond);
     const group = t.name("env");
     const shared = made();
+    const inUrl = made();
+    const plain = made();
     await t.beyond.envGroups.replace(
       group,
       { SHARED: secret(shared) },
@@ -187,13 +197,22 @@ e2e(
       envVars: {
         TEAM: { from: `groups.${group}.SHARED` },
         SELF: { value: "port-${{ self.PORT }}", secret: false },
-        IN_URL: { ...secret(), inUrl: true },
+        IN_URL: { ...secret(inUrl), inUrl: true },
+        PLAIN: secret(plain),
       },
     });
     const [child] = forks;
     await ready(child);
     assert.equal(await received(child, "TEAM", shared), "200");
     assert.equal(await output(child, "printf %s \"$SELF\""), "port-8080");
+    // Only the one with `inUrl` is put into a path.
+    const inPath = (name: string, value: string) =>
+      output(
+        child,
+        `curl -s -m 20 -o /dev/null -w '%{http_code}' -u u:${value} "https://${ECHO}/basic-auth/u/$${name}"`,
+      );
+    assert.equal(await inPath("IN_URL", inUrl), "200");
+    assert.equal(await inPath("PLAIN", plain), "401");
     const { vars } = await child.env.list();
     // The API names the group by its ID.
     assert.match(vars["TEAM"]?.from ?? "", /^groups\.[a-z0-9]+\.SHARED$/);
@@ -246,5 +265,94 @@ e2e(
     // Giving up did not end the lookup.
     await client.envGroups.list();
     assert.equal(asked, 3);
+  },
+);
+
+e2e(
+  "a group's secrets go only to their own hosts, set by setAll or by set",
+  async (t) => {
+    const group = t.name("env");
+    const [all, allElse, one, oneElse] = [made(), made(), made(), made()];
+    const traffic = recorder();
+    const beyond = t.client({ fetch: traffic.fetch });
+    await beyond.envGroups.replace(group, {
+      FIRST: { value: "first", secret: false },
+    });
+    await beyond.envGroups.setAll(group, {
+      ALL: secret(all),
+      ALL_ELSE: { value: allElse, allowedHosts: [OTHER] },
+    });
+    await beyond.envGroups.set(group, "ONE", secret(one));
+    await beyond.envGroups.set(group, "ONE_ELSE", {
+      value: oneElse,
+      allowedHosts: [OTHER],
+    });
+    // Sealed before it left.
+    for (const value of [all, allElse, one, oneElse]) {
+      assert.ok(traffic.sent.every(({ body }) => !body.includes(value)));
+    }
+    const sandbox = await t.sandbox({
+      envVars: {
+        ALL: { from: `groups.${group}.ALL` },
+        ALL_ELSE: { from: `groups.${group}.ALL_ELSE` },
+        ONE: { from: `groups.${group}.ONE` },
+        ONE_ELSE: { from: `groups.${group}.ONE_ELSE` },
+      },
+    });
+    for (
+      const [name, value, own, foreign] of [
+        ["ALL", all, ECHO, OTHER],
+        ["ALL_ELSE", allElse, OTHER, ECHO],
+        ["ONE", one, ECHO, OTHER],
+        ["ONE_ELSE", oneElse, OTHER, ECHO],
+      ] as const
+    ) {
+      assert.equal(await received(sandbox, name, value, own), "200", name);
+      // Refused on the way out: that host is allowed for another secret only.
+      assert.equal(await received(sandbox, name, value, foreign), "403", name);
+      assert.notEqual(
+        await output(sandbox, `printf %s "$${name}"`),
+        value,
+        name,
+      );
+    }
+  },
+);
+
+e2e(
+  "a write over a change it has not read is refused for its old generation",
+  { sandboxes: 0 },
+  async (t) => {
+    const group = t.name("env");
+    await t.beyond.envGroups.replace(group, { K: secret() });
+    let race = false;
+    const beyond = t.client({
+      fetch: async (input, init) => {
+        // Someone else writes between this client's read and its write.
+        if (race && (init?.method === "PUT" || init?.method === "PATCH")) {
+          race = false;
+          await t.beyond.envGroups.set(group, "K", secret());
+        }
+        return await fetch(input, init);
+      },
+    });
+    const writes = [
+      () => beyond.envGroups.set(group, "K", secret()),
+      () => beyond.envGroups.setAll(group, { K: secret() }),
+      () => beyond.envGroups.replace(group, { K: secret() }),
+    ];
+    // The API's answer for a group names no key and no number.
+    let generation = 1n;
+    for (const write of writes) {
+      race = true;
+      await assert.rejects(
+        write(),
+        (e) => isBeyondError(e, "generation_conflict"),
+      );
+      // Only the other write landed.
+      generation++;
+      const { vars } = await t.beyond.envGroups.get(group);
+      assert.equal(vars["K"]?.generation, generation);
+    }
   },
 );

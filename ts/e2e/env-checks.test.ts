@@ -1,7 +1,7 @@
 // What is refused before anything is sent, and what a repeated create sends.
 import { Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { e2e, output } from "./kit/index.ts";
 import { recorder, secret, untyped } from "./kit/variables.ts";
 
@@ -270,5 +270,22 @@ e2e(
     assert.equal(await send("key-0"), first);
     await send("key-64");
     assert.notEqual(await send("key-0"), first);
+  },
+);
+
+e2e(
+  "long random text with no known key prefix stays a setting, because it is as often a commit, a digest or an ID",
+  async (t) => {
+    const random = randomBytes(48).toString("base64url");
+    const sandbox = await t.sandbox({
+      envVars: { BUILD: { value: random, secret: false } },
+    });
+    assert.equal(await output(sandbox, "printf %s \"$BUILD\""), random);
+    await assert.rejects(
+      sandbox.env.set("KEY", { value: `ghp_${random}`, secret: false }),
+      (e) =>
+        isBeyondError(e, "invalid_env_var")
+        && e.reason === "key_shaped_setting",
+    );
   },
 );
