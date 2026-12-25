@@ -161,7 +161,7 @@ CODES: tuple[Code, ...] = (
     ),
     Code(
         "host_conflict",
-        "Unlink the connection that already covers the host, with beyond.connections.unlink().",
+        "Unlink the connection that already covers the host, with sandbox.connections.unlink().",
     ),
     Code(
         "host_has_credential",

@@ -143,7 +143,7 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
   would_expose:
     "Keep it secret by giving allowedHosts, or delete it first and set it with secret: false.",
   host_conflict:
-    "Unlink the connection that already covers the host, with connections.unlink().",
+    "Unlink the connection that already covers the host, with sandbox.connections.unlink().",
   host_has_credential:
     "Use another host in allowedHosts, or unlink the connection that covers it.",
   session_sandbox_env:

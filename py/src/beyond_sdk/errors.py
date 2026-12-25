@@ -749,7 +749,7 @@ class HostConflictError(BeyondError):
 
     code = "host_conflict"
     default_hint = (
-        "Unlink the connection that already covers the host, with beyond.connections.unlink()."
+        "Unlink the connection that already covers the host, with sandbox.connections.unlink()."
     )
 
 
