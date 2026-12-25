@@ -136,13 +136,15 @@ class Pipe:
         inbox = self._inbox.setdefault(q, asyncio.Queue())
         self.send(message)
         try:
-            return await asyncio.wait_for(inbox.get(), limit)
+            # Not ``wait_for``: Python 3.11's loses a cancel that comes with the answer.
+            async with asyncio.timeout(limit):
+                return await inbox.get()
         except TimeoutError:
             self.send({"t": "ask_cancel", "q": q})
         except asyncio.CancelledError:
             self.send({"t": "ask_cancel", "q": q})
             raise
-        # Raised out here: ``wait_for`` chains a ``CancelledError`` to its timeout, which the
+        # Raised out here: ``timeout`` chains a ``CancelledError`` to its timeout, which the
         # engine would take for an interrupt. A socket's timeout carries none.
         raise httpx2.ReadTimeout("No answer in time.")
 
