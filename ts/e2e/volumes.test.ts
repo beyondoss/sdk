@@ -411,3 +411,20 @@ e2e(
     assert.deepEqual(await sandboxes(usual), [own.id]);
   },
 );
+
+e2e("a volume can be deleted right after its sandbox", async (t) => {
+  const sandbox = await t.sandbox({
+    volumes: [{ name: t.name("gone-with"), path: "/data" }],
+  });
+  const { volumeId } = mounted(sandbox);
+  await assert.rejects(
+    t.beyond.volumes.delete(volumeId),
+    (e) => isBeyondError(e, "volume_in_use") && e.sandboxId === sandbox.id,
+  );
+  await sandbox.delete();
+  await t.beyond.volumes.delete(volumeId);
+  await assert.rejects(
+    t.beyond.volumes.get(volumeId),
+    (e) => isBeyondError(e, "not_found"),
+  );
+});

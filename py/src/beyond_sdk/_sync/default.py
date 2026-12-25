@@ -5,12 +5,12 @@ use from the environment.
 
 from __future__ import annotations
 
-import threading
 from typing import ClassVar, TypeVar
 
+from .. import _fork
 from .core import Core, new_core
 
-_lock = threading.Lock()
+_lock = _fork.Lock()
 _made: list[Core] = []
 
 

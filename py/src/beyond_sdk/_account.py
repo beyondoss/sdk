@@ -10,6 +10,7 @@ from typing import Literal, TypeAlias, TypedDict
 from ._generated import platform as wire
 from ._pages import Page
 from ._time import moment, optional_moment
+from ._words import LOG_LEVELS, LOG_STREAMS, LogLevel, LogStream, known
 
 LimitName: TypeAlias = Literal[
     "max_apps",
@@ -139,8 +140,8 @@ class StoredLogRow:
     timestamp: datetime
     message: str
     #: ``""`` for a line that has none.
-    level: str
-    stream: str
+    level: LogLevel
+    stream: LogStream
     target: str
     service_id: str
     execution_id: str | None = None
@@ -156,16 +157,13 @@ class StoredLogPage(Page[StoredLogRow]):
     clamped: bool = field(kw_only=True)
 
 
-_LEVELS = frozenset({"", "trace", "debug", "info", "warn", "error", "fatal"})
-
-
 def log_row(row: wire.LogLine) -> StoredLogRow:
     stream = row.stream or ""
     return StoredLogRow(
         timestamp=moment(row.timestamp),
         message=row.message,
-        level=row.level if row.level in _LEVELS else "unknown",
-        stream=stream if stream in ("", "stdout", "stderr") else "unknown",
+        level="" if not row.level else known(row.level, LOG_LEVELS) or "unknown",
+        stream="" if not stream else known(stream, LOG_STREAMS) or "unknown",
         target=row.target,
         service_id=row.service_id,
         execution_id=row.execution_id,

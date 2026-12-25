@@ -1,8 +1,12 @@
-"""A forked child never uses its parent's connections."""
+"""What a fork must not carry over: a child never uses its parent's connections, and never waits
+for a lock that a thread of its parent held. Whatever holds either registers here.
+"""
 
 from __future__ import annotations
 
 import os
+import threading
+from types import TracebackType
 from typing import Protocol
 from weakref import WeakSet
 
@@ -33,6 +37,36 @@ def keep(client: object) -> None:
 def _forget_all() -> None:
     for pool in _pools:
         pool.forget()
+
+
+class Lock:
+    """A thread lock that a forked child finds free. Every lock the SDK makes is one, or forgets
+    its holder the same way.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        register(self)
+
+    def forget(self) -> None:
+        self._lock = threading.Lock()
+
+    def acquire(self, timeout: float = -1) -> bool:
+        return self._lock.acquire(timeout=timeout)
+
+    def release(self) -> None:
+        self._lock.release()
+
+    def __enter__(self) -> None:
+        self._lock.acquire()
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self._lock.release()
 
 
 if hasattr(os, "register_at_fork"):

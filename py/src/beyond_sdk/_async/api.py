@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import Sequence
-from typing import Literal
+from typing import Literal, Self
 
 from .._generated import platform as operations
 from .._generated.platform import (
@@ -150,14 +149,25 @@ from .._generated.platform import (
     VolumesListResponse,
     VolumesUpdateBody,
 )
+from .._made import SdkMade
 from .http import AsyncHttp
 
 
-class AgentSessionsApi:
-    __slots__ = ("_http",)
+class ApiGroup(SdkMade):
+    """The operations of one tag."""
 
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+    __slots__ = ("_http",)
+    _http: AsyncHttp
+
+    @classmethod
+    def __from_sdk__(cls, http: AsyncHttp) -> Self:
+        made = cls.__new__(cls)
+        made._http = http
+        return made
+
+
+class AsyncAgentSessionsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -448,11 +458,8 @@ class AgentSessionsApi:
         )
 
 
-class AgentsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncAgentsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(self, *, x_tenant_id: str | None = None) -> AgentsListResponse:
         """List deployed agents
@@ -509,11 +516,8 @@ class AgentsApi:
         return await self._http.send(operations.agents_versions(name, x_tenant_id=x_tenant_id))
 
 
-class ApiKeysApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncApiKeysApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -587,11 +591,8 @@ class ApiKeysApi:
         return await self._http.send(operations.api_keys_list_permissions(x_tenant_id=x_tenant_id))
 
 
-class AppsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncAppsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -660,7 +661,8 @@ class AppsApi:
         self,
         app_id: str,
         *,
-        role: Sequence[Literal["owner", "contributor", "viewer"]] = (),
+        role: builtins.list[Literal["owner", "contributor", "viewer"]]
+        | tuple[Literal["owner", "contributor", "viewer"], ...] = (),
         after: str | None = None,
         limit: int | None = None,
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
@@ -760,11 +762,8 @@ class AppsApi:
         )
 
 
-class EnvGroupsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncEnvGroupsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(self, app_id: str, *, x_tenant_id: str | None = None) -> builtins.list[EnvGroup]:
         """List env groups
@@ -881,11 +880,8 @@ class EnvGroupsApi:
         )
 
 
-class AutomationsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncAutomationsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -992,11 +988,8 @@ class AutomationsApi:
         )
 
 
-class BuildsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncBuildsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -1075,11 +1068,8 @@ class BuildsApi:
         return await self._http.send(operations.builds_delete(build_id, x_tenant_id=x_tenant_id))
 
 
-class ChannelsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncChannelsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -1149,11 +1139,8 @@ class ChannelsApi:
         )
 
 
-class ConnectionsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncConnectionsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -1292,11 +1279,8 @@ class ConnectionsApi:
         )
 
 
-class ConnectorsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncConnectorsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(self, *, x_tenant_id: str | None = None) -> ConnectorsListResponse:
         """List connectors
@@ -1407,17 +1391,14 @@ class ConnectorsApi:
         )
 
 
-class DeploymentsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncDeploymentsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
         *,
         app_id: str | None = None,
-        status: Sequence[
+        status: builtins.list[
             Literal[
                 "pending",
                 "creating",
@@ -1432,6 +1413,23 @@ class DeploymentsApi:
                 "cancelled",
                 "failed",
             ]
+        ]
+        | tuple[
+            Literal[
+                "pending",
+                "creating",
+                "healthy",
+                "swapping",
+                "draining",
+                "cleaning",
+                "rollback",
+                "complete",
+                "partial",
+                "superseded",
+                "cancelled",
+                "failed",
+            ],
+            ...,
         ] = (),
         after: str | None = None,
         limit: int | None = None,
@@ -1504,16 +1502,13 @@ class DeploymentsApi:
         )
 
 
-class DomainsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncDomainsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
         *,
-        status: Sequence[
+        status: builtins.list[
             Literal[
                 "pending_verification",
                 "verified",
@@ -1523,6 +1518,18 @@ class DomainsApi:
                 "suspended",
                 "failed",
             ]
+        ]
+        | tuple[
+            Literal[
+                "pending_verification",
+                "verified",
+                "pending_cert",
+                "active",
+                "dns_warning",
+                "suspended",
+                "failed",
+            ],
+            ...,
         ] = (),
         after: str | None = None,
         limit: int | None = None,
@@ -1611,11 +1618,8 @@ class DomainsApi:
         return await self._http.send(operations.domains_verify(domain_id, x_tenant_id=x_tenant_id))
 
 
-class EnvEventsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncEnvEventsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -1658,11 +1662,8 @@ class EnvEventsApi:
         )
 
 
-class EventsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncEventsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -1703,11 +1704,8 @@ class EventsApi:
         return await self._http.send(operations.events_get(event_id, x_tenant_id=x_tenant_id))
 
 
-class TenantsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncTenantsApi(ApiGroup):
+    __slots__ = ()
 
     async def get_flags(self, *, x_tenant_id: str | None = None) -> TenantFlags:
         """Get feature flags
@@ -1766,7 +1764,8 @@ class TenantsApi:
     async def list_member_invites(
         self,
         *,
-        role: Sequence[Literal["owner", "admin", "member"]] = (),
+        role: builtins.list[Literal["owner", "admin", "member"]]
+        | tuple[Literal["owner", "admin", "member"], ...] = (),
         after: str | None = None,
         limit: int | None = None,
         sort_by: Literal[
@@ -1869,7 +1868,8 @@ class TenantsApi:
     async def list_members(
         self,
         *,
-        role: Sequence[Literal["owner", "admin", "member"]] = (),
+        role: builtins.list[Literal["owner", "admin", "member"]]
+        | tuple[Literal["owner", "admin", "member"], ...] = (),
         after: str | None = None,
         limit: int | None = None,
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
@@ -1972,7 +1972,8 @@ class TenantsApi:
         self,
         tenant_id: str,
         *,
-        role: Sequence[Literal["owner", "admin", "member"]] = (),
+        role: builtins.list[Literal["owner", "admin", "member"]]
+        | tuple[Literal["owner", "admin", "member"], ...] = (),
         after: str | None = None,
         limit: int | None = None,
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
@@ -2005,11 +2006,8 @@ class TenantsApi:
         )
 
 
-class InstanceEventsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncInstanceEventsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -2056,11 +2054,8 @@ class InstanceEventsApi:
         )
 
 
-class IntegrationsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncIntegrationsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(self, *, x_tenant_id: str | None = None) -> IntegrationsListResponse:
         """List available integrations
@@ -2179,18 +2174,15 @@ class IntegrationsApi:
         )
 
 
-class LogsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncLogsApi(ApiGroup):
+    __slots__ = ()
 
     async def search(
         self,
         *,
         app_id: str | None = None,
         service_id: str | None = None,
-        sources: Sequence[str] = (),
+        sources: list[str] | tuple[str, ...] = (),
         execution_id: str | None = None,
         start: str | None = None,
         end: str | None = None,
@@ -2256,11 +2248,8 @@ class LogsApi:
         return await self._http.send(operations.logs_aggregate(body, x_tenant_id=x_tenant_id))
 
 
-class MetricsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncMetricsApi(ApiGroup):
+    __slots__ = ()
 
     async def get(
         self,
@@ -2311,11 +2300,8 @@ class MetricsApi:
         )
 
 
-class NodeKeysApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncNodeKeysApi(ApiGroup):
+    __slots__ = ()
 
     async def get(
         self,
@@ -2340,21 +2326,18 @@ class NodeKeysApi:
         )
 
 
-class SandboxesApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncSandboxesApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
         *,
-        label: Sequence[str] = (),
+        label: builtins.list[str] | tuple[str, ...] = (),
         app_id: str | None = None,
         snapshot_id: str | None = None,
         volume_id: str | None = None,
         name: str | None = None,
-        status: Sequence[
+        status: builtins.list[
             Literal[
                 "created",
                 "active",
@@ -2367,6 +2350,21 @@ class SandboxesApi:
                 "deleting",
                 "deleted",
             ]
+        ]
+        | tuple[
+            Literal[
+                "created",
+                "active",
+                "degraded",
+                "inactive",
+                "failed",
+                "paused",
+                "stopping",
+                "draining",
+                "deleting",
+                "deleted",
+            ],
+            ...,
         ] = (),
         after: str | None = None,
         limit: int | None = None,
@@ -2718,11 +2716,8 @@ class SandboxesApi:
         )
 
 
-class ServicesApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncServicesApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -2730,7 +2725,7 @@ class ServicesApi:
         app_id: str | None = None,
         ref: str | None = None,
         name: str | None = None,
-        status: Sequence[
+        status: builtins.list[
             Literal[
                 "created",
                 "active",
@@ -2743,6 +2738,21 @@ class ServicesApi:
                 "deleting",
                 "deleted",
             ]
+        ]
+        | tuple[
+            Literal[
+                "created",
+                "active",
+                "degraded",
+                "inactive",
+                "failed",
+                "paused",
+                "stopping",
+                "draining",
+                "deleting",
+                "deleted",
+            ],
+            ...,
         ] = (),
         mode: Literal["dev", "release"] | None = None,
         after: str | None = None,
@@ -3179,11 +3189,8 @@ class ServicesApi:
         )
 
 
-class SnapshotsApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncSnapshotsApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -3191,7 +3198,8 @@ class SnapshotsApi:
         sandbox_id: str | None = None,
         template: str | None = None,
         tag: str | None = None,
-        status: Sequence[Literal["creating", "ready", "failed"]] = (),
+        status: builtins.list[Literal["creating", "ready", "failed"]]
+        | tuple[Literal["creating", "ready", "failed"], ...] = (),
         after: str | None = None,
         limit: int | None = None,
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
@@ -3305,11 +3313,8 @@ class SnapshotsApi:
         )
 
 
-class TemplatesApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncTemplatesApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -3376,11 +3381,8 @@ class TemplatesApi:
         )
 
 
-class VolumesApi:
-    __slots__ = ("_http",)
-
-    def __init__(self, http: AsyncHttp) -> None:
-        self._http = http
+class AsyncVolumesApi(ApiGroup):
+    __slots__ = ()
 
     async def list(
         self,
@@ -3453,7 +3455,7 @@ class VolumesApi:
         return await self._http.send(operations.volumes_delete(volume_id, x_tenant_id=x_tenant_id))
 
 
-class AsyncApi:
+class AsyncApi(SdkMade):
     """Every Beyond operation, typed from the spec. Field names are the API's.
 
     It returns the body and raises ``BeyondError``. It does not encrypt variables.
@@ -3486,30 +3488,58 @@ class AsyncApi:
         "tenants",
         "volumes",
     )
+    agent_sessions: AsyncAgentSessionsApi
+    agents: AsyncAgentsApi
+    api_keys: AsyncApiKeysApi
+    apps: AsyncAppsApi
+    env_groups: AsyncEnvGroupsApi
+    automations: AsyncAutomationsApi
+    builds: AsyncBuildsApi
+    channels: AsyncChannelsApi
+    connections: AsyncConnectionsApi
+    connectors: AsyncConnectorsApi
+    deployments: AsyncDeploymentsApi
+    domains: AsyncDomainsApi
+    env_events: AsyncEnvEventsApi
+    events: AsyncEventsApi
+    tenants: AsyncTenantsApi
+    instance_events: AsyncInstanceEventsApi
+    integrations: AsyncIntegrationsApi
+    logs: AsyncLogsApi
+    metrics: AsyncMetricsApi
+    node_keys: AsyncNodeKeysApi
+    sandboxes: AsyncSandboxesApi
+    services: AsyncServicesApi
+    snapshots: AsyncSnapshotsApi
+    templates: AsyncTemplatesApi
+    volumes: AsyncVolumesApi
 
-    def __init__(self, http: AsyncHttp) -> None:
-        self.agent_sessions = AgentSessionsApi(http)
-        self.agents = AgentsApi(http)
-        self.api_keys = ApiKeysApi(http)
-        self.apps = AppsApi(http)
-        self.env_groups = EnvGroupsApi(http)
-        self.automations = AutomationsApi(http)
-        self.builds = BuildsApi(http)
-        self.channels = ChannelsApi(http)
-        self.connections = ConnectionsApi(http)
-        self.connectors = ConnectorsApi(http)
-        self.deployments = DeploymentsApi(http)
-        self.domains = DomainsApi(http)
-        self.env_events = EnvEventsApi(http)
-        self.events = EventsApi(http)
-        self.tenants = TenantsApi(http)
-        self.instance_events = InstanceEventsApi(http)
-        self.integrations = IntegrationsApi(http)
-        self.logs = LogsApi(http)
-        self.metrics = MetricsApi(http)
-        self.node_keys = NodeKeysApi(http)
-        self.sandboxes = SandboxesApi(http)
-        self.services = ServicesApi(http)
-        self.snapshots = SnapshotsApi(http)
-        self.templates = TemplatesApi(http)
-        self.volumes = VolumesApi(http)
+    @classmethod
+    def __from_sdk__(cls, http: AsyncHttp) -> Self:
+        made = cls.__new__(cls)
+        made.agent_sessions = AsyncAgentSessionsApi.__from_sdk__(http)
+        made.agents = AsyncAgentsApi.__from_sdk__(http)
+        made.api_keys = AsyncApiKeysApi.__from_sdk__(http)
+        made.apps = AsyncAppsApi.__from_sdk__(http)
+        made.env_groups = AsyncEnvGroupsApi.__from_sdk__(http)
+        made.automations = AsyncAutomationsApi.__from_sdk__(http)
+        made.builds = AsyncBuildsApi.__from_sdk__(http)
+        made.channels = AsyncChannelsApi.__from_sdk__(http)
+        made.connections = AsyncConnectionsApi.__from_sdk__(http)
+        made.connectors = AsyncConnectorsApi.__from_sdk__(http)
+        made.deployments = AsyncDeploymentsApi.__from_sdk__(http)
+        made.domains = AsyncDomainsApi.__from_sdk__(http)
+        made.env_events = AsyncEnvEventsApi.__from_sdk__(http)
+        made.events = AsyncEventsApi.__from_sdk__(http)
+        made.tenants = AsyncTenantsApi.__from_sdk__(http)
+        made.instance_events = AsyncInstanceEventsApi.__from_sdk__(http)
+        made.integrations = AsyncIntegrationsApi.__from_sdk__(http)
+        made.logs = AsyncLogsApi.__from_sdk__(http)
+        made.metrics = AsyncMetricsApi.__from_sdk__(http)
+        made.node_keys = AsyncNodeKeysApi.__from_sdk__(http)
+        made.sandboxes = AsyncSandboxesApi.__from_sdk__(http)
+        made.services = AsyncServicesApi.__from_sdk__(http)
+        made.snapshots = AsyncSnapshotsApi.__from_sdk__(http)
+        made.templates = AsyncTemplatesApi.__from_sdk__(http)
+        made.volumes = AsyncVolumesApi.__from_sdk__(http)
+        return made

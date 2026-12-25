@@ -4,13 +4,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import timedelta
 from types import TracebackType
 from typing import Self
 
 import httpx2
 
 from .._settings import Hidden, RequestInfo, ResponseInfo
+from .._time import Duration
 from .api import Api
 from .builds import Build
 from .connections import Connections
@@ -29,6 +29,9 @@ from .volumes import Volume
 class Beyond:
     """A configured client.
 
+    ``max_retries`` is how often a request that is safe to repeat is sent again: ``None`` for no
+    limit.
+
     ``node_key`` is the whole public key you expect secrets to be encrypted to, as
     ``GET /v1/node-key`` returns it: no other is used. It names no workspace, so pass
     ``tenant_id`` with it. Without it, the key and workspace seen first are remembered in a file
@@ -39,7 +42,34 @@ class Beyond:
     ``BEYOND_NODE_KEY``. Certificates and
     proxies come from the operating system and the usual proxy variables. A given
     ``http_client`` is used as it is and left open; do not share one with a forked process.
+
+    The sync client cannot cut off a call while it blocks: its time limits bound each connect,
+    write and read, and the whole between reads of a body, so a server that drips its headers
+    can pass them.
     """
+
+    #: Every operation, typed from the spec.
+    api: Api
+    #: ``Sandbox``'s class methods, on this client. A handle they make stays on it.
+    sandboxes: type[Sandbox]
+    #: ``Snapshot``'s, likewise.
+    snapshots: type[Snapshot]
+    #: ``Volume``'s.
+    volumes: type[Volume]
+    #: ``Template``'s.
+    templates: type[Template]
+    #: ``Build``'s.
+    builds: type[Build]
+    #: Your plan's limits.
+    limits: Limits
+    #: Stored logs of a sandbox, an app or a service.
+    logs: StoredLogs
+    #: Who changed or used a variable.
+    env_events: EnvEvents
+    #: Linked accounts.
+    connections: Connections
+    #: Variables shared across a project.
+    env_groups: EnvGroups
 
     def __init__(
         self,
@@ -49,8 +79,8 @@ class Beyond:
         tenant_id: str | None = None,
         node_key: str | None = None,
         accept_new_node_key: bool = False,
-        max_retries: float = 2,
-        request_timeout: float | timedelta = 60.0,
+        max_retries: int | None = 2,
+        request_timeout: Duration = 60.0,
         http_client: httpx2.Client | None = None,
         on_request: Callable[[RequestInfo], None] | None = None,
         on_response: Callable[[ResponseInfo], None] | None = None,
@@ -69,28 +99,17 @@ class Beyond:
             on_response=on_response,
         )
         self._http = core.http
-        #: Every operation, typed from the spec.
-        self.api: Api = Api(core.http)
-        #: ``Sandbox``'s class methods, on this client. A handle they make stays on it.
-        self.sandboxes: type[Sandbox] = bound(Sandbox, core)
-        #: ``Snapshot``'s, likewise.
-        self.snapshots: type[Snapshot] = bound(Snapshot, core)
-        #: ``Volume``'s.
-        self.volumes: type[Volume] = bound(Volume, core)
-        #: ``Template``'s.
-        self.templates: type[Template] = bound(Template, core)
-        #: ``Build``'s.
-        self.builds: type[Build] = bound(Build, core)
-        #: Your plan's limits.
-        self.limits: Limits = Limits(core)
-        #: Stored logs of a sandbox, an app or a service.
-        self.logs: StoredLogs = StoredLogs(core)
-        #: Who changed or used a variable.
-        self.env_events: EnvEvents = EnvEvents(core)
-        #: Linked accounts.
-        self.connections: Connections = Connections(core)
-        #: Variables shared across a project.
-        self.env_groups: EnvGroups = EnvGroups(core)
+        self.api = Api.__from_sdk__(core.http)
+        self.sandboxes = bound(Sandbox, core)
+        self.snapshots = bound(Snapshot, core)
+        self.volumes = bound(Volume, core)
+        self.templates = bound(Template, core)
+        self.builds = bound(Build, core)
+        self.limits = Limits.__from_sdk__(core)
+        self.logs = StoredLogs.__from_sdk__(core)
+        self.env_events = EnvEvents.__from_sdk__(core)
+        self.connections = Connections.__from_sdk__(core)
+        self.env_groups = EnvGroups.__from_sdk__(core)
 
     def close(self) -> None:
         self._http.close()

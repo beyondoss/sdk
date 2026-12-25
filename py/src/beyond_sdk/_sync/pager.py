@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Generic, Protocol, TypeVar
+from typing import Generic, Protocol, Self, TypeVar
 
+from .._made import SdkMade
 from .._pages import Page
 
 T = TypeVar("T")
@@ -15,13 +16,20 @@ class Load(Protocol[T]):
     def __call__(self, after: str | None, limit: int | None) -> Page[T]: ...
 
 
-class Pager(Generic[T]):
-    def __init__(
-        self, load: Load[T], *, after: str | None = None, limit: int | None = None
-    ) -> None:
-        self._load = load
-        self._after = after
-        self._limit = limit
+class Pager(SdkMade, Generic[T]):
+    _load: Load[T]
+    _after: str | None
+    _limit: int | None
+
+    @classmethod
+    def __from_sdk__(
+        cls, load: Load[T], *, after: str | None = None, limit: int | None = None
+    ) -> Self:
+        made = cls.__new__(cls)
+        made._load = load
+        made._after = after
+        made._limit = limit
+        return made
 
     def page(self, *, after: str | None = None, limit: int | None = None) -> Page[T]:
         return self._load(
@@ -37,3 +45,9 @@ class Pager(Generic[T]):
             after = page.next
             if after is None:
                 return
+
+
+def paged(load: Load[T]) -> Pager[T]:
+    """A pager over ``load``. ``Pager[Item]`` gives no access to ``__from_sdk__`` at run time."""
+    pager: type[Pager[T]] = Pager
+    return pager.__from_sdk__(load)

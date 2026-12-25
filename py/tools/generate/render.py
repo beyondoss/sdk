@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from hidden import hidden
 from names import BUILTINS, camel, safe, snake
 from schemas import RESERVED, Class, Schemas, Type, Union, of, split_union
 from spec import Body, Operation, Parameter, PathItem, Schema, Spec, ref_name
@@ -12,7 +13,7 @@ from spec import Body, Operation, Parameter, PathItem, Schema, Spec, ref_name
 _IMPORTS = {
     "collections.abc": ("Callable", "Sequence"),
     "dataclasses": ("dataclass", "field"),
-    "typing": ("Final", "Generic", "Literal", "Never", "TypeAlias", "TypeVar"),
+    "typing": ("ClassVar", "Final", "Generic", "Literal", "Never", "TypeAlias", "TypeVar"),
     "urllib.parse": ("quote", "urlencode"),
 }
 _MSGSPEC = ("UNSET", "Raw", "Struct", "UnsetType")
@@ -53,6 +54,27 @@ class Operation(Request, Generic[A, F]):
     #: Reads one line of an answer that is streamed as NDJSON.
     frame: Callable[[bytes], F]
 '''
+
+_HIDING = '''
+class _Hiding(Struct, frozen=True):
+    """A struct whose secrets do not show when it is printed. They read as they are."""
+
+    _hidden: ClassVar[tuple[str, ...]] = ()
+
+    def __rich_repr__(self) -> list[tuple[str, object]]:
+        shown: list[tuple[str, object]] = []
+        for name in self.__struct_fields__:
+            value: object = getattr(self, name)
+            shown.append((name, "[redacted]" if value and name in self._hidden else value))
+        return shown
+
+    def __repr__(self) -> str:
+        shown = ", ".join(f"{name}={value!r}" for name, value in self.__rich_repr__())
+        return f"{type(self).__name__}({shown})"
+'''
+
+#: What can hold no text.
+_PLAIN = frozenset({"bool", "int", "float", "null"})
 
 _PAIRS = """
 _Value: TypeAlias = "str | int | float | bool | Sequence[str] | Sequence[int] | None"
@@ -273,7 +295,8 @@ class Renderer:
                 raise ValueError(f"{name}: a parameter in {p.place} is not supported")
             expr, default = t.expr, ""
             if "array" in t.forms:
-                expr = f"Sequence[{expr.removeprefix('list[').removesuffix(']')}]"
+                # Not ``Sequence``: a ``str`` is one, of its letters.
+                expr = f"{expr} | tuple[{expr.removeprefix('list[').removesuffix(']')}, ...]"
                 default = "" if p.required else " = ()"
             elif not p.required:
                 expr, default = expr if "null" in t.forms else f"{expr} | None", " = None"
@@ -337,9 +360,12 @@ class Renderer:
         used = {word for f in fields for word in re.findall(r"\w+", f.type.expr)}
         taken: set[str] = set(used)
         lines: list[str] = []
+        secret: list[str] = []
         for f in fields:
             attr = safe(snake(f.key), taken)
             taken.add(attr)
+            if not f.type.forms <= _PLAIN and hidden(c.name, f.key, snake(f.key), f.doc):
+                secret.append(attr)
             expr, default = f.type.expr, ""
             if not f.required:
                 if c.sent and f.nullable:
@@ -358,7 +384,12 @@ class Renderer:
                 + docstring(f.doc, "    ")
             )
         body = docstring(c.doc, "    ") + "".join(lines)
-        return f"class {c.name}(Struct, {options}):\n{body or '    pass' + chr(10)}"
+        base = "Struct"
+        if secret:
+            base = "_Hiding"
+            names = "".join(f'"{attr}", ' for attr in secret)
+            body += f"    _hidden: ClassVar[tuple[str, ...]] = ({names})\n"
+        return f"class {c.name}({base}, {options}):\n{body or '    pass' + chr(10)}"
 
     def aliases(self) -> list[str]:
         """Aliases are values: each comes after the aliases it names."""
@@ -387,10 +418,11 @@ class Renderer:
         if not unions:
             return []
         out = [
-            "class UnknownVariant(Struct, frozen=True):\n"
+            "class UnknownVariant(_Hiding, frozen=True):\n"
             '    """A member of a tagged union that this version does not know."""\n\n'
             "    tag: str\n"
             "    raw: bytes\n"
+            '    _hidden: ClassVar[tuple[str, ...]] = ("raw",)\n'
         ]
         for key in dict.fromkeys(u.tag_field for u in unions):
             out.append(f'class _TagIn{camel(key)}(Struct):\n    tag: str = _field(name="{key}")\n')
@@ -433,6 +465,8 @@ class Renderer:
             helpers.append(_PAIRS)
         if not functions:
             body = body[1:]  # no operations: no ``Request``
+        if any("(_Hiding, " in x for x in (*classes, *readers)):
+            body.insert(body.index(classes[0]), _HIDING)
         text = "\n\n".join(x for x in (*body, *helpers, *readers, written) if x)
         code = re.sub(r'""".*?"""|#[^\n]*', "", text, flags=re.S)
         used = set(re.findall(r"\w+", code))

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Final, Literal, TypeAlias
 
 from ._error import BeyondError
+from ._words import BuildErrorCode, EnvVarReason, LifecycleOperation
 
 __all__ = [
     "ERRORS",
@@ -1111,12 +1112,12 @@ class ActionRefusedError(BeyondError):
         self,
         message: str,
         *,
-        operation: str = "",
+        operation: LifecycleOperation = "unknown",
         status: int | None = None,
         request_id: str | None = None,
     ) -> None:
         super().__init__(message, status=status, request_id=request_id)
-        self.operation: str = operation
+        self.operation: LifecycleOperation = operation
 
 
 class ActionTimedOutError(BeyondError):
@@ -1129,12 +1130,12 @@ class ActionTimedOutError(BeyondError):
         self,
         message: str,
         *,
-        operation: str = "",
+        operation: LifecycleOperation = "unknown",
         status: int | None = None,
         request_id: str | None = None,
     ) -> None:
         super().__init__(message, status=status, request_id=request_id)
-        self.operation: str = operation
+        self.operation: LifecycleOperation = operation
 
 
 class ChangeNotAppliedError(BeyondError):
@@ -1195,9 +1196,7 @@ class VolumeInUseError(BeyondError):
     """``volume_in_use``."""
 
     code = "volume_in_use"
-    default_hint = (
-        "Delete the sandbox in sandbox_id and try again, or fork it to get a copy of the volume."
-    )
+    default_hint = "Delete the sandbox in sandbox_id first, or fork it to get a copy of the volume."
 
     def __init__(
         self,
@@ -1279,14 +1278,14 @@ class BuildFailedError(BeyondError):
         self,
         message: str,
         *,
-        reason: str = "",
+        reason: BuildErrorCode = "unknown",
         exit_code: int | None = None,
         output_tail: str | None = None,
         status: int | None = None,
         request_id: str | None = None,
     ) -> None:
         super().__init__(message, status=status, request_id=request_id)
-        self.reason: str = reason
+        self.reason: BuildErrorCode = reason
         self.exit_code: int | None = exit_code
         self.output_tail: str | None = output_tail
 
@@ -1302,13 +1301,13 @@ class InvalidEnvVarError(BeyondError):
         message: str,
         *,
         key: str = "",
-        reason: str = "",
+        reason: EnvVarReason = "unknown",
         status: int | None = None,
         request_id: str | None = None,
     ) -> None:
         super().__init__(message, status=status, request_id=request_id)
         self.key: str = key
-        self.reason: str = reason
+        self.reason: EnvVarReason = reason
 
 
 class GenerationConflictError(BeyondError):

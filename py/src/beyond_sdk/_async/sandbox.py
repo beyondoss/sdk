@@ -5,7 +5,7 @@ from __future__ import annotations
 import builtins
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import partial
 from types import TracebackType
 from typing import Literal, Never, Self, TypeAlias, TypeVar, overload
@@ -25,17 +25,21 @@ from .._generated.platform import (
     SandboxesUpdateBody,
 )
 from .._generated.platform import Sandbox as WireSandbox
-from .._io_async import pending, together
+from .._guards import Strings, refuse_unknown
+from .._io_async import AsyncPending, pending, together
+from .._made import SdkMade
 from .._name import readable_name
 from .._options import (
     DEFAULT,
-    Duration,
     Lifetime,
     Outbound,
     RepoSpec,
     VolumeMount,
+    check_filter,
+    check_mapping,
     lifetime,
     outbound_policy,
+    port_list,
     repo_input,
     volume_inputs,
     whole_seconds,
@@ -45,6 +49,7 @@ from .._seal import first_generation
 from .._secret import Secret
 from .._settings import Hidden
 from .._state import (
+    METRIC_NAMES,
     Activity,
     ExecToken,
     FailedState,
@@ -54,14 +59,17 @@ from .._state import (
     SandboxState,
     SshCertificate,
     StatusEvent,
+    activity_state,
     check_exec_url,
+    event_type,
     hide_tokens,
     metrics,
     sandbox_state,
 )
 from .._stored import Order, SnapshotMode, StartupSpec
-from .._time import moment, optional_moment, rfc3339
+from .._time import Duration, moment, optional_moment, rfc3339, span
 from .._waiting import FOREVER, Deadline, Keyed, Known
+from .._words import LifecycleOperation
 from ..errors import (
     ActionRefusedError,
     ActionTimedOutError,
@@ -82,7 +90,7 @@ from .core import AsyncCore
 from .default import AsyncBound
 from .env import AsyncSandboxEnv, list_env, stored_secret
 from .logs import AsyncStoredLogPager, AsyncStoredLogs
-from .pager import AsyncPager
+from .pager import AsyncPager, paged
 from .sandbox_connections import AsyncSandboxConnections
 from .sealing import check_references, seal_once, with_current_key
 from .snapshots import AsyncSnapshot
@@ -158,12 +166,14 @@ def _if_match(version: int | None) -> str | None:
     return None if version is None else f'"{version}"'
 
 
-def _new_failure(wire: _Read, before: str | None, operations_: tuple[str, ...]) -> str | None:
+def _new_failure(
+    wire: _Read, before: str | None, operations_: tuple[LifecycleOperation, ...]
+) -> LifecycleOperation | None:
     """The operation of a failure the API recorded since ``before``."""
     failure = wire.last_failure
-    if failure is None or failure.at == before or failure.operation not in operations_:
+    if failure is None or failure.at == before:
         return None
-    return failure.operation
+    return next((each for each in operations_ if each == failure.operation), None)
 
 
 def _failed_at(wire: _Read) -> str | None:
@@ -200,23 +210,36 @@ def _no_source(error: NotFoundError, template: str | None, snapshot_id: str | No
         error.hint = "Find the snapshot with Snapshot.list(): a deleted or expired one stays gone."
 
 
-class AsyncSandbox(AsyncBound):
+class AsyncSandbox(AsyncBound, SdkMade):
     """A sandbox. One from ``connect`` or ``list`` is not a context manager, so leaving a block
     never deletes a sandbox you did not create.
     """
 
-    def __init__(self, core: AsyncCore, wire: _Read, *, listed: bool = False) -> None:
-        self._core = core
-        self.id: str = wire.id
-        self.name: str = wire.name
-        #: A list leaves out the URLs and the traffic token.
-        self._listed = listed
-        self._traffic: Secret | None = None
-        self._preview_url: str | None = None
-        self._exec_url: str | None = None
-        self._port_urls: Mapping[str, str] = {}
-        self._state = sandbox_state(wire)
-        self._absorb(wire)
+    id: str
+    name: str
+    _core: AsyncCore
+    #: A list leaves out the URLs and the traffic token.
+    _listed: bool
+    _traffic: Secret | None
+    _preview_url: str | None
+    _exec_url: str | None
+    _port_urls: Mapping[str, str]
+    _state: SandboxState
+
+    @classmethod
+    def __from_sdk__(cls, core: AsyncCore, wire: _Read, *, listed: bool = False) -> Self:
+        made = cls.__new__(cls)
+        made._core = core
+        made.id = wire.id
+        made.name = wire.name
+        made._listed = listed
+        made._traffic = None
+        made._preview_url = None
+        made._exec_url = None
+        made._port_urls = {}
+        made._state = sandbox_state(wire)
+        made._absorb(wire)
+        return made
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(id={self.id!r}, name={self.name!r}, status={self._state.status!r})"
@@ -235,8 +258,7 @@ class AsyncSandbox(AsyncBound):
 
     @overload
     @classmethod
-    @pending
-    async def create(
+    def create(
         cls,
         *,
         repo: RepoSpec | None = None,
@@ -255,12 +277,11 @@ class AsyncSandbox(AsyncBound):
         volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
-    ) -> AsyncOwnedSandbox: ...
+    ) -> AsyncPending[AsyncOwnedSandbox]: ...
 
     @overload
     @classmethod
-    @pending
-    async def create(
+    def create(
         cls,
         *,
         snapshot_id: str | None,
@@ -279,12 +300,11 @@ class AsyncSandbox(AsyncBound):
         volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
-    ) -> AsyncOwnedSandbox: ...
+    ) -> AsyncPending[AsyncOwnedSandbox]: ...
 
     @overload
     @classmethod
-    @pending
-    async def create(
+    def create(
         cls,
         *,
         template: str | None,
@@ -303,7 +323,31 @@ class AsyncSandbox(AsyncBound):
         volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
-    ) -> AsyncOwnedSandbox: ...
+    ) -> AsyncPending[AsyncOwnedSandbox]: ...
+
+    #: Matches nothing that is right: it is how a checker names a misspelt argument.
+    @overload
+    @classmethod
+    def create(
+        cls,
+        *,
+        name: str | None = None,
+        app_id: str | None = None,
+        labels: Mapping[str, str] | None = None,
+        vcpus: int | None = None,
+        memory_mb: int | None = None,
+        env_vars: EnvVars | None = None,
+        http_ports: builtins.list[int] | tuple[int, ...] | None = None,
+        ttl: Lifetime = DEFAULT,
+        idle_ttl: Lifetime = DEFAULT,
+        private_networking: bool | None = None,
+        public_traffic: bool | None = None,
+        outbound: Outbound | None = None,
+        volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
+        idempotency_key: str | None = None,
+        wait_timeout: Duration | None = None,
+        **unknown: Never,
+    ) -> AsyncPending[AsyncOwnedSandbox]: ...
 
     @classmethod
     @pending
@@ -328,9 +372,10 @@ class AsyncSandbox(AsyncBound):
         repo: RepoSpec | None = None,
         snapshot_id: str | None = None,
         template: str | None = None,
+        **unknown: object,
     ) -> AsyncOwnedSandbox:
-        """Makes a sandbox and returns once it is ``active``. No argument is needed. A block
-        (``with``, or ``async with``) deletes it at its end.
+        """Makes a sandbox and returns once it is ``active``. No argument is needed. Leaving its
+        ``async with`` block deletes it.
 
         At most one of ``repo`` (cloned before this returns), ``snapshot_id`` and ``template``
         (``name`` is its newest ready build, ``name:tag`` the tagged one). ``vcpus`` and
@@ -350,29 +395,39 @@ class AsyncSandbox(AsyncBound):
         and an earlier call had made is kept.
         """
         try:
+            refuse_unknown("create", unknown)
             plan = None if env_vars is None else plan_vars(env_vars)
         finally:
             env_vars = None  # not in a traceback's locals from here on
-        return await cls._create(
-            plan,
-            name=name,
-            app_id=app_id,
-            labels=labels,
-            vcpus=vcpus,
-            memory_mb=memory_mb,
-            http_ports=http_ports,
-            ttl=ttl,
-            idle_ttl=idle_ttl,
-            private_networking=private_networking,
-            public_traffic=public_traffic,
-            outbound=outbound,
-            volumes=volumes,
-            idempotency_key=idempotency_key,
-            wait_timeout=wait_timeout,
-            repo=repo,
+        core = cls._client()
+        # Checked before anything is sent.
+        key = str(uuid.uuid4()) if idempotency_key is None else idempotency_key
+        if labels is not None:
+            check_mapping("labels", labels)
+        body = SandboxesCreateBody(
+            name=readable_name(key) if name is None else name,
             snapshot_id=snapshot_id,
             template=template,
+            app_id=app_id,
+            repo=None if repo is None else repo_input(repo),
+            labels=None if labels is None else dict(labels),
+            vcpus=vcpus,
+            memory_mb=memory_mb,
+            http_ports=None if http_ports is None else port_list("http_ports", http_ports),
+            ttl_seconds=lifetime("ttl", ttl),
+            idle_ttl_seconds=lifetime("idle_ttl", idle_ttl),
+            private_networking=private_networking,
+            public_traffic=public_traffic,
+            outbound=None if outbound is None else outbound_policy(outbound),
+            volumes=None if volumes is None else volume_inputs(volumes),
         )
+        keyed = Keyed(
+            call="create",
+            idempotency_key=key,
+            sandbox_name=body.name,
+            given=idempotency_key is not None,
+        )
+        return await cls._create(core, plan, body, keyed, wait_timeout)
 
     @classmethod
     async def connect(cls, id: str, *, wait_timeout: Duration | None = None) -> AsyncSandbox:
@@ -382,7 +437,7 @@ class AsyncSandbox(AsyncBound):
 
         async def work() -> AsyncSandbox:
             found = await _detail(core, operations.sandboxes_get(id), deadline)
-            sandbox = AsyncSandbox(core, found)
+            sandbox = AsyncSandbox.__from_sdk__(core, found)
             await sandbox._started(deadline, or_raise=False)
             return sandbox
 
@@ -406,6 +461,10 @@ class AsyncSandbox(AsyncBound):
         URLs, traffic token or volumes until you ``refresh()`` it.
         """
         core = cls._client()
+        if labels is not None:
+            check_mapping("labels", labels)
+        if status is not None:
+            check_filter("status", status)
         pairs = tuple(f"{key}:{value}" for key, value in (labels or {}).items())
         statuses: tuple[_ApiStatus, ...] = tuple(
             "created" if each == "starting" else each for each in status or ()
@@ -426,71 +485,32 @@ class AsyncSandbox(AsyncBound):
                 )
             )
             return Page(
-                tuple(AsyncSandbox(core, item, listed=True) for item in found.data),
+                tuple(AsyncSandbox.__from_sdk__(core, item, listed=True) for item in found.data),
                 found.next_page if found.has_more else None,
             )
 
-        return AsyncPager(load)
+        return paged(load)
 
     @classmethod
     async def _create(
         cls,
+        core: AsyncCore,
         plan: Plan | None,
-        *,
-        name: str | None,
-        app_id: str | None,
-        labels: Mapping[str, str] | None,
-        vcpus: int | None,
-        memory_mb: int | None,
-        http_ports: builtins.list[int] | tuple[int, ...] | None,
-        ttl: Lifetime,
-        idle_ttl: Lifetime,
-        private_networking: bool | None,
-        public_traffic: bool | None,
-        outbound: Outbound | None,
-        volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None,
-        idempotency_key: str | None,
+        body: SandboxesCreateBody,
+        keyed: Keyed,
         wait_timeout: Duration | None,
-        repo: RepoSpec | None,
-        snapshot_id: str | None,
-        template: str | None,
     ) -> AsyncOwnedSandbox:
-        core = cls._client()
-        # Checked before anything is sent.
-        key = str(uuid.uuid4()) if idempotency_key is None else idempotency_key
-        named = readable_name(key) if name is None else name
-        body = SandboxesCreateBody(
-            name=named,
-            snapshot_id=snapshot_id,
-            template=template,
-            repo=None if repo is None else repo_input(repo),
-            labels=None if labels is None else dict(labels),
-            vcpus=vcpus,
-            memory_mb=memory_mb,
-            http_ports=None if http_ports is None else builtins.list(http_ports),
-            ttl_seconds=lifetime("ttl", ttl),
-            idle_ttl_seconds=lifetime("idle_ttl", idle_ttl),
-            private_networking=private_networking,
-            public_traffic=public_traffic,
-            outbound=None if outbound is None else outbound_policy(outbound),
-            volumes=None if volumes is None else volume_inputs(volumes),
-        )
-        keyed = Keyed(
-            call="create",
-            idempotency_key=key,
-            sandbox_name=named,
-            given=idempotency_key is not None,
-        )
+        key, named = keyed.idempotency_key, body.name
         known = Known()  # until the API answers, only the name is known
         deadline = Deadline.for_wait(wait_timeout)
 
         def made_by(answer: SandboxDetail) -> tuple[Made, ...]:
-            return (AsyncOwnedSandbox(core, answer)._as_made(),)
+            return (AsyncOwnedSandbox.__from_sdk__(core, answer)._as_made(),)
 
         cancel = Cancel(core, keyed, made_by)
 
         async def work() -> AsyncOwnedSandbox:
-            app = app_id
+            app = body.app_id
             # The API looks a group up only in a project the create names.
             if app is None and plan is not None and _names_group(plan):
                 app = await core.default_app(deadline)
@@ -517,11 +537,11 @@ class AsyncSandbox(AsyncBound):
             try:
                 made = await with_current_key(core, attempt)
             except NotFoundError as error:
-                _no_source(error, template, snapshot_id)
+                _no_source(error, body.template, body.snapshot_id)
                 raise
             known.sandbox_ids = (made.id,)
             known.made = True
-            sandbox = AsyncOwnedSandbox(core, made)
+            sandbox = AsyncOwnedSandbox.__from_sdk__(core, made)
             cancel.answered(made)
             # Only a repeated key can answer with one that is already going away.
             if sandbox.state.status in ("draining", "deleting", "deleted"):
@@ -780,11 +800,13 @@ class AsyncSandbox(AsyncBound):
         Returns once in force. Refused, timed out and unfinished changes raise different errors.
         ``ChangeNotAppliedError``: saved, and not in force yet.
         """
+        if labels is not None:
+            check_mapping("labels", labels)
         body = SandboxesUpdateBody(
             labels=None if labels is None else dict(labels),
             vcpus=vcpus,
             memory_mb=memory_mb,
-            http_ports=None if http_ports is None else builtins.list(http_ports),
+            http_ports=None if http_ports is None else port_list("http_ports", http_ports),
             public_traffic=public_traffic,
             outbound=None if outbound is None else outbound_policy(outbound),
             ttl_seconds=lifetime("ttl", ttl),
@@ -892,8 +914,7 @@ class AsyncSandbox(AsyncBound):
     # Copy.
 
     @overload
-    @pending
-    async def fork(
+    def fork(
         self,
         *,
         mode: Literal["memory"] | None = None,
@@ -904,11 +925,10 @@ class AsyncSandbox(AsyncBound):
         idle_ttl: Lifetime = DEFAULT,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
-    ) -> AsyncForks: ...
+    ) -> AsyncPending[AsyncForks]: ...
 
     @overload
-    @pending
-    async def fork(
+    def fork(
         self,
         *,
         mode: Literal["filesystem"],
@@ -921,7 +941,22 @@ class AsyncSandbox(AsyncBound):
         idle_ttl: Lifetime = DEFAULT,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
-    ) -> AsyncForks: ...
+    ) -> AsyncPending[AsyncForks]: ...
+
+    #: Matches nothing that is right: it is how a checker names a misspelt argument.
+    @overload
+    def fork(
+        self,
+        *,
+        count: int | None = None,
+        env_vars: EnvVars | None = None,
+        labels: Mapping[str, str | None] | None = None,
+        ttl: Lifetime = DEFAULT,
+        idle_ttl: Lifetime = DEFAULT,
+        idempotency_key: str | None = None,
+        wait_timeout: Duration | None = None,
+        **unknown: Never,
+    ) -> AsyncPending[AsyncForks]: ...
 
     @pending
     async def fork(
@@ -937,9 +972,10 @@ class AsyncSandbox(AsyncBound):
         idle_ttl: Lifetime = DEFAULT,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
+        **unknown: object,
     ) -> AsyncForks:
         """Starts ``count`` (1 to 20) copies of this sandbox, all ``active`` when it returns.
-        A block (``with``, or ``async with``) deletes them at its end.
+        Leaving its ``async with`` block deletes them all.
 
         ``memory`` (the default): each carries on where this one is, programs and all, at the same
         size; this one pauses a few seconds and its open connections drop. ``filesystem``: files
@@ -953,9 +989,12 @@ class AsyncSandbox(AsyncBound):
         ``wait_timeout`` keeps them and names them.
         """
         try:
+            refuse_unknown("fork", unknown)
             plan = None if env_vars is None else plan_vars(env_vars)
         finally:
             env_vars = None
+        if labels is not None:
+            check_mapping("labels", labels)
         return await self._fork(
             plan,
             SandboxesForkBody(
@@ -985,7 +1024,9 @@ class AsyncSandbox(AsyncBound):
         deadline = Deadline.for_wait(wait_timeout)
 
         def made_by(answer: ForkResult) -> tuple[Made, ...]:
-            return tuple(AsyncOwnedSandbox(core, child)._as_made() for child in answer.sandboxes)
+            return tuple(
+                AsyncOwnedSandbox.__from_sdk__(core, child)._as_made() for child in answer.sandboxes
+            )
 
         cancel = Cancel(core, keyed, made_by)
 
@@ -1021,7 +1062,9 @@ class AsyncSandbox(AsyncBound):
             known.sandbox_ids = tuple(child.id for child in made.sandboxes)
             known.snapshot_id = made.snapshot_id
             known.made = True
-            children = tuple(AsyncOwnedSandbox(core, child) for child in made.sandboxes)
+            children = tuple(
+                AsyncOwnedSandbox.__from_sdk__(core, child) for child in made.sandboxes
+            )
             cancel.answered(made)
             # No advice to keep a child: a failed fork deletes them.
             results = await together(
@@ -1087,7 +1130,7 @@ class AsyncSandbox(AsyncBound):
         self,
         *,
         template: str,
-        tags: builtins.list[str] | tuple[str, ...] | None = None,
+        tags: Strings | None = None,
         note: str | None = None,
         mode: SnapshotMode | None = None,
         startup: StartupSpec | None = None,
@@ -1099,7 +1142,7 @@ class AsyncSandbox(AsyncBound):
         self,
         *,
         template: str | None = None,
-        tags: builtins.list[str] | tuple[str, ...] | None = None,
+        tags: Strings | None = None,
         note: str | None = None,
         mode: SnapshotMode | None = None,
         startup: StartupSpec | None = None,
@@ -1235,12 +1278,12 @@ class AsyncSandbox(AsyncBound):
         found = await self._core.http.send(operations.sandboxes_activity(self.id))
         freshness = found.freshness_seconds
         return Activity(
-            state=found.state,
+            state=activity_state(found.state),
             last_active_at=optional_moment(found.last_active_at),
             eligible_at=optional_moment(found.eligible_at),
             observed_at=optional_moment(found.observed_at),
-            freshness=None if freshness is None else timedelta(seconds=freshness),
-            stale_after=timedelta(seconds=found.stale_after_seconds),
+            freshness=None if freshness is None else span(freshness),
+            stale_after=span(found.stale_after_seconds),
         )
 
     async def metrics(
@@ -1251,13 +1294,16 @@ class AsyncSandbox(AsyncBound):
         names: builtins.list[MetricName] | tuple[MetricName, ...] | None = None,
         granularity: Duration | None = None,
     ) -> Metrics:
-        """CPU, memory, disk and running time between two moments."""
+        """CPU, memory, disk and running time between two moments. Every one unless ``names`` says."""
+        if names is not None:
+            check_filter("names", names)
         operation = operations.metrics_get(
             sandbox_id=self.id,
             start=rfc3339("start", start),
             end=rfc3339("end", end),
             granularity=None if granularity is None else whole_seconds("granularity", granularity),
-            names=None if names is None else ",".join(names),
+            # Left out, the API answers with billing totals and none of these.
+            names=",".join(METRIC_NAMES if names is None else names),
         )
         return metrics(await self._core.http.send(operation))
 
@@ -1267,12 +1313,12 @@ class AsyncSandbox(AsyncBound):
         start: datetime | None = None,
         end: datetime | None = None,
         query: str | None = None,
-        sources: builtins.list[str] | tuple[str, ...] | None = None,
+        sources: Strings | None = None,
         execution_id: str | None = None,
         order: Order = "newest",
     ) -> AsyncStoredLogPager:
         """What Beyond keeps of this sandbox's logs, newest first: ``logs.search`` for it."""
-        return AsyncStoredLogs(self._core).search(
+        return AsyncStoredLogs.__from_sdk__(self._core).search(
             {"sandbox_id": self.id},
             start=start,
             end=end,
@@ -1307,7 +1353,7 @@ class AsyncSandbox(AsyncBound):
                         id=event.id,
                         instance_id=event.instance_id,
                         at=moment(event.timestamp),
-                        type=event.type,
+                        type=event_type(event.type),
                         status=event.status,
                     )
                     for event in found.data
@@ -1315,22 +1361,24 @@ class AsyncSandbox(AsyncBound):
                 found.next_page if found.has_more else None,
             )
 
-        return AsyncPager(load)
+        return paged(load)
 
     @property
     def env(self) -> AsyncSandboxEnv:
         """Its settings and secrets."""
         state = self._state
-        return AsyncSandboxEnv(self._core, self.id, app_id=state.app_id, tenant_id=state.tenant_id)
+        return AsyncSandboxEnv.__from_sdk__(
+            self._core, self.id, app_id=state.app_id, tenant_id=state.tenant_id
+        )
 
     @property
     def connections(self) -> AsyncSandboxConnections:
         """The linked accounts it may use."""
-        return AsyncSandboxConnections(self._core, self.id)
+        return AsyncSandboxConnections.__from_sdk__(self._core, self.id)
 
 
 class AsyncOwnedSandbox(AsyncSandbox):
-    """A sandbox this program created: a ``with`` or ``async with`` block deletes it."""
+    """A sandbox this program created: leaving its ``async with`` block deletes it."""
 
     async def __aenter__(self) -> Self:
         return self
@@ -1345,7 +1393,7 @@ class AsyncOwnedSandbox(AsyncSandbox):
 
 
 class AsyncForks(tuple[AsyncOwnedSandbox, ...]):
-    """The copies a fork made. A ``with`` or ``async with`` block deletes them all."""
+    """The copies a fork made. Leaving their ``async with`` block deletes them all."""
 
     __slots__ = ()
 

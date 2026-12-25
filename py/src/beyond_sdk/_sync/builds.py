@@ -6,13 +6,14 @@ from __future__ import annotations
 import uuid
 import warnings
 from collections.abc import Callable, Iterator
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import partial
 from typing import Literal, Self, overload
 
 from .._build_output import SEAM, Given
 from .._generated import platform as operations
 from .._io_sync import sleep
+from .._made import SdkMade
 from .._pages import Page
 from .._stored import (
     BuildOutput,
@@ -24,7 +25,7 @@ from .._stored import (
     built_repo,
     repo_body,
 )
-from .._time import moment, optional_moment
+from .._time import Duration, moment, optional_moment
 from .._waiting import FOREVER, Deadline, Keyed, Known, unanswered
 from ..errors import (
     BadInputError,
@@ -37,23 +38,30 @@ from ..errors import (
 from .builder_output import builder_output
 from .core import Core
 from .default import Bound
-from .pager import Pager
+from .pager import Pager, paged
 from .waiting import outlast, send_keyed, settle, with_deadline
 
 #: How much of the output a ``build_failed`` error carries.
 _TAIL = 4096
 
 
-class Build(Bound):
+class Build(Bound, SdkMade):
     """One numbered build of a template. Failed builds are removed after 30 days. The fields are
     as last read.
     """
 
-    def __init__(self, core: Core, found: operations.Build, *, listed: bool = False) -> None:
-        self._core = core
-        self._wire = found
-        #: A list leaves out ``setup`` and ``output``.
-        self._listed = listed
+    _core: Core
+    _wire: operations.Build
+    #: A list leaves out ``setup`` and ``output``.
+    _listed: bool
+
+    @classmethod
+    def __from_sdk__(cls, core: Core, found: operations.Build, *, listed: bool = False) -> Self:
+        made = cls.__new__(cls)
+        made._core = core
+        made._wire = found
+        made._listed = listed
+        return made
 
     @property
     def id(self) -> str:
@@ -149,7 +157,7 @@ class Build(Bound):
         self,
         *,
         on_output: Callable[[str], None] | None = None,
-        wait_timeout: float | timedelta | None = None,
+        wait_timeout: Duration | None = None,
     ) -> Build:
         """Wait until ready; ``on_output`` gets the output as ``follow()`` gives it.
 
@@ -220,7 +228,7 @@ class Build(Bound):
 
     def _follow(self, deadline: Deadline) -> Iterator[str]:
         # Its own copy: what reads here must not change the handle under a reader.
-        build = type(self)(self._core, self._wire, listed=self._listed)
+        build = type(self).__from_sdk__(self._core, self._wire, listed=self._listed)
         given = Given()
 
         def read() -> None:
@@ -325,7 +333,7 @@ class Build(Bound):
         app_id: str | None = None,
         note: str | None = None,
         idempotency_key: str | None = None,
-        wait_timeout: float | timedelta | None = None,
+        wait_timeout: Duration | None = None,
     ) -> Build: ...
     @overload
     @classmethod
@@ -337,7 +345,7 @@ class Build(Bound):
         app_id: str | None = None,
         note: str | None = None,
         idempotency_key: str | None = None,
-        wait_timeout: float | timedelta | None = None,
+        wait_timeout: Duration | None = None,
     ) -> Build: ...
     @classmethod
     def start(
@@ -350,7 +358,7 @@ class Build(Bound):
         app_id: str | None = None,
         note: str | None = None,
         idempotency_key: str | None = None,
-        wait_timeout: float | timedelta | None = None,
+        wait_timeout: Duration | None = None,
     ) -> Build:
         """Start a build and return as soon as it exists. What to build: a repository, setup
         commands or both. No variables, secrets or local folders, and the setup text is stored:
@@ -374,7 +382,7 @@ class Build(Bound):
     @classmethod
     def get(cls, id: str) -> Self:
         core = cls._client()
-        return cls(core, core.http.send(operations.builds_get(id)))
+        return cls.__from_sdk__(core, core.http.send(operations.builds_get(id)))
 
     @classmethod
     def list(cls, template_id: str, *, search: str | None = None) -> Pager[Build]:
@@ -390,11 +398,11 @@ class Build(Bound):
                 )
             )
             return Page(
-                tuple(Build(core, item, listed=True) for item in found.data),
+                tuple(Build.__from_sdk__(core, item, listed=True) for item in found.data),
                 found.next_page if found.has_more else None,
             )
 
-        return Pager(load)
+        return paged(load)
 
 
 def start_build(
@@ -408,7 +416,7 @@ def start_build(
     app_id: str | None,
     note: str | None,
     idempotency_key: str | None,
-    wait_timeout: float | timedelta | None,
+    wait_timeout: Duration | None,
 ) -> Build:
     if repo is None and auto_rebuild:
         raise BadInputError("auto_rebuild follows a repository's branch: pass repo.")
@@ -429,6 +437,6 @@ def start_build(
         )
         operation = operations.builds_create(body, idempotency_key=key)
         send = partial(core.http.send, operation, deadline=deadline)
-        return Build(core, send_keyed(known, keyed, deadline, send))
+        return Build.__from_sdk__(core, send_keyed(known, keyed, deadline, send))
 
     return with_deadline(f"start of a build of {template}", known, deadline, work)

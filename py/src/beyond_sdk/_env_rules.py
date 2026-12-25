@@ -19,8 +19,9 @@ from typing import (
     TypeVar,
 )
 
-from ._guards import bad, is_list, is_mapping
+from ._guards import Strings, bad, is_list, is_mapping
 from ._secret import Secret
+from ._words import EnvVarReason
 from .errors import (
     BeyondError,
     InvalidEnvVarError,
@@ -40,7 +41,7 @@ class SecretVar(TypedDict):
     """
 
     value: str
-    allowed_hosts: list[str] | tuple[str, ...]
+    allowed_hosts: Strings
     secret: NotRequired[Literal[True]]
     in_url: NotRequired[bool]
 
@@ -85,19 +86,8 @@ class PlannedFrom:
 PlannedVar: TypeAlias = PlannedSecret | PlannedSetting | PlannedFrom
 Plan: TypeAlias = Mapping[str, PlannedVar]
 
-Reason: TypeAlias = Literal[
-    "no_allowed_hosts",
-    "hosts_on_setting",
-    "in_url_on_setting",
-    "bare_string",
-    "key_shaped_setting",
-    "secret_in_setting",
-    "invalid_host",
-    "from_with_fields",
-]
 
-
-def refuse(name: str, reason: Reason, why: str) -> Never:
+def refuse(name: str, reason: EnvVarReason, why: str) -> Never:
     raise InvalidEnvVarError(f"{name}: {why}", key=name, reason=reason)
 
 
@@ -559,7 +549,7 @@ def _optional(
 
 def generation(value: object, at: str | None = None) -> int:
     """A whole number, or the digits of a long one."""
-    if isinstance(value, str) and re.fullmatch(r"[0-9]+", value):
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,20}", value):
         return int(value)
     if isinstance(value, int) and not isinstance(value, bool):
         return value

@@ -113,11 +113,13 @@ async def send_keyed(
     was done, ``known`` keeps how to repeat it.
     """
     try:
-        return await send()
+        answer = await send()
     except BeyondError as error:
         if may_have_reached(error) or (deadline.passed and unanswered(error)):
             known.lost = keyed
         raise
+    known.answered = keyed
+    return answer
 
 
 @dataclass(frozen=True, slots=True)

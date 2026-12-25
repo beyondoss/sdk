@@ -2,21 +2,28 @@
 
 from __future__ import annotations
 
-from typing import overload
+from typing import Self, overload
 
 from .._account import EnvAction, EnvEvent, env_event
 from .._generated import platform as operations
+from .._made import SdkMade
 from .._pages import Page
 from ..errors import BadInputError
 from .core import AsyncCore
-from .pager import AsyncPager
+from .http import AsyncHttp
+from .pager import AsyncPager, paged
 
 
-class AsyncEnvEvents:
+class AsyncEnvEvents(SdkMade):
     """Changes to and uses of variables, newest first. Never a value. Kept for 13 months."""
 
-    def __init__(self, core: AsyncCore) -> None:
-        self._http = core.http
+    _http: AsyncHttp
+
+    @classmethod
+    def __from_sdk__(cls, core: AsyncCore) -> Self:
+        made = cls.__new__(cls)
+        made._http = core.http
+        return made
 
     @overload
     def list(self, *, group_id: str, action: EnvAction | None = None) -> AsyncPager[EnvEvent]: ...
@@ -51,4 +58,4 @@ class AsyncEnvEvents:
                 found.next_page if found.has_more else None,
             )
 
-        return AsyncPager(load)
+        return paged(load)

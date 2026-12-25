@@ -1,9 +1,13 @@
 """Time limits and moments a caller gives."""
 
 from datetime import UTC, datetime, timedelta
+from typing import TypeAlias
 
 from ._guards import bad
 from .errors import ProtocolError
+
+#: Seconds, or a ``timedelta``.
+Duration: TypeAlias = float | timedelta
 
 
 def _seconds(name: str, given: object) -> float:
@@ -21,7 +25,7 @@ def _seconds(name: str, given: object) -> float:
         bad(f"{name} is too large.")
 
 
-def duration(name: str, value: float | timedelta) -> float:
+def duration(name: str, value: Duration) -> float:
     """A time limit in seconds: more than zero, `float("inf")` for none."""
     return _seconds(name, value)
 
@@ -55,3 +59,13 @@ def moment(text: str) -> datetime:
 
 def optional_moment(text: str | None) -> datetime | None:
     return None if text is None else moment(text)
+
+
+def span(seconds: int) -> timedelta:
+    """A length of time the API sent."""
+    try:
+        return timedelta(seconds=seconds)
+    except OverflowError:
+        raise ProtocolError(
+            "The API's answer is not as expected: a length of time is too large."
+        ) from None

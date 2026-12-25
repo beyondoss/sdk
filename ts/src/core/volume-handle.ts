@@ -8,6 +8,7 @@ import type {
   Volumes,
 } from "../volumes.js";
 import type { Core } from "./core.js";
+import { deleteWhenFree, volumeStays } from "./held.js";
 import { defined } from "./json.js";
 import { callKeys, checkOptions, type Keys, pageKeys } from "./options.js";
 import { paginated } from "./pages.js";
@@ -34,10 +35,15 @@ async function remove(
   options: CallOptions,
 ): Promise<void> {
   checkOptions("delete()", options, callKeys);
-  await core.api.DELETE("/v1/volumes/{volume_id}", {
-    params: { path: { volume_id: id } },
-    signal: options.signal,
-  });
+  await deleteWhenFree(
+    (signal) =>
+      core.api.DELETE("/v1/volumes/{volume_id}", {
+        params: { path: { volume_id: id } },
+        signal,
+      }),
+    volumeStays(core),
+    options.signal,
+  );
 }
 
 class VolumeHandle implements Volume {

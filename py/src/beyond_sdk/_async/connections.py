@@ -2,17 +2,26 @@
 
 from __future__ import annotations
 
+from typing import Self
+
 from .._connection import Connection, connection_of
 from .._generated import platform as operations
+from .._made import SdkMade
 from .._pages import Page
 from ..errors import BadInputError, BeyondError
 from .core import AsyncCore
-from .pager import AsyncPager
+from .http import AsyncHttp
+from .pager import AsyncPager, paged
 
 
-class AsyncConnections:
-    def __init__(self, core: AsyncCore) -> None:
-        self._http = core.http
+class AsyncConnections(SdkMade):
+    _http: AsyncHttp
+
+    @classmethod
+    def __from_sdk__(cls, core: AsyncCore) -> Self:
+        made = cls.__new__(cls)
+        made._http = core.http
+        return made
 
     def list(self, *, sandbox_id: str | None = None) -> AsyncPager[Connection]:
         """Your connections, newest first; with ``sandbox_id``, those linked to it."""
@@ -29,7 +38,7 @@ class AsyncConnections:
                 found.next_page if found.has_more else None,
             )
 
-        return AsyncPager(load)
+        return paged(load)
 
     async def get(self, id: str) -> Connection:
         return connection_of(await self._http.send(operations.connections_get(id)))

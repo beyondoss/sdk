@@ -6,19 +6,15 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Collection, Mapping
-from datetime import timedelta
 from enum import Enum
 from typing import Final, Literal, NotRequired, TypeAlias, TypedDict
 
 from msgspec import UNSET, UnsetType
 
 from ._generated.platform import OutboundPolicy, SandboxRepoInput, SandboxVolumeInput
-from ._guards import bad, is_list, is_mapping
-from ._time import duration
+from ._guards import Strings, bad, is_list, is_mapping
+from ._time import Duration, duration
 from .errors import OutboundEntryInvalidError
-
-#: Seconds, or a ``timedelta``.
-Duration: TypeAlias = float | timedelta
 
 
 class Default(Enum):
@@ -60,7 +56,7 @@ class OutboundAll(TypedDict):
 class OutboundList(TypedDict):
     mode: Literal["allow_list"]
     #: IP addresses and CIDRs, not host names.
-    allow: list[str] | tuple[str, ...]
+    allow: Strings
 
 
 #: What code in the sandbox may connect to. A secret's ``allowed_hosts`` takes names, and its
@@ -92,6 +88,44 @@ def known_fields(what: str, value: object, known: Collection[str]) -> Mapping[ob
     return value
 
 
+def string_fields(
+    what: str,
+    fields: Mapping[object, object],
+    required: Collection[str],
+    optional: Collection[str] = (),
+) -> None:
+    """A type checker would refuse these: a required string left out, or a value that is none."""
+    for key in (*required, *(key for key in optional if key in fields)):
+        if not isinstance(fields.get(key), str):
+            bad(f"{what}.{key} must be a string.")
+
+
+def check_list(name: str, value: object) -> None:
+    """A ``str`` is refused too: it is a sequence of its letters."""
+    if not is_list(value):
+        bad(f"{name} must be a list or tuple, not {type(value).__name__}.")
+
+
+def check_filter(name: str, value: object) -> None:
+    """An empty list is refused too: the API would read it as no filter at all."""
+    check_list(name, value)
+    if not value:
+        bad(f"{name} is an empty list. Leave it out for the default ones.")
+
+
+def check_mapping(name: str, value: object) -> None:
+    if not is_mapping(value):
+        bad(f"{name} must be a dict, not {type(value).__name__}.")
+
+
+def port_list(name: str, value: object) -> list[int]:
+    if is_list(value):
+        found = [item for item in value if isinstance(item, int) and not isinstance(item, bool)]
+        if len(found) == len(value):
+            return found
+    bad(f"{name} must be a list or tuple of whole numbers.")
+
+
 def whole_seconds(name: str, value: Duration) -> int:
     seconds = duration(name, value)
     if not math.isfinite(seconds) or not seconds.is_integer():
@@ -119,6 +153,9 @@ _ADDRESS: Final = re.compile(
 
 def outbound_policy(value: Outbound) -> OutboundPolicy:
     fields = known_fields("outbound", value, ("mode", "allow"))
+    mode = fields.get("mode")
+    if mode not in ("allow_all", "deny_all", "allow_list"):
+        bad('outbound.mode must be "allow_all", "deny_all" or "allow_list".')
     allow = fields.get("allow")
     if is_list(allow):
         for entry in allow:
@@ -128,12 +165,17 @@ def outbound_policy(value: Outbound) -> OutboundPolicy:
                     " give a secret an allowed_hosts."
                 )
     if value["mode"] == "allow_list":
+        if not is_list(allow):
+            bad("outbound.allow must be a list or tuple of IP addresses and CIDRs.")
         return OutboundPolicy(mode=value["mode"], allow=list(value["allow"]))
+    if "allow" in fields:
+        bad(f'outbound.allow goes only with mode "allow_list", not "{mode}".')
     return OutboundPolicy(mode=value["mode"])
 
 
 def repo_input(value: RepoSpec) -> SandboxRepoInput:
-    known_fields("repo", value, ("url", "ref", "path", "connection_id"))
+    fields = known_fields("repo", value, ("url", "ref", "path", "connection_id"))
+    string_fields("repo", fields, ("url",), ("ref", "path", "connection_id"))
     return SandboxRepoInput(
         url=value["url"],
         ref=value.get("ref"),

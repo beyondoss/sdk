@@ -30,7 +30,7 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
   wait_timeout:
     "Wait again with a longer limit, or check the state later: the work carries on.",
   volume_in_use:
-    "Delete the sandbox in sandboxId and try again, or fork it to get a copy of the volume.",
+    "Delete the sandbox in sandboxId first, or fork it to get a copy of the volume.",
   snapshot_in_use: "Delete the sandboxes created from it first.",
   snapshot_tagged: "Remove its tags with removeTag() or setTags([]) first.",
   build_in_progress: "Wait for the builds with wait(), or delete them.",

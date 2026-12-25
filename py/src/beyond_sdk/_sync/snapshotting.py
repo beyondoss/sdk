@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
 from functools import partial
 
 from .._generated import platform as operations
+from .._guards import Strings
 from .._stored import SnapshotFailed, SnapshotMode, StartupSpec, startup_body, strings
+from .._time import Duration
 from .._waiting import Deadline, Keyed, Known
 from ..errors import SnapshotFailedError
 from .core import Core
@@ -22,11 +23,11 @@ def take_snapshot(
     *,
     mode: SnapshotMode | None = None,
     template: str | None = None,
-    tags: list[str] | tuple[str, ...] | None = None,
+    tags: Strings | None = None,
     note: str | None = None,
     startup: StartupSpec | None = None,
     idempotency_key: str | None = None,
-    wait_timeout: float | timedelta | None = None,
+    wait_timeout: Duration | None = None,
 ) -> Snapshot:
     """A ready snapshot of the sandbox, or ``snapshot_failed``.
 
@@ -60,7 +61,7 @@ def take_snapshot(
             made = core.http.send(again, deadline=deadline)
 
         settle(deadline, lambda: made.status == "creating", read)
-        snapshot = Snapshot(core, made)
+        snapshot = Snapshot.__from_sdk__(core, made)
         state = snapshot.state
         if state.status == "ready":
             return snapshot

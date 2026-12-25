@@ -1,5 +1,6 @@
 # Wrong programs. Each line marked `# mistake: <name>` must be refused by pyright, mypy, ty and
 # pyrefly; with those lines taken out, the file must pass all four. Adding one is adding a line.
+# After `, pyright says`, words that pyright's error for the line must hold.
 from beyond_sdk import AsyncBeyond, AsyncSandbox, AsyncVolume, Beyond, Build, ErrorCode, Page
 from beyond_sdk import PausedError, RequestInfo, Sandbox, Snapshot, Template, Volume
 from beyond_sdk.api import AppsCreateBody
@@ -64,6 +65,8 @@ def sandboxes(beyond: Beyond) -> None:
     Sandbox.create(snapshot_id="s", template="t")  # mistake: two-sources
     Sandbox.create(repo={"url": "u"}, snapshot_id="s")  # mistake: repo-with-a-snapshot
     Sandbox.create(ttl_seconds=60)  # mistake: seconds-in-the-name
+    Sandbox.create(nme="web")  # mistake: misspelt-create-argument, pyright says parameter "nme"
+    made.fork(cout=2)  # mistake: misspelt-fork-argument, pyright says parameter "cout"
     Sandbox.create(env_vars={"A": "v"})  # mistake: bare-string-variable
     Sandbox.create(env_vars={"A": {"value": "v", "secret": False, "allowed_hosts": ["a.example.com"]}})  # mistake: setting-with-hosts
     Sandbox.create(outbound={"mode": "deny_all", "allow": ["1.1.1.1"]})  # mistake: allow-with-deny-all
@@ -77,6 +80,8 @@ async def async_sandboxes() -> None:
             await copies[0].pause()
     first = await AsyncSandbox.create()
     print(first.id)
+    await AsyncSandbox.create(memory=512)  # mistake: misspelt-async-create-argument, pyright says parameter "memory"
+    await first.fork(cout=2)  # mistake: misspelt-async-fork-argument, pyright says parameter "cout"
     print(AsyncSandbox.create().id)  # mistake: forgotten-await-on-create
     first.delete().x  # mistake: forgotten-await-on-delete
     with AsyncSandbox.create(): pass  # mistake: plain-with-on-create

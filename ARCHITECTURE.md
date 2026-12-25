@@ -139,6 +139,18 @@ and the rename are not resent (the table above), though repeating either is
 harmless; `DELETE` is. `state.volumes` is `undefined` on a handle from `list`,
 whose answer leaves them out, and never an empty list in their place.
 
+**Delete just after delete** (`core/held.ts`). A sandbox's delete finishes
+after the call returns, and until then its volumes, its snapshot and that
+snapshot's template are in use. `delete` of one of them that is refused as in use
+looks for a holder that is not on its way out (not `draining`, `stopping`,
+`deleting` or `deleted`): by `sandboxId` for a volume, by
+`GET /v1/sandboxes?snapshot_id=` for a snapshot, and for a template by its
+builds' snapshots against each sandbox's `source`. With one, the refusal is
+thrown at once. With none it repeats the delete for at most 60 seconds, then
+throws the same error with a hint that says so. It looks again only when the
+refusal names another sandbox, or counts more of them. A delete that works makes
+one request.
+
 **Builds** (`core/builds.ts`). `Template.build` is `builds.start` then `wait`,
 under one time limit. `wait` repeats `GET /v1/builds/{id}?wait=ready`. Without
 `appId` a build goes in the app named `default`. Aborting or timing out leaves
@@ -486,15 +498,38 @@ I/O (retry rules, errors, settings) sit beside them, once.
 
 `tools/generate` writes the `msgspec` types, one error class per code and the
 `api` methods from `specs/`. The error codes and which are retryable must match
-`ts/src/core/hints.ts`, or generation fails.
+`ts/src/core/hints.ts`, or generation fails. A field that holds a secret does not
+show in the type's `repr`; `tools/generate/hidden.py` says which, and a field
+that looks as if it might and is not listed there stops the generator. Of the
+sandbox's types only those in its `GUEST` list are generated.
 
-A redirect is refused, the API key is added only as a request leaves, a
-transport error is raised without its frames, and a forked child drops its
-parent's connections. The sync client checks its time limit between reads, so a
-server that drips may hold it for up to twice the limit.
+`delete` of a volume, snapshot or template waits for sandboxes that are being
+deleted, as TypeScript's does (`_async/held.py`).
 
-`mise run check:py` checks it: types, lint, wrong programs that four checkers
-must refuse, generated code, coverage and dependencies.
+An uncaught error prints its hint, code, request ID and, for a failed command or
+build, the exit code and end of output as exception notes (`_error.py`).
+Handles are made only by the SDK: their constructors take a `Never`
+(`_made.py`), and `__from_sdk__` builds them. Words the API may add to are
+`Literal` unions with `"unknown"` (`_words.py`). `create` and `fork` end with an
+overload that takes `**unknown: Never`, so that pyright names a misspelt
+argument.
+
+A redirect is refused, the API key is added only as a request leaves, and a
+transport error is raised without its frames.
+
+The async client keeps one set of connections for each event loop, and closes it
+on that loop: on `aclose()`, when the loop shuts down (`asyncio.run` does this as
+it ends) or when the client is collected. The sync client closes its own at exit.
+A forked child drops its parent's connections without closing them, and finds
+every lock of the SDK free: each pool and lock registers with `_fork.py`.
+
+The sync client cannot cut off a blocking call, so a time limit bounds each
+connect, write and read, and the whole between reads of a body. A body that drips
+ends within twice the limit; headers that drip are bounded only by their size.
+
+`mise run check:py` checks it: types, public names that can all be imported and
+have a known type, lint, wrong programs that four checkers must refuse,
+generated code, coverage and dependencies.
 
 | Package   | Why                                                               |
 | --------- | ----------------------------------------------------------------- |

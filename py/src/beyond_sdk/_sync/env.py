@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from functools import partial
+from typing import Self
 
 import msgspec
 
@@ -26,6 +27,7 @@ from .._generated.platform import (
     SandboxesMergeEnvBody,
     SandboxesSetEnvBody,
 )
+from .._made import SdkMade
 from .._waiting import FOREVER, Deadline
 from ..errors import GenerationConflictError
 from .core import Core
@@ -59,17 +61,25 @@ def _change(plan: Plan, before: EnvList, answer: EnvVarsResult) -> EnvChange:
     )
 
 
-class SandboxEnv:
+class SandboxEnv(SdkMade):
     """A sandbox's variables. The SDK works out version numbers; if someone else changed a key
     first you get ``GenerationConflictError``. A secret can't be re-sent as a setting
     (``WouldExposeError``): delete it first.
     """
 
-    def __init__(self, core: Core, sandbox_id: str, *, app_id: str, tenant_id: str) -> None:
-        self._core = core
-        self._id = sandbox_id
-        self._app_id = app_id
-        self._tenant_id = tenant_id
+    _core: Core
+    _id: str
+    _app_id: str
+    _tenant_id: str
+
+    @classmethod
+    def __from_sdk__(cls, core: Core, sandbox_id: str, *, app_id: str, tenant_id: str) -> Self:
+        made = cls.__new__(cls)
+        made._core = core
+        made._id = sandbox_id
+        made._app_id = app_id
+        made._tenant_id = tenant_id
+        return made
 
     def list(self) -> EnvList:
         """What is stored: names, hosts and version numbers, never a value."""

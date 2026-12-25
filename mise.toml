@@ -118,6 +118,8 @@ run = [
   "uv run --locked ruff format --check src tools",
   "uv run --locked ruff check src tools",
   "uv run --locked pyright",
+  "uv run --locked pyright --verifytypes beyond_sdk --ignoreexternal",
+  "uv run --locked python tools/public_names.py",
   "uv run --locked mypy",
   "uv run --locked python tools/mistakes/check.py",
   "uv run --locked python tools/generate --check",

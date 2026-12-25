@@ -120,6 +120,9 @@ e2e("an empty filter is bad input, not everything", async (t) => {
   const sandbox = await t.sandbox();
   await assert.rejects(sandbox.metrics({ ...around(), names: [] }), badInput);
   assert.throws(() => sandbox.storedLogs({ sources: [] }), badInput);
+  const { sandboxes, snapshots } = t.beyond;
+  assert.throws(() => sandboxes.list({ status: [] }), badInput);
+  assert.throws(() => snapshots.list({ status: [] }), badInput);
 });
 
 e2e("a date that is not one is bad input", async (t) => {

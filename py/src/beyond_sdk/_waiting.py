@@ -5,10 +5,9 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import Final, Literal
 
-from ._time import duration
+from ._time import Duration, duration
 from .errors import (
     BeyondError,
     ProtocolError,
@@ -33,7 +32,7 @@ class Deadline:
         self._until = self.started + seconds
 
     @classmethod
-    def for_wait(cls, wait_timeout: float | timedelta | None) -> Deadline:
+    def for_wait(cls, wait_timeout: Duration | None) -> Deadline:
         if wait_timeout is None:
             return cls(_DEFAULT_WAIT)
         return cls(duration("wait_timeout", wait_timeout))
@@ -80,6 +79,8 @@ class Known:
     made: bool = False
     #: A request that may have made something, and whose answer never came.
     lost: Keyed | None = None
+    #: A request with an idempotency key that was answered.
+    answered: Keyed | None = None
     #: A change to what already exists, as far as it got.
     change: Literal["waiting_to_send", "accepted"] | None = None
 
@@ -147,6 +148,9 @@ def _repeating(error: BeyondError, lost: Keyed) -> None:
 
 def saying_what_is_left(error: BeyondError, known: Known) -> None:
     """Adds to a failure what the call may have made, or has."""
+    # An answer that cannot be read does not take the key away from the caller.
+    if known.answered is not None and isinstance(error, ProtocolError):
+        error.idempotency_key = known.answered.idempotency_key
     if known.lost is not None:
         _say(error, _repeat(known.lost))
         _repeating(error, known.lost)

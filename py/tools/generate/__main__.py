@@ -15,13 +15,31 @@ from pathlib import Path
 import emit
 import msgspec
 from codes import CODES
+from hidden import stale as stale_secrets
 from prepare import prepare, record
 from render import generate
-from spec import load
+from spec import Components, Schema, Spec, load, ref_name
 
 PY = Path(__file__).resolve().parents[2]
 ROOT = PY.parent
 PACKAGE = PY / "src" / "beyond_sdk"
+#: The guest types the SDK reads. Name another to generate it and what it holds.
+GUEST = ("Frame",)
+
+
+def only(spec: Spec, roots: tuple[str, ...]) -> Spec:
+    """``spec`` cut down to the schemas ``roots`` and what they hold, with no operation."""
+    kept: set[str] = set()
+    left: list[Schema] = [Schema(ref=f"#/components/schemas/{name}") for name in roots]
+    while left:
+        node = left.pop()
+        left.extend(node.parts())
+        if node.ref is not None and (name := ref_name(node.ref)) not in kept:
+            kept.add(name)
+            left.append(spec.components.schemas[name])
+    # In the spec's order, so that nothing moves when a root is added.
+    schemas = {n: s for n, s in spec.components.schemas.items() if n in kept}
+    return Spec(paths={}, components=Components(schemas=schemas))
 
 
 def codes_match_typescript() -> None:
@@ -63,7 +81,9 @@ def modules() -> dict[Path, str]:
     for name in ("platform", "guest"):
         source = ROOT / "specs" / f"{name}.json"
         spec = load(prepare(source.read_bytes(), record(coverage.get(name))))
-        # The guest's operations are sent by the sandbox's own client: only its types are here.
+        # The guest's operations are sent by the sandbox's own client: only types are here.
+        if name == "guest":
+            spec = only(spec, GUEST)
         module, methods, untagged = generate(
             spec, f"specs/{name}.json", functions=name == "platform"
         )
@@ -71,8 +91,10 @@ def modules() -> dict[Path, str]:
             raise SystemExit(f"nothing tells the members of {untagged} apart")
         out[PACKAGE / "_generated" / f"{name}.py"] = module
         if name == "platform":
-            out[PACKAGE / "api.py"] = emit.types(module)
+            out[PACKAGE / "api.py"] = emit.types(module, methods)
             out[PACKAGE / "_async" / "api.py"] = emit.api(methods)
+    if gone := stale_secrets():
+        raise SystemExit(f"tools/generate/hidden.py lists fields no spec has: {', '.join(gone)}")
     out[PACKAGE / "errors.py"] = emit.errors()
     out[PACKAGE / "_generated" / "__init__.py"] = emit.HEAD
     return out

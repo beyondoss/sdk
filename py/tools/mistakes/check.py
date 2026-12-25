@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).parent
 PY = HERE.parents[1]
-MARK = re.compile(r"#\s*mistake:\s*([\w-]+)$")
+MARK = re.compile(r"#\s*mistake:\s*([\w-]+)(?:, pyright says (.+))?$")
 #: How each checker names the line of an error.
 ERROR = {
     "pyright": r"wrong\.py:(\d+):\d+ - error",
@@ -85,12 +85,19 @@ def check(folder: Path, lines: list[str]) -> dict[str, tuple[set[int], str]]:
 
 def main() -> None:
     lines = (HERE / "mistakes.py").read_text().splitlines()
-    marks = {n: m[1] for n, line in enumerate(lines, 1) if (m := MARK.search(line))}
+    found = {n: m for n, line in enumerate(lines, 1) if (m := MARK.search(line))}
+    marks = {n: m[1] for n, m in found.items()}
     failures: list[str] = []
     with TemporaryDirectory(dir=PY / ".venv") as made:
         folder = Path(made)
-        for tool, (errors, _) in check(folder, lines).items():
+        wrong = check(folder, lines)
+        for tool, (errors, _) in wrong.items():
             failures += [f"{tool} accepts {name}" for n, name in marks.items() if n not in errors]
+        said = wrong["pyright"][1]
+        for n, mark in found.items():
+            line = rf"wrong\.py:{n}:\d+ - error: [^\n]*"
+            if mark[2] is not None and not re.search(line + re.escape(mark[2]), said):
+                failures.append(f"pyright does not say {mark[2]} for {mark[1]}")
         # Blank lines in their place, so that the line numbers stay.
         clean = ["" if n in marks else line for n, line in enumerate(lines, 1)]
         for tool, (errors, said) in check(folder, clean).items():

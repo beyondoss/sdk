@@ -12,6 +12,7 @@ import type {
 import { startBuild } from "./builds.js";
 import type { Core } from "./core.js";
 import { hinted } from "./fail.js";
+import { deleteWhenFree, templateStays } from "./held.js";
 import { defined, oneOf, type Words } from "./json.js";
 import { callKeys, checkOptions, type Keys, pageKeys } from "./options.js";
 import { paginated } from "./pages.js";
@@ -223,10 +224,15 @@ export function templates(core: Core): Templates {
     delete: async (id: string, options: CallOptions = {}) => {
       checkOptions("templates.delete()", options, callKeys);
       try {
-        await core.api.DELETE("/v1/templates/{template_id}", {
-          params: { path: { template_id: id } },
-          signal: options.signal,
-        });
+        await deleteWhenFree(
+          (signal) =>
+            core.api.DELETE("/v1/templates/{template_id}", {
+              params: { path: { template_id: id } },
+              signal,
+            }),
+          templateStays(core, id),
+          options.signal,
+        );
       } catch (error) {
         throw notAnId(error, id);
       }

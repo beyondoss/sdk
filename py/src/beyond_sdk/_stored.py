@@ -5,13 +5,22 @@ becomes one. No I/O.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Literal, NotRequired, Required, TypeAlias, TypedDict
 
 from ._generated import platform as wire
 from ._guards import is_list
-from ._options import known_fields, whole_seconds
-from ._time import optional_moment
+from ._options import known_fields, string_fields, whole_seconds
+from ._time import Duration, optional_moment
+from ._words import (
+    BUILD_ERRORS,
+    BUILD_STATUSES,
+    CHECK_ERRORS,
+    BuildErrorCode,
+    BuildStatus,
+    CheckErrorCode,
+    known,
+)
 from .errors import BadInputError, ProtocolError
 
 Order: TypeAlias = Literal["newest", "oldest"]
@@ -36,7 +45,7 @@ class StartupSpec(TypedDict, total=False):
     command: Required[str]
     ready_command: Required[str]
     #: Default 60 seconds. Whole seconds.
-    timeout: float | timedelta
+    timeout: Duration
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,8 +90,7 @@ class BuildReady:
 
 @dataclass(frozen=True, slots=True)
 class BuildFailed:
-    #: ``setup_failed``, ``checkout_failed``, ... or ``unknown``.
-    error_code: str
+    error_code: BuildErrorCode
     error_message: str
     exit_code: int | None
     status: Literal["failed"] = "failed"
@@ -123,7 +131,7 @@ class BuiltRepo:
 
 @dataclass(frozen=True, slots=True)
 class AutoRebuildError:
-    code: str
+    code: CheckErrorCode
     message: str
 
 
@@ -152,35 +160,7 @@ class DefaultBuild:
 class LatestBuild:
     id: str
     number: int
-    status: str
-
-
-_CHECK_ERRORS = frozenset(
-    {
-        "repo_connection_inactive",
-        "repo_not_found",
-        "branch_not_found",
-        "repo_unreadable",
-        "snapshot_limit",
-        "snapshot_rate",
-        "sandbox_limit",
-        "rate",
-        "forbidden",
-        "conflict",
-    }
-)
-_BUILD_ERRORS = frozenset(
-    {
-        "builder_failed",
-        "sandbox_limit",
-        "builder_refused",
-        "checkout_failed",
-        "setup_failed",
-        "setup_timeout",
-        "capture_failed",
-    }
-)
-_BUILD_STATUSES = frozenset({"building", "capturing", "ready", "failed"})
+    status: BuildStatus
 
 
 def strings(name: str, value: object) -> list[str]:
@@ -193,7 +173,8 @@ def strings(name: str, value: object) -> list[str]:
 
 
 def startup_body(startup: StartupSpec) -> wire.SnapshotStartup:
-    known_fields("startup", startup, ("command", "ready_command", "timeout"))
+    fields = known_fields("startup", startup, ("command", "ready_command", "timeout"))
+    string_fields("startup", fields, ("command", "ready_command"))
     seconds = whole_seconds("startup timeout", startup.get("timeout", 60))
     return wire.SnapshotStartup(
         command=startup["command"],
@@ -203,7 +184,8 @@ def startup_body(startup: StartupSpec) -> wire.SnapshotStartup:
 
 
 def repo_body(repo: BuildRepo) -> wire.BuildRepoInput:
-    known_fields("repo", repo, ("url", "ref", "sha", "connection_id"))
+    fields = known_fields("repo", repo, ("url", "ref", "sha", "connection_id"))
+    string_fields("repo", fields, ("url",), ("ref", "sha", "connection_id"))
     return wire.BuildRepoInput(
         url=repo["url"],
         ref=repo.get("ref"),
@@ -241,9 +223,8 @@ def build_state(found: wire.Build) -> BuildState:
                 raise ProtocolError(f"Build {found.id} is ready but names no snapshot.")
             return BuildReady(found.snapshot_id)
         case "failed":
-            code = found.error_code or ""
             return BuildFailed(
-                code if code in _BUILD_ERRORS else "unknown",
+                known(found.error_code or "", BUILD_ERRORS) or "unknown",
                 found.error_message or "",
                 found.exit_code,
             )
@@ -271,9 +252,7 @@ def auto_rebuild(found: wire.TemplateAutoRebuild | None) -> AutoRebuild | None:
     error = (
         None
         if code is None
-        else AutoRebuildError(
-            code if code in _CHECK_ERRORS else "unknown", found.error_message or ""
-        )
+        else AutoRebuildError(known(code, CHECK_ERRORS) or "unknown", found.error_message or "")
     )
     return AutoRebuild(
         found.url, found.branch, found.commit, optional_moment(found.checked_at), error
@@ -283,5 +262,4 @@ def auto_rebuild(found: wire.TemplateAutoRebuild | None) -> AutoRebuild | None:
 def latest_build(found: wire.TemplateLatestBuild | None) -> LatestBuild | None:
     if found is None:
         return None
-    status = found.status if found.status in _BUILD_STATUSES else "unknown"
-    return LatestBuild(found.id, found.number, status)
+    return LatestBuild(found.id, found.number, known(found.status, BUILD_STATUSES) or "unknown")

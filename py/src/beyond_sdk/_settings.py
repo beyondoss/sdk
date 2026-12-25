@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from urllib.parse import urlsplit
 
+from ._time import Duration
 from .errors import BadInputError, UnauthenticatedError
 
 DEFAULT_BASE_URL = "https://api.beyond.dev"
@@ -80,14 +81,18 @@ def _base(url: str) -> str:
     return url.rstrip("/")
 
 
-def _retries(count: float) -> float:
-    whole = count >= 0 and (count == math.inf or float(count).is_integer())
-    if not whole:
-        raise BadInputError(f"max_retries must be a whole number from 0, or inf, not {count}.")
+def _retries(count: object) -> float:
+    """``None`` is no limit, which the retry loop counts as infinity."""
+    if count is None:
+        return math.inf
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        raise BadInputError(
+            f"max_retries must be a whole number from 0, or None for no limit, not {count!r}."
+        )
     return count
 
 
-def _seconds(name: str, value: float | timedelta) -> float:
+def _seconds(name: str, value: Duration) -> float:
     seconds = value.total_seconds() if isinstance(value, timedelta) else value
     if not seconds > 0:  # NaN too
         raise BadInputError(f"{name} must be seconds above 0, or inf, not {seconds}.")
@@ -109,8 +114,8 @@ def settings(
     api_key: str | None,
     base_url: str | None,
     tenant_id: str | None,
-    max_retries: float,
-    request_timeout: float | timedelta,
+    max_retries: int | None,
+    request_timeout: Duration,
 ) -> Settings:
     """What was given, then the environment's ``BEYOND_API_KEY`` and ``BEYOND_BASE_URL``."""
     key = Hidden(os.environ.get("BEYOND_API_KEY", "") if api_key is None else api_key)

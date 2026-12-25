@@ -256,3 +256,24 @@ e2e("a snapshot is named later, and a moved tag leaves the rest", async (t) => {
   assert.deepEqual(await tagged("old"), [older.id]);
   assert.deepEqual(await tagged("prod"), [newer.id]);
 });
+
+e2e(
+  "a snapshot can be deleted right after the sandbox made from it",
+  { sandboxes: 2 },
+  async (t) => {
+    const source = await t.sandbox();
+    const saved = await source.snapshot({ mode: "filesystem" });
+    t.defer(() => saved.delete());
+    const made = await t.sandbox({ snapshotId: saved.id });
+    await assert.rejects(
+      saved.delete(),
+      (e) => isBeyondError(e, "snapshot_in_use") && e.sandboxes === 1,
+    );
+    await made.delete();
+    await saved.delete();
+    await assert.rejects(
+      t.beyond.snapshots.get(saved.id),
+      (e) => isBeyondError(e, "not_found"),
+    );
+  },
+);

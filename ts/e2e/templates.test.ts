@@ -331,3 +331,22 @@ e2e("a build goes in the app you name", async (t) => {
     [build.templateId, name, appId],
   );
 });
+
+e2e(
+  "a template can be deleted right after the sandbox made from it",
+  { sandboxes: 2 },
+  async (t) => {
+    const name = t.name("gone-with");
+    const source = await t.sandbox();
+    await save(source, name, "one");
+    const template = await templateNamed(t.beyond, name);
+    const made = await t.sandbox({ template: name });
+    await assert.rejects(
+      t.beyond.templates.delete(template.id),
+      code("snapshot_in_use"),
+    );
+    await made.delete();
+    await t.beyond.templates.delete(template.id);
+    assert.deepEqual(await all(t.beyond.templates.list({ search: name })), []);
+  },
+);

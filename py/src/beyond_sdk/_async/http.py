@@ -153,9 +153,12 @@ class AsyncHttp:
         if date is None:
             return
         try:
-            self._ahead = parsedate_to_datetime(date).timestamp() - time.time()
-        except ValueError:
+            said = parsedate_to_datetime(date)
+        except (ValueError, OverflowError):
             return
+        # A year at an edge would overflow the arithmetic done with it.
+        if 1970 <= said.year < 9000:
+            self._ahead = said.timestamp() - time.time()
 
 
 def _without_locals(cause: BaseException) -> BaseException:

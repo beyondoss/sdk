@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from typing import Literal
+from datetime import datetime
+from typing import Literal, Self
 
 from .._account import (
     LogCalculation,
@@ -15,17 +15,20 @@ from .._account import (
     log_row,
 )
 from .._generated import platform as operations
-from .._options import whole_seconds
+from .._guards import Strings
+from .._made import SdkMade
+from .._options import check_filter, check_list, check_mapping, whole_seconds
 from .._stored import Order, strings
-from .._time import moment, rfc3339
+from .._time import Duration, moment, rfc3339
 from ..errors import BadInputError, ProtocolError
 from .core import AsyncCore
 from .http import AsyncHttp
-from .pager import AsyncLoad, AsyncPager
+from .pager import AsyncPager
 
 
 def _subject(subject: LogSubject) -> tuple[str | None, str | None, str | None]:
     """``(sandbox_id, app_id, service_id)``: exactly one of them."""
+    check_mapping("subject", subject)
     given: dict[str, object] = dict(subject)
     if len(given) == 1:
         ((name, value),) = given.items()
@@ -42,12 +45,20 @@ def _subject(subject: LogSubject) -> tuple[str | None, str | None, str | None]:
     raise BadInputError("Name exactly one of sandbox_id, app_id and service_id.")
 
 
+def is_calculation(value: object) -> bool:
+    return isinstance(value, LogCalculation)
+
+
 class AsyncStoredLogPager(AsyncPager[StoredLogRow]):
     """A pager whose pages also say how far back the logs are kept."""
 
-    def __init__(self, load: AsyncLoad[StoredLogRow], full: AsyncStoredLoad) -> None:
-        super().__init__(load)
-        self._full = full
+    _full: AsyncStoredLoad
+
+    @classmethod
+    def __from_stored__(cls, load: AsyncStoredLoad) -> Self:
+        made = cls.__from_sdk__(load)
+        made._full = load
+        return made
 
     async def page(self, *, after: str | None = None, limit: int | None = None) -> StoredLogPage:
         return await self._full(after, limit)
@@ -103,11 +114,16 @@ class AsyncStoredLoad:
         )
 
 
-class AsyncStoredLogs:
+class AsyncStoredLogs(SdkMade):
     """Stored logs of a sandbox, an app or a service. They are kept for 90 days."""
 
-    def __init__(self, core: AsyncCore) -> None:
-        self._http = core.http
+    _http: AsyncHttp
+
+    @classmethod
+    def __from_sdk__(cls, core: AsyncCore) -> Self:
+        made = cls.__new__(cls)
+        made._http = core.http
+        return made
 
     def search(
         self,
@@ -116,13 +132,15 @@ class AsyncStoredLogs:
         start: datetime | None = None,
         end: datetime | None = None,
         query: str | None = None,
-        sources: list[str] | tuple[str, ...] | None = None,
+        sources: Strings | None = None,
         execution_id: str | None = None,
         order: Order = "newest",
     ) -> AsyncStoredLogPager:
         """The lines, newest first. ``end`` is not included."""
         if order not in ("newest", "oldest"):
             raise BadInputError("order is newest or oldest.")
+        if sources is not None:
+            check_filter("sources", sources)
         load = AsyncStoredLoad(
             self._http,
             _subject(subject),
@@ -133,7 +151,7 @@ class AsyncStoredLogs:
             execution_id,
             order,
         )
-        return AsyncStoredLogPager(load, load)
+        return AsyncStoredLogPager.__from_stored__(load)
 
     async def count(
         self,
@@ -143,11 +161,14 @@ class AsyncStoredLogs:
         end: datetime,
         calculations: list[LogCalculation] | tuple[LogCalculation, ...],
         query: str | None = None,
-        breakdowns: list[str] | tuple[str, ...] | None = None,
-        granularity: float | timedelta | None = None,
+        breakdowns: Strings | None = None,
+        granularity: Duration | None = None,
     ) -> LogCounts:
         """Counts over the stored logs, by time bucket."""
         sandbox_id, app_id, service_id = _subject(subject)
+        check_list("calculations", calculations)
+        if not all(is_calculation(each) for each in calculations):
+            raise BadInputError("calculations takes LogCalculation values.")
         seconds = None if granularity is None else whole_seconds("granularity", granularity)
         body = operations.LogsAggregateBody(
             sandbox_id=sandbox_id,

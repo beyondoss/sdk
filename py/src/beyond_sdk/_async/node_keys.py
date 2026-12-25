@@ -19,6 +19,7 @@ from .._node_key import (
 )
 from .._seal import NodeKey
 from .._waiting import FOREVER, Deadline
+from ..errors import RequestTimeoutError
 from .http import AsyncHttp
 
 
@@ -34,7 +35,9 @@ class AsyncNodeKeys:
 
     async def get(self, deadline: Deadline = FOREVER) -> NodeKey:
         """The checked key. Fetched once, then kept until ``forget()``."""
-        async with self._gate():
+        async with self._gate(deadline.left) as entered:
+            if not entered:
+                raise RequestTimeoutError("No time was left for the node key.")
             if self._key is None:
                 self._key = await self._fetch(deadline)
             return self._key

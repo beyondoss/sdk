@@ -7,14 +7,24 @@ from datetime import datetime
 from typing import Self
 
 from .._generated import platform as operations
+from .._made import SdkMade
 from .._pages import Page
 from .._time import moment
+from .._waiting import Deadline
 from .core import Core
 from .default import Bound
-from .pager import Pager
+from .held import delete_when_free, volume_stays
+from .pager import Pager, paged
 
 
-class Volume(Bound):
+def _delete(core: Core, id: str) -> None:
+    def send(deadline: Deadline) -> None:
+        core.http.send(operations.volumes_delete(id), deadline=deadline)
+
+    delete_when_free(send, volume_stays(core))
+
+
+class Volume(Bound, SdkMade):
     """A disk that outlives the sandboxes that mount it.
 
     One sandbox has a volume at a time, until that sandbox's delete has finished. Deleting a
@@ -26,9 +36,15 @@ class Volume(Bound):
     ``chown`` its folder once: the volume and its copies keep that. The fields are as last read.
     """
 
-    def __init__(self, core: Core, found: operations.Volume) -> None:
-        self._core = core
-        self._wire = found
+    _core: Core
+    _wire: operations.Volume
+
+    @classmethod
+    def __from_sdk__(cls, core: Core, found: operations.Volume) -> Self:
+        made = cls.__new__(cls)
+        made._core = core
+        made._wire = found
+        return made
 
     @property
     def id(self) -> str:
@@ -86,9 +102,11 @@ class Volume(Bound):
 
     def delete(self) -> None:
         """Delete it and its files for good. Copies of it stay. Deleting a gone volume is not an
-        error. While a sandbox has it, also one being deleted, it raises ``volume_in_use``.
+        error. While a sandbox has it, it raises ``volume_in_use``. When that sandbox is being
+        deleted, this waits for it, for at most 60 seconds, so deleting one and then the other
+        works.
         """
-        self._core.http.send(operations.volumes_delete(self.id))
+        _delete(self._core, self.id)
 
     @classmethod
     def create(cls, *, name: str, app_id: str | None = None) -> Self:
@@ -97,17 +115,17 @@ class Volume(Bound):
         """
         core = cls._client()
         body = operations.VolumesCreateBody(name=name, app_id=app_id)
-        return cls(core, core.http.send(operations.volumes_create(body)))
+        return cls.__from_sdk__(core, core.http.send(operations.volumes_create(body)))
 
     @classmethod
     def get(cls, id: str) -> Self:
         core = cls._client()
-        return cls(core, core.http.send(operations.volumes_get(id)))
+        return cls.__from_sdk__(core, core.http.send(operations.volumes_get(id)))
 
     @classmethod
     def delete_by_id(cls, id: str) -> None:
         """As ``volume.delete()``, without reading it first: safe to repeat."""
-        cls._client().http.send(operations.volumes_delete(id))
+        _delete(cls._client(), id)
 
     @classmethod
     def list(cls, *, name: str | None = None, app_id: str | None = None) -> Pager[Volume]:
@@ -119,8 +137,8 @@ class Volume(Bound):
                 operations.volumes_list(name=name, app_id=app_id, after=after, limit=limit)
             )
             return Page(
-                tuple(Volume(core, item) for item in found.data),
+                tuple(Volume.__from_sdk__(core, item) for item in found.data),
                 found.next_page if found.has_more else None,
             )
 
-        return Pager(load)
+        return paged(load)

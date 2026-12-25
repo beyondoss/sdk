@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import partial
-from typing import Literal, overload
+from typing import Literal, Self, overload
 
 from .._generated import platform as operations
+from .._guards import Strings
+from .._made import SdkMade
+from .._options import check_filter
 from .._pages import Page
 from .._stored import (
     Order,
@@ -20,25 +22,32 @@ from .._stored import (
     snapshot_state,
     strings,
 )
-from .._time import moment
+from .._time import Duration, moment
 from .._waiting import FOREVER, Deadline, Known
 from ..errors import SnapshotTaggedError, VersionConflictError
 from .core import Core
 from .default import Bound
-from .pager import Pager
+from .held import delete_when_free, snapshot_stays
+from .pager import Pager, paged
 from .waiting import settle, with_deadline
 
 
-class Snapshot(Bound):
+class Snapshot(Bound, SdkMade):
     """A saved copy of a sandbox, billed until you delete it.
 
     Start from it with ``Sandbox.create(snapshot_id=...)``: the new sandbox has no ``env_vars``
     and no connections, so send them again. The fields are as last read.
     """
 
-    def __init__(self, core: Core, found: operations.Snapshot) -> None:
-        self._core = core
-        self._wire = found
+    _core: Core
+    _wire: operations.Snapshot
+
+    @classmethod
+    def __from_sdk__(cls, core: Core, found: operations.Snapshot) -> Self:
+        made = cls.__new__(cls)
+        made._core = core
+        made._wire = found
+        return made
 
     @property
     def id(self) -> str:
@@ -162,36 +171,39 @@ class Snapshot(Bound):
         """Take one tag off."""
         self._retag(tag, add=False)
 
-    def set_tags(self, tags: builtins.list[str] | tuple[str, ...]) -> None:
+    def set_tags(self, tags: Strings) -> None:
         """Replace the whole list."""
         self._patch(tags=strings("tags", tags))
 
-    def set_template(
-        self, template: str, *, tags: builtins.list[str] | tuple[str, ...] | None = None
-    ) -> None:
+    def set_template(self, template: str, *, tags: Strings | None = None) -> None:
         """Name it as a version of a template."""
         self._patch(template=template, tags=None if tags is None else strings("tags", tags))
 
     def delete(self) -> None:
         """Delete it. Refused while sandboxes use it (``snapshot_in_use``) or it is tagged
-        (``snapshot_tagged``).
+        (``snapshot_tagged``). Sandboxes that are being deleted are waited for, for at most 60
+        seconds, so deleting them and then it works.
         """
+
+        def send(deadline: Deadline) -> None:
+            self._core.http.send(operations.snapshots_delete(self.id), deadline=deadline)
+
         try:
-            self._core.http.send(operations.snapshots_delete(self.id))
+            delete_when_free(send, snapshot_stays(self._core, self.id))
         except SnapshotTaggedError as error:
             self._read(FOREVER)
             error.tags = self.tags
             raise
 
     @classmethod
-    def get(cls, id: str, *, wait_timeout: float | timedelta | None = None) -> Snapshot:
+    def get(cls, id: str, *, wait_timeout: Duration | None = None) -> Snapshot:
         """The snapshot, once it is no longer ``creating``."""
         core = cls._client()
         deadline = Deadline.for_wait(wait_timeout)
 
         def work() -> Snapshot:
             operation = operations.snapshots_get(id)
-            found = cls(core, core.http.send(operation, deadline=deadline))
+            found = cls.__from_sdk__(core, core.http.send(operation, deadline=deadline))
             found._settled(deadline)
             return found
 
@@ -203,7 +215,7 @@ class Snapshot(Bound):
         cls,
         *,
         sandbox_id: str | None = None,
-        status: Sequence[SnapshotStatus] = (),
+        status: builtins.list[SnapshotStatus] | tuple[SnapshotStatus, ...] | None = None,
         order: Order = "newest",
     ) -> Pager[Snapshot]: ...
     @overload
@@ -214,7 +226,7 @@ class Snapshot(Bound):
         template: str,
         tag: str | None = None,
         sandbox_id: str | None = None,
-        status: Sequence[SnapshotStatus] = (),
+        status: builtins.list[SnapshotStatus] | tuple[SnapshotStatus, ...] | None = None,
         order: Order = "newest",
     ) -> Pager[Snapshot]: ...
     @classmethod
@@ -224,11 +236,13 @@ class Snapshot(Bound):
         template: str | None = None,
         tag: str | None = None,
         sandbox_id: str | None = None,
-        status: Sequence[SnapshotStatus] = (),
+        status: builtins.list[SnapshotStatus] | tuple[SnapshotStatus, ...] | None = None,
         order: Order = "newest",
     ) -> Pager[Snapshot]:
         """Snapshots, newest first. ``tag`` needs a ``template``."""
         core = cls._client()
+        if status is not None:
+            check_filter("status", status)
 
         def load(after: str | None, limit: int | None) -> Page[Snapshot]:
             found = core.http.send(
@@ -236,15 +250,15 @@ class Snapshot(Bound):
                     sandbox_id=sandbox_id,
                     template=template,
                     tag=tag,
-                    status=status,
+                    status=status or (),
                     sort_by="+created_at" if order == "oldest" else None,
                     after=after,
                     limit=limit,
                 )
             )
             return Page(
-                tuple(Snapshot(core, item) for item in found.data),
+                tuple(Snapshot.__from_sdk__(core, item) for item in found.data),
                 found.next_page if found.has_more else None,
             )
 
-        return Pager(load)
+        return paged(load)

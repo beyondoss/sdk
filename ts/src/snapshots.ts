@@ -132,6 +132,8 @@ export interface Snapshot {
   ): Promise<void>;
   /**
    * Refused while sandboxes use it (`snapshot_in_use`) or it is tagged (`snapshot_tagged`).
+   * Sandboxes that are being deleted are waited for, for at most 60 seconds, so deleting
+   * them and then it works.
    *
    * @example
    * await snapshot.delete();

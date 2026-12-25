@@ -6,7 +6,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Final, Literal, TypeAlias
+from typing import Final, Literal, TypeAlias, get_args
 from urllib.parse import urlsplit
 
 import msgspec
@@ -19,7 +19,24 @@ from ._generated.platform import OutboundState as WireOutbound
 from ._generated.platform import Sandbox as WireSandbox
 from ._secret import Secret
 from ._settings import Hidden
-from ._time import moment, optional_moment
+from ._time import moment, optional_moment, span
+from ._words import (
+    ACTIVITY_STATES,
+    BROKERS,
+    EVENT_TYPES,
+    METRIC_UNITS,
+    OPERATIONS,
+    OUTBOUND_MODES,
+    RESTORE_MODES,
+    ActivityState,
+    BrokeredSource,
+    LifecycleOperation,
+    MetricUnit,
+    OutboundMode,
+    RestoreMode,
+    StatusEventType,
+    known,
+)
 from .errors import ProtocolError
 
 LiveStatus: TypeAlias = Literal[
@@ -52,8 +69,7 @@ _LIVE: Final[dict[str, LiveStatus]] = {
 class Brokered:
     """A secret or connection the sandbox can use, and where. No values."""
 
-    #: ``secret`` or ``connection``.
-    source: str
+    source: BrokeredSource
     name: str
     hosts: tuple[str, ...]
     connection_id: str | None = None
@@ -63,8 +79,7 @@ class Brokered:
 class OutboundState:
     """The network rules in force."""
 
-    #: ``allow_all``, ``deny_all`` or ``allow_list``.
-    mode: str
+    mode: OutboundMode
     allow: tuple[str, ...]
     #: True until the sandbox has applied the rules.
     pending: bool
@@ -93,15 +108,14 @@ class SandboxRepo:
 class SandboxSource:
     snapshot_id: str
     #: ``memory``, or ``filesystem``: memory was not brought back. ``None`` until it has booted.
-    restored: str | None
+    restored: RestoreMode | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LastFailure:
     """A change the API accepted and the sandbox then refused or never did."""
 
-    #: ``pause``, ``resume``, ``restart``, ``resize``, ``delete``, ``stop`` or ``outbound_push``.
-    operation: str
+    operation: LifecycleOperation
     message: str
     at: datetime
 
@@ -131,8 +145,8 @@ class _SandboxFacts:
     version: int
     #: A size change waits for a restart.
     needs_restart: bool
-    #: A change still in flight, as the API spells it.
-    pending_action: str | None
+    #: A change still in flight.
+    pending_action: LifecycleOperation | None
     #: A change that got no answer. It may still happen.
     action_timed_out: bool
     last_failure: LastFailure | None
@@ -168,8 +182,7 @@ SandboxState: TypeAlias = LiveState | FailedState | UnknownState
 class Activity:
     """Whether the sandbox has been doing anything."""
 
-    #: ``active``, ``idle`` or ``unknown``.
-    state: str
+    state: ActivityState
     #: ``None``: no activity was recorded.
     last_active_at: datetime | None
     #: When idle deletion could take it. ``None``: idle deletion is off.
@@ -232,12 +245,17 @@ MetricName: TypeAlias = Literal[
 ]
 
 
+METRIC_NAMES: Final = tuple[MetricName, ...](get_args(MetricName))
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Metric:
     """One metric's values, one per timestamp."""
 
-    name: str
-    unit: str
+    #: ``unknown``: a metric newer than this SDK, which ``api_name`` names.
+    name: MetricName | Literal["unknown"]
+    api_name: str
+    unit: MetricUnit
     #: ``None`` where nothing was measured.
     values: tuple[float | None, ...]
     total: float | None = None
@@ -260,9 +278,8 @@ class StatusEvent:
     #: The machine that reported it.
     instance_id: str
     at: datetime
-    #: ``create``, ``delete``, ``sleep``, ``stop``, ``restart``, ``start``, ``wake`` or
-    #: ``state_changed``. ``pause()`` is listed as ``sleep`` and ``resume()`` as ``wake``.
-    type: str
+    #: ``pause()`` is listed as ``sleep`` and ``resume()`` as ``wake``.
+    type: StatusEventType
     #: The runtime's own word for the state.
     status: str | None = None
 
@@ -271,12 +288,12 @@ def _outbound(wire: WireOutbound | None) -> OutboundState | None:
     if wire is None:
         return None
     return OutboundState(
-        mode=wire.mode,
+        mode=known(wire.mode, OUTBOUND_MODES) or "unknown",
         allow=tuple(wire.allow),
         pending=wire.pending,
         brokered=tuple(
             Brokered(
-                source=entry.source,
+                source=known(entry.source, BROKERS) or "unknown",
                 name=entry.name,
                 hosts=tuple(entry.hosts),
                 connection_id=entry.connection_id,
@@ -299,7 +316,7 @@ def sandbox_state(wire: WireSandbox | SandboxDetail) -> SandboxState:
         vcpus=wire.vcpus,
         memory_mb=wire.memory_mb,
         http_ports=tuple(wire.http_ports or ()),
-        idle_ttl=None if idle is None else timedelta(seconds=idle),
+        idle_ttl=None if idle is None else span(idle),
         private_networking=wire.private_networking is True,
         public_traffic=wire.public_traffic is True,
         outbound=_outbound(wire.outbound),
@@ -314,15 +331,23 @@ def sandbox_state(wire: WireSandbox | SandboxDetail) -> SandboxState:
         ),
         source=None
         if source is None
-        else SandboxSource(snapshot_id=source.snapshot_id, restored=source.restored),
+        else SandboxSource(
+            snapshot_id=source.snapshot_id,
+            # A kind of restore newer than this SDK is one it cannot name.
+            restored=known(source.restored or "", RESTORE_MODES),
+        ),
         version=wire.version,
         needs_restart=wire.resources_pending,
-        pending_action=wire.pending_action,
+        pending_action=None
+        if wire.pending_action is None
+        else known(wire.pending_action, OPERATIONS) or "unknown",
         action_timed_out=wire.action_timed_out is True,
         last_failure=None
         if failure is None
         else LastFailure(
-            operation=failure.operation, message=failure.message, at=moment(failure.at)
+            operation=known(failure.operation, OPERATIONS) or "unknown",
+            message=failure.message,
+            at=moment(failure.at),
         ),
     )
     shared = {name: getattr(facts, name) for name in _SandboxFacts.__slots__}
@@ -338,7 +363,13 @@ def metrics(wire: MetricsResult) -> Metrics:
     return Metrics(
         timestamps=tuple(moment(at) for at in wire.timestamps),
         metrics=tuple(
-            Metric(name=m.name, unit=m.unit, values=tuple(m.values), total=m.total)
+            Metric(
+                name=known(m.name, METRIC_NAMES) or "unknown",
+                api_name=m.name,
+                unit=known(m.unit, METRIC_UNITS) or "unknown",
+                values=tuple(m.values),
+                total=m.total,
+            )
             for m in wire.metrics
         ),
         clamped=wire.clamped,
@@ -391,3 +422,11 @@ def hide_tokens(wire: SandboxDetail) -> SandboxDetail:
     if token is None:
         return wire
     return msgspec.structs.replace(wire, traffic_access_token=Hidden(token))
+
+
+def activity_state(word: str) -> ActivityState:
+    return known(word, ACTIVITY_STATES) or "unknown"
+
+
+def event_type(word: str) -> StatusEventType:
+    return known(word, EVENT_TYPES) or "unknown"

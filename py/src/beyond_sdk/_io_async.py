@@ -3,8 +3,18 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Coroutine, Generator, Sequence
+import contextlib
+import weakref
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Callable,
+    Coroutine,
+    Generator,
+    Sequence,
+)
 from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
 from types import TracebackType
 from typing import Generic, ParamSpec, TypeVar
 
@@ -17,35 +27,103 @@ T = TypeVar("T")
 C = TypeVar("C", bound=AbstractAsyncContextManager[object])
 
 
+class _Client(httpx2.AsyncClient):
+    #: Requests of ``exchange`` on their way.
+    busy = 0
+
+
+@dataclass(frozen=True, slots=True)
+class _Held:
+    client: _Client
+    #: Suspended until the loop shuts down; see ``Pool._until_shutdown``.
+    hook: AsyncGenerator[None, None]
+
+
+async def _until_shutdown(
+    pool: dict[asyncio.AbstractEventLoop, _Held],
+    loop: asyncio.AbstractEventLoop,
+    client: _Client,
+) -> AsyncGenerator[None, None]:
+    """``shutdown_asyncgens()`` closes this generator: the one way to hear, while the loop still
+    runs, that it is ending.
+    """
+    try:
+        yield
+    finally:
+        held = pool.get(loop)
+        if held is not None and held.client is client:
+            # The caller's own generators close beside this one: their deletes go first.
+            await asyncio.sleep(0)
+            while client.busy:  # noqa: ASYNC110
+                await asyncio.sleep(0.02)
+            pool.pop(loop, None)
+            await client.aclose()
+
+
+def _close_dropped(pool: dict[asyncio.AbstractEventLoop, _Held]) -> None:
+    """The pool was collected without ``close()``: each loop closes its own set."""
+    for loop, held in list(pool.items()):
+        # A loop closed by now can close nothing.
+        with contextlib.suppress(RuntimeError):
+            loop.call_soon_threadsafe(_close_on, loop, held)
+
+
+def _close_on(loop: asyncio.AbstractEventLoop, held: _Held) -> None:
+    loop.create_task(held.hook.aclose())
+
+
 class Pool:
-    """The connections of one client: made on first use, and never another process's."""
+    """The connections of one client: a set for each event loop, made on first use, closed when
+    the loop shuts down, and never another process's.
+
+    A connection belongs to the loop that made it. ``asyncio.run`` closes a loop's set as it ends.
+    A loop closed by hand without ``shutdown_asyncgens()`` can no longer close its set: it is
+    dropped, for the collector, when a new loop first calls or on ``aclose()``.
+    """
 
     def __init__(self, given: httpx2.AsyncClient | None) -> None:
         self._given = given
-        self._own: httpx2.AsyncClient | None = None
-        self._loop: asyncio.AbstractEventLoop | None = None
+        #: Threads with a loop each share this; every change to it is one dict operation.
+        self._held: dict[asyncio.AbstractEventLoop, _Held] = {}
+        # Holds the sets until the pool is collected, so that they are still whole to close.
+        weakref.finalize(self, _close_dropped, self._held).atexit = False
         _fork.register(self)
 
     def client(self) -> httpx2.AsyncClient:
         if self._given is not None:
             return self._given
         loop = asyncio.get_running_loop()
-        # A connection belongs to the event loop that made it: ``asyncio.run`` twice is two.
-        if self._own is None or self._loop is not loop:
-            self._own = httpx2.AsyncClient(timeout=None, limits=_fork.LIMITS)
-            self._loop = loop
-        return self._own
+        held = self._held.get(loop)
+        if held is None:
+            self._drop_closed()
+            client = _Client(timeout=None, limits=_fork.LIMITS)
+            hook = _until_shutdown(self._held, loop, client)
+            # Its first step tells the loop of it, and reaches the ``yield`` without waiting.
+            with contextlib.suppress(StopIteration):
+                hook.__anext__().send(None)
+            held = self._held[loop] = _Held(client, hook)
+        return held.client
+
+    def _drop_closed(self) -> None:
+        for loop in list(self._held):
+            if loop.is_closed():
+                self._held.pop(loop, None)
 
     def forget(self) -> None:
         """Drops the connections without closing them: the parent still uses them."""
-        _fork.keep(self._own)
-        self._own = None
+        for held in self._held.values():
+            _fork.keep(held)
+        self._held.clear()
 
     async def close(self) -> None:
-        """Closes what this pool made, not a client that was given to it."""
-        own, self._own = self._own, None
-        if own is not None and self._loop is asyncio.get_running_loop():
-            await own.aclose()
+        """Closes what this pool made on the running loop, not a client that was given to it.
+        Another loop's connections are that loop's to close.
+        """
+        self._drop_closed()
+        held = self._held.pop(asyncio.get_running_loop(), None)
+        if held is not None:
+            await held.client.aclose()
+            await held.hook.aclose()
 
 
 async def sleep(seconds: float) -> None:
@@ -67,9 +145,16 @@ async def exchange(
     """
     # ``limit`` alone decides: a given client's own timeout would cut a request the API holds.
     request.extensions["timeout"] = httpx2.Timeout(None).as_dict()
-    async with asyncio.timeout(None if limit == float("inf") else limit):
-        response = await client.send(request, auth=auth, follow_redirects=False)
-        return response, response.content
+    counted = client if isinstance(client, _Client) else None
+    if counted is not None:
+        counted.busy += 1
+    try:
+        async with asyncio.timeout(None if limit == float("inf") else limit):
+            response = await client.send(request, auth=auth, follow_redirects=False)
+            return response, response.content
+    finally:
+        if counted is not None:
+            counted.busy -= 1
 
 
 class AsyncPending(Coroutine[object, None, C]):
@@ -126,14 +211,32 @@ class Gate:
     """A lock for one client: one for each event loop."""
 
     def __init__(self) -> None:
-        self._lock: asyncio.Lock | None = None
-        self._loop: asyncio.AbstractEventLoop | None = None
+        self._locks: dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}
+        _fork.register(self)
 
-    def __call__(self) -> asyncio.Lock:
+    def forget(self) -> None:
+        """A lock held at a fork stays held in the child."""
+        self._locks = {}
+
+    @contextlib.asynccontextmanager
+    async def __call__(self, limit: float) -> AsyncGenerator[bool, None]:
+        """Waits up to ``limit`` seconds for the lock. False: it did not get it."""
         loop = asyncio.get_running_loop()
-        if self._lock is None or self._loop is not loop:
-            self._lock, self._loop = asyncio.Lock(), loop
-        return self._lock
+        lock = self._locks.get(loop)
+        if lock is None:
+            for other in list(self._locks):
+                if other.is_closed():
+                    self._locks.pop(other, None)
+            lock = self._locks[loop] = asyncio.Lock()
+        entered = False
+        try:
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(None if limit == float("inf") else limit):
+                    entered = await lock.acquire()
+            yield entered
+        finally:
+            if entered:
+                lock.release()
 
 
 async def together(

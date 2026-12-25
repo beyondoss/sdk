@@ -3,21 +3,28 @@
 
 from __future__ import annotations
 
-from typing import overload
+from typing import Self, overload
 
 from .._account import EnvAction, EnvEvent, env_event
 from .._generated import platform as operations
+from .._made import SdkMade
 from .._pages import Page
 from ..errors import BadInputError
 from .core import Core
-from .pager import Pager
+from .http import Http
+from .pager import Pager, paged
 
 
-class EnvEvents:
+class EnvEvents(SdkMade):
     """Changes to and uses of variables, newest first. Never a value. Kept for 13 months."""
 
-    def __init__(self, core: Core) -> None:
-        self._http = core.http
+    _http: Http
+
+    @classmethod
+    def __from_sdk__(cls, core: Core) -> Self:
+        made = cls.__new__(cls)
+        made._http = core.http
+        return made
 
     @overload
     def list(self, *, group_id: str, action: EnvAction | None = None) -> Pager[EnvEvent]: ...
@@ -52,4 +59,4 @@ class EnvEvents:
                 found.next_page if found.has_more else None,
             )
 
-        return Pager(load)
+        return paged(load)

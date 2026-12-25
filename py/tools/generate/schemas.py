@@ -18,6 +18,7 @@ from spec import Schema, Spec, ref_name
 RESERVED = frozenset(
     {
         "Callable",
+        "ClassVar",
         "Final",
         "Generic",
         "Literal",

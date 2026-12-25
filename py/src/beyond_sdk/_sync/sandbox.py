@@ -6,7 +6,7 @@ from __future__ import annotations
 import builtins
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import partial
 from types import TracebackType
 from typing import Literal, Never, Self, TypeAlias, TypeVar, overload
@@ -26,17 +26,21 @@ from .._generated.platform import (
     SandboxesUpdateBody,
 )
 from .._generated.platform import Sandbox as WireSandbox
-from .._io_sync import pending, together
+from .._guards import Strings, refuse_unknown
+from .._io_sync import Pending, pending, together
+from .._made import SdkMade
 from .._name import readable_name
 from .._options import (
     DEFAULT,
-    Duration,
     Lifetime,
     Outbound,
     RepoSpec,
     VolumeMount,
+    check_filter,
+    check_mapping,
     lifetime,
     outbound_policy,
+    port_list,
     repo_input,
     volume_inputs,
     whole_seconds,
@@ -46,6 +50,7 @@ from .._seal import first_generation
 from .._secret import Secret
 from .._settings import Hidden
 from .._state import (
+    METRIC_NAMES,
     Activity,
     ExecToken,
     FailedState,
@@ -55,14 +60,17 @@ from .._state import (
     SandboxState,
     SshCertificate,
     StatusEvent,
+    activity_state,
     check_exec_url,
+    event_type,
     hide_tokens,
     metrics,
     sandbox_state,
 )
 from .._stored import Order, SnapshotMode, StartupSpec
-from .._time import moment, optional_moment, rfc3339
+from .._time import Duration, moment, optional_moment, rfc3339, span
 from .._waiting import FOREVER, Deadline, Keyed, Known
+from .._words import LifecycleOperation
 from ..errors import (
     ActionRefusedError,
     ActionTimedOutError,
@@ -83,7 +91,7 @@ from .core import Core
 from .default import Bound
 from .env import SandboxEnv, list_env, stored_secret
 from .logs import StoredLogPager, StoredLogs
-from .pager import Pager
+from .pager import Pager, paged
 from .sandbox_connections import SandboxConnections
 from .sealing import check_references, seal_once, with_current_key
 from .snapshots import Snapshot
@@ -159,12 +167,14 @@ def _if_match(version: int | None) -> str | None:
     return None if version is None else f'"{version}"'
 
 
-def _new_failure(wire: _Read, before: str | None, operations_: tuple[str, ...]) -> str | None:
+def _new_failure(
+    wire: _Read, before: str | None, operations_: tuple[LifecycleOperation, ...]
+) -> LifecycleOperation | None:
     """The operation of a failure the API recorded since ``before``."""
     failure = wire.last_failure
-    if failure is None or failure.at == before or failure.operation not in operations_:
+    if failure is None or failure.at == before:
         return None
-    return failure.operation
+    return next((each for each in operations_ if each == failure.operation), None)
 
 
 def _failed_at(wire: _Read) -> str | None:
@@ -201,23 +211,36 @@ def _no_source(error: NotFoundError, template: str | None, snapshot_id: str | No
         error.hint = "Find the snapshot with Snapshot.list(): a deleted or expired one stays gone."
 
 
-class Sandbox(Bound):
+class Sandbox(Bound, SdkMade):
     """A sandbox. One from ``connect`` or ``list`` is not a context manager, so leaving a block
     never deletes a sandbox you did not create.
     """
 
-    def __init__(self, core: Core, wire: _Read, *, listed: bool = False) -> None:
-        self._core = core
-        self.id: str = wire.id
-        self.name: str = wire.name
-        #: A list leaves out the URLs and the traffic token.
-        self._listed = listed
-        self._traffic: Secret | None = None
-        self._preview_url: str | None = None
-        self._exec_url: str | None = None
-        self._port_urls: Mapping[str, str] = {}
-        self._state = sandbox_state(wire)
-        self._absorb(wire)
+    id: str
+    name: str
+    _core: Core
+    #: A list leaves out the URLs and the traffic token.
+    _listed: bool
+    _traffic: Secret | None
+    _preview_url: str | None
+    _exec_url: str | None
+    _port_urls: Mapping[str, str]
+    _state: SandboxState
+
+    @classmethod
+    def __from_sdk__(cls, core: Core, wire: _Read, *, listed: bool = False) -> Self:
+        made = cls.__new__(cls)
+        made._core = core
+        made.id = wire.id
+        made.name = wire.name
+        made._listed = listed
+        made._traffic = None
+        made._preview_url = None
+        made._exec_url = None
+        made._port_urls = {}
+        made._state = sandbox_state(wire)
+        made._absorb(wire)
+        return made
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(id={self.id!r}, name={self.name!r}, status={self._state.status!r})"
@@ -236,7 +259,6 @@ class Sandbox(Bound):
 
     @overload
     @classmethod
-    @pending
     def create(
         cls,
         *,
@@ -256,11 +278,10 @@ class Sandbox(Bound):
         volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
-    ) -> OwnedSandbox: ...
+    ) -> Pending[OwnedSandbox]: ...
 
     @overload
     @classmethod
-    @pending
     def create(
         cls,
         *,
@@ -280,11 +301,10 @@ class Sandbox(Bound):
         volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
-    ) -> OwnedSandbox: ...
+    ) -> Pending[OwnedSandbox]: ...
 
     @overload
     @classmethod
-    @pending
     def create(
         cls,
         *,
@@ -304,7 +324,31 @@ class Sandbox(Bound):
         volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
-    ) -> OwnedSandbox: ...
+    ) -> Pending[OwnedSandbox]: ...
+
+    #: Matches nothing that is right: it is how a checker names a misspelt argument.
+    @overload
+    @classmethod
+    def create(
+        cls,
+        *,
+        name: str | None = None,
+        app_id: str | None = None,
+        labels: Mapping[str, str] | None = None,
+        vcpus: int | None = None,
+        memory_mb: int | None = None,
+        env_vars: EnvVars | None = None,
+        http_ports: builtins.list[int] | tuple[int, ...] | None = None,
+        ttl: Lifetime = DEFAULT,
+        idle_ttl: Lifetime = DEFAULT,
+        private_networking: bool | None = None,
+        public_traffic: bool | None = None,
+        outbound: Outbound | None = None,
+        volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None = None,
+        idempotency_key: str | None = None,
+        wait_timeout: Duration | None = None,
+        **unknown: Never,
+    ) -> Pending[OwnedSandbox]: ...
 
     @classmethod
     @pending
@@ -329,9 +373,10 @@ class Sandbox(Bound):
         repo: RepoSpec | None = None,
         snapshot_id: str | None = None,
         template: str | None = None,
+        **unknown: object,
     ) -> OwnedSandbox:
-        """Makes a sandbox and returns once it is ``active``. No argument is needed. A block
-        (``with``, or ``with``) deletes it at its end.
+        """Makes a sandbox and returns once it is ``active``. No argument is needed. Leaving its
+        ``with`` block deletes it.
 
         At most one of ``repo`` (cloned before this returns), ``snapshot_id`` and ``template``
         (``name`` is its newest ready build, ``name:tag`` the tagged one). ``vcpus`` and
@@ -351,29 +396,39 @@ class Sandbox(Bound):
         and an earlier call had made is kept.
         """
         try:
+            refuse_unknown("create", unknown)
             plan = None if env_vars is None else plan_vars(env_vars)
         finally:
             env_vars = None  # not in a traceback's locals from here on
-        return cls._create(
-            plan,
-            name=name,
-            app_id=app_id,
-            labels=labels,
-            vcpus=vcpus,
-            memory_mb=memory_mb,
-            http_ports=http_ports,
-            ttl=ttl,
-            idle_ttl=idle_ttl,
-            private_networking=private_networking,
-            public_traffic=public_traffic,
-            outbound=outbound,
-            volumes=volumes,
-            idempotency_key=idempotency_key,
-            wait_timeout=wait_timeout,
-            repo=repo,
+        core = cls._client()
+        # Checked before anything is sent.
+        key = str(uuid.uuid4()) if idempotency_key is None else idempotency_key
+        if labels is not None:
+            check_mapping("labels", labels)
+        body = SandboxesCreateBody(
+            name=readable_name(key) if name is None else name,
             snapshot_id=snapshot_id,
             template=template,
+            app_id=app_id,
+            repo=None if repo is None else repo_input(repo),
+            labels=None if labels is None else dict(labels),
+            vcpus=vcpus,
+            memory_mb=memory_mb,
+            http_ports=None if http_ports is None else port_list("http_ports", http_ports),
+            ttl_seconds=lifetime("ttl", ttl),
+            idle_ttl_seconds=lifetime("idle_ttl", idle_ttl),
+            private_networking=private_networking,
+            public_traffic=public_traffic,
+            outbound=None if outbound is None else outbound_policy(outbound),
+            volumes=None if volumes is None else volume_inputs(volumes),
         )
+        keyed = Keyed(
+            call="create",
+            idempotency_key=key,
+            sandbox_name=body.name,
+            given=idempotency_key is not None,
+        )
+        return cls._create(core, plan, body, keyed, wait_timeout)
 
     @classmethod
     def connect(cls, id: str, *, wait_timeout: Duration | None = None) -> Sandbox:
@@ -383,7 +438,7 @@ class Sandbox(Bound):
 
         def work() -> Sandbox:
             found = _detail(core, operations.sandboxes_get(id), deadline)
-            sandbox = Sandbox(core, found)
+            sandbox = Sandbox.__from_sdk__(core, found)
             sandbox._started(deadline, or_raise=False)
             return sandbox
 
@@ -405,6 +460,10 @@ class Sandbox(Bound):
         URLs, traffic token or volumes until you ``refresh()`` it.
         """
         core = cls._client()
+        if labels is not None:
+            check_mapping("labels", labels)
+        if status is not None:
+            check_filter("status", status)
         pairs = tuple(f"{key}:{value}" for key, value in (labels or {}).items())
         statuses: tuple[_ApiStatus, ...] = tuple(
             "created" if each == "starting" else each for each in status or ()
@@ -425,71 +484,32 @@ class Sandbox(Bound):
                 )
             )
             return Page(
-                tuple(Sandbox(core, item, listed=True) for item in found.data),
+                tuple(Sandbox.__from_sdk__(core, item, listed=True) for item in found.data),
                 found.next_page if found.has_more else None,
             )
 
-        return Pager(load)
+        return paged(load)
 
     @classmethod
     def _create(
         cls,
+        core: Core,
         plan: Plan | None,
-        *,
-        name: str | None,
-        app_id: str | None,
-        labels: Mapping[str, str] | None,
-        vcpus: int | None,
-        memory_mb: int | None,
-        http_ports: builtins.list[int] | tuple[int, ...] | None,
-        ttl: Lifetime,
-        idle_ttl: Lifetime,
-        private_networking: bool | None,
-        public_traffic: bool | None,
-        outbound: Outbound | None,
-        volumes: builtins.list[VolumeMount] | tuple[VolumeMount, ...] | None,
-        idempotency_key: str | None,
+        body: SandboxesCreateBody,
+        keyed: Keyed,
         wait_timeout: Duration | None,
-        repo: RepoSpec | None,
-        snapshot_id: str | None,
-        template: str | None,
     ) -> OwnedSandbox:
-        core = cls._client()
-        # Checked before anything is sent.
-        key = str(uuid.uuid4()) if idempotency_key is None else idempotency_key
-        named = readable_name(key) if name is None else name
-        body = SandboxesCreateBody(
-            name=named,
-            snapshot_id=snapshot_id,
-            template=template,
-            repo=None if repo is None else repo_input(repo),
-            labels=None if labels is None else dict(labels),
-            vcpus=vcpus,
-            memory_mb=memory_mb,
-            http_ports=None if http_ports is None else builtins.list(http_ports),
-            ttl_seconds=lifetime("ttl", ttl),
-            idle_ttl_seconds=lifetime("idle_ttl", idle_ttl),
-            private_networking=private_networking,
-            public_traffic=public_traffic,
-            outbound=None if outbound is None else outbound_policy(outbound),
-            volumes=None if volumes is None else volume_inputs(volumes),
-        )
-        keyed = Keyed(
-            call="create",
-            idempotency_key=key,
-            sandbox_name=named,
-            given=idempotency_key is not None,
-        )
+        key, named = keyed.idempotency_key, body.name
         known = Known()  # until the API answers, only the name is known
         deadline = Deadline.for_wait(wait_timeout)
 
         def made_by(answer: SandboxDetail) -> tuple[Made, ...]:
-            return (OwnedSandbox(core, answer)._as_made(),)
+            return (OwnedSandbox.__from_sdk__(core, answer)._as_made(),)
 
         cancel = Cancel(core, keyed, made_by)
 
         def work() -> OwnedSandbox:
-            app = app_id
+            app = body.app_id
             # The API looks a group up only in a project the create names.
             if app is None and plan is not None and _names_group(plan):
                 app = core.default_app(deadline)
@@ -512,11 +532,11 @@ class Sandbox(Bound):
             try:
                 made = with_current_key(core, attempt)
             except NotFoundError as error:
-                _no_source(error, template, snapshot_id)
+                _no_source(error, body.template, body.snapshot_id)
                 raise
             known.sandbox_ids = (made.id,)
             known.made = True
-            sandbox = OwnedSandbox(core, made)
+            sandbox = OwnedSandbox.__from_sdk__(core, made)
             cancel.answered(made)
             # Only a repeated key can answer with one that is already going away.
             if sandbox.state.status in ("draining", "deleting", "deleted"):
@@ -771,11 +791,13 @@ class Sandbox(Bound):
         Returns once in force. Refused, timed out and unfinished changes raise different errors.
         ``ChangeNotAppliedError``: saved, and not in force yet.
         """
+        if labels is not None:
+            check_mapping("labels", labels)
         body = SandboxesUpdateBody(
             labels=None if labels is None else dict(labels),
             vcpus=vcpus,
             memory_mb=memory_mb,
-            http_ports=None if http_ports is None else builtins.list(http_ports),
+            http_ports=None if http_ports is None else port_list("http_ports", http_ports),
             public_traffic=public_traffic,
             outbound=None if outbound is None else outbound_policy(outbound),
             ttl_seconds=lifetime("ttl", ttl),
@@ -883,7 +905,6 @@ class Sandbox(Bound):
     # Copy.
 
     @overload
-    @pending
     def fork(
         self,
         *,
@@ -895,10 +916,9 @@ class Sandbox(Bound):
         idle_ttl: Lifetime = DEFAULT,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
-    ) -> Forks: ...
+    ) -> Pending[Forks]: ...
 
     @overload
-    @pending
     def fork(
         self,
         *,
@@ -912,7 +932,22 @@ class Sandbox(Bound):
         idle_ttl: Lifetime = DEFAULT,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
-    ) -> Forks: ...
+    ) -> Pending[Forks]: ...
+
+    #: Matches nothing that is right: it is how a checker names a misspelt argument.
+    @overload
+    def fork(
+        self,
+        *,
+        count: int | None = None,
+        env_vars: EnvVars | None = None,
+        labels: Mapping[str, str | None] | None = None,
+        ttl: Lifetime = DEFAULT,
+        idle_ttl: Lifetime = DEFAULT,
+        idempotency_key: str | None = None,
+        wait_timeout: Duration | None = None,
+        **unknown: Never,
+    ) -> Pending[Forks]: ...
 
     @pending
     def fork(
@@ -928,9 +963,10 @@ class Sandbox(Bound):
         idle_ttl: Lifetime = DEFAULT,
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
+        **unknown: object,
     ) -> Forks:
         """Starts ``count`` (1 to 20) copies of this sandbox, all ``active`` when it returns.
-        A block (``with``, or ``with``) deletes them at its end.
+        Leaving its ``with`` block deletes them all.
 
         ``memory`` (the default): each carries on where this one is, programs and all, at the same
         size; this one pauses a few seconds and its open connections drop. ``filesystem``: files
@@ -944,9 +980,12 @@ class Sandbox(Bound):
         ``wait_timeout`` keeps them and names them.
         """
         try:
+            refuse_unknown("fork", unknown)
             plan = None if env_vars is None else plan_vars(env_vars)
         finally:
             env_vars = None
+        if labels is not None:
+            check_mapping("labels", labels)
         return self._fork(
             plan,
             SandboxesForkBody(
@@ -976,7 +1015,9 @@ class Sandbox(Bound):
         deadline = Deadline.for_wait(wait_timeout)
 
         def made_by(answer: ForkResult) -> tuple[Made, ...]:
-            return tuple(OwnedSandbox(core, child)._as_made() for child in answer.sandboxes)
+            return tuple(
+                OwnedSandbox.__from_sdk__(core, child)._as_made() for child in answer.sandboxes
+            )
 
         cancel = Cancel(core, keyed, made_by)
 
@@ -1008,7 +1049,7 @@ class Sandbox(Bound):
             known.sandbox_ids = tuple(child.id for child in made.sandboxes)
             known.snapshot_id = made.snapshot_id
             known.made = True
-            children = tuple(OwnedSandbox(core, child) for child in made.sandboxes)
+            children = tuple(OwnedSandbox.__from_sdk__(core, child) for child in made.sandboxes)
             cancel.answered(made)
             # No advice to keep a child: a failed fork deletes them.
             results = together(
@@ -1074,7 +1115,7 @@ class Sandbox(Bound):
         self,
         *,
         template: str,
-        tags: builtins.list[str] | tuple[str, ...] | None = None,
+        tags: Strings | None = None,
         note: str | None = None,
         mode: SnapshotMode | None = None,
         startup: StartupSpec | None = None,
@@ -1086,7 +1127,7 @@ class Sandbox(Bound):
         self,
         *,
         template: str | None = None,
-        tags: builtins.list[str] | tuple[str, ...] | None = None,
+        tags: Strings | None = None,
         note: str | None = None,
         mode: SnapshotMode | None = None,
         startup: StartupSpec | None = None,
@@ -1216,12 +1257,12 @@ class Sandbox(Bound):
         found = self._core.http.send(operations.sandboxes_activity(self.id))
         freshness = found.freshness_seconds
         return Activity(
-            state=found.state,
+            state=activity_state(found.state),
             last_active_at=optional_moment(found.last_active_at),
             eligible_at=optional_moment(found.eligible_at),
             observed_at=optional_moment(found.observed_at),
-            freshness=None if freshness is None else timedelta(seconds=freshness),
-            stale_after=timedelta(seconds=found.stale_after_seconds),
+            freshness=None if freshness is None else span(freshness),
+            stale_after=span(found.stale_after_seconds),
         )
 
     def metrics(
@@ -1232,13 +1273,16 @@ class Sandbox(Bound):
         names: builtins.list[MetricName] | tuple[MetricName, ...] | None = None,
         granularity: Duration | None = None,
     ) -> Metrics:
-        """CPU, memory, disk and running time between two moments."""
+        """CPU, memory, disk and running time between two moments. Every one unless ``names`` says."""
+        if names is not None:
+            check_filter("names", names)
         operation = operations.metrics_get(
             sandbox_id=self.id,
             start=rfc3339("start", start),
             end=rfc3339("end", end),
             granularity=None if granularity is None else whole_seconds("granularity", granularity),
-            names=None if names is None else ",".join(names),
+            # Left out, the API answers with billing totals and none of these.
+            names=",".join(METRIC_NAMES if names is None else names),
         )
         return metrics(self._core.http.send(operation))
 
@@ -1248,12 +1292,12 @@ class Sandbox(Bound):
         start: datetime | None = None,
         end: datetime | None = None,
         query: str | None = None,
-        sources: builtins.list[str] | tuple[str, ...] | None = None,
+        sources: Strings | None = None,
         execution_id: str | None = None,
         order: Order = "newest",
     ) -> StoredLogPager:
         """What Beyond keeps of this sandbox's logs, newest first: ``logs.search`` for it."""
-        return StoredLogs(self._core).search(
+        return StoredLogs.__from_sdk__(self._core).search(
             {"sandbox_id": self.id},
             start=start,
             end=end,
@@ -1288,7 +1332,7 @@ class Sandbox(Bound):
                         id=event.id,
                         instance_id=event.instance_id,
                         at=moment(event.timestamp),
-                        type=event.type,
+                        type=event_type(event.type),
                         status=event.status,
                     )
                     for event in found.data
@@ -1296,22 +1340,24 @@ class Sandbox(Bound):
                 found.next_page if found.has_more else None,
             )
 
-        return Pager(load)
+        return paged(load)
 
     @property
     def env(self) -> SandboxEnv:
         """Its settings and secrets."""
         state = self._state
-        return SandboxEnv(self._core, self.id, app_id=state.app_id, tenant_id=state.tenant_id)
+        return SandboxEnv.__from_sdk__(
+            self._core, self.id, app_id=state.app_id, tenant_id=state.tenant_id
+        )
 
     @property
     def connections(self) -> SandboxConnections:
         """The linked accounts it may use."""
-        return SandboxConnections(self._core, self.id)
+        return SandboxConnections.__from_sdk__(self._core, self.id)
 
 
 class OwnedSandbox(Sandbox):
-    """A sandbox this program created: a ``with`` or ``with`` block deletes it."""
+    """A sandbox this program created: leaving its ``with`` block deletes it."""
 
     def __enter__(self) -> Self:
         return self
@@ -1326,7 +1372,7 @@ class OwnedSandbox(Sandbox):
 
 
 class Forks(tuple[OwnedSandbox, ...]):
-    """The copies a fork made. A ``with`` or ``with`` block deletes them all."""
+    """The copies a fork made. Leaving their ``with`` block deletes them all."""
 
     __slots__ = ()
 

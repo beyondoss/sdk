@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import os
-import threading
 from collections.abc import Callable
-from datetime import timedelta
 
 import httpx2
 
+from .. import _fork
 from .._generated import platform as operations
 from .._seal import WireVar
 from .._settings import Hidden, RequestInfo, ResponseInfo, Settings, settings
+from .._time import Duration
 from .._waiting import FOREVER, Deadline
 from ..errors import NotFoundError, UnauthorizedError
 from .http import AsyncHttp
@@ -32,15 +32,15 @@ class AsyncCore:
         on_request: Callable[[RequestInfo], None] | None = None,
         on_response: Callable[[ResponseInfo], None] | None = None,
     ) -> None:
-        self.http = AsyncHttp(
+        self.http: AsyncHttp = AsyncHttp(
             settings, http_client=http_client, on_request=on_request, on_response=on_response
         )
-        self.keys = AsyncNodeKeys(
+        self.keys: AsyncNodeKeys = AsyncNodeKeys(
             self.http, node_key=node_key, accept_new_node_key=accept_new_node_key
         )
         #: Sealed variables by idempotency key, with what they were sealed from.
         self.sealed: dict[str, tuple[str, dict[str, WireVar]]] = {}
-        self.sealed_lock = threading.Lock()
+        self.sealed_lock: _fork.Lock = _fork.Lock()
         self._default_app: str | None = None
 
     async def default_app(self, deadline: Deadline = FOREVER) -> str:
@@ -66,8 +66,8 @@ def new_core(
     tenant_id: str | None = None,
     node_key: str | None = None,
     accept_new_node_key: bool = False,
-    max_retries: float = 2,
-    request_timeout: float | timedelta = 60.0,
+    max_retries: int | None = 2,
+    request_timeout: Duration = 60.0,
     http_client: httpx2.AsyncClient | None = None,
     on_request: Callable[[RequestInfo], None] | None = None,
     on_response: Callable[[ResponseInfo], None] | None = None,

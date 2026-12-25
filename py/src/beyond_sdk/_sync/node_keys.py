@@ -20,6 +20,7 @@ from .._node_key import (
 )
 from .._seal import NodeKey
 from .._waiting import FOREVER, Deadline
+from ..errors import RequestTimeoutError
 from .http import Http
 
 
@@ -35,7 +36,9 @@ class NodeKeys:
 
     def get(self, deadline: Deadline = FOREVER) -> NodeKey:
         """The checked key. Fetched once, then kept until ``forget()``."""
-        with self._gate():
+        with self._gate(deadline.left) as entered:
+            if not entered:
+                raise RequestTimeoutError("No time was left for the node key.")
             if self._key is None:
                 self._key = self._fetch(deadline)
             return self._key

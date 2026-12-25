@@ -3,17 +3,26 @@
 
 from __future__ import annotations
 
+from typing import Self
+
 from .._connection import Connection, connection_of
 from .._generated import platform as operations
+from .._made import SdkMade
 from .._pages import Page
 from ..errors import BadInputError, BeyondError
 from .core import Core
-from .pager import Pager
+from .http import Http
+from .pager import Pager, paged
 
 
-class Connections:
-    def __init__(self, core: Core) -> None:
-        self._http = core.http
+class Connections(SdkMade):
+    _http: Http
+
+    @classmethod
+    def __from_sdk__(cls, core: Core) -> Self:
+        made = cls.__new__(cls)
+        made._http = core.http
+        return made
 
     def list(self, *, sandbox_id: str | None = None) -> Pager[Connection]:
         """Your connections, newest first; with ``sandbox_id``, those linked to it."""
@@ -30,7 +39,7 @@ class Connections:
                 found.next_page if found.has_more else None,
             )
 
-        return Pager(load)
+        return paged(load)
 
     def get(self, id: str) -> Connection:
         return connection_of(self._http.send(operations.connections_get(id)))

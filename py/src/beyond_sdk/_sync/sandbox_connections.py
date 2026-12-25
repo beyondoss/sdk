@@ -3,25 +3,34 @@
 
 from __future__ import annotations
 
+from typing import Self
+
 from .._connection import Connection
 from .._generated import platform as operations
+from .._made import SdkMade
 from .connections import Connections
 from .core import Core
 from .pager import Pager
 
 
-class SandboxConnections:
+class SandboxConnections(SdkMade):
     """The connections one sandbox may use. A deleted sandbox lists none. Linking or unlinking
     twice is not an error.
     """
 
-    def __init__(self, core: Core, sandbox_id: str) -> None:
-        self._core = core
-        self._id = sandbox_id
+    _core: Core
+    _id: str
+
+    @classmethod
+    def __from_sdk__(cls, core: Core, sandbox_id: str) -> Self:
+        made = cls.__new__(cls)
+        made._core = core
+        made._id = sandbox_id
+        return made
 
     def list(self) -> Pager[Connection]:
         """The connections linked to this sandbox."""
-        return Connections(self._core).list(sandbox_id=self._id)
+        return Connections.__from_sdk__(self._core).list(sandbox_id=self._id)
 
     def link(self, connection_id: str) -> None:
         """Lets the sandbox use a connection. ``HostConflictError``: another linked connection

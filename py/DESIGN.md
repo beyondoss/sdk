@@ -150,7 +150,9 @@ sketched: the draft types two of them.
 One base, `BeyondError`, with `code`, `hint`, `retryable`, `status`,
 `request_id`, `idempotency_key`, `sandbox_ids` and `snapshot_id`. One subclass
 per error code, generated, so `except NotFoundError:` works and each subclass
-has its own extra fields. `CommandTimeoutError` and `WaitTimeoutError` are also
+has its own extra fields. `str(error)` is the message; what to do next, the
+code, the request ID and a failed build's exit code and output are exception
+notes, so an uncaught error prints them. `CommandTimeoutError` and `WaitTimeoutError` are also
 the builtin `TimeoutError`. A code this version does not know raises
 `UnknownCodeError` and keeps the API's spelling.
 
@@ -169,18 +171,31 @@ Only `asyncio` is supported. It does not work under `trio` today.
   `await AsyncSandbox.create()`. `create` and `fork` return something that is
   both awaitable and a context manager.
 - Cancelling an awaiting task, or Ctrl-C in sync code, closes the connection.
-- If that happens during `create` or `fork`, the SDK must delete what it made,
-  shielded from the cancellation and bounded at 10 seconds. Planned.
-- A forked process must not reuse the parent's connections. Planned:
+- If that happens during `create` or `fork`, the SDK deletes what it made,
+  shielded from the cancellation and bounded at 10 seconds.
+- A forked process must not reuse the parent's connections:
   `os.register_at_fork` drops the pool in the child.
+- `delete()` of a volume, snapshot or template held only by sandboxes that are
+  being deleted waits for them, for at most 60 seconds. One held by a sandbox
+  that stays is refused at once.
 
 ## Client and settings
 
 `Beyond(api_key=, base_url=, tenant_id=, node_key=, accept_new_node_key=,
 max_retries=2, request_timeout=, http_client=, on_request=, on_response=)`.
+`max_retries` is an `int`; `None` is no limit, as for other limits.
 The classes (`Sandbox`, ...) use a default client made on first use from
 `BEYOND_API_KEY`, `BEYOND_BASE_URL` and `BEYOND_NODE_KEY`. Certificates and
 proxies come from the operating system and the usual proxy variables.
+
+`AsyncBeyond` keeps one set of connections for each event loop, so one client can
+serve several threads and many `asyncio.run` calls. `aclose()` closes the running
+loop's; the others close when their loops shut down. A sync client's close at
+exit.
+
+A sync call cannot be cut off while it blocks. Its time limits bound each
+connect, write and read, so a server that drips its headers can pass them. The
+async client's limits are exact.
 
 ## What the types prevent
 
@@ -192,6 +207,9 @@ forgotten `await`, `resize` on a job with no terminal, a setting given
 Not expressible: an empty `allowed_hosts`, and a `datetime` with no time zone.
 Both are refused when the program runs.
 
+`create` and `fork` name a misspelt argument in pyright and ty; mypy and pyrefly
+say only that no overload matches.
+
 Narrow a job with `isinstance(job, PtyJob)`. `if job.terminal:` does not narrow
 in pyright or pyrefly.
 
@@ -199,13 +217,14 @@ in pyright or pyrefly.
 
 A generator in this repo reads `specs/*.json` and writes the request and
 response types, the error classes and the `api` methods. It emits no `Any`, no
-cast and no ignore. A value the API sends stays a `str` with a `Known...` alias,
-so a new enum value does not break an old SDK. A value you send is a closed
-`Literal`.
+cast and no ignore. A value the API sends stays a `str` in the generated types,
+beside a `Known...` alias, so a new enum value does not break an old SDK. In public results it is a
+`Literal` union that ends in `"unknown"`. A value you send is a closed
+`Literal`. A token, key or certificate reads as a plain `str` and shows as
+`[redacted]` when its type is printed.
 
-Wire types are meant to be `msgspec.Struct` classes, so a misspelt field is an
-error in every checker. That variant of the generator is not yet built.
-Public results are hand-written frozen dataclasses.
+Wire types are `msgspec.Struct` classes, so a misspelt field is an error in
+every checker. Public results are hand-written frozen dataclasses.
 
 `specs/coverage.json` already fails the TypeScript check when a spec gains an
 operation, a field or an enum value. Python uses the same file.
@@ -246,4 +265,4 @@ Published packages declare ranges, except the exact pin on `beyond-execd`.
 ## Deprecation
 
 `typing_extensions.deprecated` on the old name, so checkers and editors show it,
-kept for one minor release before removal. Planned.
+kept for one minor release before removal. No name has been deprecated yet.

@@ -18,9 +18,11 @@ import type {
 } from "../snapshots.js";
 import type { Core } from "./core.js";
 import { failWith } from "./fail.js";
+import { deleteWhenFree, snapshotStays } from "./held.js";
 import { defined, oneOf, type Words } from "./json.js";
 import {
   callKeys,
+  checkFilter,
   checkOptions,
   type Keys,
   pageKeys,
@@ -293,10 +295,15 @@ class SnapshotHandle implements Snapshot {
   async delete(options: CallOptions = {}): Promise<void> {
     checkOptions("delete()", options, callKeys);
     try {
-      await this.#core.api.DELETE("/v1/snapshots/{snapshot_id}", {
-        params: { path: this.#path() },
-        signal: options.signal,
-      });
+      await deleteWhenFree(
+        (signal) =>
+          this.#core.api.DELETE("/v1/snapshots/{snapshot_id}", {
+            params: { path: this.#path() },
+            signal,
+          }),
+        snapshotStays(this.#core, this.id),
+        options.signal,
+      );
     } catch (error) {
       if (!isBeyondError(error, "snapshot_tagged")) throw error;
       await this.read(options.signal);
@@ -401,6 +408,7 @@ async function get(
 
 function list(core: Core, filter: ListSnapshotsFilter): Paginated<Snapshot> {
   checkOptions("snapshots.list()", filter, listKeys);
+  checkFilter("status", filter.status);
   const defaults: PageOptions = {
     after: filter.after,
     limit: filter.limit,

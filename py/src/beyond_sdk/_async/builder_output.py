@@ -57,7 +57,6 @@ async def _door(core: AsyncCore, sandbox_id: str, deadline: Deadline) -> _Door:
         headers["beyond-traffic-access-token"] = Hidden(found.traffic_access_token)
     own_url, preview_url = found.exec_url, found.preview_url
     ports = tuple(found.http_ports or ())
-    del minted, found  # their reprs hold the tokens
     url = check_exec_url(
         sandbox_id, exec_url, own=own_url, preview_url=preview_url, http_ports=ports
     )
@@ -118,7 +117,7 @@ async def builder_output(
                             raise TimeoutError
                         try:
                             frame = _FRAME.decode(line)
-                        except msgspec.MsgspecError:
+                        except (msgspec.MsgspecError, UnicodeDecodeError, RecursionError):
                             raise ProtocolError(
                                 "The builder sent a line this SDK cannot read."
                             ) from None

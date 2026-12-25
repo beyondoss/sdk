@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import timedelta
 from types import TracebackType
 from typing import Self
 
 import httpx2
 
 from .._settings import Hidden, RequestInfo, ResponseInfo
+from .._time import Duration
 from .api import AsyncApi
 from .builds import AsyncBuild
 from .connections import AsyncConnections
@@ -28,6 +28,9 @@ from .volumes import AsyncVolume
 class AsyncBeyond:
     """A configured client.
 
+    ``max_retries`` is how often a request that is safe to repeat is sent again: ``None`` for no
+    limit.
+
     ``node_key`` is the whole public key you expect secrets to be encrypted to, as
     ``GET /v1/node-key`` returns it: no other is used. It names no workspace, so pass
     ``tenant_id`` with it. Without it, the key and workspace seen first are remembered in a file
@@ -38,7 +41,34 @@ class AsyncBeyond:
     ``BEYOND_NODE_KEY``. Certificates and
     proxies come from the operating system and the usual proxy variables. A given
     ``http_client`` is used as it is and left open; do not share one with a forked process.
+
+    The sync client cannot cut off a call while it blocks: its time limits bound each connect,
+    write and read, and the whole between reads of a body, so a server that drips its headers
+    can pass them.
     """
+
+    #: Every operation, typed from the spec.
+    api: AsyncApi
+    #: ``AsyncSandbox``'s class methods, on this client. A handle they make stays on it.
+    sandboxes: type[AsyncSandbox]
+    #: ``AsyncSnapshot``'s, likewise.
+    snapshots: type[AsyncSnapshot]
+    #: ``AsyncVolume``'s.
+    volumes: type[AsyncVolume]
+    #: ``AsyncTemplate``'s.
+    templates: type[AsyncTemplate]
+    #: ``AsyncBuild``'s.
+    builds: type[AsyncBuild]
+    #: Your plan's limits.
+    limits: AsyncLimits
+    #: Stored logs of a sandbox, an app or a service.
+    logs: AsyncStoredLogs
+    #: Who changed or used a variable.
+    env_events: AsyncEnvEvents
+    #: Linked accounts.
+    connections: AsyncConnections
+    #: Variables shared across a project.
+    env_groups: AsyncEnvGroups
 
     def __init__(
         self,
@@ -48,8 +78,8 @@ class AsyncBeyond:
         tenant_id: str | None = None,
         node_key: str | None = None,
         accept_new_node_key: bool = False,
-        max_retries: float = 2,
-        request_timeout: float | timedelta = 60.0,
+        max_retries: int | None = 2,
+        request_timeout: Duration = 60.0,
         http_client: httpx2.AsyncClient | None = None,
         on_request: Callable[[RequestInfo], None] | None = None,
         on_response: Callable[[ResponseInfo], None] | None = None,
@@ -68,28 +98,17 @@ class AsyncBeyond:
             on_response=on_response,
         )
         self._http = core.http
-        #: Every operation, typed from the spec.
-        self.api: AsyncApi = AsyncApi(core.http)
-        #: ``AsyncSandbox``'s class methods, on this client. A handle they make stays on it.
-        self.sandboxes: type[AsyncSandbox] = bound(AsyncSandbox, core)
-        #: ``AsyncSnapshot``'s, likewise.
-        self.snapshots: type[AsyncSnapshot] = bound(AsyncSnapshot, core)
-        #: ``AsyncVolume``'s.
-        self.volumes: type[AsyncVolume] = bound(AsyncVolume, core)
-        #: ``AsyncTemplate``'s.
-        self.templates: type[AsyncTemplate] = bound(AsyncTemplate, core)
-        #: ``AsyncBuild``'s.
-        self.builds: type[AsyncBuild] = bound(AsyncBuild, core)
-        #: Your plan's limits.
-        self.limits: AsyncLimits = AsyncLimits(core)
-        #: Stored logs of a sandbox, an app or a service.
-        self.logs: AsyncStoredLogs = AsyncStoredLogs(core)
-        #: Who changed or used a variable.
-        self.env_events: AsyncEnvEvents = AsyncEnvEvents(core)
-        #: Linked accounts.
-        self.connections: AsyncConnections = AsyncConnections(core)
-        #: Variables shared across a project.
-        self.env_groups: AsyncEnvGroups = AsyncEnvGroups(core)
+        self.api = AsyncApi.__from_sdk__(core.http)
+        self.sandboxes = bound(AsyncSandbox, core)
+        self.snapshots = bound(AsyncSnapshot, core)
+        self.volumes = bound(AsyncVolume, core)
+        self.templates = bound(AsyncTemplate, core)
+        self.builds = bound(AsyncBuild, core)
+        self.limits = AsyncLimits.__from_sdk__(core)
+        self.logs = AsyncStoredLogs.__from_sdk__(core)
+        self.env_events = AsyncEnvEvents.__from_sdk__(core)
+        self.connections = AsyncConnections.__from_sdk__(core)
+        self.env_groups = AsyncEnvGroups.__from_sdk__(core)
 
     async def aclose(self) -> None:
         await self._http.close()

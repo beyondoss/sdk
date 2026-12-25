@@ -259,12 +259,12 @@ CODES: tuple[Code, ...] = (
     Code(
         "action_refused",
         "Read sandbox.state.last_failure, then try again if it still makes sense.",
-        fields=(Field("operation", "str", '""'),),
+        fields=(Field("operation", "LifecycleOperation", '"unknown"'),),
     ),
     Code(
         "action_timed_out",
         "It may still happen. Call refresh() before trying again.",
-        fields=(Field("operation", "str", '""'),),
+        fields=(Field("operation", "LifecycleOperation", '"unknown"'),),
     ),
     Code(
         "change_not_applied",
@@ -285,7 +285,7 @@ CODES: tuple[Code, ...] = (
     ),
     Code(
         "volume_in_use",
-        "Delete the sandbox in sandbox_id and try again, or fork it to get a copy of the volume.",
+        "Delete the sandbox in sandbox_id first, or fork it to get a copy of the volume.",
         fields=(
             Field("volume_id", "str", '""'),
             Field("sandbox_id", "str", '""'),
@@ -310,7 +310,7 @@ CODES: tuple[Code, ...] = (
         "build_failed",
         "Read output_tail and reason, fix the cause, then build again with a new idempotency_key.",
         fields=(
-            Field("reason", "str", '""'),
+            Field("reason", "BuildErrorCode", '"unknown"'),
             Field("exit_code", "int | None", "None"),
             Field("output_tail", "str | None", "None"),
         ),
@@ -320,7 +320,7 @@ CODES: tuple[Code, ...] = (
         "Fix the variable named by key; reason says which rule.",
         fields=(
             Field("key", "str", '""'),
-            Field("reason", "str", '""'),
+            Field("reason", "EnvVarReason", '"unknown"'),
         ),
     ),
     Code(

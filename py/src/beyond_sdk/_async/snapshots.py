@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import partial
-from typing import Literal, overload
+from typing import Literal, Self, overload
 
 from .._generated import platform as operations
+from .._guards import Strings
+from .._made import SdkMade
+from .._options import check_filter
 from .._pages import Page
 from .._stored import (
     Order,
@@ -19,25 +21,32 @@ from .._stored import (
     snapshot_state,
     strings,
 )
-from .._time import moment
+from .._time import Duration, moment
 from .._waiting import FOREVER, Deadline, Known
 from ..errors import SnapshotTaggedError, VersionConflictError
 from .core import AsyncCore
 from .default import AsyncBound
-from .pager import AsyncPager
+from .held import delete_when_free, snapshot_stays
+from .pager import AsyncPager, paged
 from .waiting import settle, with_deadline
 
 
-class AsyncSnapshot(AsyncBound):
+class AsyncSnapshot(AsyncBound, SdkMade):
     """A saved copy of a sandbox, billed until you delete it.
 
     Start from it with ``Sandbox.create(snapshot_id=...)``: the new sandbox has no ``env_vars``
     and no connections, so send them again. The fields are as last read.
     """
 
-    def __init__(self, core: AsyncCore, found: operations.Snapshot) -> None:
-        self._core = core
-        self._wire = found
+    _core: AsyncCore
+    _wire: operations.Snapshot
+
+    @classmethod
+    def __from_sdk__(cls, core: AsyncCore, found: operations.Snapshot) -> Self:
+        made = cls.__new__(cls)
+        made._core = core
+        made._wire = found
+        return made
 
     @property
     def id(self) -> str:
@@ -163,36 +172,39 @@ class AsyncSnapshot(AsyncBound):
         """Take one tag off."""
         await self._retag(tag, add=False)
 
-    async def set_tags(self, tags: builtins.list[str] | tuple[str, ...]) -> None:
+    async def set_tags(self, tags: Strings) -> None:
         """Replace the whole list."""
         await self._patch(tags=strings("tags", tags))
 
-    async def set_template(
-        self, template: str, *, tags: builtins.list[str] | tuple[str, ...] | None = None
-    ) -> None:
+    async def set_template(self, template: str, *, tags: Strings | None = None) -> None:
         """Name it as a version of a template."""
         await self._patch(template=template, tags=None if tags is None else strings("tags", tags))
 
     async def delete(self) -> None:
         """Delete it. Refused while sandboxes use it (``snapshot_in_use``) or it is tagged
-        (``snapshot_tagged``).
+        (``snapshot_tagged``). Sandboxes that are being deleted are waited for, for at most 60
+        seconds, so deleting them and then it works.
         """
+
+        async def send(deadline: Deadline) -> None:
+            await self._core.http.send(operations.snapshots_delete(self.id), deadline=deadline)
+
         try:
-            await self._core.http.send(operations.snapshots_delete(self.id))
+            await delete_when_free(send, snapshot_stays(self._core, self.id))
         except SnapshotTaggedError as error:
             await self._read(FOREVER)
             error.tags = self.tags
             raise
 
     @classmethod
-    async def get(cls, id: str, *, wait_timeout: float | timedelta | None = None) -> AsyncSnapshot:
+    async def get(cls, id: str, *, wait_timeout: Duration | None = None) -> AsyncSnapshot:
         """The snapshot, once it is no longer ``creating``."""
         core = cls._client()
         deadline = Deadline.for_wait(wait_timeout)
 
         async def work() -> AsyncSnapshot:
             operation = operations.snapshots_get(id)
-            found = cls(core, await core.http.send(operation, deadline=deadline))
+            found = cls.__from_sdk__(core, await core.http.send(operation, deadline=deadline))
             await found._settled(deadline)
             return found
 
@@ -204,7 +216,7 @@ class AsyncSnapshot(AsyncBound):
         cls,
         *,
         sandbox_id: str | None = None,
-        status: Sequence[SnapshotStatus] = (),
+        status: builtins.list[SnapshotStatus] | tuple[SnapshotStatus, ...] | None = None,
         order: Order = "newest",
     ) -> AsyncPager[AsyncSnapshot]: ...
     @overload
@@ -215,7 +227,7 @@ class AsyncSnapshot(AsyncBound):
         template: str,
         tag: str | None = None,
         sandbox_id: str | None = None,
-        status: Sequence[SnapshotStatus] = (),
+        status: builtins.list[SnapshotStatus] | tuple[SnapshotStatus, ...] | None = None,
         order: Order = "newest",
     ) -> AsyncPager[AsyncSnapshot]: ...
     @classmethod
@@ -225,11 +237,13 @@ class AsyncSnapshot(AsyncBound):
         template: str | None = None,
         tag: str | None = None,
         sandbox_id: str | None = None,
-        status: Sequence[SnapshotStatus] = (),
+        status: builtins.list[SnapshotStatus] | tuple[SnapshotStatus, ...] | None = None,
         order: Order = "newest",
     ) -> AsyncPager[AsyncSnapshot]:
         """Snapshots, newest first. ``tag`` needs a ``template``."""
         core = cls._client()
+        if status is not None:
+            check_filter("status", status)
 
         async def load(after: str | None, limit: int | None) -> Page[AsyncSnapshot]:
             found = await core.http.send(
@@ -237,15 +251,15 @@ class AsyncSnapshot(AsyncBound):
                     sandbox_id=sandbox_id,
                     template=template,
                     tag=tag,
-                    status=status,
+                    status=status or (),
                     sort_by="+created_at" if order == "oldest" else None,
                     after=after,
                     limit=limit,
                 )
             )
             return Page(
-                tuple(AsyncSnapshot(core, item) for item in found.data),
+                tuple(AsyncSnapshot.__from_sdk__(core, item) for item in found.data),
                 found.next_page if found.has_more else None,
             )
 
-        return AsyncPager(load)
+        return paged(load)

@@ -51,8 +51,8 @@ export interface Volume {
   update(changes: VolumeChanges, options?: CallOptions): Promise<void>;
   /**
    * Delete it and its files for good. Copies of it stay. Deleting a gone volume
-   * is not an error. While a sandbox has it, also one being deleted, it throws
-   * `volume_in_use`.
+   * is not an error. While a sandbox has it, it throws `volume_in_use`. When that
+   * sandbox is being deleted, this waits for it, for at most 60 seconds.
    *
    * @example
    * await volume.delete();

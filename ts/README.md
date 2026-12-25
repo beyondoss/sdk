@@ -261,8 +261,8 @@ console.log(saved.id, named.templateId);
 
 - Delete a snapshot with `(await Snapshot.get(id)).delete()`, a template with
   `Template.delete(templateId)`. Both throw `snapshot_in_use` while a sandbox
-  made from them exists, and for a few seconds after that sandbox's `delete()`
-  (or `await using` block) returned: try again.
+  made from them exists. Deleting that sandbox and then them works: they wait up
+  to 60 seconds for its delete to finish.
 - `fork` and `snapshot` keep memory by default; `mode: "filesystem"` keeps files
   only. A memory fork pauses the source for a few seconds and drops its open
   connections.
@@ -313,7 +313,7 @@ for await (const volume of Volume.list()) {
 - A fork, and a sandbox started from a snapshot, get their own copies at the same
   paths. A copy has no name and is deleted with its sandbox, unless you name it.
 - Storage bills until you delete the volume: `Volume.delete(id)`. Just after the
-  sandbox's `delete()` returned it can still throw `volume_in_use`: try again.
+  sandbox's `delete()` it waits, up to 60 seconds, for that delete to finish.
 - Mount `{ volumeId, path }` for a volume that must exist already.
 - `Sandbox.create` takes up to 8. With `snapshotId` or `template`, yours takes
   the place of the snapshot's at the same path, and the sandbox starts from the

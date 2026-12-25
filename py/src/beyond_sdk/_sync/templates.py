@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from datetime import timedelta
 from typing import Self, overload
 
 from .._generated import platform as operations
+from .._made import SdkMade
 from .._pages import Page
 from .._stored import (
     AutoRebuild,
@@ -18,12 +18,14 @@ from .._stored import (
     auto_rebuild,
     latest_build,
 )
-from .._time import duration
+from .._time import Duration, duration
+from .._waiting import Deadline
 from ..errors import BadInputError
 from .builds import Build, start_build
 from .core import Core
 from .default import Bound
-from .pager import Pager
+from .held import delete_when_free, template_stays
+from .pager import Pager, paged
 
 
 def _not_an_id(error: BadInputError, id: str) -> BadInputError:
@@ -37,7 +39,7 @@ def _not_an_id(error: BadInputError, id: str) -> BadInputError:
     return better
 
 
-class Template(Bound):
+class Template(Bound, SdkMade):
     """A name with numbered builds, unique within an app.
 
     ``Sandbox.create(template=name)`` starts the default build, the highest-numbered ready one;
@@ -45,9 +47,15 @@ class Template(Bound):
     later, so start by ``snapshot_id`` when it matters. The fields are as last read.
     """
 
-    def __init__(self, core: Core, found: operations.Template) -> None:
-        self._core = core
-        self._wire = found
+    _core: Core
+    _wire: operations.Template
+
+    @classmethod
+    def __from_sdk__(cls, core: Core, found: operations.Template) -> Self:
+        made = cls.__new__(cls)
+        made._core = core
+        made._wire = found
+        return made
 
     @property
     def id(self) -> str:
@@ -112,7 +120,7 @@ class Template(Bound):
         note: str | None = None,
         idempotency_key: str | None = None,
         on_output: Callable[[str], None] | None = None,
-        wait_timeout: float | timedelta | None = None,
+        wait_timeout: Duration | None = None,
     ) -> Build: ...
     @overload
     @classmethod
@@ -125,7 +133,7 @@ class Template(Bound):
         note: str | None = None,
         idempotency_key: str | None = None,
         on_output: Callable[[str], None] | None = None,
-        wait_timeout: float | timedelta | None = None,
+        wait_timeout: Duration | None = None,
     ) -> Build: ...
     @classmethod
     def build(
@@ -139,7 +147,7 @@ class Template(Bound):
         note: str | None = None,
         idempotency_key: str | None = None,
         on_output: Callable[[str], None] | None = None,
-        wait_timeout: float | timedelta | None = None,
+        wait_timeout: Duration | None = None,
     ) -> Build:
         """``Build.start`` then ``wait``, under one time limit. A failed build raises
         ``build_failed``. Cancelling or timing out stops the waiting, not the build.
@@ -166,7 +174,7 @@ class Template(Bound):
     def get(cls, id: str) -> Self:
         core = cls._client()
         try:
-            return cls(core, core.http.send(operations.templates_get(id)))
+            return cls.__from_sdk__(core, core.http.send(operations.templates_get(id)))
         except BadInputError as error:
             raise _not_an_id(error, id) from error
 
@@ -174,10 +182,16 @@ class Template(Bound):
     def delete(cls, id: str) -> None:
         """Every build, tag and snapshot of it, all or nothing; no sandbox is ever deleted.
         Refused while a build is unfinished (``build_in_progress``) or a sandbox made from one
-        exists (``snapshot_in_use``). One already gone is fine.
+        exists (``snapshot_in_use``); sandboxes that are being deleted are waited for, for at
+        most 60 seconds. One already gone is fine.
         """
+        core = cls._client()
+
+        def send(deadline: Deadline) -> None:
+            core.http.send(operations.templates_delete(id), deadline=deadline)
+
         try:
-            cls._client().http.send(operations.templates_delete(id))
+            delete_when_free(send, template_stays(core, id))
         except BadInputError as error:
             raise _not_an_id(error, id) from error
 
@@ -191,8 +205,8 @@ class Template(Bound):
                 operations.templates_list(app_id=app_id, search=search, after=after, limit=limit)
             )
             return Page(
-                tuple(Template(core, item) for item in found.data),
+                tuple(Template.__from_sdk__(core, item) for item in found.data),
                 found.next_page if found.has_more else None,
             )
 
-        return Pager(load)
+        return paged(load)

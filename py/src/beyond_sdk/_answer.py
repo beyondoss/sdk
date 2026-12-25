@@ -121,7 +121,7 @@ def api_error(status: int, data: bytes, request_id: str | None, path: str) -> Be
     """The error an answer outside 2xx stands for."""
     try:
         body: object = msgspec.json.decode(data)
-    except msgspec.DecodeError:
+    except (msgspec.DecodeError, UnicodeDecodeError, RecursionError):
         body = None
     outer = _record(body)
     fields = _record(outer["error"]) if "error" in outer else outer
@@ -189,7 +189,7 @@ def _build(
         number = _text(details.get("next_generation"))
         following = (
             int(number)
-            if number is not None and number.isdecimal()
+            if number is not None and number.isdecimal() and len(number) <= 20
             else _count(details.get("next_generation"))
         )
         return GenerationConflictError(
@@ -232,6 +232,8 @@ def read(
     except msgspec.ValidationError as error:
         # msgspec names the field and the types, never a value.
         message = f"The API's answer is not as expected: {error}."
-    except msgspec.DecodeError:
+    except (msgspec.DecodeError, UnicodeDecodeError):
         message = f"{what} was answered with something that is not JSON."
+    except RecursionError:
+        message = f"{what} was answered with JSON that is nested too deeply."
     return ProtocolError(message, status=status, request_id=request_id)

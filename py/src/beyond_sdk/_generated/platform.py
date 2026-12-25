@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Final, Generic, Literal, Never, TypeAlias, TypeVar
+from typing import ClassVar, Final, Generic, Literal, Never, TypeAlias, TypeVar
 from urllib.parse import quote, urlencode
 
 import msgspec
@@ -47,6 +47,23 @@ class Operation(Request, Generic[A, F]):
     answer: Callable[[bytes], A]
     #: Reads one line of an answer that is streamed as NDJSON.
     frame: Callable[[bytes], F]
+
+
+class _Hiding(Struct, frozen=True):
+    """A struct whose secrets do not show when it is printed. They read as they are."""
+
+    _hidden: ClassVar[tuple[str, ...]] = ()
+
+    def __rich_repr__(self) -> list[tuple[str, object]]:
+        shown: list[tuple[str, object]] = []
+        for name in self.__struct_fields__:
+            value: object = getattr(self, name)
+            shown.append((name, "[redacted]" if value and name in self._hidden else value))
+        return shown
+
+    def __repr__(self) -> str:
+        shown = ", ".join(f"{name}={value!r}" for name, value in self.__rich_repr__())
+        return f"{type(self).__name__}({shown})"
 
 
 class AgentSessionsListResponse(Struct, frozen=True, kw_only=True):
@@ -169,7 +186,7 @@ class AgentPromptImage(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """The image's media type."""
 
 
-class AgentSessionGrant(Struct, frozen=True, kw_only=True):
+class AgentSessionGrant(_Hiding, frozen=True, kw_only=True):
     """A session and the grant that opens it."""
 
     expires_at: str
@@ -182,6 +199,7 @@ class AgentSessionGrant(Struct, frozen=True, kw_only=True):
     """The run the session's `prompt` started, when it was opened with one."""
     session_id: str
     """The session ID, `<home_shard>.<opaque>`"""
+    _hidden: ClassVar[tuple[str, ...]] = ("grant",)
 
 
 class AgentSessionsConnectBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
@@ -191,13 +209,14 @@ class AgentSessionsConnectBody(Struct, frozen=True, kw_only=True, omit_defaults=
     """The connector's name."""
 
 
-class AgentConnectorConsent(Struct, frozen=True, kw_only=True):
+class AgentConnectorConsent(_Hiding, frozen=True, kw_only=True):
     """Where to send the user to connect an account."""
 
     authorization_url: str | None = None
     """The provider's consent page. Valid for ten minutes, and once. Absent when the server needs no login."""
     connection_id: str | None = None
     """Set instead of a consent page when the server needs no login: the connection was made."""
+    _hidden: ClassVar[tuple[str, ...]] = ("authorization_url",)
 
 
 class AgentConnectionTools(Struct, frozen=True, kw_only=True):
@@ -251,13 +270,14 @@ class AgentSessionsTokenBody(Struct, frozen=True, kw_only=True, omit_defaults=Tr
     """How long the token lives, at most an hour."""
 
 
-class AgentEndUserToken(Struct, frozen=True, kw_only=True):
+class AgentEndUserToken(_Hiding, frozen=True, kw_only=True):
     """A token that speaks for one end user."""
 
     expires_at: str
     """When it stops working."""
     token: str
     """The bearer token. Never put it in a URL."""
+    _hidden: ClassVar[tuple[str, ...]] = ("token",)
 
 
 class AgentSessionDetail(Struct, frozen=True, kw_only=True):
@@ -346,7 +366,7 @@ class AgentSessionsSetEnvBody(Struct, frozen=True, kw_only=True, omit_defaults=T
     value: SealedEnvVar
 
 
-class AgentEventStream(Struct, frozen=True, kw_only=True):
+class AgentEventStream(_Hiding, frozen=True, kw_only=True):
     """Where to stream a session."""
 
     expires_at: str
@@ -355,6 +375,7 @@ class AgentEventStream(Struct, frozen=True, kw_only=True):
     """The `bsg_v1` session grant. Never put it in a URL."""
     url: str
     """The session's event stream: GET it with the grant in the `x-beyond-grant` header."""
+    _hidden: ClassVar[tuple[str, ...]] = ("grant",)
 
 
 class AgentMessages(Struct, frozen=True, kw_only=True):
@@ -460,7 +481,7 @@ class APIKeysCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """The API key role within the tenant: admin when neither role nor permissions is sent"""
 
 
-class APIKeyWithKey(Struct, frozen=True, kw_only=True):
+class APIKeyWithKey(_Hiding, frozen=True, kw_only=True):
     created_at: str
     """The API key creation time"""
     expires_at: str
@@ -478,6 +499,7 @@ class APIKeyWithKey(Struct, frozen=True, kw_only=True):
     role: str | None = None
     tenant_id: str
     """The tenant ID that owns the API key"""
+    _hidden: ClassVar[tuple[str, ...]] = ("key",)
 
 
 class CurrentAPIKey(Struct, frozen=True, kw_only=True):
@@ -991,7 +1013,7 @@ class ChannelBot(Struct, frozen=True, kw_only=True):
     """Its display name"""
 
 
-class ChannelsCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+class ChannelsCreateBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
     agent: str
     """The name of the deployed agent that answers"""
     allow: object = None
@@ -1000,13 +1022,15 @@ class ChannelsCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """What the medium asked for, for example `{"bot_token": "…"}` for Discord, or `{"url": "https://…", "secret": "whsec_…", "stream": true}` for a webhook (your endpoint, the secret that signs both directions, and whether to send progress). Sealed on receipt; never returned."""
     type: str
     """The medium: `discord`, `github`, `gitlab`, `googlechat`, `linear`, `slack`, `teams`, `telegram`, `twilio`, `webhook` or `whatsapp`."""
+    _hidden: ClassVar[tuple[str, ...]] = ("credentials",)
 
 
-class ChannelsUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+class ChannelsUpdateBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
     allow: object = None
     """Where and from whom the bot answers. `{}` clears it: anywhere the bot is."""
     credentials: dict[str, object] | None = None
     """New credentials for the same bot. Sealed on receipt; never returned."""
+    _hidden: ClassVar[tuple[str, ...]] = ("credentials",)
 
 
 class ConnectionsListResponse(Struct, frozen=True, kw_only=True):
@@ -1043,9 +1067,10 @@ class ConnectionWithLinks(Struct, frozen=True, kw_only=True):
     """The tenant it belongs to"""
 
 
-class ConnectionsSetWebhookSecretBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+class ConnectionsSetWebhookSecretBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
     secret: str
     """The secret the provider shows for the webhook"""
+    _hidden: ClassVar[tuple[str, ...]] = ("secret",)
 
 
 class ConnectorsListResponse(Struct, frozen=True, kw_only=True):
@@ -1526,12 +1551,13 @@ class IntegrationsLinkIdentityBody(Struct, frozen=True, kw_only=True, omit_defau
     """The install to link within"""
 
 
-class IntegrationsLinkIdentityResponse(Struct, frozen=True, kw_only=True):
+class IntegrationsLinkIdentityResponse(_Hiding, frozen=True, kw_only=True):
     authorize_url: str
     """Send the person here to confirm who they are"""
+    _hidden: ClassVar[tuple[str, ...]] = ("authorize_url",)
 
 
-class IntegrationsInstallBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
     app_ids: list[str] | None = None
     """Automations can only fire in linked projects, so a connection with no links does nothing."""
     auth_method: Literal["client_secret", "private_key_jwt"] | None = None
@@ -1552,9 +1578,10 @@ class IntegrationsInstallBody(Struct, frozen=True, kw_only=True, omit_defaults=T
     """For a `client_credentials` connector: the ceiling. Empty is every scope the connector declares. A token never carries a scope outside it, and a step-up request outside it is refused."""
     secret_value: str | None = None
     """For a connector you registered: the secret its hosts are sent. Sealed at rest and never returned."""
+    _hidden: ClassVar[tuple[str, ...]] = ("secret_value",)
 
 
-class InstallIntegrationResult(Struct, frozen=True, kw_only=True):
+class InstallIntegrationResult(_Hiding, frozen=True, kw_only=True):
     """How to finish installing. Exactly one of authorize_url or connection is set."""
 
     authorize_url: str | None = None
@@ -1569,6 +1596,11 @@ class InstallIntegrationResult(Struct, frozen=True, kw_only=True):
     secret_header: str | None = None
     """The header to send the secret in"""
     trust: CloudTrust | None = None
+    _hidden: ClassVar[tuple[str, ...]] = (
+        "authorize_url",
+        "endpoint_url",
+        "secret",
+    )
 
 
 class CloudTrust(Struct, frozen=True, kw_only=True):
@@ -2131,7 +2163,7 @@ class SandboxVolumeInput(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """A volume that exists, in the sandbox's app. 404 otherwise: an ID never makes one."""
 
 
-class SandboxDetail(Struct, frozen=True, kw_only=True):
+class SandboxDetail(_Hiding, frozen=True, kw_only=True):
     """A sandbox with the URLs it is reached at."""
 
     action_timed_out: bool | None = None
@@ -2188,6 +2220,7 @@ class SandboxDetail(Struct, frozen=True, kw_only=True):
     """Rises by one each time the sandbox changes, whoever changed it. A response with one sandbox also carries it as `ETag: "<version>"`. Send that value in `If-Match` to change or delete the sandbox only if it has not changed since you read it."""
     volumes: list[SandboxVolume] | None = None
     """The volumes the sandbox mounts. Empty when it has none. Absent only when they could not be read: get the sandbox again."""
+    _hidden: ClassVar[tuple[str, ...]] = ("traffic_access_token",)
 
 
 class SandboxVolume(Struct, frozen=True, kw_only=True):
@@ -2250,7 +2283,7 @@ class SandboxesExecTokenBody(Struct, frozen=True, kw_only=True, omit_defaults=Tr
     """Requested RFC 3339 deadline, for example five minutes from now. It must still be in the future after rounding down to a whole UTC second. The default and maximum are 24 hours from minting for an API key and 10 minutes for a person's login. Later deadlines are capped."""
 
 
-class SandboxExecToken(Struct, frozen=True, kw_only=True):
+class SandboxExecToken(_Hiding, frozen=True, kw_only=True):
     """A credential for a sandbox's exec endpoint."""
 
     exec_url: str
@@ -2259,6 +2292,7 @@ class SandboxExecToken(Struct, frozen=True, kw_only=True):
     """The signed expiration deadline, in whole UTC seconds. At or after this time the token is invalid. Revocation or sandbox deletion can end access earlier."""
     token: str
     """Bearer token bound to this sandbox. Treat it as a password. It grants permission to run commands as root."""
+    _hidden: ClassVar[tuple[str, ...]] = ("token",)
 
 
 class SandboxesForkBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
@@ -2289,11 +2323,12 @@ class ForkResult(Struct, frozen=True, kw_only=True):
     """The copy of the source the children start from. A snapshot like any other (billed, counted, read at GET /v1/snapshots/{id}), but not in the list; it is deleted when its last child is."""
 
 
-class SandboxPreviewToken(Struct, frozen=True, kw_only=True):
+class SandboxPreviewToken(_Hiding, frozen=True, kw_only=True):
     expires_at: str | None = None
     """Signed deadline. Absent when neither the sandbox nor the caller sets a time limit."""
     url: str
     """Private browser link. Treat it as a temporary password."""
+    _hidden: ClassVar[tuple[str, ...]] = ("url",)
 
 
 class SandboxesIssueSshCertificateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
@@ -2303,7 +2338,7 @@ class SandboxesIssueSshCertificateBody(Struct, frozen=True, kw_only=True, omit_d
     """Certificate validity in seconds (default: 3600, max: 86400). A person's login gets 600 at most. Use the returned `valid_until`."""
 
 
-class SSHCertificateResult(Struct, frozen=True, kw_only=True):
+class SSHCertificateResult(_Hiding, frozen=True, kw_only=True):
     """SSH certificate issuance response."""
 
     certificate: str
@@ -2312,6 +2347,7 @@ class SSHCertificateResult(Struct, frozen=True, kw_only=True):
     """The service namespace this certificate is valid for"""
     valid_until: str
     """Certificate expiration time (RFC3339)"""
+    _hidden: ClassVar[tuple[str, ...]] = ("certificate",)
 
 
 class ServicesListResponse(Struct, frozen=True, kw_only=True):
@@ -2986,13 +3022,14 @@ class BillingDetails(Struct, frozen=True, kw_only=True):
     """The phone number on the card"""
 
 
-class BillingPortalSession(Struct, frozen=True, kw_only=True):
+class BillingPortalSession(_Hiding, frozen=True, kw_only=True):
     """A Stripe Billing Portal session URL for self-service billing management."""
 
     return_url: str
     """Where Stripe will redirect after the session ends"""
     url: str
     """One-time URL to open in a browser"""
+    _hidden: ClassVar[tuple[str, ...]] = ("url",)
 
 
 class BillingUsageGroup(Struct, frozen=True, kw_only=True):
@@ -3200,7 +3237,7 @@ class CreatedVolume(Struct, frozen=True, kw_only=True):
     """The volume this one was copied from by a fork. Absent when it was not, or when that volume is gone."""
 
 
-class CreditPaymentIntent(Struct, frozen=True, kw_only=True):
+class CreditPaymentIntent(_Hiding, frozen=True, kw_only=True):
     """Describes a payment intent for adding credits."""
 
     amount: str
@@ -3209,6 +3246,7 @@ class CreditPaymentIntent(Struct, frozen=True, kw_only=True):
     """The client secret for completing the payment."""
     payment_intent_id: str
     """The Stripe PaymentIntent ID."""
+    _hidden: ClassVar[tuple[str, ...]] = ("client_secret",)
 
 
 class CreditTransaction(Struct, frozen=True, kw_only=True):
@@ -3443,7 +3481,7 @@ class TenantMembership(Struct, frozen=True, kw_only=True):
     tenant: Tenant
 
 
-class OAuthDeviceAuthorizationResponse(Struct, frozen=True, kw_only=True):
+class OAuthDeviceAuthorizationResponse(_Hiding, frozen=True, kw_only=True):
     """OAuth 2.0 Device Authorization Response per RFC 8628 Section 3.2"""
 
     device_code: str
@@ -3458,6 +3496,7 @@ class OAuthDeviceAuthorizationResponse(Struct, frozen=True, kw_only=True):
     """The end-user verification URI"""
     verification_uri_complete: str | None = None
     """The verification URI with user_code included for QR codes"""
+    _hidden: ClassVar[tuple[str, ...]] = ("device_code",)
 
 
 class OAuthRegistrationError(Struct, frozen=True, kw_only=True):
@@ -3518,7 +3557,7 @@ class PaymentMethod(Struct, frozen=True, kw_only=True):
     """The payment method ID"""
 
 
-class ProviderToken(Struct, frozen=True, kw_only=True):
+class ProviderToken(_Hiding, frozen=True, kw_only=True):
     """A short-lived credential for the third-party service itself."""
 
     access_token: str
@@ -3529,6 +3568,7 @@ class ProviderToken(Struct, frozen=True, kw_only=True):
     """What it can do"""
     token_type: str
     """How to present it"""
+    _hidden: ClassVar[tuple[str, ...]] = ("access_token",)
 
 
 class PublicTenantMemberInvite(Struct, frozen=True, kw_only=True):
@@ -3645,7 +3685,7 @@ class SandboxFailure(Struct, frozen=True, kw_only=True):
     """Where a person clears the refusal, for proof_required and two_factor_required"""
 
 
-class Session(Struct, frozen=True, kw_only=True):
+class Session(_Hiding, frozen=True, kw_only=True):
     """Session describes a account session."""
 
     account_id: str
@@ -3660,6 +3700,7 @@ class Session(Struct, frozen=True, kw_only=True):
     token: SessionToken
     user_agent: str
     """The user agent that created the session"""
+    _hidden: ClassVar[tuple[str, ...]] = ("token",)
 
 
 class SessionOAuthClient(Struct, frozen=True, kw_only=True):
@@ -3714,12 +3755,13 @@ class StripePublishableKey(Struct, frozen=True, kw_only=True):
     """The publishable key"""
 
 
-class StripeSetupIntent(Struct, frozen=True, kw_only=True):
+class StripeSetupIntent(_Hiding, frozen=True, kw_only=True):
     client_secret: str
     """The client secret"""
     id: str
     """The intent ID"""
     payment_method: PaymentMethod | None = None
+    _hidden: ClassVar[tuple[str, ...]] = ("client_secret",)
 
 
 class UpdateAppMemberPayload(Struct, frozen=True, kw_only=True):
@@ -4970,7 +5012,8 @@ def env_groups_delete_var(
 def apps_list_members(
     app_id: str,
     *,
-    role: Sequence[Literal["owner", "contributor", "viewer"]] = (),
+    role: list[Literal["owner", "contributor", "viewer"]]
+    | tuple[Literal["owner", "contributor", "viewer"], ...] = (),
     after: str | None = None,
     limit: int | None = None,
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
@@ -5668,7 +5711,7 @@ def connectors_delete_version(
 def deployments_list(
     *,
     app_id: str | None = None,
-    status: Sequence[
+    status: list[
         Literal[
             "pending",
             "creating",
@@ -5683,6 +5726,23 @@ def deployments_list(
             "cancelled",
             "failed",
         ]
+    ]
+    | tuple[
+        Literal[
+            "pending",
+            "creating",
+            "healthy",
+            "swapping",
+            "draining",
+            "cleaning",
+            "rollback",
+            "complete",
+            "partial",
+            "superseded",
+            "cancelled",
+            "failed",
+        ],
+        ...,
     ] = (),
     after: str | None = None,
     limit: int | None = None,
@@ -5779,7 +5839,7 @@ def deployments_cancel(
 
 def domains_list(
     *,
-    status: Sequence[
+    status: list[
         Literal[
             "pending_verification",
             "verified",
@@ -5789,6 +5849,18 @@ def domains_list(
             "suspended",
             "failed",
         ]
+    ]
+    | tuple[
+        Literal[
+            "pending_verification",
+            "verified",
+            "pending_cert",
+            "active",
+            "dns_warning",
+            "suspended",
+            "failed",
+        ],
+        ...,
     ] = (),
     after: str | None = None,
     limit: int | None = None,
@@ -6294,7 +6366,7 @@ def logs_search(
     *,
     app_id: str | None = None,
     service_id: str | None = None,
-    sources: Sequence[str] = (),
+    sources: list[str] | tuple[str, ...] = (),
     execution_id: str | None = None,
     start: str | None = None,
     end: str | None = None,
@@ -6462,7 +6534,8 @@ def connectors_servers(
 
 def tenants_list_member_invites(
     *,
-    role: Sequence[Literal["owner", "admin", "member"]] = (),
+    role: list[Literal["owner", "admin", "member"]]
+    | tuple[Literal["owner", "admin", "member"], ...] = (),
     after: str | None = None,
     limit: int | None = None,
     sort_by: Literal[
@@ -6591,7 +6664,8 @@ def tenants_resend_member_invite(
 
 def tenants_list_members(
     *,
-    role: Sequence[Literal["owner", "admin", "member"]] = (),
+    role: list[Literal["owner", "admin", "member"]]
+    | tuple[Literal["owner", "admin", "member"], ...] = (),
     after: str | None = None,
     limit: int | None = None,
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
@@ -6774,12 +6848,12 @@ def api_keys_list_permissions(
 
 def sandboxes_list(
     *,
-    label: Sequence[str] = (),
+    label: list[str] | tuple[str, ...] = (),
     app_id: str | None = None,
     snapshot_id: str | None = None,
     volume_id: str | None = None,
     name: str | None = None,
-    status: Sequence[
+    status: list[
         Literal[
             "created",
             "active",
@@ -6792,6 +6866,21 @@ def sandboxes_list(
             "deleting",
             "deleted",
         ]
+    ]
+    | tuple[
+        Literal[
+            "created",
+            "active",
+            "degraded",
+            "inactive",
+            "failed",
+            "paused",
+            "stopping",
+            "draining",
+            "deleting",
+            "deleted",
+        ],
+        ...,
     ] = (),
     after: str | None = None,
     limit: int | None = None,
@@ -7222,7 +7311,7 @@ def services_list(
     app_id: str | None = None,
     ref: str | None = None,
     name: str | None = None,
-    status: Sequence[
+    status: list[
         Literal[
             "created",
             "active",
@@ -7235,6 +7324,21 @@ def services_list(
             "deleting",
             "deleted",
         ]
+    ]
+    | tuple[
+        Literal[
+            "created",
+            "active",
+            "degraded",
+            "inactive",
+            "failed",
+            "paused",
+            "stopping",
+            "draining",
+            "deleting",
+            "deleted",
+        ],
+        ...,
     ] = (),
     mode: Literal["dev", "release"] | None = None,
     after: str | None = None,
@@ -7748,7 +7852,8 @@ def snapshots_list(
     sandbox_id: str | None = None,
     template: str | None = None,
     tag: str | None = None,
-    status: Sequence[Literal["creating", "ready", "failed"]] = (),
+    status: list[Literal["creating", "ready", "failed"]]
+    | tuple[Literal["creating", "ready", "failed"], ...] = (),
     after: str | None = None,
     limit: int | None = None,
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
@@ -8022,7 +8127,8 @@ def tenants_update(
 def tenants_list_members_by_tenant(
     tenant_id: str,
     *,
-    role: Sequence[Literal["owner", "admin", "member"]] = (),
+    role: list[Literal["owner", "admin", "member"]]
+    | tuple[Literal["owner", "admin", "member"], ...] = (),
     after: str | None = None,
     limit: int | None = None,
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,

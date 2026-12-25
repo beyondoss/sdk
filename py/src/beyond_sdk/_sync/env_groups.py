@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from contextlib import suppress
 from functools import partial
-from typing import Protocol, TypeVar
+from typing import Protocol, Self, TypeVar
 
 import msgspec
 
@@ -25,6 +25,7 @@ from .._env_rules import (
 )
 from .._generated import platform as operations
 from .._generated.platform import SealedEnvVar
+from .._made import SdkMade
 from .._waiting import FOREVER
 from ..errors import GenerationConflictError, NotFoundError
 from .core import Core
@@ -38,13 +39,18 @@ class _Send(Protocol[T_co]):
     def __call__(self, sealed: dict[str, SealedEnvVar], /) -> T_co: ...
 
 
-class EnvGroups:
+class EnvGroups(SdkMade):
     """Variables shared across a project: ``app_id``, or the workspace's default project.
     Every value is encrypted on your machine and can never be read back.
     """
 
-    def __init__(self, core: Core) -> None:
-        self._core = core
+    _core: Core
+
+    @classmethod
+    def __from_sdk__(cls, core: Core) -> Self:
+        made = cls.__new__(cls)
+        made._core = core
+        return made
 
     def _project(self, app_id: str | None) -> str:
         return self._core.default_app() if app_id is None else app_id
