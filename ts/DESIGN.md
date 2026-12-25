@@ -58,7 +58,8 @@ it came from the API, a job, a terminal, logs or files.
 - Aborting your own `signal` throws the signal's reason. In `create` and `fork` it also deletes
   what the call made, first; a timeout (`waitTimeoutMs`) keeps it and names it.
 
-The engine owns retry and reconnect. The wrapper only translates.
+Inside a sandbox, the engine owns retry and reconnect and the wrapper only
+translates. Requests to the API are retried here: see ARCHITECTURE.md.
 
 ## Compiler messages that read badly
 

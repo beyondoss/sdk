@@ -201,7 +201,10 @@ input of any size in pieces, so two large writes at once can mix.
   `shell`.
 - **Never two strings side by side in positions.** They swap without a checker
   seeing it: a swapped webhook secret would go into a URL. From the second on
-  they are keyword only, in `beyond.api` too.
+  they are keyword only, in `beyond.api` too. The three file calls above are the
+  exception.
+- **An option that does not exist is a `TypeError`,** as Python has it, and not
+  `bad_input`.
 - **A failing command does not raise.** `check=True` raises
   `CommandFailedError`.
 
@@ -340,7 +343,8 @@ decides where something goes:
   subject, with its options, its `Literal`s and the function that makes it from
   the wire. A reader who wants a build finds it in `builds.py`.
 - A name says what the thing is to someone who has not read this file.
-- Every public result is a frozen, slotted dataclass and every option type a
+- Every public result is a frozen, slotted dataclass (a fork is a tuple of
+  sandboxes) and every option type a
   `TypedDict`. Unions narrow on a `Literal` tag; `EnvVar` and `VolumeMount` have
   none, as the key that is there says which they are, and their members are
   `@final` so that checkers narrow on it. `tools/around.py` matches each union
@@ -395,7 +399,8 @@ The npm rules, with uv:
 | No Git, URL or local sources   | A check over `pyproject.toml` and `uv.lock`                   |
 | Publish only from CI, approved | Trusted publishing with attestations, a protected environment |
 
-Published packages declare ranges.
+The published package declares ranges, but for `beyond-execd`, which it pins
+exactly.
 `uv audit` runs in the check; it is still marked experimental.
 
 ## Deprecation

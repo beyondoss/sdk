@@ -1,7 +1,7 @@
 # Architecture
 
 One public package per language. TypeScript is in `ts/` (`@beyond.dev/sdk`).
-Python comes later. There are no npm workspaces.
+Python is in `py/` (`beyond-sdk`). There are no npm workspaces.
 
 ```
 specs/platform.json ─┐                      ┌─> ts/src/generated/ ─> ts/src/ ─> ts/dist/
@@ -70,8 +70,8 @@ download.
 
 **One door** (`core/http.ts`). Every API request passes it. The key goes to the
 `baseUrl` host only, over HTTPS (plain HTTP for this machine only), and a
-redirect is an error. Each request has a time limit, 60 s by default, plus the
-25 s the API may hold a `wait=` request. The host is `baseUrl`, then
+redirect is an error. Each request has a time limit, 60 s by default, plus
+25 s for one that asks the API to hold it (`wait=`). The host is `baseUrl`, then
 `BEYOND_BASE_URL`. Every error from an answer carries its `X-Request-Id`.
 
 **Answers are checked** (`core/answer.ts`, `core/wire.ts`). Each field the SDK
@@ -102,6 +102,7 @@ connection for a host the sandbox already has is `host_conflict`.
 | POST create, fork, restart, snapshot, build (with an `Idempotency-Key`)     | the same, with the same bytes             |
 | POST exec-token, preview-token, ssh-cert, limit increase                    | the same                                  |
 | POST link a connection to a sandbox (linking twice links once)              | the same                                  |
+| POST volume (its name gives back the volume that has it)                    | the same                                  |
 | any other POST, and PATCH                                                   | no                                        |
 | anything the API refused before acting (rate, overloaded, node_unavailable) | yes                                       |
 
@@ -131,12 +132,11 @@ address answers: until then it replies 503 and runs nothing.
 
 **Volumes** (`core/volume-handle.ts`, `core/volume-mounts.ts`). A volume is a
 disk that outlives its sandboxes, mounted by `create`'s `volumes` and by nothing
-else. Before sending, `create` refuses only what the API's document states: more
-than 8, not exactly one of `name` and `volumeId`, a `path` that is not absolute,
-is `/` or is under /proc, /sys, /dev or /run, and two paths that are equal or
-nested. `shared` is not offered: the API takes only `false`. `POST /v1/volumes`
-and the rename are not resent (the table above), though repeating either is
-harmless; `DELETE` is. `state.volumes` is `undefined` on a handle from `list`,
+else. Before sending, `create` refuses only what the API's document states: not
+exactly one of `name` and `volumeId`, a `path` that is not absolute, is `/` or
+is under /proc, /sys, /dev or /run, and two paths that are equal or nested. `shared` is not offered: the API takes only `false`. `POST /v1/volumes`
+is resent, because the same name gives back the same volume. The rename, a
+`PATCH`, is not. `state.volumes` is `undefined` on a handle from `list`,
 whose answer leaves them out, and never an empty list in their place.
 
 **Delete just after delete** (`core/held.ts`). A sandbox's delete finishes
@@ -173,8 +173,8 @@ A build with no setup commands has no output. `onOutput` failing to follow is a
 `BeyondOutputWarning`, not a failed build.
 
 **Tags.** `addTag` and `removeTag` read, then `PATCH` with `If-Match` set to the
-tags read (the API's version of them). On `version_conflict` they read again, at
-most five times.
+tags read (the API's version of them). On `version_conflict` they start again,
+for five tries in all.
 
 **Cancelling** (`core/cancel.ts`). When the caller's `signal` aborts `create` or
 `fork`, what the call made is deleted before the reason is thrown. A
@@ -248,14 +248,14 @@ private sandbox, the traffic token. The API key is never among them, and a
 redirect is not followed. It sends a request again only when the answer proves
 nothing ran:
 
-| Answer                           | What happens                                       |
-| -------------------------------- | -------------------------------------------------- |
-| 401                              | one new token, one more try                        |
-| 403, and the traffic token moved | one more try with the new one                      |
-| 503                              | again for up to 30 s, from 100 ms up to 1 s apart  |
-| 503 or 409 from a paused sandbox | `paused`; nothing resumes it                       |
-| no token for a deleted sandbox   | `not_found`, also for a call that was running      |
-| any other, or no answer          | handed to the engine, never sent again by the door |
+| Answer                           | What happens                                         |
+| -------------------------------- | ---------------------------------------------------- |
+| 401                              | one new token, one more try                          |
+| 403, and the traffic token moved | one more try with the new one                        |
+| 503                              | again for up to 30 s, from 100 ms up to 250 ms apart |
+| 503 or 409 from a paused sandbox | `paused`; nothing resumes it                         |
+| no token for a deleted sandbox   | `not_found`, also for a call that was running        |
+| any other, or no answer          | handed to the engine, never sent again by the door   |
 
 A streamed body (`upload`, `files.write` of a stream) can be sent only once, so the door first asks the
 sandbox for `stat /`, which goes through the table above, and sends the body
@@ -267,8 +267,7 @@ there within a second or so, and the first command is waiting for it.
 
 **Commands** (`core/exec.ts`). `exec` is one request. `killed` is the engine's
 `background`, empty when an older sandbox reports none; when it isn't, the
-result has a `hint` to use a job. With `env`, the first such command of a sandbox
-also asks once whether the sandbox takes it.
+result has a `hint` to use a job.
 
 **Files** (`core/files.ts`) are the engine's calls, with options checked, our
 names and `BeyondError`. There is no transport, retry or archive code of the
@@ -492,7 +491,7 @@ publish date of each locked version.
 ## Python
 
 `py/` holds `beyond-sdk`: `Beyond` and `AsyncBeyond`; `Sandbox` with commands,
-files and copies, without jobs, terminals or live logs; snapshots, volumes,
+files, copies, jobs, terminals and logs; snapshots, volumes,
 templates and builds; limits, stored logs, variable events, connections and env
 groups; `beyond.api`, `Pager`, the errors and sealing. The public shape is in
 [py/DESIGN.md](py/DESIGN.md).

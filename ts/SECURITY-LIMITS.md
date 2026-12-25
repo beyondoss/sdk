@@ -52,7 +52,7 @@ retire the old value at the provider a few seconds later.
 | `repo` and build `setup` commands | No                                     | Beyond; `setup` is stored                         |
 | `beyond.api` request bodies       | No: it sends what you give it          | Beyond                                            |
 
-Requests go over HTTPS (plain HTTP is allowed to `localhost` only). This page
+Requests go over HTTPS (plain HTTP is allowed only to this machine: `localhost`, `127.*` or `::1`). This page
 makes no promise about how Beyond encrypts disks or stored data.
 
 Never put a secret in a setting, a file, a command line, a label or a `setup`
