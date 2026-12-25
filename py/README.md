@@ -474,15 +474,16 @@ for limit in Beyond().limits.list():  # your plan's limits and use
 | `idle_ttl`           | off                | deletes the sandbox after this long idle        |
 | `timeout`            | none               | kills the command: `CommandTimeoutError`        |
 | `wait_timeout`       | 10 minutes         | stops waiting: `WaitTimeoutError`, work goes on |
-| `outbound`           | everything allowed | `{"mode": "deny_all"}` blocks DNS too           |
+| `outbound`           | everything allowed | `"deny_all"` and `"allow_list"` block DNS too   |
 | `public_traffic`     | `False`            | `True`: anyone reaches the ports                |
 | `private_networking` | `False`            | `True`: reach the project's other sandboxes     |
 
 A time is a number of seconds or a `timedelta`, and `math.inf` is no limit.
-An allow list blocks DNS too, unless it has the sandbox's DNS server: `cat
-/etc/resolv.conf` shows it. A blocked HTTP request is answered with status 502, so `curl` needs `--fail` to
-notice; a blocked HTTPS one fails to connect. Secrets reach their `allowed_hosts`
-whatever `outbound` says.
+An allow list blocks DNS too. To look names up, also allow the public server in
+the sandbox's `/etc/resolv.conf`; each lookup first waits a few seconds for the
+blocked one listed before it. A blocked HTTP request is answered with status
+502, so `curl` needs `--fail` to notice; a blocked HTTPS one fails to connect.
+Secrets reach their `allowed_hosts` whatever `outbound` says.
 `limits.increase()` spends money and needs your own `idempotency_key`; nothing
 calls it for you.
 

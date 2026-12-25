@@ -531,14 +531,15 @@ console.log(await beyond.limits.list()); // your plan's limits and use
 | `idleTtlSeconds`    | off           | deletes the sandbox after this long idle    |
 | `timeoutMs`         | none          | kills the command: `command_timeout`        |
 | `waitTimeoutMs`     | 600,000       | stops waiting: `wait_timeout`, work goes on |
-| `outbound.mode`     | `"allow_all"` | `"deny_all"` blocks DNS too                 |
+| `outbound.mode`     | `"allow_all"` | `"deny_all"` and a list block DNS too       |
 | `publicTraffic`     | `false`       | `true`: anyone reaches the ports            |
 | `privateNetworking` | `false`       | `true`: reach the project's other sandboxes |
 
-An allow list blocks DNS too, unless it has the sandbox's DNS server: `cat
-/etc/resolv.conf` shows it. A blocked HTTP request is answered with status 502, so `curl` needs `--fail` to
-notice; a blocked HTTPS one fails to connect. Secrets reach their `allowedHosts`
-whatever `outbound` says.
+An allow list blocks DNS too. To look names up, also allow the public server in
+the sandbox's `/etc/resolv.conf`; each lookup first waits a few seconds for the
+blocked one listed before it. A blocked HTTP request is answered with status
+502, so `curl` needs `--fail` to notice; a blocked HTTPS one fails to connect.
+Secrets reach their `allowedHosts` whatever `outbound` says.
 `beyond.limits.increase()` spends money and needs your own `idempotencyKey`;
 nothing calls it for you.
 
