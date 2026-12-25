@@ -2,10 +2,10 @@
   "sharedInputs": "header:x-tenant-id",
   "errors": [
     "cause cause.next_generation cause.sandboxes cause.tags code",
-    "code=bad_input|conflict|forbidden|internal|not_found|not_implemented|outside_retention|rate|timeout|unauthenticated|unauthorized|unavailable",
+    "code=bad_input|conflict|forbidden|internal|not_found|not_implemented|outside_retention|proof_required|rate|timeout|two_factor_required|unauthenticated|unauthorized|unavailable",
     "error.applied error.code error.message error.not_applied",
     "error.survivors.id error.survivors.pids error.written",
-    "header:Retry-After limit=max_live_sandboxes max message name used"
+    "header:Retry-After limit=max_live_sandboxes max message name url used"
   ],
   "shapes": {
     "Connection": [
@@ -872,6 +872,12 @@
         "skipped_long_lines unread_long_lines reaches_from more cursor",
         "counted_until"
       ]
+    },
+    "POST /v1/logs": {
+      "leftOut": "The same read as GET /v1/logs, for a cursor too long for a URL. The engine picks."
+    },
+    "POST /v1/logs/fields": {
+      "leftOut": "The same read as GET /v1/logs/fields, for a cursor too long for a URL. The engine picks."
     },
     "POST /v1/logs/aggregations": {
       "in": [

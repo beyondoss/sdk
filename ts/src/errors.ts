@@ -163,8 +163,9 @@ interface RichDetails {
       | "invalid_host"
       | "from_with_fields";
   };
+  /** Both are absent when several were written at once; the message has the name. */
   generation_conflict: {
-    readonly key: string;
+    readonly key: string | undefined;
     readonly nextGeneration: bigint | undefined;
   };
   /**

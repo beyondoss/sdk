@@ -336,18 +336,20 @@ e2e(
         return await fetch(input, init);
       },
     });
+    // Only the write of one variable has them as fields; each message names it.
     const writes = [
-      () => beyond.envGroups.set(group, "K", secret()),
-      () => beyond.envGroups.setAll(group, { K: secret() }),
-      () => beyond.envGroups.replace(group, { K: secret() }),
-    ];
-    // The API's answer for a group names no key and no number.
+      [() => beyond.envGroups.set(group, "K", secret()), "K", 3n],
+      [() => beyond.envGroups.setAll(group, { K: secret() })],
+      [() => beyond.envGroups.replace(group, { K: secret() })],
+    ] as const;
     let generation = 1n;
-    for (const write of writes) {
+    for (const [write, key, next] of writes) {
       race = true;
       await assert.rejects(
         write(),
-        (e) => isBeyondError(e, "generation_conflict"),
+        (e) =>
+          isBeyondError(e, "generation_conflict") && e.key === key
+          && e.nextGeneration === next && / K /.test(e.message),
       );
       // Only the other write landed.
       generation++;

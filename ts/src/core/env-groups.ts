@@ -13,6 +13,7 @@ import type { Core } from "./core.js";
 import { group, groupSummary } from "./env-meta.js";
 import { checkName, type Plan, planVars } from "./env-rules.js";
 import { refuseSecretRefs, sealPlan, withCurrentKey } from "./env-seal.js";
+import { conflictOver } from "./fail.js";
 import { encodeJson, own } from "./json.js";
 import { callKeys, checkOptions, type Keys } from "./options.js";
 
@@ -160,7 +161,11 @@ export function envGroups(core: Core): EnvGroups {
       checkName(key);
       const plan = planVars(Object.fromEntries([[key, variable]]));
       const appId = await projectOf(core, "envGroups.set()", options);
-      await write(core, "PUT", appId, name, plan, key, options.signal);
+      try {
+        await write(core, "PUT", appId, name, plan, key, options.signal);
+      } catch (error) {
+        throw conflictOver(key, error);
+      }
     },
     unset: async (
       name: string,

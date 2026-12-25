@@ -1,4 +1,9 @@
-import { BeyondError, type ErrorCode, type ErrorDetails } from "../errors.js";
+import {
+  BeyondError,
+  type ErrorCode,
+  type ErrorDetails,
+  isBeyondError,
+} from "../errors.js";
 
 /** An error with its code's fields, ready to throw. */
 export function failWith<C extends ErrorCode>(
@@ -13,6 +18,13 @@ export function failWith<C extends ErrorCode>(
 /** `error` with the next step of this case, where its code's is too broad. */
 export function hinted(error: BeyondError, hint: string): BeyondError {
   return Object.assign(error, { hint });
+}
+
+/** A conflict over one variable, with its name: the API puts it in a sentence. */
+export function conflictOver(key: string, error: unknown): unknown {
+  return isBeyondError(error, "generation_conflict")
+    ? Object.assign(error, { key })
+    : error;
 }
 
 /** How much of the end of its output a failed command's error carries. */

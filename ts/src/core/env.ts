@@ -13,7 +13,7 @@ import type { Core } from "./core.js";
 import { envList } from "./env-meta.js";
 import { checkName, type Plan, planVars } from "./env-rules.js";
 import { refuseSecretRefs, sealPlan, withCurrentKey } from "./env-seal.js";
-import { failWith } from "./fail.js";
+import { conflictOver } from "./fail.js";
 import { encodeJson, own } from "./json.js";
 import { callKeys, checkOptions } from "./options.js";
 
@@ -110,22 +110,20 @@ async function write(
     if (!isBeyondError(error, "generation_conflict") || single === undefined) {
       throw error;
     }
-    const conflict = () =>
-      failWith(
-        "generation_conflict",
-        error.message,
-        { key: single, nextGeneration: error.nextGeneration },
-        { status: 409, cause: error.cause },
-      );
     // A deleted name is not listed, yet keeps its generation: the API says
     // which comes next. A name that is listed now was written by someone else.
     if (
       error.nextGeneration === undefined
       || own(current.vars, single) !== undefined
-    ) throw conflict();
+    ) throw conflictOver(single, error);
     current = await listEnv(core, owner.id, signal);
-    if (own(current.vars, single) !== undefined) throw conflict();
-    return changeOf(plan, current, await send(error.nextGeneration));
+    if (own(current.vars, single) !== undefined) {
+      throw conflictOver(single, error);
+    }
+    const again = send(error.nextGeneration).catch((later: unknown) => {
+      throw conflictOver(single, later);
+    });
+    return changeOf(plan, current, await again);
   }
 }
 

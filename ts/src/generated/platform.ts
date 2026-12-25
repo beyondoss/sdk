@@ -3556,7 +3556,7 @@ export interface components {
       shared: boolean;
       /**
        * Format: int64
-       * @description What the volume stores, as last measured while mounted. 0 before the first measurement. Deleting files does not lower it yet.
+       * @description What the volume has in storage, as last measured while mounted. New writes count once they are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0 before the first measurement. Deleting files does not lower it yet.
        */
       size_bytes: number;
       /** @description The volume this one was copied from by a fork. Absent when it was not, or when that volume is gone. */
@@ -3928,6 +3928,8 @@ export interface components {
       code: string;
       /** @description The message of the error */
       message: string;
+      /** @description Where a person clears the refusal, for proof_required and two_factor_required */
+      url?: string;
     };
     /** @description A shared environment-variable group, referenced from service env via ${{ groups.NAME.KEY }}. */
     EnvGroup: {
@@ -4096,9 +4098,13 @@ export interface components {
         | "conflict"
         | "timeout"
         | "rate"
-        | "unavailable";
+        | "unavailable"
+        | "proof_required"
+        | "two_factor_required";
       /** @description The message of the error */
       message: string;
+      /** @description Where a person clears the refusal, for proof_required and two_factor_required */
+      url?: string;
     };
     /** @description Fingerprint describes a device fingerprint. */
     Fingerprint: {
@@ -4654,6 +4660,8 @@ export interface components {
       primary_email_address?: components["schemas"]["EmailAddress"];
       /** @description The tenants the viewer is a member of */
       tenant_memberships: components["schemas"]["TenantMembership"][];
+      /** @description Whether the viewer has two-factor authentication on. A tenant with `two_factor_required` is closed to them while it is false. */
+      two_factor: boolean;
     };
     /** @description One service's contribution to a metric's series. */
     MetricPerService: {
@@ -5145,6 +5153,8 @@ export interface components {
       max?: number;
       /** @description The message of the error */
       message: string;
+      /** @description Where a person clears the refusal, for proof_required and two_factor_required */
+      url?: string;
       /**
        * Format: int64
        * @description Live sandbox count at admission
@@ -5266,6 +5276,8 @@ export interface components {
       code: string;
       /** @description The message of the error */
       message: string;
+      /** @description Where a person clears the refusal, for proof_required and two_factor_required */
+      url?: string;
     };
     SandboxPreviewToken: {
       /**
@@ -5699,6 +5711,8 @@ export interface components {
       code: string;
       /** @description The message of the error */
       message: string;
+      /** @description Where a person clears the refusal, for proof_required and two_factor_required */
+      url?: string;
     };
     /** @description The memory half of a memory snapshot. */
     SnapshotMemory: {
@@ -5830,6 +5844,8 @@ export interface components {
       /** @description The name of the org */
       name: string;
       profile: components["schemas"]["TenantProfile"];
+      /** @description Whether the org is closed to members without two-factor authentication */
+      two_factor_required: boolean;
       /**
        * Format: date-time
        * @description The time the org was last updated
@@ -6115,7 +6131,7 @@ export interface components {
       shared: boolean;
       /**
        * Format: int64
-       * @description What the volume stores, as last measured while mounted. 0 before the first measurement. Deleting files does not lower it yet.
+       * @description What the volume has in storage, as last measured while mounted. New writes count once they are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0 before the first measurement. Deleting files does not lower it yet.
        */
       size_bytes: number;
       /** @description The volume this one was copied from by a fork. Absent when it was not, or when that volume is gone. */
@@ -6208,7 +6224,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -6374,7 +6390,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -6514,7 +6530,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -6648,7 +6664,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -6787,7 +6803,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -6923,7 +6939,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7067,7 +7083,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7201,7 +7217,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7333,7 +7349,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7465,7 +7481,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7907,7 +7923,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8041,7 +8057,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8178,7 +8194,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8326,7 +8342,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8460,7 +8476,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8578,7 +8594,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8701,7 +8717,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -8820,7 +8836,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -10012,13 +10028,13 @@ export interface operations {
           "application/json": components["schemas"]["EnvGroupDetail"];
         };
       };
-      /** @description bad_input */
+      /** @description bad_input, allowed_hosts_invalid, allowed_hosts_required, env_name_reserved, generation_invalid, generation_required, in_url_invalid, key_changed, refs_invalid, secret_in_setting, value_not_sealed */
       400: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Failure"];
+          "application/json": components["schemas"]["SandboxFailure"];
         };
       };
       /** @description unauthenticated */
@@ -10048,13 +10064,13 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description conflict */
+      /** @description generation_conflict, would_expose */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Failure"];
+          "application/json": components["schemas"]["SandboxFailure"];
         };
       };
       /** @description Unsupported media type. Send application/json. */
@@ -10243,13 +10259,13 @@ export interface operations {
           "application/json": components["schemas"]["EnvGroupDetail"];
         };
       };
-      /** @description bad_input */
+      /** @description bad_input, allowed_hosts_invalid, allowed_hosts_required, env_name_reserved, generation_invalid, generation_required, in_url_invalid, key_changed, refs_invalid, secret_in_setting, value_not_sealed */
       400: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Failure"];
+          "application/json": components["schemas"]["SandboxFailure"];
         };
       };
       /** @description unauthenticated */
@@ -10279,13 +10295,13 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description conflict */
+      /** @description generation_conflict, would_expose */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Failure"];
+          "application/json": components["schemas"]["SandboxFailure"];
         };
       };
       /** @description Unsupported media type. Send application/json. */
@@ -10361,13 +10377,13 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description bad_input */
+      /** @description bad_input, allowed_hosts_invalid, allowed_hosts_required, env_name_reserved, generation_invalid, generation_required, in_url_invalid, key_changed, refs_invalid, secret_in_setting, value_not_sealed */
       400: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Failure"];
+          "application/json": components["schemas"]["SandboxFailure"];
         };
       };
       /** @description unauthenticated */
@@ -10397,13 +10413,13 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description conflict */
+      /** @description generation_conflict, would_expose */
       409: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Failure"];
+          "application/json": components["schemas"]["EnvFailure"];
         };
       };
       /** @description Unsupported media type. Send application/json. */
@@ -11103,7 +11119,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11240,7 +11256,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11356,7 +11372,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11470,7 +11486,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11604,7 +11620,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11732,7 +11748,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11862,7 +11878,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -12441,7 +12457,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -12587,7 +12603,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -12721,7 +12737,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -12853,7 +12869,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -12998,7 +13014,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14351,7 +14367,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14473,7 +14489,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14589,7 +14605,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14705,7 +14721,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14842,7 +14858,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14962,7 +14978,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -15078,7 +15094,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -15192,7 +15208,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -15315,7 +15331,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -15431,7 +15447,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -15547,7 +15563,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -18770,7 +18786,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -20195,7 +20211,7 @@ export interface operations {
         "application/json": {
           /**
            * Format: date-time
-           * @description Requested RFC 3339 deadline, for example five minutes from now. It must still be in the future after rounding down to a whole UTC second. The default and maximum are 24 hours from minting. Later deadlines are capped.
+           * @description Requested RFC 3339 deadline, for example five minutes from now. It must still be in the future after rounding down to a whole UTC second. The default and maximum are 24 hours from minting for an API key and 10 minutes for a person's login. Later deadlines are capped.
            */
           expires_at?: string;
         };
@@ -21118,7 +21134,7 @@ export interface operations {
           public_key: string;
           /**
            * Format: int64
-           * @description Certificate validity in seconds (default: 3600, max: 86400)
+           * @description Certificate validity in seconds (default: 3600, max: 86400). A person's login gets 600 at most. Use the returned `valid_until`.
            * @default 3600
            */
           ttl_seconds?: number;
@@ -21637,7 +21653,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -21758,7 +21774,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -21879,7 +21895,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22009,7 +22025,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22139,7 +22155,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22266,7 +22282,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22387,7 +22403,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22510,7 +22526,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22629,7 +22645,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -22952,7 +22968,7 @@ export interface operations {
           public_key: string;
           /**
            * Format: int64
-           * @description Certificate validity in seconds (default: 3600, max: 86400)
+           * @description Certificate validity in seconds (default: 3600, max: 86400). A person's login gets 600 at most. Use the returned `valid_until`.
            * @default 3600
            */
           ttl_seconds?: number;
@@ -22987,7 +23003,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -23106,7 +23122,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -23225,7 +23241,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -24081,7 +24097,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -24204,7 +24220,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description unauthorized: Forbidden response. */
+      /** @description two_factor_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;

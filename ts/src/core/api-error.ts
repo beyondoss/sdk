@@ -45,7 +45,7 @@ const prefixed: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Create, fork and group writes answer `bad_input` or `conflict` and name the
+ * Create and fork answer `bad_input` or `conflict` and name the
  * real code at the start of the message.
  */
 function envCode(
@@ -106,7 +106,7 @@ export function apiError(
     case "generation_conflict": {
       const next = text(details["next_generation"]);
       return failWith(apiCode, message, {
-        key: text(details["key"]) ?? "",
+        key: undefined,
         nextGeneration: next === undefined ? undefined : BigInt(next),
       }, options);
     }
