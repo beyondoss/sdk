@@ -8,34 +8,34 @@ from typing import Self, overload
 
 from beyond_sdk._async.builds import AsyncBuild, start_build
 from beyond_sdk._async.core import AsyncCore
-from beyond_sdk._async.default import AsyncBound
-from beyond_sdk._async.held import delete_when_free, template_stays
+from beyond_sdk._async.default_client import AsyncClientBound
+from beyond_sdk._async.delete_when_free import delete_when_free, template_still_held
 from beyond_sdk._async.pager import AsyncPager, paged
+from beyond_sdk._call_names import CallNames
+from beyond_sdk._deadline import Deadline
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._made import SdkMade
-from beyond_sdk._pages import Page, following
-from beyond_sdk._spell import Spell
-from beyond_sdk._stored import (
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.builds import BuildRepo
+from beyond_sdk._models.pages import Page, following
+from beyond_sdk._models.templates import (
     AutoRebuild,
-    BuildRepo,
     DefaultBuild,
     LatestBuild,
     auto_rebuild,
     latest_build,
 )
-from beyond_sdk._time import Duration, duration
-from beyond_sdk._waiting import Deadline
+from beyond_sdk._models.times import Duration, duration
 from beyond_sdk.errors import BadInputError
 
 
-def _not_an_id(error: BadInputError, spell: Spell, id: str) -> BadInputError:
+def _not_an_id(error: BadInputError, call_name: CallNames, id: str) -> BadInputError:
     """A name given where the ID goes: say where the ID is found."""
     if not str(error).startswith("template_id "):
         return error
     better = BadInputError(
         f'"{id}" is not a template ID.', status=error.status, request_id=error.request_id
     )
-    better.hint = spell("Find the ID with Template.list(search=...), where search is the name.")
+    better.hint = call_name("Find the ID with Template.list(search=...), where search is the name.")
     return better
 
 
@@ -44,12 +44,12 @@ async def _delete(core: AsyncCore, id: str) -> None:
         await core.http.send(operations.templates_delete(id), deadline=deadline)
 
     try:
-        await delete_when_free(send, template_stays(core, id))
+        await delete_when_free(send, template_still_held(core, id))
     except BadInputError as error:
-        raise _not_an_id(error, core.spell, id) from error
+        raise _not_an_id(error, core.call_name, id) from error
 
 
-class AsyncTemplate(AsyncBound, SdkMade):
+class AsyncTemplate(AsyncClientBound, SDKHandle):
     """A name with numbered builds, unique within a project.
 
     ``Sandbox.create(template=name)`` starts the default build, the highest-numbered ready one;
@@ -61,11 +61,11 @@ class AsyncTemplate(AsyncBound, SdkMade):
     _wire: operations.Template
 
     @classmethod
-    def _from_sdk(cls, core: AsyncCore, found: operations.Template) -> Self:
-        made = cls.__new__(cls)
-        made._core = core
-        made._wire = found
-        return made
+    def _from_sdk(cls, core: AsyncCore, wire: operations.Template) -> Self:
+        template = cls.__new__(cls)
+        template._core = core
+        template._wire = wire
+        return template
 
     @property
     def id(self) -> str:
@@ -214,7 +214,7 @@ class AsyncTemplate(AsyncBound, SdkMade):
         began = time.monotonic()
         started = await start_build(
             core := cls._client(),
-            core.spell("Template.build"),
+            core.call_name("Template.build"),
             name,
             repo=repo,
             setup=setup,
@@ -245,7 +245,7 @@ class AsyncTemplate(AsyncBound, SdkMade):
         try:
             return cls._from_sdk(core, await core.http.send(operations.templates_get(id)))
         except BadInputError as error:
-            raise _not_an_id(error, core.spell, id) from error
+            raise _not_an_id(error, core.call_name, id) from error
 
     async def delete(self) -> None:
         """Delete the template with every build, tag and snapshot of it: all, or nothing.
@@ -290,12 +290,12 @@ class AsyncTemplate(AsyncBound, SdkMade):
         core = cls._client()
 
         async def load(after: str | None, limit: int | None) -> Page[AsyncTemplate]:
-            found = await core.http.send(
+            answer = await core.http.send(
                 operations.templates_list(app_id=app_id, search=search, after=after, limit=limit)
             )
             return Page(
-                tuple(AsyncTemplate._from_sdk(core, item) for item in found.data),
-                following(found),
+                tuple(AsyncTemplate._from_sdk(core, item) for item in answer.data),
+                following(answer),
             )
 
         return paged(load)

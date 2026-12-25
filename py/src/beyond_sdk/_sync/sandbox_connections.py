@@ -5,15 +5,15 @@ from __future__ import annotations
 
 from typing import Self
 
-from beyond_sdk._connection import Connection
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._made import SdkMade
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.connections import Connection
 from beyond_sdk._sync.connections import Connections
 from beyond_sdk._sync.core import Core
 from beyond_sdk._sync.pager import Pager
 
 
-class SandboxConnections(SdkMade):
+class SandboxConnections(SDKHandle):
     """The linked accounts one sandbox may use, as ``sandbox.connections``.
 
     A deleted sandbox lists none. Linking or unlinking twice is not an error.
@@ -24,10 +24,10 @@ class SandboxConnections(SdkMade):
 
     @classmethod
     def _from_sdk(cls, core: Core, sandbox_id: str) -> Self:
-        made = cls.__new__(cls)
-        made._core = core
-        made._id = sandbox_id
-        return made
+        handle = cls.__new__(cls)
+        handle._core = core
+        handle._id = sandbox_id
+        return handle
 
     def list(self) -> Pager[Connection]:
         """List the connections linked to this sandbox.

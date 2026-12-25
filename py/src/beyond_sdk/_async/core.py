@@ -7,15 +7,17 @@ from collections.abc import Callable
 
 import httpx2
 
-from beyond_sdk import _fork
+from beyond_sdk import _after_fork
 from beyond_sdk._async.http import AsyncHttp
 from beyond_sdk._async.node_keys import AsyncNodeKeys
+from beyond_sdk._call_names import CallNames
+from beyond_sdk._deadline import NO_DEADLINE, Deadline
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._seal import WireVar
-from beyond_sdk._settings import Hidden, RequestInfo, ResponseInfo, Settings, settings
-from beyond_sdk._spell import Spell
-from beyond_sdk._time import Duration
-from beyond_sdk._waiting import FOREVER, Deadline
+from beyond_sdk._http.settings import Settings, settings
+from beyond_sdk._models.hooks import RequestInfo, ResponseInfo
+from beyond_sdk._models.secret import Hidden
+from beyond_sdk._models.times import Duration
+from beyond_sdk._sealing.seal import WireVar
 from beyond_sdk.errors import NotFoundError, UnauthorizedError
 
 #: The API's own rule: the app named ``default``, a name only it may give.
@@ -37,7 +39,7 @@ class AsyncCore:
         default: bool = False,
     ) -> None:
         #: How this client's calls are written, for a message.
-        self.spell: Spell = Spell(
+        self.call_name: CallNames = CallNames(
             default, "Async" if type(self).__name__.startswith("Async") else ""
         )
         self.http: AsyncHttp = AsyncHttp(
@@ -45,17 +47,17 @@ class AsyncCore:
             http_client=http_client,
             on_request=on_request,
             on_response=on_response,
-            spell=self.spell,
+            call_name=self.call_name,
         )
         self.keys: AsyncNodeKeys = AsyncNodeKeys(
             self.http, node_key=node_key, accept_new_node_key=accept_new_node_key
         )
         #: Sealed variables by idempotency key, with what they were sealed from.
         self.sealed: dict[str, tuple[str, dict[str, WireVar]]] = {}
-        self.sealed_lock: _fork.Lock = _fork.Lock()
+        self.sealed_lock: _after_fork.Lock = _after_fork.Lock()
         self._default_app: str | None = None
 
-    async def default_app(self, deadline: Deadline = FOREVER) -> str:
+    async def default_app(self, deadline: Deadline = NO_DEADLINE) -> str:
         """The ID of the project a sandbox lands in when ``create`` names none. Looked up once."""
         if self._default_app is None:
             try:

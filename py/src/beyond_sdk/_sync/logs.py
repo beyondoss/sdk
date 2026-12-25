@@ -6,7 +6,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal, Self, overload
 
-from beyond_sdk._account import (
+from beyond_sdk._checks import Strings, check_filter, check_list, strings
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.logs import (
     LogCalculation,
     LogCounts,
     LogSeries,
@@ -14,16 +17,11 @@ from beyond_sdk._account import (
     StoredLogRow,
     log_row,
 )
-from beyond_sdk._generated import platform as operations
-from beyond_sdk._guards import Strings
-from beyond_sdk._made import SdkMade
-from beyond_sdk._options import check_filter, check_list, whole_seconds
-from beyond_sdk._pages import following
-from beyond_sdk._stored import Order, strings
+from beyond_sdk._models.pages import Order, following
+from beyond_sdk._models.times import Duration, moment, rfc3339, whole_seconds
 from beyond_sdk._sync.core import Core
 from beyond_sdk._sync.http import Http
 from beyond_sdk._sync.pager import Pager
-from beyond_sdk._time import Duration, moment, rfc3339
 from beyond_sdk.errors import BadInputError, ProtocolError
 
 
@@ -49,9 +47,9 @@ class StoredLogPager(Pager[StoredLogRow]):
 
     @classmethod
     def _from_stored(cls, load: StoredLoad) -> Self:
-        made = cls._from_sdk(load)
-        made._full = load
-        return made
+        pager = cls._from_sdk(load)
+        pager._full = load
+        return pager
 
     def page(self, *, after: str | None = None, limit: int | None = None) -> StoredLogPage:
         """Read one page of lines.
@@ -92,7 +90,7 @@ class StoredLoad:
 
     def __call__(self, after: str | None, limit: int | None) -> StoredLogPage:
         sandbox_id, app_id, service_id = self._subject
-        found = self._http.send(
+        answer = self._http.send(
             operations.logs_search(
                 sandbox_id=sandbox_id,
                 app_id=app_id,
@@ -107,28 +105,28 @@ class StoredLoad:
                 limit=limit,
             )
         )
-        rows = [log_row(row) for row in found.data]
+        rows = [log_row(row) for row in answer.data]
         # Every page comes oldest first, and the pages newest first.
         if self._order != "oldest":
             rows.reverse()
         return StoredLogPage(
             tuple(rows),
-            following(found),
-            retention=moment(found.retention),
-            clamped=found.clamped,
+            following(answer),
+            retention=moment(answer.retention),
+            clamped=answer.clamped,
         )
 
 
-class StoredLogs(SdkMade):
+class StoredLogs(SDKHandle):
     """The logs that Beyond keeps, as ``beyond.logs``."""
 
     _http: Http
 
     @classmethod
     def _from_sdk(cls, core: Core) -> Self:
-        made = cls.__new__(cls)
-        made._http = core.http
-        return made
+        handle = cls.__new__(cls)
+        handle._http = core.http
+        return handle
 
     @overload
     def search(
@@ -322,22 +320,24 @@ class StoredLogs(SdkMade):
             ],
             breakdowns=None if breakdowns is None else strings("breakdowns", breakdowns),
         )
-        found = self._http.send(operations.logs_aggregate(body))
+        answer = self._http.send(operations.logs_aggregate(body))
         return LogCounts(
-            tuple(moment(at) for at in found.timestamps),
+            tuple(moment(at) for at in answer.timestamps),
             tuple(
                 LogSeries(
-                    _asked(calculations, series.calculation.op, series.calculation.field),
+                    _requested_calculation(
+                        calculations, series.calculation.op, series.calculation.field
+                    ),
                     series.group,
                     tuple(series.values),
                     series.total,
                 )
-                for series in found.series
+                for series in answer.series
             ),
         )
 
 
-def _asked(
+def _requested_calculation(
     calculations: list[LogCalculation] | tuple[LogCalculation, ...],
     op: str,
     field: str | None,

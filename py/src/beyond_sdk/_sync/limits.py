@@ -7,9 +7,9 @@ from typing import Never, Self
 
 import msgspec
 
-from beyond_sdk._account import Limit, LimitName, limit
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._made import SdkMade
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.limits import Limit, LimitName, limit_of
 from beyond_sdk._sync.core import Core
 from beyond_sdk._sync.http import Http
 from beyond_sdk.errors import ProtocolError
@@ -35,17 +35,17 @@ _LIST: operations.Operation[_Flags, Never] = operations.Operation(
 )
 
 
-def _one(found: operations.CheckFlagResult) -> Limit:
-    return limit(
-        found.name,
-        value=found.value,
-        used=found.used,
-        remaining=found.remaining,
-        increase_cost=found.bypass_cost,
+def _limit_from_flag(flag: operations.CheckFlagResult) -> Limit:
+    return limit_of(
+        flag.name,
+        value=flag.value,
+        used=flag.used,
+        remaining=flag.remaining,
+        increase_cost=flag.bypass_cost,
     )
 
 
-class Limits(SdkMade):
+class Limits(SDKHandle):
     """Your plan's limits, as ``beyond.limits``.
 
     Only ``increase`` spends money, and nothing calls it for you.
@@ -55,9 +55,9 @@ class Limits(SdkMade):
 
     @classmethod
     def _from_sdk(cls, core: Core) -> Self:
-        made = cls.__new__(cls)
-        made._http = core.http
-        return made
+        handle = cls.__new__(cls)
+        handle._http = core.http
+        return handle
 
     def list(self) -> tuple[Limit, ...]:
         """Read every limit of your plan.
@@ -67,7 +67,7 @@ class Limits(SdkMade):
         """
         found = self._http.send(_LIST)
         return tuple(
-            limit(name, value=value, used=found.used.get(name))
+            limit_of(name, value=value, used=found.used.get(name))
             for name, value in found.flags.items()
         )
 
@@ -80,7 +80,7 @@ class Limits(SdkMade):
         Returns:
             Its value, what is used and what raising it costs.
         """
-        return _one(self._http.send(operations.tenants_check_flag(name)))
+        return _limit_from_flag(self._http.send(operations.tenants_check_flag(name)))
 
     def increase(self, name: LimitName, *, idempotency_key: str) -> Limit:
         """Raise a limit by one. This costs money.
@@ -96,4 +96,4 @@ class Limits(SdkMade):
             The limit as it now is.
         """
         body = operations.TenantsIncreaseLimitBody(idempotency_key=idempotency_key)
-        return _one(self._http.send(operations.tenants_increase_limit(name, body)))
+        return _limit_from_flag(self._http.send(operations.tenants_increase_limit(name, body)))

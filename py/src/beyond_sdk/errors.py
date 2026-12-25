@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Final, Literal, TypeAlias
 
-from beyond_sdk._error import BeyondError
-from beyond_sdk._words import BuildErrorCode, EnvVarReason, LifecycleOperation
+from beyond_sdk._base_error import BeyondError
+from beyond_sdk._literals import BuildErrorCode, EnvVarReason, LifecycleOperation
 
 __all__ = [
     "ERRORS",

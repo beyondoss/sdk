@@ -8,11 +8,12 @@ from typing import TypeVar
 import msgspec
 
 from beyond_sdk._async.core import AsyncCore
-from beyond_sdk._async.waiting import AsyncCall
-from beyond_sdk._env_rules import Plan
+from beyond_sdk._async.polling import AsyncCall
+from beyond_sdk._deadline import Deadline
 from beyond_sdk._generated import platform as operations
 from beyond_sdk._generated.platform import SealedEnvVar
-from beyond_sdk._seal import (
+from beyond_sdk._sealing.env_vars import Plan
+from beyond_sdk._sealing.seal import (
     GenerationOf,
     WireVar,
     groups_referenced,
@@ -21,7 +22,6 @@ from beyond_sdk._seal import (
     seal_plan,
     seals_something,
 )
-from beyond_sdk._waiting import Deadline
 from beyond_sdk.errors import KeyChangedError, NotFoundError
 
 T = TypeVar("T")
@@ -46,7 +46,7 @@ async def seal(
     return _wire(seal_plan(plan, key, generation_of, tenant_id))
 
 
-async def seal_once(
+async def seal_for_key(
     core: AsyncCore,
     idempotency_key: str,
     plan: Plan,
@@ -74,7 +74,7 @@ async def seal_once(
     return _wire(sealed)
 
 
-async def with_current_key(core: AsyncCore, send: AsyncCall[T]) -> T:
+async def retry_on_key_change(core: AsyncCore, send: AsyncCall[T]) -> T:
     """Runs ``send``, and once more if the node key was replaced since it was fetched.
 
     The new key is checked like the first.
@@ -93,11 +93,11 @@ async def _secrets_of(
     core: AsyncCore, app_id: str, group: str, deadline: Deadline
 ) -> frozenset[str]:
     try:
-        found = await core.http.send(operations.env_groups_get(app_id, group), deadline=deadline)
+        answer = await core.http.send(operations.env_groups_get(app_id, group), deadline=deadline)
     except NotFoundError:
         # The API says so itself when the write names a group that is not there.
         return frozenset()
-    return frozenset(name for name, meta in found.vars.items() if meta.secret)
+    return frozenset(name for name, meta in answer.vars.items() if meta.secret)
 
 
 async def check_references(

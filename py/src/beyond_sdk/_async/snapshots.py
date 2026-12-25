@@ -8,26 +8,24 @@ from functools import partial
 from typing import Literal, Self, overload
 
 from beyond_sdk._async.core import AsyncCore
-from beyond_sdk._async.default import AsyncBound
-from beyond_sdk._async.held import delete_when_free, snapshot_stays
+from beyond_sdk._async.default_client import AsyncClientBound
+from beyond_sdk._async.delete_when_free import delete_when_free, snapshot_still_held
 from beyond_sdk._async.pager import AsyncPager, paged
-from beyond_sdk._async.waiting import settle, with_deadline
+from beyond_sdk._async.polling import poll_while
+from beyond_sdk._async.unfinished import run_with_deadline
+from beyond_sdk._checks import Strings, check_filter, strings
+from beyond_sdk._deadline import NO_DEADLINE, Deadline, Progress
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._guards import Strings
-from beyond_sdk._made import SdkMade
-from beyond_sdk._options import check_filter
-from beyond_sdk._pages import Page, following
-from beyond_sdk._stored import (
-    Order,
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.pages import Order, Page, following
+from beyond_sdk._models.snapshots import (
     SnapshotMode,
     SnapshotState,
     SnapshotStatus,
     snapshot_mode,
     snapshot_state,
-    strings,
 )
-from beyond_sdk._time import Duration, moment
-from beyond_sdk._waiting import FOREVER, Deadline, Known
+from beyond_sdk._models.times import Duration, moment
 from beyond_sdk.errors import SnapshotTaggedError, VersionConflictError
 
 
@@ -36,14 +34,14 @@ async def _delete(core: AsyncCore, id: str) -> None:
         await core.http.send(operations.snapshots_delete(id), deadline=deadline)
 
     try:
-        await delete_when_free(send, snapshot_stays(core, id))
+        await delete_when_free(send, snapshot_still_held(core, id))
     except SnapshotTaggedError as error:
         found = await core.http.send(operations.snapshots_get(id))
         error.tags = tuple(tag.name for tag in found.tags or ())
         raise
 
 
-class AsyncSnapshot(AsyncBound, SdkMade):
+class AsyncSnapshot(AsyncClientBound, SDKHandle):
     """A saved copy of a sandbox, billed until you delete it.
 
     Take one with ``sandbox.snapshot()`` and start from it with
@@ -55,11 +53,11 @@ class AsyncSnapshot(AsyncBound, SdkMade):
     _wire: operations.Snapshot
 
     @classmethod
-    def _from_sdk(cls, core: AsyncCore, found: operations.Snapshot) -> Self:
-        made = cls.__new__(cls)
-        made._core = core
-        made._wire = found
-        return made
+    def _from_sdk(cls, core: AsyncCore, wire: operations.Snapshot) -> Self:
+        snapshot = cls.__new__(cls)
+        snapshot._core = core
+        snapshot._wire = wire
+        return snapshot
 
     @property
     def id(self) -> str:
@@ -141,9 +139,9 @@ class AsyncSnapshot(AsyncBound, SdkMade):
         operation = operations.snapshots_get(self.id, wait="ready" if hold else None)
         self._wire = await self._core.http.send(operation, deadline=deadline)
 
-    async def _settle_sdk(self, deadline: Deadline) -> None:
+    async def _wait_until_captured(self, deadline: Deadline) -> None:
         """Waits out ``creating``. The SDK's own, as ``_from_sdk`` is."""
-        await settle(
+        await poll_while(
             deadline, lambda: self._wire.status == "creating", partial(self._read, deadline)
         )
 
@@ -156,7 +154,7 @@ class AsyncSnapshot(AsyncBound, SdkMade):
         Raises:
             NotFoundError: The snapshot is gone.
         """
-        await self._read(FOREVER)
+        await self._read(NO_DEADLINE)
         return self.state
 
     async def _patch(
@@ -177,7 +175,7 @@ class AsyncSnapshot(AsyncBound, SdkMade):
         """Reads, decides and writes only if the tags are still what was read."""
         attempt = 1
         while True:
-            await self._read(FOREVER)
+            await self._read(NO_DEADLINE)
             tags = self.tags
             if (tag in tags) == add:
                 return
@@ -291,11 +289,11 @@ class AsyncSnapshot(AsyncBound, SdkMade):
         async def work() -> AsyncSnapshot:
             operation = operations.snapshots_get(id)
             found = cls._from_sdk(core, await core.http.send(operation, deadline=deadline))
-            await found._settle_sdk(deadline)
+            await found._wait_until_captured(deadline)
             return found
 
-        known = Known(core.spell, snapshot_id=id)
-        return await with_deadline(f"snapshot {id}", known, deadline, work)
+        known = Progress(core.call_name, snapshot_id=id)
+        return await run_with_deadline(f"snapshot {id}", known, deadline, work)
 
     @overload
     @classmethod
@@ -344,7 +342,7 @@ class AsyncSnapshot(AsyncBound, SdkMade):
             check_filter("status", status)
 
         async def load(after: str | None, limit: int | None) -> Page[AsyncSnapshot]:
-            found = await core.http.send(
+            answer = await core.http.send(
                 operations.snapshots_list(
                     sandbox_id=sandbox_id,
                     template=template,
@@ -356,8 +354,8 @@ class AsyncSnapshot(AsyncBound, SdkMade):
                 )
             )
             return Page(
-                tuple(AsyncSnapshot._from_sdk(core, item) for item in found.data),
-                following(found),
+                tuple(AsyncSnapshot._from_sdk(core, item) for item in answer.data),
+                following(answer),
             )
 
         return paged(load)

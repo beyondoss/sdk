@@ -10,26 +10,24 @@ from typing import Protocol, Self, TypeVar
 
 import msgspec
 
-from beyond_sdk._env_rules import (
+from beyond_sdk._checks import drop_tracebacks
+from beyond_sdk._deadline import NO_DEADLINE
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._generated.platform import SealedEnvVar
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.env import (
     EnvEntry,
     EnvGroup,
     EnvGroupSummary,
     EnvVar,
     EnvVars,
-    Plan,
-    check_name,
     env_group,
     is_secret,
     next_generation,
-    plan_vars,
 )
-from beyond_sdk._generated import platform as operations
-from beyond_sdk._generated.platform import SealedEnvVar
-from beyond_sdk._guards import forget_frames
-from beyond_sdk._made import SdkMade
+from beyond_sdk._sealing.env_vars import Plan, check_name, plan_vars
 from beyond_sdk._sync.core import Core
-from beyond_sdk._sync.sealing import check_references, seal, with_current_key
-from beyond_sdk._waiting import FOREVER
+from beyond_sdk._sync.sealing import check_references, retry_on_key_change, seal
 from beyond_sdk.errors import GenerationConflictError, NotFoundError
 
 T = TypeVar("T")
@@ -40,7 +38,7 @@ class _Send(Protocol[T_co]):
     def __call__(self, sealed: dict[str, SealedEnvVar], /) -> T_co: ...
 
 
-class EnvGroups(SdkMade):
+class EnvGroups(SDKHandle):
     """Variables shared across a project, as ``beyond.env_groups``.
 
     A sandbox of the project takes one with ``{"from": "groups.NAME.KEY"}`` in ``env_vars``. Every
@@ -52,9 +50,9 @@ class EnvGroups(SdkMade):
 
     @classmethod
     def _from_sdk(cls, core: Core) -> Self:
-        made = cls.__new__(cls)
-        made._core = core
-        return made
+        handle = cls.__new__(cls)
+        handle._core = core
+        return handle
 
     def _project(self, app_id: str | None) -> str:
         return self._core.default_app() if app_id is None else app_id
@@ -112,7 +110,7 @@ class EnvGroups(SdkMade):
         try:
             plan = plan_vars(variables)
         except BaseException as error:
-            forget_frames(error)  # theirs held the values
+            drop_tracebacks(error)  # theirs held the values
             raise
         finally:
             del variables
@@ -143,7 +141,7 @@ class EnvGroups(SdkMade):
         try:
             plan = plan_vars(variables)
         except BaseException as error:
-            forget_frames(error)  # theirs held the values
+            drop_tracebacks(error)  # theirs held the values
             raise
         finally:
             del variables
@@ -173,7 +171,7 @@ class EnvGroups(SdkMade):
             check_name(key)
             plan = plan_vars({key: variable})
         except BaseException as error:
-            forget_frames(error)  # theirs held the values
+            drop_tracebacks(error)  # theirs held the values
             raise
         finally:
             del variable
@@ -201,14 +199,14 @@ class EnvGroups(SdkMade):
             plan,
             app_id=app_id,
             secret_named=partial(is_secret, current),
-            deadline=FOREVER,
+            deadline=NO_DEADLINE,
         )
 
         def attempt() -> T:
             generation_of = partial(next_generation, current)
-            return send(seal(self._core, plan, generation_of, FOREVER))
+            return send(seal(self._core, plan, generation_of, NO_DEADLINE))
 
-        return with_current_key(self._core, attempt)
+        return retry_on_key_change(self._core, attempt)
 
     def unset(self, name: str, *, key: str, app_id: str | None = None) -> None:
         """Remove one variable from a group.

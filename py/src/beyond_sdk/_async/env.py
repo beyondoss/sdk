@@ -8,33 +8,27 @@ from typing import Self
 import msgspec
 
 from beyond_sdk._async.core import AsyncCore
-from beyond_sdk._async.sealing import check_references, seal, with_current_key
-from beyond_sdk._env_rules import (
+from beyond_sdk._async.sealing import check_references, retry_on_key_change, seal
+from beyond_sdk._checks import drop_tracebacks
+from beyond_sdk._deadline import NO_DEADLINE, Deadline
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._generated.platform import EnvVarsResult, SandboxesMergeEnvBody, SandboxesSetEnvBody
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.env import (
     EnvChange,
     EnvList,
     EnvVar,
     EnvVars,
-    Plan,
     SecretEntry,
-    check_name,
     env_list,
     is_secret,
     next_generation,
-    plan_vars,
 )
-from beyond_sdk._generated import platform as operations
-from beyond_sdk._generated.platform import (
-    EnvVarsResult,
-    SandboxesMergeEnvBody,
-    SandboxesSetEnvBody,
-)
-from beyond_sdk._guards import forget_frames
-from beyond_sdk._made import SdkMade
-from beyond_sdk._waiting import FOREVER, Deadline
+from beyond_sdk._sealing.env_vars import Plan, check_name, plan_vars
 from beyond_sdk.errors import GenerationConflictError
 
 
-async def list_env(core: AsyncCore, sandbox_id: str, deadline: Deadline = FOREVER) -> EnvList:
+async def list_env(core: AsyncCore, sandbox_id: str, deadline: Deadline = NO_DEADLINE) -> EnvList:
     answer = await core.http.send(operations.sandboxes_list_env(sandbox_id), deadline=deadline)
     return env_list(msgspec.to_builtins(answer))
 
@@ -44,7 +38,7 @@ def stored_secret(stored: EnvList, name: str) -> bool:
     return is_secret(stored.vars, name) and not stored.vars[name].revoked
 
 
-def _change(plan: Plan, before: EnvList, answer: EnvVarsResult) -> EnvChange:
+def _env_change(plan: Plan, before: EnvList, answer: EnvVarsResult) -> EnvChange:
     """Which changes a running program sees: those to a secret it already had.
 
     Only such a secret keeps its placeholder. A new name, or a setting, is read at the next start.
@@ -65,7 +59,7 @@ def _change(plan: Plan, before: EnvList, answer: EnvVarsResult) -> EnvChange:
     )
 
 
-class AsyncSandboxEnv(SdkMade):
+class AsyncSandboxEnv(SDKHandle):
     """A sandbox's settings and secrets, as ``sandbox.env``.
 
     Values are encrypted on this machine and can never be read back. The SDK works out the version
@@ -79,12 +73,12 @@ class AsyncSandboxEnv(SdkMade):
 
     @classmethod
     def _from_sdk(cls, core: AsyncCore, sandbox_id: str, *, app_id: str, tenant_id: str) -> Self:
-        made = cls.__new__(cls)
-        made._core = core
-        made._id = sandbox_id
-        made._app_id = app_id
-        made._tenant_id = tenant_id
-        return made
+        handle = cls.__new__(cls)
+        handle._core = core
+        handle._id = sandbox_id
+        handle._app_id = app_id
+        handle._tenant_id = tenant_id
+        return handle
 
     async def list(self) -> EnvList:
         """Read what is stored.
@@ -117,7 +111,7 @@ class AsyncSandboxEnv(SdkMade):
             check_name(name)
             plan = plan_vars({name: variable})
         except BaseException as error:
-            forget_frames(error)  # theirs held the values
+            drop_tracebacks(error)  # theirs held the values
             raise
         finally:
             del variable
@@ -140,7 +134,7 @@ class AsyncSandboxEnv(SdkMade):
         try:
             plan = plan_vars(variables)
         except BaseException as error:
-            forget_frames(error)  # theirs held the values
+            drop_tracebacks(error)  # theirs held the values
             raise
         finally:
             del variables
@@ -161,7 +155,7 @@ class AsyncSandboxEnv(SdkMade):
         def generation_of(name: str) -> int:
             return next_generation(current.vars, name) if following is None else following
 
-        sealed = await seal(self._core, plan, generation_of, FOREVER, self._tenant_id)
+        sealed = await seal(self._core, plan, generation_of, NO_DEADLINE, self._tenant_id)
         operation = (
             operations.sandboxes_merge_env(self._id, SandboxesMergeEnvBody(vars=sealed))
             if single is None
@@ -179,10 +173,10 @@ class AsyncSandboxEnv(SdkMade):
             plan,
             app_id=self._app_id,
             secret_named=partial(stored_secret, current),
-            deadline=FOREVER,
+            deadline=NO_DEADLINE,
         )
         try:
-            answer = await with_current_key(
+            answer = await retry_on_key_change(
                 self._core, partial(self._send, plan, single, current, None)
             )
         except GenerationConflictError as error:
@@ -202,4 +196,4 @@ class AsyncSandboxEnv(SdkMade):
             except GenerationConflictError as later:
                 later.key = single
                 raise
-        return _change(plan, current, answer)
+        return _env_change(plan, current, answer)

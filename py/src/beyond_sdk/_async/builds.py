@@ -12,17 +12,18 @@ from typing import Literal, Self, overload
 
 from beyond_sdk._async.builder_output import builder_output
 from beyond_sdk._async.core import AsyncCore
-from beyond_sdk._async.default import AsyncBound
-from beyond_sdk._async.held import build_stays, delete_when_free
+from beyond_sdk._async.default_client import AsyncClientBound
+from beyond_sdk._async.delete_when_free import build_still_held, delete_when_free
 from beyond_sdk._async.pager import AsyncPager, paged
-from beyond_sdk._async.waiting import outlast, send_keyed, settle, with_deadline
-from beyond_sdk._build_output import SEAM, Given
+from beyond_sdk._async.polling import poll_while, read_until_answered
+from beyond_sdk._async.unfinished import run_with_deadline, send_repeatable
+from beyond_sdk._build_log import GAP_NOTICE, SeenOutput
+from beyond_sdk._checks import as_sentence
+from beyond_sdk._deadline import NO_DEADLINE, Deadline, Progress, RepeatableRequest, got_no_answer
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._guards import sentence
+from beyond_sdk._handle import SDKHandle
 from beyond_sdk._io_async import sleep
-from beyond_sdk._made import SdkMade
-from beyond_sdk._pages import Page, following
-from beyond_sdk._stored import (
+from beyond_sdk._models.builds import (
     BuildOutput,
     BuildRepo,
     BuildState,
@@ -32,8 +33,8 @@ from beyond_sdk._stored import (
     built_repo,
     repo_body,
 )
-from beyond_sdk._time import Duration, moment, optional_moment
-from beyond_sdk._waiting import FOREVER, Deadline, Keyed, Known, unanswered
+from beyond_sdk._models.pages import Page, following
+from beyond_sdk._models.times import Duration, moment, optional_moment
 from beyond_sdk.errors import (
     BadInputError,
     BeyondError,
@@ -52,14 +53,14 @@ async def _delete(core: AsyncCore, id: str) -> None:
         await core.http.send(operations.builds_delete(id), deadline=deadline)
 
     try:
-        await delete_when_free(send, build_stays(core, id))
+        await delete_when_free(send, build_still_held(core, id))
     except SnapshotTaggedError as error:
         found = await core.http.send(operations.builds_get(id))
         error.tags = tuple(tag.name for tag in found.tags)
         raise
 
 
-class AsyncBuild(AsyncBound, SdkMade):
+class AsyncBuild(AsyncClientBound, SDKHandle):
     """One numbered build of a template.
 
     ``Template.build`` makes one and waits for it; ``start`` returns as soon as it exists.
@@ -72,12 +73,12 @@ class AsyncBuild(AsyncBound, SdkMade):
     _listed: bool
 
     @classmethod
-    def _from_sdk(cls, core: AsyncCore, found: operations.Build, *, listed: bool = False) -> Self:
-        made = cls.__new__(cls)
-        made._core = core
-        made._wire = found
-        made._listed = listed
-        return made
+    def _from_sdk(cls, core: AsyncCore, wire: operations.Build, *, listed: bool = False) -> Self:
+        build = cls.__new__(cls)
+        build._core = core
+        build._wire = wire
+        build._listed = listed
+        return build
 
     @property
     def id(self) -> str:
@@ -187,7 +188,7 @@ class AsyncBuild(AsyncBound, SdkMade):
         Raises:
             NotFoundError: The build is gone.
         """
-        await self._read(FOREVER)
+        await self._read(NO_DEADLINE)
         return self.state
 
     async def wait(
@@ -214,7 +215,7 @@ class AsyncBuild(AsyncBound, SdkMade):
             BuildFailedError: It failed; ``reason``, ``exit_code`` and ``output_tail`` say why.
             WaitTimeoutError: ``wait_timeout`` ran out.
         """
-        known = Known(self._core.spell, build_id=self.id, made=True)
+        progress = Progress(self._core.call_name, build_id=self.id, created=True)
         deadline = Deadline.for_wait(wait_timeout)
 
         async def work() -> AsyncBuild:
@@ -222,7 +223,7 @@ class AsyncBuild(AsyncBound, SdkMade):
                 await self._report(on_output, deadline)
             if self._listed:
                 await self._read(deadline)
-            await settle(
+            await poll_while(
                 deadline,
                 lambda: self._wire.status in ("building", "capturing"),
                 partial(self._read, deadline),
@@ -231,7 +232,7 @@ class AsyncBuild(AsyncBound, SdkMade):
                 return self
             raise self._failure()
 
-        return await with_deadline(f"build {self.id}", known, deadline, work)
+        return await run_with_deadline(f"build {self.id}", progress, deadline, work)
 
     def _failure(self) -> BeyondError:
         state = self.state
@@ -244,7 +245,7 @@ class AsyncBuild(AsyncBound, SdkMade):
         tail = None if output is None else output.text[-_TAIL:]
         error = BuildFailedError(
             f"Build {self.id} ({self.template} #{self.number}) failed: "
-            f"{sentence(str(state.error_message))}",
+            f"{as_sentence(str(state.error_message))}",
             reason=state.error_code,
             exit_code=state.exit_code,
             output_tail=tail or None,
@@ -291,27 +292,27 @@ class AsyncBuild(AsyncBound, SdkMade):
             ForbiddenError: This key may not read the stored output.
             WaitTimeoutError: ``wait_timeout`` ran out. The build goes on.
         """
-        deadline = FOREVER if wait_timeout is None else Deadline.for_wait(wait_timeout)
+        deadline = NO_DEADLINE if wait_timeout is None else Deadline.for_wait(wait_timeout)
         return self._read_output(deadline)
 
     async def _read_output(self, deadline: Deadline) -> AsyncIterator[str]:
-        known = Known(self._core.spell, build_id=self.id, made=True)
+        progress = Progress(self._core.call_name, build_id=self.id, created=True)
         output = self._follow(deadline)
 
         async def more() -> str | None:
             return await anext(output, None)
 
         what = f"output of build {self.id}"
-        while (text := await with_deadline(what, known, deadline, more)) is not None:
+        while (text := await run_with_deadline(what, progress, deadline, more)) is not None:
             yield text
 
     async def _follow(self, deadline: Deadline) -> AsyncIterator[str]:
         # Its own copy: what reads here must not change the handle under a reader.
         build = type(self)._from_sdk(self._core, self._wire, listed=self._listed)
-        given = Given()
+        seen = SeenOutput()
 
         async def read() -> None:
-            await outlast(deadline, partial(build._read, deadline))
+            await read_until_answered(deadline, partial(build._read, deadline))
 
         await read()
         delay = 0.2
@@ -320,29 +321,29 @@ class AsyncBuild(AsyncBound, SdkMade):
             try:
                 async for text, dropped in builder_output(self._core, build.id, deadline):
                     attached = True
-                    given.add(text)
-                    yield SEAM + text if dropped else text
+                    seen.add(text)
+                    yield GAP_NOTICE + text if dropped else text
             except BeyondError as error:
                 await read()
                 if build._wire.status != "building":
                     break
                 # The builder or its job is not there yet.
                 early = error.code in ("not_found", "job_not_found", "unavailable")
-                if attached or not (early or unanswered(error)):
+                if attached or not (early or got_no_answer(error)):
                     raise
             else:
                 return  # The whole output, to its end.
-            await sleep(deadline.pause(delay))
+            await sleep(deadline.clamp(delay))
             delay = min(delay * 1.5, 2.0)
             await read()
         # The builder is done with: the rest is what was stored.
         output = build.output
         if output is None:
-            if build.source == "setup" or not given.nothing:
+            if build.source == "setup" or not seen.nothing:
                 msg = f"This key may not read the stored output of build {build.id}."
                 raise ForbiddenError(msg)
             return
-        rest = given.rest(output.text, truncated=output.truncated)
+        rest = seen.unseen(output.text, truncated=output.truncated)
         if rest:
             yield rest
 
@@ -361,7 +362,7 @@ class AsyncBuild(AsyncBound, SdkMade):
             BadInputError: It was saved from a sandbox.
             ForbiddenError: This key may not read its setup commands.
         """
-        await self._read(FOREVER)
+        await self._read(NO_DEADLINE)
         setup = self._wire.setup
         repo = self.repo
         if self.source == "sandbox":
@@ -390,7 +391,7 @@ class AsyncBuild(AsyncBound, SdkMade):
             raise ProtocolError(msg)
         return await start_build(
             self._core,
-            self._core.spell("build.retry"),
+            self._core.call_name("build.retry"),
             self.template,
             app_id=self.app_id,
             note=self.note,
@@ -494,7 +495,7 @@ class AsyncBuild(AsyncBound, SdkMade):
         """
         return await start_build(
             core := cls._client(),
-            core.spell("Build.start"),
+            core.call_name("Build.start"),
             template,
             repo=repo,
             setup=setup,
@@ -536,14 +537,14 @@ class AsyncBuild(AsyncBound, SdkMade):
         core = cls._client()
 
         async def load(after: str | None, limit: int | None) -> Page[AsyncBuild]:
-            found = await core.http.send(
+            answer = await core.http.send(
                 operations.builds_list(
                     template_id=template_id, search=search, after=after, limit=limit
                 )
             )
             return Page(
-                tuple(AsyncBuild._from_sdk(core, item, listed=True) for item in found.data),
-                following(found),
+                tuple(AsyncBuild._from_sdk(core, item, listed=True) for item in answer.data),
+                following(answer),
             )
 
         return paged(load)
@@ -567,8 +568,10 @@ async def start_build(
         raise BadInputError(msg)
     key = str(uuid.uuid4()) if idempotency_key is None else idempotency_key
     code = None if repo is None else repo_body(repo)
-    known = Known(core.spell)
-    keyed = Keyed(call=call, idempotency_key=key, given=idempotency_key is not None)
+    progress = Progress(core.call_name)
+    repeatable = RepeatableRequest(
+        call=call, idempotency_key=key, caller_chose_key=idempotency_key is not None
+    )
     deadline = Deadline.for_wait(wait_timeout)
 
     async def work() -> AsyncBuild:
@@ -582,6 +585,8 @@ async def start_build(
         )
         operation = operations.builds_create(body, idempotency_key=key)
         send = partial(core.http.send, operation, deadline=deadline)
-        return AsyncBuild._from_sdk(core, await send_keyed(known, keyed, deadline, send))
+        return AsyncBuild._from_sdk(
+            core, await send_repeatable(progress, repeatable, deadline, send)
+        )
 
-    return await with_deadline(f"start of a build of {template}", known, deadline, work)
+    return await run_with_deadline(f"start of a build of {template}", progress, deadline, work)

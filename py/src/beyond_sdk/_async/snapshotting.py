@@ -7,12 +7,12 @@ from functools import partial
 
 from beyond_sdk._async.core import AsyncCore
 from beyond_sdk._async.snapshots import AsyncSnapshot
-from beyond_sdk._async.waiting import send_keyed, with_deadline
+from beyond_sdk._async.unfinished import run_with_deadline, send_repeatable
+from beyond_sdk._checks import Strings, strings
+from beyond_sdk._deadline import Deadline, Progress, RepeatableRequest
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._guards import Strings
-from beyond_sdk._stored import SnapshotFailed, SnapshotMode, StartupSpec, startup_body, strings
-from beyond_sdk._time import Duration
-from beyond_sdk._waiting import Deadline, Keyed, Known
+from beyond_sdk._models.snapshots import SnapshotFailed, SnapshotMode, StartupSpec, startup_body
+from beyond_sdk._models.times import Duration
 from beyond_sdk.errors import SnapshotFailedError
 
 
@@ -46,19 +46,21 @@ async def take_snapshot(
         template=template,
         tags=None if tags is None else strings("tags", tags),
     )
-    known = Known(core.spell, sandbox_ids=(sandbox_id,))
-    keyed = Keyed(call="sandbox.snapshot", idempotency_key=key, given=idempotency_key is not None)
+    progress = Progress(core.call_name, sandbox_ids=(sandbox_id,))
+    repeatable = RepeatableRequest(
+        call="sandbox.snapshot", idempotency_key=key, caller_chose_key=idempotency_key is not None
+    )
     deadline = Deadline.for_wait(wait_timeout)
 
     async def work() -> AsyncSnapshot:
         operation = operations.snapshots_create(body, idempotency_key=key)
         send = partial(core.http.send, operation, deadline=deadline)
-        made = await send_keyed(known, keyed, deadline, send)
-        known.snapshot_id = made.id
-        known.made = True
+        accepted = await send_repeatable(progress, repeatable, deadline, send)
+        progress.snapshot_id = accepted.id
+        progress.created = True
 
-        snapshot = AsyncSnapshot._from_sdk(core, made)
-        await snapshot._settle_sdk(deadline)
+        snapshot = AsyncSnapshot._from_sdk(core, accepted)
+        await snapshot._wait_until_captured(deadline)
         state = snapshot.state
         if state.status == "ready":
             return snapshot
@@ -66,4 +68,4 @@ async def take_snapshot(
         msg = f"Snapshot {snapshot.id} is not ready: {why}"
         raise SnapshotFailedError(msg)
 
-    return await with_deadline(f"snapshot of sandbox {sandbox_id}", known, deadline, work)
+    return await run_with_deadline(f"snapshot of sandbox {sandbox_id}", progress, deadline, work)

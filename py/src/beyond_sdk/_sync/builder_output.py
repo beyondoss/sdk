@@ -18,16 +18,16 @@ from datetime import UTC, datetime, timedelta
 import httpx2
 import msgspec
 
-from beyond_sdk._answer import api_error
-from beyond_sdk._build_output import MOST_LINE, whole_lines
+from beyond_sdk._build_log import MAX_LINE, split_lines
+from beyond_sdk._deadline import OUTAGE, Deadline, got_no_answer
 from beyond_sdk._generated import guest
 from beyond_sdk._generated import platform as operations
+from beyond_sdk._http.answer import api_error
+from beyond_sdk._http.auth import check_exec_url
 from beyond_sdk._io_sync import Download, download, sleep
-from beyond_sdk._settings import Hidden
-from beyond_sdk._state import check_exec_url
+from beyond_sdk._models.secret import Hidden
+from beyond_sdk._models.times import rfc3339
 from beyond_sdk._sync.core import Core
-from beyond_sdk._time import rfc3339
-from beyond_sdk._waiting import OUTAGE, Deadline, unanswered
 from beyond_sdk.errors import BeyondError, JobNotFoundError, ProtocolError, TransportError
 
 #: The builder runs the setup commands as this job.
@@ -38,14 +38,14 @@ _FRAME = msgspec.json.Decoder(guest.Frame)
 
 
 @dataclass(frozen=True, slots=True)
-class _Door:
+class _BuilderEndpoint:
     url: str
     headers: dict[str, str]
 
 
-def _door(core: Core, sandbox_id: str, deadline: Deadline) -> _Door:
+def _builder_endpoint(core: Core, sandbox_id: str, deadline: Deadline) -> _BuilderEndpoint:
     http = core.http
-    found = http.send(operations.sandboxes_get(sandbox_id), deadline=deadline)
+    sandbox = http.send(operations.sandboxes_get(sandbox_id), deadline=deadline)
     now = time.time()
     server = http.server_time(now)
     expires = datetime.fromtimestamp(now if server is None else server, UTC) + timedelta(minutes=10)
@@ -58,14 +58,14 @@ def _door(core: Core, sandbox_id: str, deadline: Deadline) -> _Door:
         # The deadline is looked at as each line comes, and a silent build sends one this often.
         "keepalive-ping-interval": "5" if deadline.left == math.inf else "1",
     }
-    if found.traffic_access_token is not None:
-        headers["beyond-traffic-access-token"] = Hidden(found.traffic_access_token)
-    own_url, preview_url = found.exec_url, found.preview_url
-    ports = tuple(found.http_ports or ())
+    if sandbox.traffic_access_token is not None:
+        headers["beyond-traffic-access-token"] = Hidden(sandbox.traffic_access_token)
+    own_url, preview_url = sandbox.exec_url, sandbox.preview_url
+    ports = tuple(sandbox.http_ports or ())
     url = check_exec_url(
         sandbox_id, exec_url, own=own_url, preview_url=preview_url, http_ports=ports
     )
-    return _Door(url + _PATH, headers)
+    return _BuilderEndpoint(url + _PATH, headers)
 
 
 def _bytes(text: str) -> bytes:
@@ -77,13 +77,13 @@ def _bytes(text: str) -> bytes:
 
 
 def _too_long() -> ProtocolError:
-    return ProtocolError(f"The builder sent a line over {MOST_LINE} bytes.")
+    return ProtocolError(f"The builder sent a line over {MAX_LINE} bytes.")
 
 
 def _lines(answer: Download, deadline: Deadline) -> Iterator[bytes]:
     pending = bytearray()
     while (chunk := answer.chunk(deadline.left)) is not None:
-        lines = whole_lines(pending, chunk)
+        lines = split_lines(pending, chunk)
         if lines is None:
             raise _too_long()
         for line in lines:
@@ -92,7 +92,7 @@ def _lines(answer: Download, deadline: Deadline) -> Iterator[bytes]:
         yield bytes(pending)
 
 
-class _Position:
+class _OutputCursor:
     """How far the output has been read, across the connections that it takes."""
 
     def __init__(self) -> None:
@@ -130,28 +130,31 @@ class _Position:
 
 
 def _request(
-    client: httpx2.Client, door: _Door, at: _Position, deadline: Deadline
+    client: httpx2.Client,
+    endpoint: _BuilderEndpoint,
+    cursor: _OutputCursor,
+    deadline: Deadline,
 ) -> httpx2.Request:
-    params: dict[str, str | int] = {"scope": "default", "follow": "true", "offset": at.offset}
-    if at.mark is not None:
-        params["mark"] = at.mark
+    params: dict[str, str | int] = {"scope": "default", "follow": "true", "offset": cursor.offset}
+    if cursor.mark is not None:
+        params["mark"] = cursor.mark
     return client.build_request(
         "GET",
-        door.url,
+        endpoint.url,
         params=params,
-        headers=door.headers,
+        headers=endpoint.headers,
         timeout=httpx2.Timeout(max(0.001, min(_SILENCE, deadline.left))),
     )
 
 
 def _refusal(core: Core, answer: Download, deadline: Deadline) -> BeyondError:
     """The error that an answer other than 200 stands for."""
-    said = bytearray()
+    body = bytearray()
     while (chunk := answer.chunk(deadline.left)) is not None:
-        said += chunk
-        if len(said) > MOST_LINE:
+        body += chunk
+        if len(body) > MAX_LINE:
             raise _too_long()
-    return api_error(answer.status, bytes(said), None, "/" + _PATH, core.spell)
+    return api_error(answer.status, bytes(body), None, "/" + _PATH, core.call_name)
 
 
 def _frame(line: bytes) -> guest.Frame:
@@ -171,15 +174,15 @@ def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tu
     Yields:
         Pairs of text and whether output before it was dropped.
     """
-    at = _Position()
+    cursor = _OutputCursor()
     lost_since: float | None = None
     delay = 0.2
     refused = False
     while True:
         try:
-            door = _door(core, build_id, deadline)
+            endpoint = _builder_endpoint(core, build_id, deadline)
             client = core.http.direct()
-            with download(client, _request(client, door, at, deadline)) as answer:
+            with download(client, _request(client, endpoint, cursor, deadline)) as answer:
                 if answer.status != 200:
                     error = _refusal(core, answer, deadline)
                     if answer.status == 401 and not refused:
@@ -192,7 +195,7 @@ def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tu
                         if deadline.passed:
                             raise TimeoutError
                         frame = _frame(line)
-                        for given in at.take(frame):
+                        for given in cursor.take(frame):
                             yield given
                         if frame.error is not None:
                             msg = f"The builder's job: {frame.error}."
@@ -201,7 +204,7 @@ def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tu
                             return
         except BeyondError as error:
             # Before the job was reached the caller asks what became of the build.
-            if at.mark is None or not unanswered(error) or error.code == "protocol":
+            if cursor.mark is None or not got_no_answer(error) or error.code == "protocol":
                 raise
         except (httpx2.HTTPError, OSError):
             pass  # followed on below; its frames hold the headers, so it is not kept
@@ -210,5 +213,5 @@ def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tu
         if now - lost_since > OUTAGE:
             msg = f"The connection to the builder of build {build_id} failed."
             raise TransportError(msg)
-        sleep(deadline.pause(delay))
+        sleep(deadline.clamp(delay))
         delay = min(delay * 1.5, 2.0)

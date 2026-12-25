@@ -273,6 +273,24 @@ Guide rules broken on purpose:
 | Exception messages are short and built by the class (TRY003) | An error's sentence is written where it is raised                                  |
 | `Raises:` lists every exception raised (DOC501, DOC502)      | It lists what a caller handles: errors raised further down, and not misuse         |
 
+## How it is laid out
+
+The module map is in [ARCHITECTURE.md](../ARCHITECTURE.md#module-map). What
+decides where something goes:
+
+- A type a program reads or passes is in `_models/`, in the module of its
+  subject, with its options, its `Literal`s and the function that makes it from
+  the wire. A reader who wants a build finds it in `builds.py`.
+- A name says what the thing is to someone who has not read this file.
+- Every public result is a frozen, slotted dataclass and every option type a
+  `TypedDict`. Unions narrow on a `Literal` tag; `EnvVar` and `VolumeMount` have
+  none, as the key that is there says which they are, and their members are
+  `@final` so that checkers narrow on it. `tools/around.py` matches each union
+  to the end.
+- `_async/sandbox.py` is the one hand-written module far over 600 lines: it is
+  the public calls with their overloads and docstrings. What they do is in the
+  `sandbox_*` modules, as functions; there are no mixins.
+
 ## Generated types
 
 A generator in this repo reads `specs/*.json` and writes the request and

@@ -20,10 +20,10 @@ from typing import Generic, ParamSpec, TypeVar
 
 import httpx2
 
-from beyond_sdk import _fork
-from beyond_sdk._answer import MOST_BYTES
-from beyond_sdk._environment import DIRECT, UNUSABLE, unusable
-from beyond_sdk._guards import forget_frames
+from beyond_sdk import _after_fork
+from beyond_sdk._checks import drop_tracebacks
+from beyond_sdk._http.answer import MAX_ANSWER_BYTES
+from beyond_sdk._http.environment import CLIENT_SETUP_ERRORS, NO_PROXY_FOR_HTTP, client_setup_error
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -31,7 +31,7 @@ C = TypeVar("C", bound=AbstractAsyncContextManager[object])
 
 
 class _Client(httpx2.AsyncClient):
-    #: Requests of ``exchange`` on their way.
+    #: Requests of ``send_and_read`` on their way.
     busy = 0
 
 
@@ -93,7 +93,7 @@ class Pool:
         self._held: dict[asyncio.AbstractEventLoop, _Held] = {}
         # Holds the sets until the pool is collected, so that they are still whole to close.
         weakref.finalize(self, _close_dropped, self._held).atexit = False
-        _fork.register(self)
+        _after_fork.reset_in_child(self)
 
     def client(self) -> httpx2.AsyncClient:
         if self._given is not None:
@@ -103,9 +103,11 @@ class Pool:
         if held is None:
             self._drop_closed()
             try:
-                client = _Client(timeout=None, limits=_fork.LIMITS, mounts=DIRECT)
-            except UNUSABLE as cause:
-                raise unusable(cause) from None
+                client = _Client(
+                    timeout=None, limits=_after_fork.POOL_LIMITS, mounts=NO_PROXY_FOR_HTTP
+                )
+            except CLIENT_SETUP_ERRORS as cause:
+                raise client_setup_error(cause) from None
             hook = _until_shutdown(self._held, loop, client)
             # Its first step tells the loop of it, and reaches the ``yield`` without waiting.
             with contextlib.suppress(StopIteration):
@@ -118,10 +120,10 @@ class Pool:
             if loop.is_closed():
                 self._held.pop(loop, None)
 
-    def forget(self) -> None:
+    def reset_after_fork(self) -> None:
         """Drops the connections without closing them: the parent still uses them."""
         for held in self._held.values():
-            _fork.keep(held)
+            _after_fork.never_finalize(held)
         self._held.clear()
 
     async def close(self) -> None:
@@ -171,13 +173,13 @@ async def download(
         await response.aclose()
 
 
-async def exchange(
+async def send_and_read(
     client: httpx2.AsyncClient, request: httpx2.Request, auth: httpx2.Auth, limit: float
 ) -> tuple[httpx2.Response, bytes | None]:
     """One request and its whole answer, in ``limit`` seconds.
 
-    A redirect is the answer. No bytes: the answer is larger than ``MOST_BYTES``, or compressed more
-    than once.
+    A redirect is the answer. No bytes: the answer is larger than ``MAX_ANSWER_BYTES``, or
+    compressed more than once.
 
     Cancelling the task closes the connection.
 
@@ -194,7 +196,7 @@ async def exchange(
             return await _answered(client, request, auth)
     except BaseException as error:
         # The transport's frames hold the headers and the body, the key among them.
-        forget_frames(error)
+        drop_tracebacks(error)
         del request
         raise
     finally:
@@ -214,7 +216,7 @@ async def _answered(
         size = 0
         async for chunk in response.aiter_bytes():
             size += len(chunk)
-            if size > MOST_BYTES:
+            if size > MAX_ANSWER_BYTES:
                 return response, None
             chunks.append(chunk)
         return response, b"".join(chunks)
@@ -297,14 +299,14 @@ def pending(
     return call
 
 
-class Gate:
+class LoopLock:
     """A lock for one client: one for each event loop."""
 
     def __init__(self) -> None:
         self._locks: dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}
-        _fork.register(self)
+        _after_fork.reset_in_child(self)
 
-    def forget(self) -> None:
+    def reset_after_fork(self) -> None:
         """A lock held at a fork stays held in the child."""
         self._locks = {}
 
@@ -329,7 +331,7 @@ class Gate:
                 lock.release()
 
 
-async def together(
+async def gather_results(
     calls: Sequence[Callable[[], Coroutine[object, None, T]]],
 ) -> list[T | Exception]:
     """Makes the calls at once. Each one's answer, or what it raised."""
@@ -349,7 +351,7 @@ def _seen(task: asyncio.Task[T]) -> None:
         task.exception()
 
 
-class Flight(Generic[T]):
+class ShieldedRequest(Generic[T]):
     """A request that the caller's cancel does not cut off, or what it made would have no ID."""
 
     def __init__(self) -> None:
@@ -360,7 +362,7 @@ class Flight(Generic[T]):
         self._task.add_done_callback(_seen)
         return await asyncio.shield(self._task)
 
-    async def land(self, limit: float) -> tuple[T] | Exception | None:
+    async def outcome_after_cancel(self, limit: float) -> tuple[T] | Exception | None:
         """After a cancel, the answer or the error of what was on its way.
 
         It is heard out for ``limit`` seconds. ``None`` means that nothing is known.
@@ -383,7 +385,7 @@ class Flight(Generic[T]):
         return error if isinstance(error, Exception) else None
 
 
-async def unstoppable(
+async def run_shielded(
     work: Callable[[], Coroutine[object, None, None]],
 ) -> BaseException | None:
     """Runs ``work`` to its end, even if the caller is cancelled.
@@ -405,4 +407,4 @@ async def unstoppable(
 
 
 #: For the delete at the end of a block: a cancel that lands during it does not cut it off.
-finishing = unstoppable
+run_block_exit = run_shielded

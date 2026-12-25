@@ -5,11 +5,12 @@ from __future__ import annotations
 import httpx2
 import msgspec
 
-from beyond_sdk import _pin_file
 from beyond_sdk._async.http import AsyncHttp
+from beyond_sdk._deadline import NO_DEADLINE, Deadline
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._io_async import Gate
-from beyond_sdk._node_key import (
+from beyond_sdk._io_async import LoopLock
+from beyond_sdk._sealing import pin_file
+from beyond_sdk._sealing.node_key import (
     Pin,
     check_answer,
     check_expected,
@@ -17,10 +18,9 @@ from beyond_sdk._node_key import (
     expected_key,
     pin_address,
     pin_path,
-    pin_to_write,
+    write_needed,
 )
-from beyond_sdk._seal import NodeKey
-from beyond_sdk._waiting import FOREVER, Deadline
+from beyond_sdk._sealing.seal import NodeKey
 from beyond_sdk.errors import RequestTimeoutError
 
 
@@ -34,9 +34,9 @@ class AsyncNodeKeys:
         #: What this client accepted, for where no file can be kept.
         self._seen: Pin | None = None
         self._key: NodeKey | None = None
-        self._gate = Gate()
+        self._gate = LoopLock()
 
-    async def get(self, deadline: Deadline = FOREVER) -> NodeKey:
+    async def get(self, deadline: Deadline = NO_DEADLINE) -> NodeKey:
         """The checked key. Fetched once, then kept until ``forget()``."""
         async with self._gate(deadline.left) as entered:
             if not entered:
@@ -64,12 +64,12 @@ class AsyncNodeKeys:
     def _check(self, offered: Pin, tenant_id: str | None) -> None:
         # The address as TypeScript spells it, so that both find one file.
         address = pin_address(str(httpx2.URL(self._http.base_url)).rstrip("/"))
-        home = _pin_file.home()
-        path = None if home is None else pin_path(home, address, tenant_id)
+        home_directory = pin_file.home_directory()
+        path = None if home_directory is None else pin_path(home_directory, address, tenant_id)
         known: Pin | None = None
         if path is not None:
-            known = _pin_file.remembered(path)
-            write = pin_to_write(known, self._seen, offered, accept=self._accept)
+            known = pin_file.read_pin(path)
+            write = write_needed(known, self._seen, offered, accept=self._accept)
             if write is not None:
-                known = _pin_file.remember(path, offered, replace=write == "replace")
+                known = pin_file.write_pin(path, offered, replace=write == "replace")
         self._seen = check_pin(known, self._seen, offered, accept=self._accept, tenant_id=tenant_id)

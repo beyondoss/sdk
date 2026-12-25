@@ -5,24 +5,27 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from email.utils import parsedate_to_datetime
-from typing import Any, TypeVar
+from typing import TypeVar
 from urllib.parse import urlsplit
 
 import httpx2
 
-from beyond_sdk._answer import api_error, read
-from beyond_sdk._auth import KeyAuth
-from beyond_sdk._error import BeyondError
+from beyond_sdk._base_error import BeyondError
+from beyond_sdk._call_names import CallNames
+from beyond_sdk._checks import drop_tracebacks
+from beyond_sdk._deadline import NO_DEADLINE, Deadline
 from beyond_sdk._generated.platform import Operation
-from beyond_sdk._guards import forget_frames
-from beyond_sdk._io_async import Pool, exchange, sleep
-from beyond_sdk._retry import HOLD, Attempts, never_sent, retry_after
-from beyond_sdk._settings import RequestInfo, ResponseInfo, Settings, call_headers
-from beyond_sdk._spell import Spell
-from beyond_sdk._waiting import FOREVER, Deadline
+from beyond_sdk._http.answer import api_error, decode_body
+from beyond_sdk._http.auth import KeyAuth
+from beyond_sdk._http.retry import HOLD, Attempts, never_sent, retry_after
+from beyond_sdk._http.settings import Settings, call_headers
+from beyond_sdk._io_async import Pool, send_and_read, sleep
+from beyond_sdk._models.hooks import RequestInfo, ResponseInfo
 from beyond_sdk.errors import ProtocolError, RequestTimeoutError, TransportError
 
 A = TypeVar("A")
+#: What a streamed line reads as, which ``send`` does not do.
+F = TypeVar("F")
 
 #: Raised before anything of the request is sent: refused, TLS, the proxy.
 _NEVER_CONNECTED = (
@@ -43,9 +46,9 @@ class AsyncHttp:
         http_client: httpx2.AsyncClient | None,
         on_request: Callable[[RequestInfo], None] | None,
         on_response: Callable[[ResponseInfo], None] | None,
-        spell: Spell,
+        call_name: CallNames,
     ) -> None:
-        self.spell = spell
+        self.call_name = call_name
         self._settings = settings
         self._auth = KeyAuth(settings.api_key)
         self._pool = Pool(http_client)
@@ -82,11 +85,11 @@ class AsyncHttp:
 
     async def send(
         self,
-        operation: Operation[A, Any],
+        operation: Operation[A, F],
         *,
         once: bool = False,
         single: bool = False,
-        deadline: Deadline = FOREVER,
+        deadline: Deadline = NO_DEADLINE,
     ) -> A:
         """The answer of a 2xx, or a raised ``BeyondError``.
 
@@ -102,12 +105,12 @@ class AsyncHttp:
         except BaseException as error:
             if not isinstance(error, Exception):
                 # An interrupt: the frames below hold the body, and so what it carries.
-                forget_frames(error)
+                drop_tracebacks(error)
                 del operation
             raise
 
     async def _send(
-        self, operation: Operation[A, Any], *, once: bool, single: bool, deadline: Deadline
+        self, operation: Operation[A, F], *, once: bool, single: bool, deadline: Deadline
     ) -> A:
         headers = call_headers(operation.headers)
         if self._settings.tenant_id is not None:  # a call may name its own workspace
@@ -120,7 +123,7 @@ class AsyncHttp:
         attempts = Attempts(
             method=operation.method,
             path=operation.path,
-            keyed="idempotency-key" in headers,
+            has_key="idempotency-key" in headers,
             once=once,
             retries=0 if single else self._settings.max_retries,
         )
@@ -139,7 +142,7 @@ class AsyncHttp:
             await sleep(wait)
 
     async def _attempt(
-        self, operation: Operation[A, Any], url: str, headers: dict[str, str], deadline: Deadline
+        self, operation: Operation[A, F], url: str, headers: dict[str, str], deadline: Deadline
     ) -> tuple[tuple[A] | BeyondError, float | None]:
         """One attempt: the answer, or the error and its ``Retry-After``."""
         method = operation.method
@@ -156,7 +159,7 @@ class AsyncHttp:
             limit += HOLD
         limit = min(limit, deadline.left)
         try:
-            response, data = await exchange(client, request, self._auth, limit)
+            response, data = await send_and_read(client, request, self._auth, limit)
         except (TimeoutError, httpx2.TimeoutException) as cause:
             error: BeyondError = RequestTimeoutError(f"No answer to {what}.")
             return _failed(error, cause), None
@@ -172,7 +175,7 @@ class AsyncHttp:
 
     def _answered(
         self,
-        operation: Operation[A, Any],
+        operation: Operation[A, F],
         response: httpx2.Response,
         data: bytes | None,
         *,
@@ -197,9 +200,9 @@ class AsyncHttp:
             message = f"{what} was answered with a redirect, which is refused."
             return ProtocolError(message, status=status, request_id=request_id), None
         if not 200 <= status < 300:
-            error = api_error(status, data, request_id, path, self.spell)
+            error = api_error(status, data, request_id, path, self.call_name)
             return error, retry_after(response.headers.get("retry-after"), time.time())
-        value = read(operation.answer, data, what=what, status=status, request_id=request_id)
+        value = decode_body(operation.answer, data, what=what, status=status, request_id=request_id)
         if isinstance(value, ProtocolError):
             return value, None
         return (value,), None
@@ -218,7 +221,7 @@ class AsyncHttp:
 
 def _failed(error: BeyondError, cause: BaseException) -> BeyondError:
     """``error`` for the transport's ``cause``, whose frames hold the headers sent."""
-    forget_frames(cause)
+    drop_tracebacks(cause)
     error.__cause__ = cause
     if isinstance(cause, _NEVER_CONNECTED):
         never_sent(error)

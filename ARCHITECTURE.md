@@ -482,7 +482,7 @@ limits, stored logs, variable events, connections and env groups; `beyond.api`,
 `Sandbox`, `Snapshot`, `Volume`, `Template` and `Build` use a default client made
 on first use from the environment. `beyond.sandboxes` and its four siblings are
 the same classes bound to that client, and a handle stays on the client that made
-it (`_async/default.py`).
+it (`_async/default_client.py`).
 
 The node key is fetched once per client and remembered in the same file, with
 the same name and bytes, as TypeScript's (`~/.beyond/node-keys/`): a default port is left out, an IPv6 host
@@ -492,7 +492,7 @@ env group variables are sealed by one path (`_async/sealing.py`), and both send
 once more when the key was replaced.
 
 Every wait has one time limit, and every request and pause of it is bounded by
-what is left (`_async/waiting.py`), so neither client holds a read past it.
+what is left (`_async/polling.py`, `_async/unfinished.py`), so neither client holds a read past it.
 Following a build's output is bounded the same way by the async client; the sync
 one cannot cut off a read on its way, so under a `wait_timeout` it asks the
 builder for a heartbeat every second and can end that much late. Cancelling a
@@ -512,10 +512,33 @@ cleanly (`_io_sync.py`). A client whose call was interrupted is dropped, never
 closed, and its socket is closed under the library. A client given as
 `http_client` is used as it is.
 
+### Module map
+
+Under `py/src/beyond_sdk/`. Imports are absolute and have no cycles.
+
+| Where            | Holds                                                                                           |
+| ---------------- | ----------------------------------------------------------------------------------------------- |
+| `_models/`       | What a program reads and passes, a module for each subject: classes, options, wire parsers.     |
+| `_http/`         | Requests and answers as values: `settings`, `auth`, `environment`, `retry`, `answer`.           |
+| `_sealing/`      | `env_vars` checks, `seal`, the node key's decisions and the file that remembers it.             |
+| `_async/`        | The client, by hand: a module for each handle.                                                  |
+| `_async/sandbox` | The sandbox classes. `sandbox_start`, `_fork`, `_status`, `_update`, `_delete`, `_access` do.   |
+| `_sync/`         | Generated from `_async/`.                                                                       |
+| `_generated/`    | Wire types, from `specs/`.                                                                      |
+| top level        | What the rest shares: argument checks, time limits (`_deadline.py`), cleanup, `_base_error.py`. |
+
+`_models/`, `_http/` and `_sealing/` serve both clients, so none of them imports
+`asyncio`, `_async/`, `_sync/` or the two I/O modules (`tools/policy.py`). The
+only file any of them touches is the node key's (`_sealing/pin_file.py`).
+
+A `sandbox_*` module takes the handle it works on, typed by the protocol in
+`_async/sandbox_handle.py`, and a factory where it makes one, so none imports
+`_async/sandbox.py`.
+
 The client is written once, in `_async/`. `tools/sync_twin.py` rewrites it token
 for token into `_sync/`, and fails on a name it has no sync spelling for. What
-differs between the two is in `_io_async.py` and `_io_sync.py`. Modules with no
-I/O (retry rules, errors, settings) sit beside them, once.
+differs between the two is in `_io_async.py` and `_io_sync.py`. What has no I/O
+is written once, outside both.
 
 `tools/generate` writes the `msgspec` types, one error class per code and the
 `api` methods from `specs/`. The error codes and which are retryable must match
@@ -525,18 +548,19 @@ that looks as if it might and is not listed there stops the generator. Of the
 sandbox's types only those in its `GUEST` list are generated.
 
 `delete` of a volume, snapshot, template or build waits for sandboxes that are
-being deleted, as TypeScript's does (`_async/held.py`). Every kind has
+being deleted, as TypeScript's does (`_async/delete_when_free.py`). Every kind has
 `delete()` on its handle and `delete_by_id(id)` on its class.
 
 A hint or message that names a call writes it as the program would: on the class
 for the default client, on the client otherwise, with the `Async` names in async
-code (`_spell.py`).
+code (`_call_names.py`).
 
 An uncaught error prints its hint, code, request ID and, for a failed command or
-build, the exit code and end of output as exception notes (`_error.py`).
+build, the exit code and end of output as exception notes (`_base_error.py`).
 Handles are made only by the SDK: their constructors take a `Never`
-(`_made.py`), and `_from_sdk` builds them. Words the API may add to are
-`Literal` unions with `"unknown"` (`_words.py`). `create` and `fork` end with an
+(`_handle.py`), and `_from_sdk` builds them. Words the API may add to are
+`Literal` unions with `"unknown"`, beside the class that uses them (the three
+that errors carry are in `_literals.py`). `create` and `fork` end with an
 overload that takes `**unknown: Never`, so that pyright names a misspelt
 argument.
 
@@ -544,7 +568,7 @@ A redirect is refused, the API key is added only as a request leaves, and a
 transport error is raised without its frames, as is an interrupt that lands in a
 request, in sealing or in the check of `env_vars`. A plain `http://` address goes through no proxy, and a
 proxy or certificate setting that cannot be used is a `BadInputError` naming it
-(`_environment.py`). An answer is read up to 64 MiB decompressed, and one
+(`_http/environment.py`). An answer is read up to 64 MiB decompressed, and one
 compressed twice is refused. A connection that was never made is not reported as
 a change that may have happened.
 
@@ -552,7 +576,7 @@ The async client keeps one set of connections for each event loop, and closes it
 on that loop: on `aclose()`, when the loop shuts down (`asyncio.run` does this as
 it ends) or when the client is collected. The sync client closes its own at exit.
 A forked child drops its parent's connections without closing them, and finds
-every lock of the SDK free: each pool and lock registers with `_fork.py`.
+every lock of the SDK free: each pool and lock registers with `_after_fork.py`.
 
 The sync client cannot cut off a blocking call, so a time limit bounds each
 connect, write and read, and the whole between reads of a body. A body that drips

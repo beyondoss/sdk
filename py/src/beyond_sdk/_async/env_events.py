@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from typing import Self, overload
 
-from beyond_sdk._account import EnvAction, EnvEvent, env_event
 from beyond_sdk._async.core import AsyncCore
 from beyond_sdk._async.http import AsyncHttp
 from beyond_sdk._async.pager import AsyncPager, paged
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._made import SdkMade
-from beyond_sdk._pages import Page, following
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.env_events import EnvAction, EnvEvent, env_event
+from beyond_sdk._models.pages import Page, following
 from beyond_sdk.errors import BadInputError
 
 
-class AsyncEnvEvents(SdkMade):
+class AsyncEnvEvents(SDKHandle):
     """The history of changes to and uses of variables, as ``beyond.env_events``.
 
     It never holds a value. It is kept for 13 months.
@@ -24,9 +24,9 @@ class AsyncEnvEvents(SdkMade):
 
     @classmethod
     def _from_sdk(cls, core: AsyncCore) -> Self:
-        made = cls.__new__(cls)
-        made._http = core.http
-        return made
+        handle = cls.__new__(cls)
+        handle._http = core.http
+        return handle
 
     @overload
     def list(self, *, group_id: str, action: EnvAction | None = None) -> AsyncPager[EnvEvent]: ...
@@ -63,7 +63,7 @@ class AsyncEnvEvents(SdkMade):
             raise BadInputError(msg)
 
         async def load(after: str | None, limit: int | None) -> Page[EnvEvent]:
-            found = await self._http.send(
+            answer = await self._http.send(
                 operations.env_events_list(
                     group_id=group_id,
                     service_id=sandbox_id,
@@ -74,8 +74,8 @@ class AsyncEnvEvents(SdkMade):
                 )
             )
             return Page(
-                tuple(env_event(event) for event in found.data),
-                following(found),
+                tuple(env_event(event) for event in answer.data),
+                following(answer),
             )
 
         return paged(load)

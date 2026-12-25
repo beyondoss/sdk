@@ -14,9 +14,9 @@ AsyncSandbox Sandbox
 AsyncSandboxConnections SandboxConnections
 AsyncSandboxEnv SandboxEnv
 AsyncCall Call
-AsyncReading Reading
-AsyncTimed Timed
-AsyncStays Stays
+AsyncHeldRead HeldRead
+AsyncDeadlineCall DeadlineCall
+AsyncStillHeld StillHeld
 AsyncBuild Build
 AsyncConnections Connections
 AsyncEnvEvents EnvEvents
@@ -28,7 +28,9 @@ AsyncStoredLogPager StoredLogPager
 AsyncStoredLogs StoredLogs
 AsyncTemplate Template
 AsyncVolume Volume
-AsyncBound Bound
+AsyncClientBound ClientBound
+AsyncHandle Handle
+AsyncReachable Reachable
 # What ``create`` and ``fork`` return is, in sync code, simply what was made.
 AsyncPending -
 # The groups of ``beyond.api``.

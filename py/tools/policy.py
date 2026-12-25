@@ -1,16 +1,18 @@
 """``python tools/policy.py``: the rules no other checker knows.
 
 Dependencies come from the public index only, no Git, URL or local source, and no source file
-silences a checker.
+silences a checker. The folders that both clients share never reach into either one.
 """
 
 from __future__ import annotations
 
+import ast
 import io
 import re
 import tokenize
 import tomllib
 from pathlib import Path
+from typing import Final
 
 PY = Path(__file__).resolve().parents[1]
 INDEX = "https://pypi.org/simple"
@@ -53,8 +55,36 @@ def ignores() -> list[str]:
     return wrong
 
 
+#: Used by both clients, so none of it can wait, lock or know which client it serves.
+_SHARED: Final = ("_models", "_http", "_sealing")
+_ONE_CLIENT: Final = re.compile(
+    r"(asyncio|threading|beyond_sdk\._(async|sync|io_async|io_sync))(\.|$)"
+)
+
+
+def _imported(path: Path) -> list[str]:
+    """Each module ``path`` imports, ``from a import b`` as ``a.b``."""
+    names: list[str] = []
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names += [f"{node.module}.{alias.name}" for alias in node.names]
+    return names
+
+
+def layers() -> list[str]:
+    return [
+        f"{path.relative_to(PY)}: imports {name}, which only one client may"
+        for folder in _SHARED
+        for path in sorted((PY / "src" / "beyond_sdk" / folder).rglob("*.py"))
+        for name in _imported(path)
+        if _ONE_CLIENT.match(name)
+    ]
+
+
 def main() -> None:
-    if wrong := sources() + ignores():
+    if wrong := sources() + ignores() + layers():
         raise SystemExit("\n".join(wrong))
 
 

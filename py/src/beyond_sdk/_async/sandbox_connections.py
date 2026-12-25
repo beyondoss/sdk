@@ -7,12 +7,12 @@ from typing import Self
 from beyond_sdk._async.connections import AsyncConnections
 from beyond_sdk._async.core import AsyncCore
 from beyond_sdk._async.pager import AsyncPager
-from beyond_sdk._connection import Connection
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._made import SdkMade
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.connections import Connection
 
 
-class AsyncSandboxConnections(SdkMade):
+class AsyncSandboxConnections(SDKHandle):
     """The linked accounts one sandbox may use, as ``sandbox.connections``.
 
     A deleted sandbox lists none. Linking or unlinking twice is not an error.
@@ -23,10 +23,10 @@ class AsyncSandboxConnections(SdkMade):
 
     @classmethod
     def _from_sdk(cls, core: AsyncCore, sandbox_id: str) -> Self:
-        made = cls.__new__(cls)
-        made._core = core
-        made._id = sandbox_id
-        return made
+        handle = cls.__new__(cls)
+        handle._core = core
+        handle._id = sandbox_id
+        return handle
 
     def list(self) -> AsyncPager[Connection]:
         """List the connections linked to this sandbox.

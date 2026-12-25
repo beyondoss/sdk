@@ -6,25 +6,25 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Self
 
+from beyond_sdk._deadline import Deadline
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._made import SdkMade
-from beyond_sdk._pages import Page, following
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.pages import Page, following
+from beyond_sdk._models.times import moment
 from beyond_sdk._sync.core import Core
-from beyond_sdk._sync.default import Bound
-from beyond_sdk._sync.held import delete_when_free, volume_stays
+from beyond_sdk._sync.default_client import ClientBound
+from beyond_sdk._sync.delete_when_free import delete_when_free, volume_still_held
 from beyond_sdk._sync.pager import Pager, paged
-from beyond_sdk._time import moment
-from beyond_sdk._waiting import Deadline
 
 
 def _delete(core: Core, id: str) -> None:
     def send(deadline: Deadline) -> None:
         core.http.send(operations.volumes_delete(id), deadline=deadline)
 
-    delete_when_free(send, volume_stays(core))
+    delete_when_free(send, volume_still_held(core))
 
 
-class Volume(Bound, SdkMade):
+class Volume(ClientBound, SDKHandle):
     """A disk that outlives the sandboxes that mount it.
 
     One sandbox has a volume at a time, until that sandbox's delete has finished. Deleting a sandbox
@@ -40,11 +40,11 @@ class Volume(Bound, SdkMade):
     _wire: operations.Volume
 
     @classmethod
-    def _from_sdk(cls, core: Core, found: operations.Volume) -> Self:
-        made = cls.__new__(cls)
-        made._core = core
-        made._wire = found
-        return made
+    def _from_sdk(cls, core: Core, wire: operations.Volume) -> Self:
+        volume = cls.__new__(cls)
+        volume._core = core
+        volume._wire = wire
+        return volume
 
     @property
     def id(self) -> str:
@@ -199,12 +199,12 @@ class Volume(Bound, SdkMade):
         core = cls._client()
 
         def load(after: str | None, limit: int | None) -> Page[Volume]:
-            found = core.http.send(
+            answer = core.http.send(
                 operations.volumes_list(name=name, app_id=app_id, after=after, limit=limit)
             )
             return Page(
-                tuple(Volume._from_sdk(core, item) for item in found.data),
-                following(found),
+                tuple(Volume._from_sdk(core, item) for item in answer.data),
+                following(answer),
             )
 
         return paged(load)

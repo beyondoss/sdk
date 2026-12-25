@@ -6,24 +6,24 @@ from datetime import datetime
 from typing import Self
 
 from beyond_sdk._async.core import AsyncCore
-from beyond_sdk._async.default import AsyncBound
-from beyond_sdk._async.held import delete_when_free, volume_stays
+from beyond_sdk._async.default_client import AsyncClientBound
+from beyond_sdk._async.delete_when_free import delete_when_free, volume_still_held
 from beyond_sdk._async.pager import AsyncPager, paged
+from beyond_sdk._deadline import Deadline
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._made import SdkMade
-from beyond_sdk._pages import Page, following
-from beyond_sdk._time import moment
-from beyond_sdk._waiting import Deadline
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.pages import Page, following
+from beyond_sdk._models.times import moment
 
 
 async def _delete(core: AsyncCore, id: str) -> None:
     async def send(deadline: Deadline) -> None:
         await core.http.send(operations.volumes_delete(id), deadline=deadline)
 
-    await delete_when_free(send, volume_stays(core))
+    await delete_when_free(send, volume_still_held(core))
 
 
-class AsyncVolume(AsyncBound, SdkMade):
+class AsyncVolume(AsyncClientBound, SDKHandle):
     """A disk that outlives the sandboxes that mount it.
 
     One sandbox has a volume at a time, until that sandbox's delete has finished. Deleting a sandbox
@@ -39,11 +39,11 @@ class AsyncVolume(AsyncBound, SdkMade):
     _wire: operations.Volume
 
     @classmethod
-    def _from_sdk(cls, core: AsyncCore, found: operations.Volume) -> Self:
-        made = cls.__new__(cls)
-        made._core = core
-        made._wire = found
-        return made
+    def _from_sdk(cls, core: AsyncCore, wire: operations.Volume) -> Self:
+        volume = cls.__new__(cls)
+        volume._core = core
+        volume._wire = wire
+        return volume
 
     @property
     def id(self) -> str:
@@ -198,12 +198,12 @@ class AsyncVolume(AsyncBound, SdkMade):
         core = cls._client()
 
         async def load(after: str | None, limit: int | None) -> Page[AsyncVolume]:
-            found = await core.http.send(
+            answer = await core.http.send(
                 operations.volumes_list(name=name, app_id=app_id, after=after, limit=limit)
             )
             return Page(
-                tuple(AsyncVolume._from_sdk(core, item) for item in found.data),
-                following(found),
+                tuple(AsyncVolume._from_sdk(core, item) for item in answer.data),
+                following(answer),
             )
 
         return paged(load)

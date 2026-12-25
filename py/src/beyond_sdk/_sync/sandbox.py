@@ -5,131 +5,82 @@ from __future__ import annotations
 
 import builtins
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from functools import partial
 from types import TracebackType
-from typing import Final, Literal, Never, Self, TypeAlias, TypeVar, cast, overload
+from typing import Final, Literal, Never, Self, TypeAlias, TypeVar, overload
 
-import msgspec
-from msgspec import UNSET
-
-from beyond_sdk._cleanup import CANCEL_LIMIT, warn_not_deleted
-from beyond_sdk._env_rules import (
-    EnvVars,
-    Plan,
-    PlannedFrom,
-    PlannedSetting,
-    next_generation,
-    plan_vars,
-)
-from beyond_sdk._generated import platform as operations
-from beyond_sdk._generated.platform import (
-    ForkResult,
-    Operation,
-    SandboxDetail,
-    SandboxesCreateBody,
-    SandboxesExecTokenBody,
-    SandboxesForkBody,
-    SandboxesIssueSshCertificateBody,
-    SandboxesUpdateBody,
-)
-from beyond_sdk._generated.platform import Sandbox as WireSandbox
-from beyond_sdk._guards import Strings, forget_frames, refuse_unknown, sentence
-from beyond_sdk._io_sync import finishing, pending, together
-from beyond_sdk._made import SdkMade
-from beyond_sdk._name import readable_name
-from beyond_sdk._options import (
-    Outbound,
-    Ports,
-    RepoSpec,
-    VolumeMounts,
+from beyond_sdk._checks import (
+    Strings,
+    as_sentence,
     check_filter,
     check_mapping,
-    lifetime,
-    outbound_policy,
-    port_list,
-    repo_input,
-    volume_inputs,
-    whole_seconds,
+    drop_tracebacks,
+    reject_unknown_arguments,
 )
-from beyond_sdk._pages import Page, following
-from beyond_sdk._seal import first_generation
-from beyond_sdk._secret import Secret
-from beyond_sdk._settings import Hidden
-from beyond_sdk._spell import Spell
-from beyond_sdk._state import (
-    METRIC_NAMES,
+from beyond_sdk._deadline import NO_DEADLINE, Deadline, Progress, RepeatableRequest
+from beyond_sdk._generated import platform as operations
+from beyond_sdk._generated.platform import (
+    SandboxDetail,
+    SandboxesCreateBody,
+    SandboxesForkBody,
+)
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._io_sync import pending
+from beyond_sdk._models.env import EnvVars
+from beyond_sdk._models.metrics import METRIC_NAMES, MetricName, Metrics, metrics
+from beyond_sdk._models.pages import Order, Page, following
+from beyond_sdk._models.sandbox import (
     Activity,
     ExecToken,
     FailedState,
-    MetricName,
-    Metrics,
+    ListStatus,
     PreviewLink,
     SandboxState,
     SshCertificate,
     StatusEvent,
     activity_state,
-    check_exec_url,
     event_type,
-    hide_tokens,
-    metrics,
     sandbox_state,
 )
-from beyond_sdk._stored import Order, SnapshotMode, StartupSpec
+from beyond_sdk._models.sandbox_options import (
+    Outbound,
+    Ports,
+    RepoSpec,
+    lifetime,
+    outbound_policy,
+    port_list,
+    readable_name,
+    repo_input,
+)
+from beyond_sdk._models.secret import Secret
+from beyond_sdk._models.snapshots import SnapshotMode, StartupSpec
+from beyond_sdk._models.times import Duration, moment, optional_moment, rfc3339, span, whole_seconds
+from beyond_sdk._models.volumes import VolumeMounts, volume_inputs
+from beyond_sdk._sealing.env_vars import plan_vars
 from beyond_sdk._sync.core import Core
-from beyond_sdk._sync.default import Bound
-from beyond_sdk._sync.env import SandboxEnv, list_env, stored_secret
+from beyond_sdk._sync.default_client import ClientBound
+from beyond_sdk._sync.env import SandboxEnv
 from beyond_sdk._sync.logs import StoredLogPager, StoredLogs
 from beyond_sdk._sync.pager import Pager, paged
+from beyond_sdk._sync.polling import poll_while
+from beyond_sdk._sync.sandbox_access import new_exec_token, preview_link, sign_ssh_key
 from beyond_sdk._sync.sandbox_connections import SandboxConnections
-from beyond_sdk._sync.sealing import check_references, seal_once, with_current_key
+from beyond_sdk._sync.sandbox_delete import delete_at_block_exit, delete_sandbox
+from beyond_sdk._sync.sandbox_fork import fork_sandbox
+from beyond_sdk._sync.sandbox_handle import SandboxAnswer, read_detail
+from beyond_sdk._sync.sandbox_start import start_sandbox
+from beyond_sdk._sync.sandbox_status import change_status
+from beyond_sdk._sync.sandbox_update import update_sandbox
 from beyond_sdk._sync.snapshots import Snapshot
 from beyond_sdk._sync.snapshotting import take_snapshot
-from beyond_sdk._sync.waiting import (
-    Call,
-    Cancel,
-    Made,
-    outlast,
-    poll,
-    send_keyed,
-    settle,
-    with_deadline,
-)
-from beyond_sdk._time import Duration, moment, optional_moment, rfc3339, span
-from beyond_sdk._waiting import FOREVER, Deadline, Keyed, Known
-from beyond_sdk._words import LifecycleOperation
+from beyond_sdk._sync.unfinished import CreatedSandbox, run_with_deadline
 from beyond_sdk.errors import (
-    ActionRefusedError,
-    ActionTimedOutError,
-    AlreadyPublicError,
     BadInputError,
-    BeyondError,
-    ChangeNotAppliedError,
-    ConflictError,
-    ForkFailedError,
-    NodeUnavailableError,
-    NotFoundError,
-    OutboundNotAppliedError,
-    PortsNotAppliedError,
-    PublicTrafficNotAppliedError,
     StartFailedError,
 )
 
-#: A status ``list`` can filter by.
-ListStatus: TypeAlias = Literal[
-    "starting",
-    "active",
-    "degraded",
-    "inactive",
-    "failed",
-    "paused",
-    "stopping",
-    "draining",
-    "deleting",
-    "deleted",
-]
-"""A status that ``Sandbox.list`` can filter by."""
 _ApiStatus: TypeAlias = Literal[
     "created",
     "active",
@@ -142,131 +93,26 @@ _ApiStatus: TypeAlias = Literal[
     "deleting",
     "deleted",
 ]
-_Transition: TypeAlias = Literal["pause", "resume", "restart"]
-_Read: TypeAlias = WireSandbox | SandboxDetail
 
 #: On its way out: it will not start, and nothing will run there again.
 _LEAVING = ("draining", "stopping", "deleting", "deleted")
-#: A source that was not passed, which ``None`` is not: ``None`` is refused.
-_LEFT_OUT: Final = cast("str", UNSET)
+
+
+class _LeftOut(str):
+    """The default of a source that was not passed. ``None`` is not that: it is refused."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "<left out>"
+
+
+_LEFT_OUT: Final[str] = _LeftOut()
 
 T = TypeVar("T")
 
 
-def _detail(
-    core: Core, operation: Operation[SandboxDetail, Never], deadline: Deadline
-) -> SandboxDetail:
-    return hide_tokens(core.http.send(operation, deadline=deadline))
-
-
-def _fork_answer(
-    core: Core, operation: Operation[ForkResult, Never], deadline: Deadline
-) -> ForkResult:
-    found = core.http.send(operation, deadline=deadline)
-    return msgspec.structs.replace(found, sandboxes=[hide_tokens(c) for c in found.sandboxes])
-
-
-def _reached(operation: _Transition, wire: _Read) -> bool:
-    """Whether a ``pause`` or ``resume`` has nothing left to do."""
-    if wire.pending_action is not None:
-        return False
-    if operation == "pause":
-        return wire.status == "paused"
-    return operation == "resume" and wire.status in ("active", "degraded", "inactive")
-
-
-def _if_match(version: int | None) -> str | None:
-    return None if version is None else f'"{version}"'
-
-
-def _new_failure(
-    wire: _Read, before: str | None, operations_: tuple[LifecycleOperation, ...]
-) -> LifecycleOperation | None:
-    """The operation of a failure the API recorded since ``before``."""
-    failure = wire.last_failure
-    if failure is None or failure.at == before:
-        return None
-    return next((each for each in operations_ if each == failure.operation), None)
-
-
-def _failed_at(wire: _Read) -> str | None:
-    return None if wire.last_failure is None else wire.last_failure.at
-
-
-def _names_group(plan: Plan) -> bool:
-    """Whether a variable is taken from a shared group, or built from one."""
-    return any(
-        isinstance(planned, PlannedFrom)
-        or (
-            isinstance(planned, PlannedSetting)
-            and any(r.startswith("groups.") for r in planned.refs)
-        )
-        for planned in plan.values()
-    )
-
-
-def _checked_app(
-    core: Core, plan: Plan | None, app_id: str | None, deadline: Deadline
-) -> str | None:
-    """The project that a create names, once the variables' references are found good."""
-    if plan is None:
-        return app_id
-    # The API looks a group up only in a project the create names.
-    if app_id is None and _names_group(plan):
-        app_id = core.default_app(deadline)
-    check_references(core, plan, app_id=app_id, secret_named=lambda _: False, deadline=deadline)
-    return app_id
-
-
-def _refuse_gone(sandbox: Sandbox) -> None:
-    """Only a repeated key can answer a create with a sandbox that is already going away."""
-    if sandbox.state.status in ("draining", "deleting", "deleted"):
-        gone = StartFailedError(
-            f"That idempotency_key made sandbox {sandbox.id}, which has since been deleted.",
-            sandbox_id=sandbox.id,
-        )
-        gone.hint = "Create again with a new idempotency_key."
-        raise gone
-
-
-def _no_source(
-    error: NotFoundError, spell: Spell, template: str | None, snapshot_id: str | None
-) -> None:
-    """The API says what was not found, not where to look for it."""
-    if "snapshot" not in str(error):
-        return
-    if template is not None:
-        better = NotFoundError(
-            f'No template "{template}" with a ready build was found.',
-            status=error.status,
-            request_id=error.request_id,
-        )
-        better.hint = spell(
-            "Check the name with Template.list(search=...) and app_id; a build of it must be ready."
-        )
-        raise better from error
-    if snapshot_id is not None:
-        error.hint = spell(
-            "Find the snapshot with Snapshot.list(): a deleted or expired one stays gone."
-        )
-
-
-def _delete_sandbox(core: Core, id: str, if_version: int | None, deadline: Deadline) -> None:
-    operation = operations.sandboxes_delete(id, if_match=_if_match(if_version))
-    for attempt in range(3):
-        try:
-            core.http.send(operation, deadline=deadline)
-        except NotFoundError:
-            return
-        except ConflictError:
-            # Its status changed under the delete: the API says to send it again.
-            if attempt == 2:
-                raise
-        else:
-            return
-
-
-class Sandbox(Bound, SdkMade):
+class Sandbox(ClientBound, SDKHandle):
     """A virtual machine to run code in.
 
     ``create`` makes one that this program owns and that is deleted at the end of its ``with``
@@ -292,19 +138,19 @@ class Sandbox(Bound, SdkMade):
     _state: SandboxState
 
     @classmethod
-    def _from_sdk(cls, core: Core, wire: _Read, *, listed: bool = False) -> Self:
-        made = cls.__new__(cls)
-        made._core = core
-        made._id = wire.id
-        made._name = wire.name
-        made._listed = listed
-        made._traffic = None
-        made._preview_url = None
-        made._exec_url = None
-        made._port_urls = {}
-        made._state = sandbox_state(wire)
-        made._absorb(wire)
-        return made
+    def _from_sdk(cls, core: Core, wire: SandboxAnswer, *, listed: bool = False) -> Self:
+        sandbox = cls.__new__(cls)
+        sandbox._core = core
+        sandbox._id = wire.id
+        sandbox._name = wire.name
+        sandbox._listed = listed
+        sandbox._traffic = None
+        sandbox._preview_url = None
+        sandbox._exec_url = None
+        sandbox._port_urls = {}
+        sandbox._state = sandbox_state(wire)
+        sandbox._update_from(wire)
+        return sandbox
 
     def __repr__(self) -> str:
         return (
@@ -523,10 +369,10 @@ class Sandbox(Bound, SdkMade):
             ```
         """
         try:
-            refuse_unknown("create", unknown)
+            reject_unknown_arguments("create", unknown)
             plan = None if env_vars is None else plan_vars(env_vars)
         except BaseException as error:
-            forget_frames(error)  # theirs held the values
+            drop_tracebacks(error)  # theirs held the values
             raise
         finally:
             env_vars = None  # not in a traceback's locals from here on
@@ -557,13 +403,14 @@ class Sandbox(Bound, SdkMade):
             outbound=None if outbound is None else outbound_policy(outbound),
             volumes=None if volumes is None else volume_inputs(volumes),
         )
-        keyed = Keyed(
-            call=core.spell("Sandbox.create"),
+        repeatable = RepeatableRequest(
+            call=core.call_name("Sandbox.create"),
             idempotency_key=key,
             sandbox_name=body.name,
-            given=idempotency_key is not None,
+            caller_chose_key=idempotency_key is not None,
         )
-        return cls._create(core, plan, body, keyed, wait_timeout)
+        handle = partial(OwnedSandbox._from_sdk, core)
+        return start_sandbox(core, plan, body, repeatable, wait_timeout=wait_timeout, handle=handle)
 
     @classmethod
     def connect(cls, id: str, *, wait_timeout: Duration | None = None) -> Sandbox:
@@ -593,13 +440,13 @@ class Sandbox(Bound, SdkMade):
         deadline = Deadline.for_wait(wait_timeout)
 
         def work() -> Sandbox:
-            found = _detail(core, operations.sandboxes_get(id), deadline)
+            found = read_detail(core, operations.sandboxes_get(id), deadline)
             sandbox = Sandbox._from_sdk(core, found)
-            sandbox._started(deadline, or_raise=False)
+            sandbox._wait_while_starting(deadline)
             return sandbox
 
-        return with_deadline(
-            f"start of sandbox {id}", Known(core.spell, sandbox_ids=(id,)), deadline, work
+        return run_with_deadline(
+            f"start of sandbox {id}", Progress(core.call_name, sandbox_ids=(id,)), deadline, work
         )
 
     @classmethod
@@ -651,7 +498,7 @@ class Sandbox(Bound, SdkMade):
         )
 
         def load(after: str | None, limit: int | None) -> Page[Sandbox]:
-            found = core.http.send(
+            answer = core.http.send(
                 operations.sandboxes_list(
                     label=pairs,
                     app_id=app_id,
@@ -665,62 +512,15 @@ class Sandbox(Bound, SdkMade):
                 )
             )
             return Page(
-                tuple(Sandbox._from_sdk(core, item, listed=True) for item in found.data),
-                following(found),
+                tuple(Sandbox._from_sdk(core, item, listed=True) for item in answer.data),
+                following(answer),
             )
 
         return paged(load)
 
-    @classmethod
-    def _create(
-        cls,
-        core: Core,
-        plan: Plan | None,
-        body: SandboxesCreateBody,
-        keyed: Keyed,
-        wait_timeout: Duration | None,
-    ) -> OwnedSandbox:
-        key, named = keyed.idempotency_key, body.name
-        known = Known(core.spell)  # until the API answers, only the name is known
-        deadline = Deadline.for_wait(wait_timeout)
-
-        def made_by(answer: SandboxDetail) -> tuple[Made, ...]:
-            return (OwnedSandbox._from_sdk(core, answer)._as_made(),)
-
-        cancel = Cancel(core, keyed, made_by)
-
-        def work() -> OwnedSandbox:
-            app = _checked_app(core, plan, body.app_id, deadline)
-
-            def attempt() -> SandboxDetail:
-                sealed = (
-                    None if plan is None else seal_once(core, key, plan, first_generation, deadline)
-                )
-                operation = operations.sandboxes_create(
-                    msgspec.structs.replace(body, app_id=app, env_vars=sealed),
-                    idempotency_key=key,
-                )
-                send = partial(_detail, core, operation)
-                return send_keyed(known, keyed, deadline, partial(cancel.request, send, deadline))
-
-            try:
-                made = with_current_key(core, attempt)
-            except NotFoundError as error:
-                _no_source(error, core.spell, body.template, body.snapshot_id)
-                raise
-            known.sandbox_ids = (made.id,)
-            known.made = True
-            sandbox = OwnedSandbox._from_sdk(core, made)
-            cancel.answered(made)
-            _refuse_gone(sandbox)
-            sandbox._started(deadline, or_raise=True)
-            return sandbox
-
-        return with_deadline(f"start of sandbox {named}", known, deadline, work, cancel)
-
     # Reading and waiting.
 
-    def _absorb(self, wire: _Read) -> None:
+    def _update_from(self, wire: SandboxAnswer) -> None:
         self._state = sandbox_state(wire)
         if isinstance(wire, SandboxDetail):
             if wire.exec_url is not None:
@@ -736,34 +536,34 @@ class Sandbox(Bound, SdkMade):
 
     def _read(self, deadline: Deadline, *, hold: bool = False) -> SandboxDetail:
         """Reads the sandbox. ``hold`` waits server-side while it is starting."""
-        wire = _detail(
+        wire = read_detail(
             self._core,
             operations.sandboxes_get(self.id, wait="active" if hold else None),
             deadline,
         )
         self._listed = False
-        self._absorb(wire)
+        self._update_from(wire)
         return wire
 
-    def _started(self, deadline: Deadline, *, or_raise: bool, advice: str | None = None) -> None:
-        """Waits out ``starting``.
-
-        With ``or_raise``, anything but a running sandbox is ``StartFailedError``, ending in
-        ``advice``.
-        """
-        settle(
+    def _wait_while_starting(self, deadline: Deadline) -> None:
+        poll_while(
             deadline,
             lambda: self._state.status == "starting" or self._listed,
             partial(self._read, deadline),
         )
-        if not or_raise:
-            return
+
+    def _wait_until_started(self, deadline: Deadline, *, advice: str | None = None) -> None:
+        """Waits out ``starting``. Anything but a running sandbox is ``StartFailedError``.
+
+        Its message ends in ``advice``, or else says how to delete the sandbox.
+        """
+        self._wait_while_starting(deadline)
         state = self._state
         if isinstance(state, FailedState):
             if advice is None:
-                delete = self._core.spell("Sandbox.delete_by_id")
+                delete = self._core.call_name("Sandbox.delete_by_id")
                 advice = f'It still exists: delete it with {delete}("{self.id}").'
-            failure = sentence(str(state.error_message))
+            failure = as_sentence(str(state.error_message))
             message = f"Sandbox {self.id} failed to start: {failure} {advice}".rstrip()
             raise StartFailedError(message, sandbox_id=self.id)
         if state.status in _LEAVING:
@@ -779,7 +579,7 @@ class Sandbox(Bound, SdkMade):
         Raises:
             NotFoundError: The sandbox is gone.
         """
-        self._read(FOREVER)
+        self._read(NO_DEADLINE)
         return self._state
 
     # Pause, resume, restart.
@@ -802,7 +602,7 @@ class Sandbox(Bound, SdkMade):
             ActionTimedOutError: It got no confirmation in time, and may still happen.
             WaitTimeoutError: ``wait_timeout`` ran out. The pause goes on.
         """
-        self._transition("pause", if_version, wait_timeout)
+        change_status(self, "pause", if_version, wait_timeout)
 
     def resume(
         self, *, if_version: int | None = None, wait_timeout: Duration | None = None
@@ -825,7 +625,7 @@ class Sandbox(Bound, SdkMade):
             ActionTimedOutError: It got no confirmation in time, and may still happen.
             WaitTimeoutError: ``wait_timeout`` ran out. The resume goes on.
         """
-        self._transition("resume", if_version, wait_timeout)
+        change_status(self, "resume", if_version, wait_timeout)
 
     def restart(
         self,
@@ -854,146 +654,7 @@ class Sandbox(Bound, SdkMade):
             ActionTimedOutError: It got no confirmation in time, and may still happen.
             WaitTimeoutError: ``wait_timeout`` ran out. The restart goes on.
         """
-        self._transition("restart", if_version, wait_timeout, idempotency_key)
-
-    def _transition(
-        self,
-        operation: _Transition,
-        if_version: int | None,
-        wait_timeout: Duration | None,
-        idempotency_key: str | None = None,
-    ) -> None:
-        deadline = Deadline.for_wait(wait_timeout)
-        known = Known(self._core.spell, sandbox_ids=(self.id,))
-        with_deadline(
-            f"{operation} of sandbox {self.id}",
-            known,
-            deadline,
-            partial(self._change_status, operation, deadline, known, if_version, idempotency_key),
-        )
-
-    def _sender(
-        self,
-        operation: _Transition,
-        deadline: Deadline,
-        known: Known,
-        if_version: int | None,
-        idempotency_key: str | None,
-    ) -> Call[WireSandbox]:
-        match = _if_match(if_version)
-        keyed: Keyed | None = None
-        if operation == "pause":
-            request = operations.sandboxes_pause(self.id, if_match=match)
-        elif operation == "resume":
-            request = operations.sandboxes_resume(self.id, if_match=match)
-        else:
-            # One key for the call, however often it has to be sent.
-            keyed = Keyed(
-                call="sandbox.restart",
-                idempotency_key=str(uuid.uuid4()) if idempotency_key is None else idempotency_key,
-                given=idempotency_key is not None,
-            )
-            request = operations.sandboxes_restart(
-                self.id, idempotency_key=keyed.idempotency_key, if_match=match
-            )
-
-        def send() -> WireSandbox:
-            return self._core.http.send(request, deadline=deadline)
-
-        if keyed is None:
-            return send
-        return partial(send_keyed, known, keyed, deadline, send)
-
-    def _request(
-        self,
-        operation: _Transition,
-        deadline: Deadline,
-        known: Known,
-        send: Call[WireSandbox],
-    ) -> _Read | None:
-        """The API's answer to the change, or None when there is nothing to do.
-
-        A pause or resume already on its way is this call's too: they are states. A restart is an
-        event.
-
-        Returns:
-            What the API answered, or ``None``.
-        """
-        read = partial(self._read, deadline)
-        resent = False
-        while True:
-            try:
-                return send()
-            except ConflictError:
-                # Already there, or already on the way, is not a failure.
-                now = outlast(deadline, read)
-                if _reached(operation, now):
-                    return None
-                if operation != "restart":
-                    if now.pending_action != operation:
-                        raise
-                    return now
-                if now.pending_action is None:
-                    # What refused it may have ended before the read: once more.
-                    if resent:
-                        raise
-                    resent = True
-                    continue
-                # A timed-out restart may be replaced: the API has just said no.
-                if now.pending_action != "restart" or now.action_timed_out is True:
-                    raise
-            resent = False
-            known.change = "waiting_to_send"
-
-            def ended() -> bool:
-                now = outlast(deadline, read)
-                return now.pending_action != "restart" or now.action_timed_out is True
-
-            poll(deadline, ended)
-
-    def _change_status(
-        self,
-        operation: _Transition,
-        deadline: Deadline,
-        known: Known,
-        if_version: int | None,
-        idempotency_key: str | None,
-    ) -> None:
-        send = self._sender(operation, deadline, known, if_version, idempotency_key)
-        accepted = self._request(operation, deadline, known, send)
-        if accepted is None:
-            return
-        # Its answer came: what fails from here is the waiting.
-        known.lost = None
-        known.change = "accepted"
-        before = _failed_at(accepted)
-        what = f"{operation} of sandbox {self.id}"
-
-        def done() -> bool:
-            now = outlast(deadline, partial(self._read, deadline))
-            # While it is pending, a ``last_failure`` of its own only says that the node is being
-            # asked again. What it came to replaces that.
-            if now.pending_action == operation and now.action_timed_out is not True:
-                return False
-            if _new_failure(now, before, (operation,)) and now.last_failure is not None:
-                raise ActionRefusedError(now.last_failure.message, operation=operation)
-            if now.action_timed_out is True:
-                msg = f"The {what} got no confirmation in time."
-                raise ActionTimedOutError(msg, operation=operation)
-            if operation == "restart":
-                self._started(deadline, or_raise=True)
-                return True
-            if _reached(operation, now):
-                return True
-            if operation == "resume" and now.status == "failed":
-                self._started(deadline, or_raise=True)
-            msg = f"The {what} did not happen: the sandbox is {self._state.status}."
-            raise ActionRefusedError(
-                msg,
-                operation=operation,
-            )
-
-        poll(deadline, done)
+        change_status(self, "restart", if_version, wait_timeout, idempotency_key)
 
     # Change and delete.
 
@@ -1040,90 +701,19 @@ class Sandbox(Bound, SdkMade):
             ActionTimedOutError: It got no confirmation in time, and may still happen.
             WaitTimeoutError: It was not in force after 10 minutes.
         """
-        if labels is not None:
-            check_mapping("labels", labels)
-        body = SandboxesUpdateBody(
-            labels=None if labels is None else dict(labels),
+        update_sandbox(
+            self,
+            labels=labels,
             vcpus=vcpus,
             memory_mb=memory_mb,
-            http_ports=None if http_ports is None else port_list("http_ports", http_ports),
+            http_ports=http_ports,
             public_traffic=public_traffic,
-            outbound=None if outbound is None else outbound_policy(outbound),
-            ttl_seconds=lifetime("ttl", ttl),
-            idle_ttl_seconds=lifetime("idle_ttl", idle_ttl),
-        )
-        given: tuple[tuple[str, object], ...] = (
-            ("labels", labels),
-            ("vcpus", vcpus),
-            ("memory_mb", memory_mb),
-            ("http_ports", http_ports),
-            ("public_traffic", public_traffic),
-            ("outbound", outbound),
-            ("ttl", ttl),
-            ("idle_ttl", idle_ttl),
-        )
-        saved = tuple(name for name, value in given if value is not None)
-        deadline = Deadline.for_wait(None)
-        known = Known(self._core.spell, sandbox_ids=(self.id,))
-        with_deadline(
-            f"update of sandbox {self.id}",
-            known,
-            deadline,
-            partial(self._update, body, saved, if_version, deadline, known),
+            outbound=outbound,
+            ttl=ttl,
+            idle_ttl=idle_ttl,
+            if_version=if_version,
         )
         return self._state
-
-    def _update(
-        self,
-        body: SandboxesUpdateBody,
-        saved: tuple[str, ...],
-        if_version: int | None,
-        deadline: Deadline,
-        known: Known,
-    ) -> None:
-        limits = body.outbound is not None
-
-        def unfinished(wire: _Read) -> bool:
-            return wire.pending_action == "resize" or (
-                limits
-                and wire.outbound is not None
-                and wire.outbound.pending
-                and wire.status in ("active", "degraded")
-            )
-
-        operation = operations.sandboxes_update(self.id, body, if_match=_if_match(if_version))
-        try:
-            accepted = _detail(self._core, operation, deadline)
-        except (
-            PortsNotAppliedError,
-            PublicTrafficNotAppliedError,
-            OutboundNotAppliedError,
-            NodeUnavailableError,
-        ) as error:
-            # A ``PATCH`` answered with one of these was saved.
-            raise ChangeNotAppliedError(
-                str(error), saved=saved, status=error.status, request_id=error.request_id
-            ) from error
-        self._absorb(accepted)
-        known.change = "accepted"
-        before = _failed_at(accepted)
-        if not unfinished(accepted):
-            return
-
-        def done() -> bool:
-            now = outlast(deadline, partial(self._read, deadline))
-            failed = _new_failure(now, before, ("resize", "outbound_push"))
-            if failed is not None and now.last_failure is not None:
-                raise ActionRefusedError(now.last_failure.message, operation=failed)
-            if now.action_timed_out is True:
-                msg = f"The update of sandbox {self.id} got no confirmation in time."
-                raise ActionTimedOutError(
-                    msg,
-                    operation="outbound_push" if limits else "resize",
-                )
-            return not unfinished(now)
-
-        poll(deadline, done)
 
     def delete(self, *, if_version: int | None = None) -> None:
         """Delete the sandbox and everything on its disk.
@@ -1138,7 +728,7 @@ class Sandbox(Bound, SdkMade):
         Raises:
             VersionConflictError: It changed since ``if_version``.
         """
-        self._delete(if_version, FOREVER)
+        self._delete(if_version, NO_DEADLINE)
 
     @classmethod
     def delete_by_id(cls, id: str, *, if_version: int | None = None) -> None:
@@ -1153,14 +743,14 @@ class Sandbox(Bound, SdkMade):
         Raises:
             VersionConflictError: It changed since ``if_version``.
         """
-        _delete_sandbox(cls._client(), id, if_version, FOREVER)
+        delete_sandbox(cls._client(), id, if_version, NO_DEADLINE)
 
     def _delete(self, if_version: int | None, deadline: Deadline) -> None:
-        _delete_sandbox(self._core, self.id, if_version, deadline)
+        delete_sandbox(self._core, self.id, if_version, deadline)
 
-    def _as_made(self) -> Made:
+    def _for_cleanup(self) -> CreatedSandbox:
         """For cleaning up: how to tell whether to delete it, and how to."""
-        return Made(
+        return CreatedSandbox(
             self.id,
             self._state.created_at,
             self._state.status == "starting",
@@ -1277,16 +867,18 @@ class Sandbox(Bound, SdkMade):
             ```
         """
         try:
-            refuse_unknown("fork", unknown)
+            reject_unknown_arguments("fork", unknown)
             plan = None if env_vars is None else plan_vars(env_vars)
         except BaseException as error:
-            forget_frames(error)  # theirs held the values
+            drop_tracebacks(error)  # theirs held the values
             raise
         finally:
             env_vars = None
         if labels is not None:
             check_mapping("labels", labels)
-        return self._fork(
+        handle = partial(OwnedSandbox._from_sdk, self._core)
+        children = fork_sandbox(
+            self,
             plan,
             SandboxesForkBody(
                 count=count,
@@ -1297,125 +889,11 @@ class Sandbox(Bound, SdkMade):
                 vcpus=vcpus,
                 memory_mb=memory_mb,
             ),
-            idempotency_key,
-            wait_timeout,
+            idempotency_key=idempotency_key,
+            wait_timeout=wait_timeout,
+            handle=handle,
         )
-
-    def _fork(
-        self,
-        plan: Plan | None,
-        body: SandboxesForkBody,
-        idempotency_key: str | None,
-        wait_timeout: Duration | None,
-    ) -> Forks:
-        core = self._core
-        key = str(uuid.uuid4()) if idempotency_key is None else idempotency_key
-        keyed = Keyed(call="sandbox.fork", idempotency_key=key, given=idempotency_key is not None)
-        known = Known(core.spell)
-        deadline = Deadline.for_wait(wait_timeout)
-
-        def made_by(answer: ForkResult) -> tuple[Made, ...]:
-            return tuple(
-                OwnedSandbox._from_sdk(core, child)._as_made() for child in answer.sandboxes
-            )
-
-        cancel = Cancel(core, keyed, made_by)
-
-        def work() -> Forks:
-            generation_of = self._generations(plan, deadline)
-
-            def attempt() -> ForkResult:
-                sealed = (
-                    None if plan is None else seal_once(core, key, plan, generation_of, deadline)
-                )
-                operation = operations.sandboxes_fork(
-                    self.id, msgspec.structs.replace(body, env_vars=sealed), idempotency_key=key
-                )
-                send = partial(_fork_answer, core, operation)
-                return send_keyed(known, keyed, deadline, partial(cancel.request, send, deadline))
-
-            made = with_current_key(core, attempt)
-            known.sandbox_ids = tuple(child.id for child in made.sandboxes)
-            known.snapshot_id = made.snapshot_id
-            known.made = True
-            children = tuple(OwnedSandbox._from_sdk(core, child) for child in made.sandboxes)
-            cancel.answered(made)
-            self._all_started(children, made.snapshot_id, deadline)
-            if not children:
-                msg = "The fork made no sandbox."
-                raise ForkFailedError(msg, sandbox_id=self.id)
-            return Forks(children, self._core)
-
-        return with_deadline(f"fork of sandbox {self.id}", known, deadline, work, cancel)
-
-    def _generations(self, plan: Plan | None, deadline: Deadline) -> Callable[[str], int]:
-        """The generation that each variable of a fork is sealed for.
-
-        The plan's references are checked against this sandbox's variables on the way.
-
-        Returns:
-            The generation, by the variable's name.
-        """
-        if plan is None:
-            return first_generation
-        source = list_env(self._core, self.id, deadline)
-        check_references(
-            self._core,
-            plan,
-            app_id=self._state.app_id,
-            secret_named=partial(stored_secret, source),
-            deadline=deadline,
-        )
-        # A child's variable replaces the source's, one generation on.
-        return partial(next_generation, source.vars)
-
-    def _all_started(
-        self, children: Sequence[OwnedSandbox], snapshot_id: str, deadline: Deadline
-    ) -> None:
-        """Waits for every copy. One that will never run takes the others with it."""
-        # No advice to keep a child: a failed fork deletes them.
-        results = together(
-            [partial(c._started, deadline, or_raise=True, advice="") for c in children]
-        )
-        for child, result in zip(children, results, strict=True):
-            if isinstance(result, StartFailedError | NotFoundError):
-                state = child.state
-                otherwise = state.error_message if isinstance(state, FailedState) else str(result)
-                self._abandon(children, snapshot_id, child.id, otherwise, result)
-        for result in results:
-            if result is not None:
-                raise result
-
-    def _abandon(
-        self,
-        children: Sequence[OwnedSandbox],
-        snapshot_id: str,
-        failed: str,
-        otherwise: str,
-        cause: BeyondError,
-    ) -> Never:
-        """A child will never run: deletes them all and says why."""
-        # A failed copy is only told by its snapshot. Not finding out must not change what
-        # happens to the children.
-        reason = otherwise
-        try:
-            snapshot = self._core.http.send(operations.snapshots_get(snapshot_id))
-            if snapshot.status == "failed" and snapshot.error_message is not None:
-                reason = snapshot.error_message
-        except BeyondError:
-            pass
-        results = together([child.delete for child in children])
-        left = tuple(c.id for c, r in zip(children, results, strict=True) if r is not None)
-        delete = self._core.spell("Sandbox.delete_by_id")
-        remaining = (
-            f" These could not be deleted: {', '.join(left)}. Delete each with {delete}(id)."
-            if left
-            else ""
-        )
-        message = f"The fork failed: {sentence(reason)}{remaining}"
-        error = ForkFailedError(message, sandbox_id=failed)
-        error.sandbox_ids = left
-        raise error from cause
+        return Forks(children, self._core)
 
     @overload
     def snapshot(
@@ -1499,7 +977,7 @@ class Sandbox(Bound, SdkMade):
 
     # Reach it.
 
-    def _loaded(self) -> None:
+    def _require_full_read(self) -> None:
         if self._listed:
             error = BadInputError(f"A listed sandbox has no URLs or traffic token: {self.id}.")
             error.hint = "Call refresh() on it first."
@@ -1517,7 +995,7 @@ class Sandbox(Bound, SdkMade):
         Returns:
             The URL, or ``None`` if that port is not published.
         """
-        self._loaded()
+        self._require_full_read()
         ports = self._state.http_ports
         wanted = port if port is not None else (ports[0] if ports else None)
         if wanted is None or wanted not in ports:
@@ -1533,7 +1011,7 @@ class Sandbox(Bound, SdkMade):
         Send it as the ``Beyond-Traffic-Access-Token`` header. It lasts as long as the sandbox and
         cannot be revoked: if it leaks, delete the sandbox.
         """
-        self._loaded()
+        self._require_full_read()
         return self._traffic
 
     def preview_url(self, *, port: int | None = None, ttl: Duration | None = None) -> PreviewLink:
@@ -1555,32 +1033,7 @@ class Sandbox(Bound, SdkMade):
         Raises:
             BadInputError: The port is not published.
         """
-        seconds = None if ttl is None else whole_seconds("ttl", ttl)
-        operation = operations.sandboxes_preview_token(self.id, port=port, ttl_seconds=seconds)
-        try:
-            found = self._core.http.send(operation)
-        except BadInputError as error:
-            if port is None:
-                raise
-            self._read(FOREVER)
-            ports = self._state.http_ports
-            if port in ports:
-                raise
-            published = ", ".join(map(str, ports)) if ports else "none"
-            better = BadInputError(
-                f"Port {port} is not published. Published: {published}.",
-                status=error.status,
-                request_id=error.request_id,
-            )
-            better.hint = f"Publish it with update(http_ports={[*ports, port]}) first."
-            raise better from error
-        except AlreadyPublicError:
-            self._read(FOREVER)
-            url = self.url(port)
-            if url is None:
-                raise
-            return PreviewLink(url=url, expires_at=None)
-        return PreviewLink(url=found.url, expires_at=optional_moment(found.expires_at))
+        return preview_link(self, port, ttl)
 
     def exec_token(self, *, expires_at: datetime | None = None) -> ExecToken:
         """Make a token that lets another program run commands in this sandbox, as root.
@@ -1591,22 +1044,7 @@ class Sandbox(Bound, SdkMade):
         Returns:
             The token, the address it works at and its expiry.
         """
-        body = SandboxesExecTokenBody(
-            expires_at=None if expires_at is None else rfc3339("expires_at", expires_at)
-        )
-        if self._listed or self._exec_url is None:
-            self._read(FOREVER)
-        found = self._core.http.send(operations.sandboxes_exec_token(self.id, body))
-        token = Secret(found.token)
-        found = msgspec.structs.replace(found, token=Hidden(found.token))
-        url = check_exec_url(
-            self.id,
-            found.exec_url,
-            own=self._exec_url,
-            preview_url=self._preview_url,
-            http_ports=self._state.http_ports,
-        )
-        return ExecToken(token=token, exec_url=url, expires_at=moment(found.expires_at))
+        return new_exec_token(self, expires_at)
 
     def revoke_exec_tokens(self) -> None:
         """Revoke every command token of this sandbox.
@@ -1626,16 +1064,7 @@ class Sandbox(Bound, SdkMade):
         Returns:
             The certificate, the user name to sign in as and its expiry.
         """
-        body = SandboxesIssueSshCertificateBody(
-            public_key=public_key,
-            ttl_seconds=None if ttl is None else whole_seconds("ttl", ttl),
-        )
-        found = self._core.http.send(operations.sandboxes_issue_ssh_certificate(self.id, body))
-        return SshCertificate(
-            certificate=found.certificate,
-            principal=found.principal,
-            valid_until=moment(found.valid_until),
-        )
+        return sign_ssh_key(self, public_key, ttl)
 
     # Look.
 
@@ -1646,15 +1075,15 @@ class Sandbox(Bound, SdkMade):
             Whether it is active or idle, when it last did something and how old that measurement
             is.
         """
-        found = self._core.http.send(operations.sandboxes_activity(self.id))
-        freshness = found.freshness_seconds
+        answer = self._core.http.send(operations.sandboxes_activity(self.id))
+        freshness = answer.freshness_seconds
         return Activity(
-            state=activity_state(found.state),
-            last_active_at=optional_moment(found.last_active_at),
-            eligible_at=optional_moment(found.eligible_at),
-            observed_at=optional_moment(found.observed_at),
+            state=activity_state(answer.state),
+            last_active_at=optional_moment(answer.last_active_at),
+            eligible_at=optional_moment(answer.eligible_at),
+            observed_at=optional_moment(answer.observed_at),
             freshness=None if freshness is None else span(freshness),
-            stale_after=span(found.stale_after_seconds),
+            stale_after=span(answer.stale_after_seconds),
         )
 
     def metrics(
@@ -1743,7 +1172,7 @@ class Sandbox(Bound, SdkMade):
         first, last = rfc3339("start", start), rfc3339("end", end)
 
         def load(after: str | None, limit: int | None) -> Page[StatusEvent]:
-            found = self._core.http.send(
+            answer = self._core.http.send(
                 operations.instance_events_list(
                     sandbox_id=self.id,
                     start=first,
@@ -1762,9 +1191,9 @@ class Sandbox(Bound, SdkMade):
                         type=event_type(event.type),
                         status=event.status,
                     )
-                    for event in found.data
+                    for event in answer.data
                 ),
-                following(found),
+                following(answer),
             )
 
         return paged(load)
@@ -1783,36 +1212,6 @@ class Sandbox(Bound, SdkMade):
         return SandboxConnections._from_sdk(self._core, self.id)
 
 
-def _leave(core: Core, sandboxes: Sequence[OwnedSandbox], block: BaseException | None) -> None:
-    """The delete at the end of a block, which ``block`` ended.
-
-    No time limit or interruption, Ctrl-C included, cuts it off: it has ``CANCEL_LIMIT``, and
-    what is left is a ``BeyondCleanupWarning``.
-    """
-    left = {sandbox.id: sandbox for sandbox in sandboxes}
-    failed: builtins.list[Exception] = []
-    deadline = Deadline(CANCEL_LIMIT)
-
-    def remove(sandbox: OwnedSandbox) -> None:
-        _delete_sandbox(core, sandbox.id, None, deadline)
-        del left[sandbox.id]
-
-    def work() -> None:
-        results = together([partial(remove, sandbox) for sandbox in list(left.values())])
-        failed[:] = [result for result in results if result is not None]
-
-    try:
-        held = finishing(work)
-    finally:
-        if left:
-            warn_not_deleted(core.spell, list(left))
-    if held is not None:
-        raise held
-    # An interrupt that ended the block is what the caller gets.
-    if failed and (block is None or isinstance(block, Exception)):
-        raise failed[0]
-
-
 class OwnedSandbox(Sandbox):
     """A sandbox this program created.
 
@@ -1829,7 +1228,7 @@ class OwnedSandbox(Sandbox):
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        _leave(self._core, (self,), error)
+        delete_at_block_exit(self._core, (self,), error)
 
 
 class Forks(tuple[OwnedSandbox, ...]):
@@ -1858,4 +1257,4 @@ class Forks(tuple[OwnedSandbox, ...]):
         error: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        _leave(self._core, self, error)
+        delete_at_block_exit(self._core, self, error)

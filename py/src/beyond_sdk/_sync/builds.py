@@ -11,13 +11,13 @@ from datetime import datetime
 from functools import partial
 from typing import Literal, Self, overload
 
-from beyond_sdk._build_output import SEAM, Given
+from beyond_sdk._build_log import GAP_NOTICE, SeenOutput
+from beyond_sdk._checks import as_sentence
+from beyond_sdk._deadline import NO_DEADLINE, Deadline, Progress, RepeatableRequest, got_no_answer
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._guards import sentence
+from beyond_sdk._handle import SDKHandle
 from beyond_sdk._io_sync import sleep
-from beyond_sdk._made import SdkMade
-from beyond_sdk._pages import Page, following
-from beyond_sdk._stored import (
+from beyond_sdk._models.builds import (
     BuildOutput,
     BuildRepo,
     BuildState,
@@ -27,14 +27,15 @@ from beyond_sdk._stored import (
     built_repo,
     repo_body,
 )
+from beyond_sdk._models.pages import Page, following
+from beyond_sdk._models.times import Duration, moment, optional_moment
 from beyond_sdk._sync.builder_output import builder_output
 from beyond_sdk._sync.core import Core
-from beyond_sdk._sync.default import Bound
-from beyond_sdk._sync.held import build_stays, delete_when_free
+from beyond_sdk._sync.default_client import ClientBound
+from beyond_sdk._sync.delete_when_free import build_still_held, delete_when_free
 from beyond_sdk._sync.pager import Pager, paged
-from beyond_sdk._sync.waiting import outlast, send_keyed, settle, with_deadline
-from beyond_sdk._time import Duration, moment, optional_moment
-from beyond_sdk._waiting import FOREVER, Deadline, Keyed, Known, unanswered
+from beyond_sdk._sync.polling import poll_while, read_until_answered
+from beyond_sdk._sync.unfinished import run_with_deadline, send_repeatable
 from beyond_sdk.errors import (
     BadInputError,
     BeyondError,
@@ -53,14 +54,14 @@ def _delete(core: Core, id: str) -> None:
         core.http.send(operations.builds_delete(id), deadline=deadline)
 
     try:
-        delete_when_free(send, build_stays(core, id))
+        delete_when_free(send, build_still_held(core, id))
     except SnapshotTaggedError as error:
         found = core.http.send(operations.builds_get(id))
         error.tags = tuple(tag.name for tag in found.tags)
         raise
 
 
-class Build(Bound, SdkMade):
+class Build(ClientBound, SDKHandle):
     """One numbered build of a template.
 
     ``Template.build`` makes one and waits for it; ``start`` returns as soon as it exists.
@@ -73,12 +74,12 @@ class Build(Bound, SdkMade):
     _listed: bool
 
     @classmethod
-    def _from_sdk(cls, core: Core, found: operations.Build, *, listed: bool = False) -> Self:
-        made = cls.__new__(cls)
-        made._core = core
-        made._wire = found
-        made._listed = listed
-        return made
+    def _from_sdk(cls, core: Core, wire: operations.Build, *, listed: bool = False) -> Self:
+        build = cls.__new__(cls)
+        build._core = core
+        build._wire = wire
+        build._listed = listed
+        return build
 
     @property
     def id(self) -> str:
@@ -188,7 +189,7 @@ class Build(Bound, SdkMade):
         Raises:
             NotFoundError: The build is gone.
         """
-        self._read(FOREVER)
+        self._read(NO_DEADLINE)
         return self.state
 
     def wait(
@@ -215,7 +216,7 @@ class Build(Bound, SdkMade):
             BuildFailedError: It failed; ``reason``, ``exit_code`` and ``output_tail`` say why.
             WaitTimeoutError: ``wait_timeout`` ran out.
         """
-        known = Known(self._core.spell, build_id=self.id, made=True)
+        progress = Progress(self._core.call_name, build_id=self.id, created=True)
         deadline = Deadline.for_wait(wait_timeout)
 
         def work() -> Build:
@@ -223,7 +224,7 @@ class Build(Bound, SdkMade):
                 self._report(on_output, deadline)
             if self._listed:
                 self._read(deadline)
-            settle(
+            poll_while(
                 deadline,
                 lambda: self._wire.status in ("building", "capturing"),
                 partial(self._read, deadline),
@@ -232,7 +233,7 @@ class Build(Bound, SdkMade):
                 return self
             raise self._failure()
 
-        return with_deadline(f"build {self.id}", known, deadline, work)
+        return run_with_deadline(f"build {self.id}", progress, deadline, work)
 
     def _failure(self) -> BeyondError:
         state = self.state
@@ -245,7 +246,7 @@ class Build(Bound, SdkMade):
         tail = None if output is None else output.text[-_TAIL:]
         error = BuildFailedError(
             f"Build {self.id} ({self.template} #{self.number}) failed: "
-            f"{sentence(str(state.error_message))}",
+            f"{as_sentence(str(state.error_message))}",
             reason=state.error_code,
             exit_code=state.exit_code,
             output_tail=tail or None,
@@ -292,27 +293,27 @@ class Build(Bound, SdkMade):
             ForbiddenError: This key may not read the stored output.
             WaitTimeoutError: ``wait_timeout`` ran out. The build goes on.
         """
-        deadline = FOREVER if wait_timeout is None else Deadline.for_wait(wait_timeout)
+        deadline = NO_DEADLINE if wait_timeout is None else Deadline.for_wait(wait_timeout)
         return self._read_output(deadline)
 
     def _read_output(self, deadline: Deadline) -> Iterator[str]:
-        known = Known(self._core.spell, build_id=self.id, made=True)
+        progress = Progress(self._core.call_name, build_id=self.id, created=True)
         output = self._follow(deadline)
 
         def more() -> str | None:
             return next(output, None)
 
         what = f"output of build {self.id}"
-        while (text := with_deadline(what, known, deadline, more)) is not None:
+        while (text := run_with_deadline(what, progress, deadline, more)) is not None:
             yield text
 
     def _follow(self, deadline: Deadline) -> Iterator[str]:
         # Its own copy: what reads here must not change the handle under a reader.
         build = type(self)._from_sdk(self._core, self._wire, listed=self._listed)
-        given = Given()
+        seen = SeenOutput()
 
         def read() -> None:
-            outlast(deadline, partial(build._read, deadline))
+            read_until_answered(deadline, partial(build._read, deadline))
 
         read()
         delay = 0.2
@@ -321,29 +322,29 @@ class Build(Bound, SdkMade):
             try:
                 for text, dropped in builder_output(self._core, build.id, deadline):
                     attached = True
-                    given.add(text)
-                    yield SEAM + text if dropped else text
+                    seen.add(text)
+                    yield GAP_NOTICE + text if dropped else text
             except BeyondError as error:
                 read()
                 if build._wire.status != "building":
                     break
                 # The builder or its job is not there yet.
                 early = error.code in ("not_found", "job_not_found", "unavailable")
-                if attached or not (early or unanswered(error)):
+                if attached or not (early or got_no_answer(error)):
                     raise
             else:
                 return  # The whole output, to its end.
-            sleep(deadline.pause(delay))
+            sleep(deadline.clamp(delay))
             delay = min(delay * 1.5, 2.0)
             read()
         # The builder is done with: the rest is what was stored.
         output = build.output
         if output is None:
-            if build.source == "setup" or not given.nothing:
+            if build.source == "setup" or not seen.nothing:
                 msg = f"This key may not read the stored output of build {build.id}."
                 raise ForbiddenError(msg)
             return
-        rest = given.rest(output.text, truncated=output.truncated)
+        rest = seen.unseen(output.text, truncated=output.truncated)
         if rest:
             yield rest
 
@@ -362,7 +363,7 @@ class Build(Bound, SdkMade):
             BadInputError: It was saved from a sandbox.
             ForbiddenError: This key may not read its setup commands.
         """
-        self._read(FOREVER)
+        self._read(NO_DEADLINE)
         setup = self._wire.setup
         repo = self.repo
         if self.source == "sandbox":
@@ -391,7 +392,7 @@ class Build(Bound, SdkMade):
             raise ProtocolError(msg)
         return start_build(
             self._core,
-            self._core.spell("build.retry"),
+            self._core.call_name("build.retry"),
             self.template,
             app_id=self.app_id,
             note=self.note,
@@ -495,7 +496,7 @@ class Build(Bound, SdkMade):
         """
         return start_build(
             core := cls._client(),
-            core.spell("Build.start"),
+            core.call_name("Build.start"),
             template,
             repo=repo,
             setup=setup,
@@ -537,14 +538,14 @@ class Build(Bound, SdkMade):
         core = cls._client()
 
         def load(after: str | None, limit: int | None) -> Page[Build]:
-            found = core.http.send(
+            answer = core.http.send(
                 operations.builds_list(
                     template_id=template_id, search=search, after=after, limit=limit
                 )
             )
             return Page(
-                tuple(Build._from_sdk(core, item, listed=True) for item in found.data),
-                following(found),
+                tuple(Build._from_sdk(core, item, listed=True) for item in answer.data),
+                following(answer),
             )
 
         return paged(load)
@@ -568,8 +569,10 @@ def start_build(
         raise BadInputError(msg)
     key = str(uuid.uuid4()) if idempotency_key is None else idempotency_key
     code = None if repo is None else repo_body(repo)
-    known = Known(core.spell)
-    keyed = Keyed(call=call, idempotency_key=key, given=idempotency_key is not None)
+    progress = Progress(core.call_name)
+    repeatable = RepeatableRequest(
+        call=call, idempotency_key=key, caller_chose_key=idempotency_key is not None
+    )
     deadline = Deadline.for_wait(wait_timeout)
 
     def work() -> Build:
@@ -583,6 +586,6 @@ def start_build(
         )
         operation = operations.builds_create(body, idempotency_key=key)
         send = partial(core.http.send, operation, deadline=deadline)
-        return Build._from_sdk(core, send_keyed(known, keyed, deadline, send))
+        return Build._from_sdk(core, send_repeatable(progress, repeatable, deadline, send))
 
-    return with_deadline(f"start of a build of {template}", known, deadline, work)
+    return run_with_deadline(f"start of a build of {template}", progress, deadline, work)

@@ -150,10 +150,10 @@ from beyond_sdk._generated.platform import (
     VolumesListResponse,
     VolumesUpdateBody,
 )
-from beyond_sdk._made import SdkMade
+from beyond_sdk._handle import SDKHandle
 
 
-class ApiGroup(SdkMade):
+class ApiGroup(SDKHandle):
     """The operations of one part of the API."""
 
     __slots__ = ("_http",)
@@ -4860,7 +4860,7 @@ class AsyncVolumesApi(ApiGroup):
         return await self._http.send(operations.volumes_delete(volume_id, x_tenant_id=x_tenant_id))
 
 
-class AsyncApi(SdkMade):
+class AsyncApi(SDKHandle):
     """Every Beyond operation, typed from the specification, as ``beyond.api``.
 
     A method returns the body of the answer and raises ``BeyondError``. Names of fields

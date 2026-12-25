@@ -9,12 +9,14 @@ from typing import Self
 
 import httpx2
 
-from beyond_sdk._settings import Hidden, RequestInfo, ResponseInfo
+from beyond_sdk._models.hooks import RequestInfo, ResponseInfo
+from beyond_sdk._models.secret import Hidden
+from beyond_sdk._models.times import Duration
 from beyond_sdk._sync.api import Api
 from beyond_sdk._sync.builds import Build
 from beyond_sdk._sync.connections import Connections
 from beyond_sdk._sync.core import new_core
-from beyond_sdk._sync.default import bound
+from beyond_sdk._sync.default_client import bind
 from beyond_sdk._sync.env_events import EnvEvents
 from beyond_sdk._sync.env_groups import EnvGroups
 from beyond_sdk._sync.limits import Limits
@@ -23,7 +25,6 @@ from beyond_sdk._sync.sandbox import Sandbox
 from beyond_sdk._sync.snapshots import Snapshot
 from beyond_sdk._sync.templates import Template
 from beyond_sdk._sync.volumes import Volume
-from beyond_sdk._time import Duration
 
 
 class Beyond:
@@ -129,11 +130,11 @@ class Beyond:
         )
         self._http = core.http
         self.api = Api._from_sdk(core.http)
-        self.sandboxes = bound(Sandbox, core)
-        self.snapshots = bound(Snapshot, core)
-        self.volumes = bound(Volume, core)
-        self.templates = bound(Template, core)
-        self.builds = bound(Build, core)
+        self.sandboxes = bind(Sandbox, core)
+        self.snapshots = bind(Snapshot, core)
+        self.volumes = bind(Volume, core)
+        self.templates = bind(Template, core)
+        self.builds = bind(Build, core)
         self.limits = Limits._from_sdk(core)
         self.logs = StoredLogs._from_sdk(core)
         self.env_events = EnvEvents._from_sdk(core)

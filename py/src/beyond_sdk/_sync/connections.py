@@ -5,18 +5,18 @@ from __future__ import annotations
 
 from typing import Self
 
-from beyond_sdk._connection import Connection, connection_of
+from beyond_sdk._checks import drop_tracebacks
 from beyond_sdk._generated import platform as operations
-from beyond_sdk._guards import forget_frames
-from beyond_sdk._made import SdkMade
-from beyond_sdk._pages import Page, following
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.connections import Connection, connection_of
+from beyond_sdk._models.pages import Page, following
 from beyond_sdk._sync.core import Core
 from beyond_sdk._sync.http import Http
 from beyond_sdk._sync.pager import Pager, paged
 from beyond_sdk.errors import BadInputError, BeyondError
 
 
-class Connections(SdkMade):
+class Connections(SDKHandle):
     """Your linked accounts, such as GitHub, as ``beyond.connections``.
 
     You link an account in the dashboard. Which sandboxes may use one is set with
@@ -27,9 +27,9 @@ class Connections(SdkMade):
 
     @classmethod
     def _from_sdk(cls, core: Core) -> Self:
-        made = cls.__new__(cls)
-        made._http = core.http
-        return made
+        handle = cls.__new__(cls)
+        handle._http = core.http
+        return handle
 
     def list(self, *, sandbox_id: str | None = None) -> Pager[Connection]:
         """List your connections, newest first.
@@ -47,12 +47,12 @@ class Connections(SdkMade):
             raise BadInputError(msg)
 
         def load(after: str | None, limit: int | None) -> Page[Connection]:
-            found = self._http.send(
+            answer = self._http.send(
                 operations.connections_list(sandbox_id=sandbox_id, after=after, limit=limit)
             )
             return Page(
-                tuple(connection_of(item) for item in found.data),
-                following(found),
+                tuple(connection_of(item) for item in answer.data),
+                following(answer),
             )
 
         return paged(load)
@@ -96,7 +96,7 @@ class Connections(SdkMade):
             # Its frames hold the request, and so the secret.
             failed = error.with_traceback(None)
         except BaseException as error:
-            forget_frames(error)  # an interrupt: likewise
+            drop_tracebacks(error)  # an interrupt: likewise
             raise
         finally:
             del secret

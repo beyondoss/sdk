@@ -15,10 +15,10 @@ from typing import Generic, ParamSpec, Protocol, TypeVar, runtime_checkable
 
 import httpx2
 
-from beyond_sdk import _fork
-from beyond_sdk._answer import MOST_BYTES
-from beyond_sdk._environment import DIRECT, UNUSABLE, unusable
-from beyond_sdk._guards import forget_frames
+from beyond_sdk import _after_fork
+from beyond_sdk._checks import drop_tracebacks
+from beyond_sdk._http.answer import MAX_ANSWER_BYTES
+from beyond_sdk._http.environment import CLIENT_SETUP_ERRORS, NO_PROXY_FOR_HTTP, client_setup_error
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -64,7 +64,7 @@ class _Client(httpx2.Client):
     """A client the SDK made, and the calls now inside it."""
 
     def __init__(self) -> None:
-        super().__init__(timeout=None, limits=_fork.LIMITS, mounts=DIRECT)
+        super().__init__(timeout=None, limits=_after_fork.POOL_LIMITS, mounts=NO_PROXY_FOR_HTTP)
         #: The thread of each call that has not ended cleanly.
         self.marks: dict[_Call, int] = {}
 
@@ -127,7 +127,7 @@ class Pool:
         self._own: dict[bool, _Client] = {}
         # Holds them until the pool is collected, so that they are still whole to close.
         weakref.finalize(self, _close_all, self._own)
-        _fork.register(self)
+        _after_fork.reset_in_child(self)
 
     def client(self) -> httpx2.Client:
         if self._given is not None:
@@ -140,16 +140,16 @@ class Pool:
         if client is None:
             try:
                 made = _Client()
-            except UNUSABLE as cause:
-                raise unusable(cause) from None
+            except CLIENT_SETUP_ERRORS as cause:
+                raise client_setup_error(cause) from None
             # Of two threads that make one at once, both get the same.
             client = self._own.setdefault(main, made)
         return client
 
-    def forget(self) -> None:
+    def reset_after_fork(self) -> None:
         """Drops the connections without closing them: the parent still uses them."""
         for client in self._own.values():
-            _fork.keep(client)
+            _after_fork.never_finalize(client)
         self._own.clear()
 
     def close(self) -> None:
@@ -198,13 +198,13 @@ def sleep(seconds: float) -> None:
     time.sleep(seconds)
 
 
-def exchange(
+def send_and_read(
     client: httpx2.Client, request: httpx2.Request, auth: httpx2.Auth, limit: float
 ) -> tuple[httpx2.Response, bytes | None]:
     """One request and its whole answer, in ``limit`` seconds.
 
-    A redirect is the answer. No bytes: the answer is larger than ``MOST_BYTES``, or compressed more
-    than once.
+    A redirect is the answer. No bytes: the answer is larger than ``MAX_ANSWER_BYTES``, or
+    compressed more than once.
 
     Ctrl-C closes the connection, and the SDK's own client is not used again. A blocking call cannot
     be cut off without a thread for it, so ``limit`` bounds each connect, write and read on its own,
@@ -219,7 +219,7 @@ def exchange(
         return _answered(client, request, auth, limit)
     except BaseException as error:
         # The transport's frames hold the headers and the body, the key among them.
-        forget_frames(error)
+        drop_tracebacks(error)
         del request
         raise
 
@@ -245,7 +245,7 @@ def _answered(
             if chunk is None:
                 return response, b"".join(chunks)
             size += len(chunk)
-            if size > MOST_BYTES:
+            if size > MAX_ANSWER_BYTES:
                 return response, None
             chunks.append(chunk)
             if time.monotonic() > deadline:
@@ -259,11 +259,11 @@ def pending(work: Callable[P, T]) -> Callable[P, T]:
     return work
 
 
-class Gate:
+class LoopLock:
     """A lock for one client."""
 
     def __init__(self) -> None:
-        self._lock = _fork.Lock()
+        self._lock = _after_fork.Lock()
 
     @contextlib.contextmanager
     def __call__(self, limit: float) -> Generator[bool]:
@@ -278,14 +278,14 @@ class Gate:
         except BaseException as error:
             if not isinstance(error, Exception):
                 # Ctrl-C may have landed before ``entered`` was stored: this lock is given up.
-                self._lock.forget()
+                self._lock.reset_after_fork()
             raise
         finally:
             if entered:
                 lock.release()
 
 
-def together(calls: Sequence[Callable[[], T]]) -> list[T | Exception]:
+def gather_results(calls: Sequence[Callable[[], T]]) -> list[T | Exception]:
     """Makes the calls, one after another. Each one's answer, or what it raised."""
     results: list[T | Exception] = []
     for call in calls:
@@ -296,22 +296,22 @@ def together(calls: Sequence[Callable[[], T]]) -> list[T | Exception]:
     return results
 
 
-class Flight(Generic[T]):
+class ShieldedRequest(Generic[T]):
     """A request. Ctrl-C closes its connection, so nothing is left on its way to hear out."""
 
     def run(self, work: Callable[[], T]) -> T:
         return work()
 
-    def land(self, _: float) -> tuple[T] | Exception | None:
+    def outcome_after_cancel(self, _: float) -> tuple[T] | Exception | None:
         return None
 
 
-def unstoppable(work: Callable[[], None]) -> None:
+def run_shielded(work: Callable[[], None]) -> None:
     """Runs ``work``. It bounds itself; a second Ctrl-C ends it."""
     work()
 
 
-def finishing(work: Callable[[], None]) -> BaseException | None:
+def run_block_exit(work: Callable[[], None]) -> BaseException | None:
     """Runs ``work``, the delete at the end of a block.
 
     A Ctrl-C that lands during it runs it again, and is returned for the caller to raise; a second

@@ -12,7 +12,7 @@ from beyond_sdk._async.api import AsyncApi
 from beyond_sdk._async.builds import AsyncBuild
 from beyond_sdk._async.connections import AsyncConnections
 from beyond_sdk._async.core import new_core
-from beyond_sdk._async.default import bound
+from beyond_sdk._async.default_client import bind
 from beyond_sdk._async.env_events import AsyncEnvEvents
 from beyond_sdk._async.env_groups import AsyncEnvGroups
 from beyond_sdk._async.limits import AsyncLimits
@@ -21,8 +21,9 @@ from beyond_sdk._async.sandbox import AsyncSandbox
 from beyond_sdk._async.snapshots import AsyncSnapshot
 from beyond_sdk._async.templates import AsyncTemplate
 from beyond_sdk._async.volumes import AsyncVolume
-from beyond_sdk._settings import Hidden, RequestInfo, ResponseInfo
-from beyond_sdk._time import Duration
+from beyond_sdk._models.hooks import RequestInfo, ResponseInfo
+from beyond_sdk._models.secret import Hidden
+from beyond_sdk._models.times import Duration
 
 
 class AsyncBeyond:
@@ -128,11 +129,11 @@ class AsyncBeyond:
         )
         self._http = core.http
         self.api = AsyncApi._from_sdk(core.http)
-        self.sandboxes = bound(AsyncSandbox, core)
-        self.snapshots = bound(AsyncSnapshot, core)
-        self.volumes = bound(AsyncVolume, core)
-        self.templates = bound(AsyncTemplate, core)
-        self.builds = bound(AsyncBuild, core)
+        self.sandboxes = bind(AsyncSandbox, core)
+        self.snapshots = bind(AsyncSnapshot, core)
+        self.volumes = bind(AsyncVolume, core)
+        self.templates = bind(AsyncTemplate, core)
+        self.builds = bind(AsyncBuild, core)
         self.limits = AsyncLimits._from_sdk(core)
         self.logs = AsyncStoredLogs._from_sdk(core)
         self.env_events = AsyncEnvEvents._from_sdk(core)

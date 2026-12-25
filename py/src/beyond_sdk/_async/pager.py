@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Generic, Protocol, Self, TypeVar
 
-from beyond_sdk._made import SdkMade
-from beyond_sdk._pages import Page
+from beyond_sdk._handle import SDKHandle
+from beyond_sdk._models.pages import Page
 
 T = TypeVar("T")
 
@@ -17,7 +17,7 @@ class AsyncLoad(Protocol[T]):
     async def __call__(self, after: str | None, limit: int | None) -> Page[T]: ...
 
 
-class AsyncPager(SdkMade, Generic[T]):
+class AsyncPager(SDKHandle, Generic[T]):
     """A list that is read a page at a time.
 
     Iterate it to get every item: pages are read as they are needed. ``page`` reads one, for code
@@ -32,11 +32,11 @@ class AsyncPager(SdkMade, Generic[T]):
     def _from_sdk(
         cls, load: AsyncLoad[T], *, after: str | None = None, limit: int | None = None
     ) -> Self:
-        made = cls.__new__(cls)
-        made._load = load
-        made._after = after
-        made._limit = limit
-        return made
+        pager = cls.__new__(cls)
+        pager._load = load
+        pager._after = after
+        pager._limit = limit
+        return pager
 
     async def page(self, *, after: str | None = None, limit: int | None = None) -> Page[T]:
         """Read one page.
