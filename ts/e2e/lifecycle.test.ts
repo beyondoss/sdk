@@ -435,16 +435,28 @@ e2e(
         return response;
       },
     }).sandboxes.create(t.owned);
-    await sandbox.pause();
-    // Accepted and not waited for, so the sandbox is still changing state.
-    await t.beyond.api.POST("/v1/sandboxes/{sandbox_id}/resume", {
-      params: { path: { sandbox_id: sandbox.id } },
-    });
-    const { stdout } = await sandbox.shell("echo ran >> /tmp/runs; echo done");
-    assert.equal(stdout, "done\n");
+    // A resume can be done before the command is sent. Then there was nothing to
+    // wait out, and the next round tries again.
+    let rounds = 0;
+    while (!statuses.includes(503) && rounds < 5) {
+      rounds++;
+      statuses.length = 0;
+      await sandbox.pause();
+      // Accepted and not waited for, so the sandbox is still changing state.
+      await t.beyond.api.POST("/v1/sandboxes/{sandbox_id}/resume", {
+        params: { path: { sandbox_id: sandbox.id } },
+      });
+      const { stdout } = await sandbox.shell(
+        "echo ran >> /tmp/runs; echo done",
+      );
+      assert.equal(stdout, "done\n");
+      assert.equal(statuses.at(-1), 200, statuses.join(" "));
+    }
     assert.equal(statuses[0], 503, statuses.join(" "));
-    assert.equal(statuses.at(-1), 200, statuses.join(" "));
-    assert.equal(await output(sandbox, "cat /tmp/runs"), "ran");
+    assert.equal(
+      await output(sandbox, "cat /tmp/runs"),
+      Array.from({ length: rounds }, () => "ran").join("\n"),
+    );
   },
 );
 
