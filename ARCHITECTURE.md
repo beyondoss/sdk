@@ -450,6 +450,36 @@ refuses `any`, type assertions and non-null assertions;
 `scripts/npm-policy.mts` needs no install and asks the npm registry for the
 publish date of each locked version.
 
+## Python
+
+`py/` holds `beyond-sdk`. So far: the HTTP core, `Beyond` and `AsyncBeyond` with
+`beyond.api`, `Pager`, the errors, and the parts of sealing that need no
+request. The public shape is in [py/DESIGN.md](py/DESIGN.md).
+
+The client is written once, in `_async/`. `tools/sync_twin.py` rewrites it token
+for token into `_sync/`, and fails on a name it has no sync spelling for. What
+differs between the two is in `_io_async.py` and `_io_sync.py`. Modules with no
+I/O (retry rules, errors, settings) sit beside them, once.
+
+`tools/generate` writes the `msgspec` types, one error class per code and the
+`api` methods from `specs/`. The error codes and which are retryable must match
+`ts/src/core/hints.ts`, or generation fails.
+
+A redirect is refused, the API key is added only as a request leaves, a
+transport error is raised without its frames, and a forked child drops its
+parent's connections. The sync client checks its time limit between reads, so a
+server that drips may hold it for up to twice the limit.
+
+`mise run check:py` checks it: types, lint, wrong programs that four checkers
+must refuse, generated code, coverage and dependencies.
+
+| Package   | Why                                                               |
+| --------- | ----------------------------------------------------------------- |
+| `httpx2`  | Sync and async HTTP, proxies, system certificates.                |
+| `anyio`   | Used by `httpx2`; the floor keeps a release with an advisory out. |
+| `msgspec` | Checks each response against its type and ignores new fields.     |
+| `pyhpke`  | Seals secrets (HPKE) as the TypeScript SDK does.                  |
+
 ## Dependencies
 
 At run time:

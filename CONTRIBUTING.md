@@ -22,6 +22,7 @@ before you open a pull request and say that you did.
 
 ```sh
 mise run check:ts    # types, lint, ignore comments, generated code, spec coverage
+mise run check:py    # the same for Python (mise run generate:py regenerates)
 mise run check:fmt   # formatting (mise run format fixes it)
 mise run check:npm   # npm security rules
 mise run check:examples  # the agent library examples; installs their libraries

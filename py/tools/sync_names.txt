@@ -1,0 +1,7 @@
+# This package's own names, for sync_twin.py: the async spelling, then the sync one.
+AsyncApi Api
+AsyncBeyond Beyond
+AsyncHttp Http
+AsyncLoad Load
+AsyncPager Pager
+_io_async _io_sync

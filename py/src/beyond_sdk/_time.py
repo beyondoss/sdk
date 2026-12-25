@@ -1,0 +1,50 @@
+"""Time limits and moments a caller gives."""
+
+from datetime import UTC, datetime, timedelta
+from typing import Never
+
+from ._refusal import Refusal
+
+
+def _refuse(code: str, message: str, hint: str) -> Never:
+    raise Refusal(code, message, hint)
+
+
+def _bad(message: str) -> Never:
+    _refuse("bad_input", message, "Fix the argument the message names.")
+
+
+def _seconds(name: str, given: object) -> float:
+    if isinstance(given, timedelta):
+        seconds = given.total_seconds()
+    elif isinstance(given, int | float) and not isinstance(given, bool):
+        seconds = given
+    else:
+        _bad(f"{name} must be a number of seconds or a timedelta, not {type(given).__name__}.")
+    if not seconds > 0:
+        _bad(f'{name} must be above 0 seconds, or float("inf"), not {seconds}.')
+    try:
+        return float(seconds)
+    except OverflowError:
+        _bad(f"{name} is too large.")
+
+
+def duration(name: str, value: float | timedelta) -> float:
+    """A time limit in seconds: more than zero, `float("inf")` for none."""
+    return _seconds(name, value)
+
+
+def _aware(name: str, given: object) -> datetime:
+    if not isinstance(given, datetime) or given.utcoffset() is None:
+        _bad(f"{name} must be a datetime with a time zone.")
+    return given
+
+
+def rfc3339(name: str, value: datetime) -> str:
+    """A moment as the API takes it: UTC, to the millisecond, ending in `Z`."""
+    moment = _aware(name, value)
+    try:
+        utc = moment.astimezone(UTC)
+    except OverflowError:
+        _bad(f"{name} is outside the years 1 to 9999 in UTC.")
+    return utc.replace(tzinfo=None).isoformat(timespec="milliseconds") + "Z"

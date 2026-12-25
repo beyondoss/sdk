@@ -1,0 +1,249 @@
+# Python public shape
+
+A design, not yet an implementation. The capabilities, behaviour, error codes,
+defaults and limits are those of the TypeScript SDK. The signatures are what a
+Python programmer would expect. [examples/](examples) shows the jobs as they are
+meant to read.
+
+The examples and a signature-only draft of this surface were checked with
+pyright (strict), mypy (strict), ty and pyrefly. Nothing here has run against
+Beyond.
+
+## Packages
+
+| Install        | Import         | Holds                                                             |
+| -------------- | -------------- | ----------------------------------------------------------------- |
+| `beyond-sdk`   | `beyond_sdk`   | The SDK. Pure Python.                                             |
+| `beyond-execd` | `beyond_execd` | The client for the exec daemon in a sandbox. Carries native code. |
+
+`beyond-sdk` pins one exact version of `beyond-execd`. The import name is not
+`beyond`: an unrelated package on PyPI already installs a module of that name.
+
+## The shape, by job
+
+`async` form shown where the two differ only by `await`. Every class has a sync
+and an `Async` twin: `Sandbox` / `AsyncSandbox`, `Beyond` / `AsyncBeyond`.
+
+```python
+# start
+Sandbox.create(*, name, app_id, labels, vcpus, memory_mb, env_vars, http_ports,
+               ttl, idle_ttl, private_networking, public_traffic, outbound,
+               volumes, idempotency_key, wait_timeout,
+               repo | snapshot_id | template) -> OwnedSandbox   # at most one source
+Sandbox.connect(id, *, wait_timeout) -> Sandbox
+Sandbox.list(*, labels, app_id, snapshot_id, volume_id, name, status, order) -> Pager[Sandbox]
+
+# run
+sandbox.exec(command, *, cwd, env, stdin, timeout, check) -> ExecResult
+sandbox.shell(script, *, cwd, env, stdin, timeout, check) -> ExecResult
+sandbox.stream(command, *, cwd, env, timeout) -> ContextManager[Iterable[Frame]]
+sandbox.jobs.start(command, *, pty, id, cwd, env, stdin, hold) -> PipedJob | PtyJob
+job.output(*, text) / wait(*, check, timeout) / collect(*, text, check, max_bytes)
+job.wait_for_output(str | re.Pattern, *, timeout)
+
+# files
+sandbox.files.read / read_bytes / open / write / stat / list / search / delete
+sandbox.upload(sources, remote_dir) / download(remote_path, local) -> Transfer
+
+# look
+sandbox.logs(*, query, job, since, until, tail, limit, context, follow, cursor)
+sandbox.count_logs / stored_logs / log_fields / metrics / events / activity
+
+# keep, stop, copy
+sandbox.pause() / resume() / restart() / update(...) / delete()
+sandbox.fork(*, count, mode, ...) -> Forks
+sandbox.snapshot(*, template, tags, note, mode, startup) -> Snapshot
+```
+
+## Every TypeScript call beside its Python one
+
+Rules that apply to every row, so the table does not repeat them:
+
+| TypeScript                          | Python                                                             |
+| ----------------------------------- | ------------------------------------------------------------------ |
+| `camelCase`                         | `snake_case`                                                       |
+| An options object                   | Keyword-only arguments                                             |
+| `fooMs`, `fooSeconds`               | `foo`: seconds as a `float`, or a `timedelta`                      |
+| `Date`                              | `datetime` with a time zone                                        |
+| `number \| null` meaning "no limit" | `None` is no limit; leaving it out is the server's default         |
+| `signal: AbortSignal`               | Async: cancel the task. Sync: Ctrl-C                               |
+| `await using x`                     | `with x:` / `async with x:`                                        |
+| `for await (const x of pager)`      | `for x in pager` / `async for x in pager`; `pager.page(after=...)` |
+| `bigint`                            | `int`                                                              |
+
+Calls. `*` marks a row whose name or shape differs beyond those rules, so the
+shared end-to-end tests need an adapter entry for it.
+
+| TypeScript                                           | Python                                                             |
+| ---------------------------------------------------- | ------------------------------------------------------------------ |
+| `Sandbox.create / connect / list`                    | `Sandbox.create / connect / list`                                  |
+| `sandbox.refresh`, `.state`                          | same                                                               |
+| `sandbox.exec(cmd, args, opts)`                      | `sandbox.exec([cmd, *args], ...)` `*`                              |
+| `sandbox.shell / stream`                             | same; `stream` is a context manager `*`                            |
+| `sandbox.jobs.start / get / resume`                  | same; `terminal: {cols, rows}` is `pty=PtySize(...)` `*`           |
+| `jobs.list / scope / removeEnded / wipe`             | `list / scope / remove_ended / wipe`                               |
+| `job.output / wait / info`                           | same                                                               |
+| `job.collect({ encoding: "utf8" })`                  | `job.collect(text=True)` `*`                                       |
+| `job.waitForOutput`                                  | `job.wait_for_output`                                              |
+| `job.kill / sendSignal / remove / keep`              | `kill / send_signal / remove / keep`                               |
+| `job.markSeen`, `job.stdin`, `job.resize`            | `mark_seen`, `job.stdin`, `job.resize`                             |
+| `files.read / readBytes`                             | `files.read / read_bytes`                                          |
+| `files.readStream`                                   | `files.open`, a context manager of `bytes` `*`                     |
+| `files.write / stat / list / search / delete`        | same                                                               |
+| `sandbox.upload / download`                          | same                                                               |
+| `sandbox.logs(opts)`                                 | same; a context manager and an iterator `*`                        |
+| `countLogs / logFields / storedLogs`                 | `count_logs / log_fields / stored_logs`                            |
+| `sandbox.metrics / events`                           | same                                                               |
+| `sandbox.env.list / set / delete`                    | same                                                               |
+| `env.setAll`                                         | `env.set_all`                                                      |
+| `sandbox.connections.list / link / unlink`           | same                                                               |
+| `sandbox.url / previewUrl`                           | `url / preview_url`                                                |
+| `sandbox.trafficAccessToken`                         | `traffic_access_token`, a `Secret`                                 |
+| `sandbox.update / pause / resume / restart / delete` | same                                                               |
+| `sandbox.activity / fork / snapshot`                 | same                                                               |
+| `sandbox.engine`                                     | Not designed yet                                                   |
+| `execToken / revokeExecTokens`                       | `exec_token / revoke_exec_tokens`                                  |
+| `sshCertificate`                                     | `ssh_certificate`                                                  |
+| `Snapshot.get / list`                                | same                                                               |
+| `snapshot.refresh / delete`                          | same                                                               |
+| `addTag / removeTag / setTags / setTemplate`         | `add_tag / remove_tag / set_tags / set_template`                   |
+| `Volume.create / get / list`                         | same                                                               |
+| `volume.update / delete`                             | same                                                               |
+| `Volume.delete(id)`                                  | `Volume.delete_by_id(id)` `*`                                      |
+| `Template.build / get / list / delete`               | same                                                               |
+| `template.update`                                    | same                                                               |
+| `Build.start / get / list`                           | same                                                               |
+| `build.wait / follow / retry / delete / refresh`     | same                                                               |
+| `beyond.envGroups.*`                                 | `env_groups.list / get / replace / set_all / set / unset / delete` |
+| `beyond.envEvents.list`                              | `env_events.list(group_id= \| sandbox_id= \| session_id=)` `*`     |
+| `beyond.connections.*`                               | `connections.list / get / set_webhook_secret`                      |
+| `beyond.logs.search / count`                         | `logs.search / count`                                              |
+| `beyond.limits.list / get / increase`                | same                                                               |
+| `beyond.api.GET("/v1/apps")`                         | `beyond.api.apps.list()` `*`                                       |
+| `new Beyond(options)`                                | `Beyond(...)`                                                      |
+| `isBeyondError(e, "not_found")`                      | `except NotFoundError` `*`                                         |
+
+`beyond_sdk.api`, `sandbox.engine` and the per-operation methods are only
+sketched: the draft types two of them.
+
+## Choices that break a habit
+
+- **`exec`, not `run`.** The TypeScript SDK and the API say `exec`. A newcomer
+  may guess `run`.
+- **`env_vars`, one mapping.** A secret is
+  `{"value": ..., "allowed_hosts": [...]}`, a setting is
+  `{"value": ..., "secret": False}`, a shared one is `{"from": ...}`. A bare
+  string is a type error. There is no separate `env=` or `secrets=`.
+- **A connected sandbox is not a context manager.** `create` returns
+  `OwnedSandbox`, which deletes on leaving the block. `connect` and `list` return
+  `Sandbox`, so `with Sandbox.connect(...)` does not type-check.
+- **A command is one list, as in `subprocess.run`.** `exec`, `stream` and
+  `jobs.start` take `list[str] | tuple[str, ...]`, never `Sequence[str]`: a `str`
+  is a sequence of strings in Python, so `exec("ls -la")` would check. A `str`
+  that arrives anyway is refused before anything is sent, and the error names
+  `shell`.
+- **A failing command does not raise.** `check=True` raises
+  `CommandFailedError`.
+
+## Errors
+
+One base, `BeyondError`, with `code`, `hint`, `retryable`, `status`,
+`request_id`, `idempotency_key`, `sandbox_ids` and `snapshot_id`. One subclass
+per error code, generated, so `except NotFoundError:` works and each subclass
+has its own extra fields. `CommandTimeoutError` and `WaitTimeoutError` are also
+the builtin `TimeoutError`. A code this version does not know raises
+`UnknownCodeError` and keeps the API's spelling.
+
+## Sync and async
+
+The async client is written by hand. The sync one is generated from it by a
+token-for-token rewrite, committed, and checked for drift. Running the async
+code on a background thread was tried and rejected: a forked child hung, and
+after Ctrl-C the server never saw the connection close.
+
+Only `asyncio` is supported. It does not work under `trio` today.
+
+## Resources and cancellation
+
+- `async with AsyncSandbox.create() as sandbox:` works, and so does
+  `await AsyncSandbox.create()`. `create` and `fork` return something that is
+  both awaitable and a context manager.
+- Cancelling an awaiting task, or Ctrl-C in sync code, closes the connection.
+- If that happens during `create` or `fork`, the SDK must delete what it made,
+  shielded from the cancellation and bounded at 10 seconds. Planned.
+- A forked process must not reuse the parent's connections. Planned:
+  `os.register_at_fork` drops the pool in the child.
+
+## Client and settings
+
+`Beyond(api_key=, base_url=, tenant_id=, node_key=, accept_new_node_key=,
+max_retries=2, request_timeout=, http_client=, on_request=, on_response=)`.
+The classes (`Sandbox`, ...) use a default client made on first use from
+`BEYOND_API_KEY`, `BEYOND_BASE_URL` and `BEYOND_NODE_KEY`. Certificates and
+proxies come from the operating system and the usual proxy variables.
+
+## What the types prevent
+
+A wrong field or option name, two sandbox sources at once, `vcpus` on a memory
+fork, a bare-string variable, `with` on a connected sandbox or an async one, a
+forgotten `await`, `resize` on a job with no terminal, a setting given
+`allowed_hosts`.
+
+Not expressible: an empty `allowed_hosts`, and a `datetime` with no time zone.
+Both are refused when the program runs.
+
+Narrow a job with `isinstance(job, PtyJob)`. `if job.terminal:` does not narrow
+in pyright or pyrefly.
+
+## Generated types
+
+A generator in this repo reads `specs/*.json` and writes the request and
+response types, the error classes and the `api` methods. It emits no `Any`, no
+cast and no ignore. A value the API sends stays a `str` with a `Known...` alias,
+so a new enum value does not break an old SDK. A value you send is a closed
+`Literal`.
+
+Wire types are meant to be `msgspec.Struct` classes, so a misspelt field is an
+error in every checker. That variant of the generator is not yet built.
+Public results are hand-written frozen dataclasses.
+
+`specs/coverage.json` already fails the TypeScript check when a spec gains an
+operation, a field or an enum value. Python uses the same file.
+
+## Python versions
+
+3.11 to 3.15, plus free-threaded 3.14. 3.10 stopped receiving security fixes on
+2026-10-01. 3.11 does so in October 2027.
+
+## Dependencies
+
+| Package        | Why                                                              |
+| -------------- | ---------------------------------------------------------------- |
+| `beyond-execd` | Commands, jobs, files and logs in the sandbox                    |
+| `httpx2`       | Streaming, sync and async, proxies, system certificates, HTTP/2  |
+| `msgspec`      | Checks each response against its type and ignores unknown fields |
+| `pyhpke`       | Seals secrets (HPKE with associated data) as TypeScript does     |
+
+Two are open. `httpx2` is a newer continuation of `httpx`. `pyhpke` has had no
+independent audit; `cryptography` has HPKE but no public way to pass associated
+data, which the format needs.
+
+## Supply chain
+
+The npm rules, with uv:
+
+| npm rule                       | Python                                                        |
+| ------------------------------ | ------------------------------------------------------------- |
+| Exact versions, lockfile       | `uv.lock` with hashes; `uv lock --check` in the check         |
+| Nothing under 3 days old       | `exclude-newer = "3 days"`, off for our own packages          |
+| No install scripts             | `no-build`: wheels only                                       |
+| No Git, URL or local sources   | A check over `pyproject.toml` and `uv.lock`                   |
+| Publish only from CI, approved | Trusted publishing with attestations, a protected environment |
+
+Published packages declare ranges, except the exact pin on `beyond-execd`.
+`uv audit` runs in the check; it is still marked experimental.
+
+## Deprecation
+
+`typing_extensions.deprecated` on the old name, so checkers and editors show it,
+kept for one minor release before removal. Planned.

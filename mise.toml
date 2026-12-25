@@ -1,6 +1,7 @@
 [tools]
 dprint = "0.67.2"
 node = "26.15.0"
+uv = "0.14.0"
 
 [tasks."install:ts"]
 description = "Install TypeScript dependencies from the lockfiles"
@@ -93,3 +94,44 @@ run = "node scripts/e2e.mts"
 description = "Delete what a killed test run left behind (only the tests' own, over an hour old)"
 depends = ["build:ts"]
 run = "node ts/e2e/kit/sweep.ts"
+
+[tasks."install:py"]
+description = "Install the Python tools from uv.lock"
+dir = "py"
+run = "uv sync --locked"
+
+[tasks."generate:py"]
+description = "Generate the Python types, errors and beyond.api from specs/, then the sync client"
+depends = ["install:py"]
+dir = "py"
+run = [
+  "uv run --locked python tools/generate",
+  "uv run --locked python tools/sync_twin.py src/beyond_sdk/_async src/beyond_sdk/_sync --names tools/sync_names.txt",
+]
+
+[tasks."check:py"]
+description = "Python types, lint, mistakes that must not type-check, generated code, spec coverage and supply chain"
+depends = ["install:py"]
+dir = "py"
+run = [
+  "uv lock --check",
+  "uv run --locked ruff format --check src tools",
+  "uv run --locked ruff check src tools",
+  "uv run --locked pyright",
+  "uv run --locked mypy",
+  "uv run --locked python tools/mistakes/check.py",
+  "uv run --locked python tools/generate --check",
+  "uv run --locked python tools/sync_twin.py src/beyond_sdk/_async src/beyond_sdk/_sync --names tools/sync_names.txt --check",
+  "uv run --locked python tools/policy.py",
+  "uv audit --locked",
+  "node ../scripts/coverage.mts",
+]
+
+[tasks."format:py"]
+description = "Format the Python package"
+depends = ["install:py"]
+dir = "py"
+run = [
+  "uv run --locked ruff check --fix src tools",
+  "uv run --locked ruff format src tools",
+]
