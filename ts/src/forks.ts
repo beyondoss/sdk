@@ -12,9 +12,11 @@ import type { OwnedSandbox } from "./sandbox.js";
  *
  * Aborting `signal` deletes the children the call made (`sandbox.fork`).
  *
- * Children keep the source's variables; a key given in `envVars` replaces
- * that one. Of its linked accounts they keep only the one its repository is
- * read through. Each has a deadline of its own, `expiresAt`, set with `ttlSeconds`.
+ * Children keep the source's variables; a key given in `envVars` replaces that
+ * one. A program already running in a `memory` child keeps the values it
+ * started with; new commands see yours. Of its linked accounts they keep only
+ * the one its repository is read through. Each has a deadline of its own,
+ * `expiresAt`, set with `ttlSeconds`.
  *
  * @example
  * await using attempts = await sandbox.fork({ count: 3 });
@@ -22,7 +24,7 @@ import type { OwnedSandbox } from "./sandbox.js";
 export type ForkOptions =
   & CallOptions
   & {
-    /** Default 1. */
+    /** How many children. Left out, the API decides. */
     count?: number | undefined;
     envVars?: EnvVars | undefined;
     /** Set a string, or remove with `null`. */

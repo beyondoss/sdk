@@ -47,6 +47,8 @@ class Jobs(SDKHandle):
     def scope(self, name: str) -> Jobs:
         """Take the jobs of another scope, which keeps them apart from the default one.
 
+        It protects nothing: whoever can run commands can use every scope.
+
         Args:
             name: The scope's name.
 
@@ -199,7 +201,8 @@ class Jobs(SDKHandle):
         """List the jobs of the scope, in start order.
 
         Returns:
-            The running jobs and the newest ended ones; ``omitted`` counts the rest.
+            The running jobs and the newest ended ones; ``omitted`` counts the rest,
+            which ``get`` still finds.
         """
         with self._guest.translating():
             return self._jobs.list()

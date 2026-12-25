@@ -7,7 +7,8 @@ import type {
 } from "./common.js";
 
 /**
- * Start a program and wait until it answers, before capturing.
+ * Start a program and wait until it answers, before capturing. The commands
+ * are stored: put no secret in them.
  *
  * @example
  * await sandbox.snapshot({ startup: { command: "npm start", readyCommand: "curl -f localhost:3000" } });
@@ -37,7 +38,10 @@ export type SnapshotOptions =
   & {
     mode?: "memory" | "filesystem" | undefined;
     startup?: Startup | undefined;
-    /** Re-running your program with the same key returns the first snapshot. */
+    /**
+     * Re-running your program with the same key returns the first snapshot. If
+     * that one failed, it makes a new one.
+     */
     idempotencyKey?: string | undefined;
   }
   & (

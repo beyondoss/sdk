@@ -3,7 +3,8 @@ import type { CallOptions, Paginated } from "./common.js";
 /**
  * What code in the sandbox may connect to. The list takes IP addresses and
  * CIDRs, not host names (`outbound_entry_invalid`). A secret's `allowedHosts`
- * takes names, and its requests work whatever this says.
+ * takes names, and its requests work whatever this says. Port 25 is closed
+ * whatever the mode: send mail through a provider's API or another port.
  *
  * @example
  * await Sandbox.create({ outbound: { mode: "allow_list", allow: ["203.0.113.0/24"] } });
@@ -36,6 +37,7 @@ export interface OutboundState {
   readonly allow: readonly string[];
   /** True until the sandbox has applied the rules. */
   readonly pending: boolean;
+  /** Always empty in `list()`, which does not read them: `refresh()` does. */
   readonly brokered: readonly Brokered[];
 }
 

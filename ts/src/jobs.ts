@@ -13,7 +13,9 @@
  * request, so its size is limited.
  *
  * `jobs.list()` shows one scope (`"default"`). Jobs started by another client
- * may be in another: `sandbox.jobs.scope(name)`.
+ * may be in another: `sandbox.jobs.scope(name)`. A scope keeps names apart and
+ * protects nothing: whoever can run commands can use them all. The list holds
+ * the running jobs and the newest ended ones; `jobs.get(id)` finds the rest.
  */
 import type {
   Collected as EngineCollected,

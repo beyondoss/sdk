@@ -22,11 +22,12 @@ class StartupSpec(TypedDict, total=False):
     """A program to start, and wait for, before a snapshot is taken.
 
     Both commands run as root through ``sh -c``, and the sandbox is left as they leave it.
+    They are stored: put no secret in them.
 
     Attributes:
         command: Starts the program.
         ready_command: Exits 0 once the program is ready. Tried again and again until then.
-        timeout: How long to wait for that, in whole seconds. Left out, 60.
+        timeout: How long to wait for that, in whole seconds. Left out, the API's default.
     """
 
     command: Required[str]

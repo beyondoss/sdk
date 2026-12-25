@@ -894,7 +894,8 @@ class Sandbox(ClientBound, SDKHandle):
         began.
 
         Args:
-            idempotency_key: The same key does not restart a second time. Left out, a new key.
+            idempotency_key: The same key soon after does not restart a second time; much later, it
+                does. Left out, a new key.
             if_version: Restart only if ``state.version`` is still this one. Left out, restart it as
                 it is.
             wait_timeout: How long to wait until it is active again, in seconds or as a
@@ -1088,8 +1089,9 @@ class Sandbox(ClientBound, SDKHandle):
             memory_mb: The most memory in MiB of each copy, with ``"filesystem"`` only. Left out,
                 this sandbox's.
             count: How many copies. Left out, the API's default.
-            env_vars: Variables as for ``create``; a name replaces this sandbox's. Left out, none
-                change.
+            env_vars: Variables as for ``create``; a name replaces this sandbox's. A program already
+                running in a ``"memory"`` copy keeps the values it started with; new commands see
+                yours. Left out, none change.
             labels: Labels on the copies. One whose value is ``None`` is not carried over. Left out,
                 this sandbox's.
             ttl: Seconds or a ``timedelta`` until each copy is deleted. ``math.inf`` is no deadline.
@@ -1197,7 +1199,7 @@ class Sandbox(ClientBound, SDKHandle):
                 out, ``"memory"``.
             startup: A program to start, and wait for, before the copy is taken. Left out, none.
             idempotency_key: The same key returns the first snapshot, so the call is safe to repeat.
-                Left out, a new key.
+                If that one failed, it makes a new one. Left out, a new key.
             wait_timeout: How long to wait until it is ready, in seconds or as a ``timedelta``.
                 ``math.inf`` is no limit. Left out, 10 minutes. Running out keeps the snapshot.
 

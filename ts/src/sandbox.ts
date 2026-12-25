@@ -322,7 +322,10 @@ export interface LifecycleOptions extends WaitingOptions {
  * await sandbox.restart({ idempotencyKey: "deploy-42" });
  */
 export interface RestartOptions extends LifecycleOptions {
-  /** Calling again with the same key does not restart a second time. */
+  /**
+   * Repeating a call soon after with the same key does not restart a second
+   * time. Much later, it does.
+   */
   idempotencyKey?: string | undefined;
 }
 

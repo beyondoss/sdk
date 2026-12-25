@@ -22,7 +22,7 @@ import type { CallOptions, PageOptions, Paginated } from "./common.js";
  */
 export interface Volume {
   readonly id: string;
-  /** Only this app's sandboxes can mount it. */
+  /** Only this app's sandboxes can mount it. Deleting the app deletes it. */
   readonly appId: string;
   /** `null`: a copy that nobody has named. It is deleted with its sandbox. */
   readonly name: string | null;

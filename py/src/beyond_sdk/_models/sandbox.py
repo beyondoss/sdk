@@ -121,7 +121,8 @@ class OutboundState:
         mode: What the sandbox may connect to.
         allow: The addresses of an ``allow_list``.
         pending: The sandbox has not applied the rules yet.
-        brokered: The secrets and connections that work whatever the rules say.
+        brokered: The secrets and connections that work whatever the rules say. Always empty in
+            ``list``, which does not read them: ``refresh`` does.
     """
 
     mode: OutboundMode

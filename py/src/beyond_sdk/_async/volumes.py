@@ -52,7 +52,10 @@ class AsyncVolume(AsyncClientBound, SDKHandle):
 
     @property
     def app_id(self) -> str:
-        """The project it is in. Only that project's sandboxes can mount it."""
+        """The project it is in. Only that project's sandboxes can mount it.
+
+        Deleting the project deletes the volume.
+        """
         return self._wire.app_id
 
     @property

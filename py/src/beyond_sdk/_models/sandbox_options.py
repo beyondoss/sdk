@@ -61,6 +61,8 @@ class OutboundAll(TypedDict):
 class OutboundList(TypedDict):
     """Let a sandbox connect to a list of addresses only.
 
+    Port 25 is closed whatever the mode: send mail through a provider's API or another port.
+
     Attributes:
         mode: ``"allow_list"``.
         allow: IP addresses and CIDRs, not host names and not private ranges.
