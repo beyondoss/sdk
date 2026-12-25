@@ -11,9 +11,6 @@ const entries = [
   ["@beyond.dev/sdk/tools", "src/tools.ts"],
 ] as const;
 
-/** Declared, but the API has no route for it, so it is not offered in docs. */
-const unbuilt: ReadonlySet<string> = new Set(["Repos.branches"]);
-
 interface Method {
   /** `Files.read`, or `agentTools` for a function. */
   readonly name: string;
@@ -146,7 +143,6 @@ function publicMethods(
     }
   }
   return [...found.values()]
-    .filter((method) => !unbuilt.has(method.name))
     .toSorted((a, b) => a.name < b.name ? -1 : 1);
 }
 

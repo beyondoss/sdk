@@ -38,7 +38,7 @@ error. Without it, a sandbox lasts 20 minutes, or as long as you say with
 - [Give a model a sandbox](#give-a-model-a-sandbox)
 - [Errors](#handle-errors) · [Cancel](#cancel)
 - [Any other API call](#call-any-other-api-operation)
-- [What it costs](#what-it-costs) · [Node versions](#node-versions)
+- [What it costs](#what-it-costs) · [Where it runs](#where-it-runs)
 
 ## Run code and get its output
 
@@ -611,10 +611,19 @@ A sandbox bills for what it uses while it runs. A paused one bills only for what
 it stores. Snapshots, templates and volumes bill for storage until you delete
 them.
 
-## Node versions
+## Where it runs
 
-Node 22.14 or later, on a server. `await using` needs Node 24, or a compiler. In
-plain JavaScript on Node 22, write:
+On a server, on these:
+
+| Runtime             | What works                                                                                                                                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node 22.14 or later | Everything. Tested on 22.14, 24 and 26.                                                                                                                                                                                                                             |
+| Bun                 | Everything we tested, on 1.5: commands, files, jobs, logs, secrets and errors.                                                                                                                                                                                      |
+| Cloudflare Workers  | With `nodejs_compat`: commands, streams, files, variables and lifecycle. Not `jobs.start`, `jobs.get`, terminals or `logs({ follow: true })`: they throw a `CompileError`, because Workers forbids the WebAssembly they load. `upload` and `download` are untested. |
+| Vercel Edge         | Nothing: the package needs Node modules. Use the Node runtime.                                                                                                                                                                                                      |
+
+`await using` needs Node 24, Bun, or a compiler. In plain JavaScript on Node 22,
+write:
 
 ```js
 import { Sandbox } from "@beyond.dev/sdk";

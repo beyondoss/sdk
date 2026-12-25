@@ -109,7 +109,10 @@ export async function scenario(
 
   // Answers only: what a sandbox logs is what its jobs print.
   await step("logs", async (made) => {
-    for await (const _entry of made.logs({ since: "15m" })) break;
+    for await (const entry of made.logs({ since: "15m" })) {
+      check(typeof entry.type === "string", "not a log entry");
+      break;
+    }
   });
 
   // Encrypted here; after a restart the program holds a placeholder for it.

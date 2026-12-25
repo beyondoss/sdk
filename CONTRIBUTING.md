@@ -39,6 +39,8 @@ mise run test:e2e:ts -- fork snapshots      # files whose name has a word
 mise run test:e2e:ts -- --name "lost reply" # tests whose name matches
 mise run test:e2e:ts -- --seed 7            # in another order
 mise run e2e:sweep                          # delete what a killed run left
+mise run test:runtimes:ts                   # Node, Bun, Workers and Edge
+mise run speed:ts                           # timings, from a quiet machine
 ```
 
 It fails if there is no key or there are no tests. Each run writes
@@ -98,6 +100,7 @@ variable `CI` is `on`.
 | ---------------- | -------------------------------------------- | -------------------------------------------------------------------------------- |
 | `check.yml`      | On a pull request, and before a release      | The checks above. No key.                                                        |
 | `e2e.yml`        | When someone starts it, and before a release | Every end-to-end test. Never on a pull request.                                  |
+| `sync-api.yml`   | Daily                                        | Opens a pull request when the API's documents changed. No key.                   |
 | `release-ts.yml` | On a tag `ts/vX.Y.Z` that is on `main`       | Both of these, then the package is staged on npm, where a maintainer approves it |
 
 ## Public methods
@@ -111,9 +114,9 @@ example calls and on a stale `ts/llms.txt`.
 `specs/platform.json` and `specs/guest.json` are copies of Beyond's public
 OpenAPI documents. Don't edit them. To take a change:
 
-1. Replace the file with the new document.
-2. Run `mise run generate:types`.
-3. Run `mise run check:ts`. It names every new or removed operation, field and
+1. Run `mise run sync:specs -- --from https://api.beyond.dev`, or give a folder
+   holding `platform.json` and `guest.json`.
+2. Run `mise run check:ts`. It names every new or removed operation, field and
    enum choice. Account for each one in `specs/coverage.json`.
 
 ## Dependencies

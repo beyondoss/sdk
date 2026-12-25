@@ -318,12 +318,21 @@ try {
 } finally {
   await rm(dir, { recursive: true, force: true });
   // Whatever a failed or killed step left behind.
-  const { stdout } = await exec(
-    "node",
-    [join(root, "ts/e2e/kit/sweep.ts"), "--run", run],
-    { cwd: root },
-  );
-  if (stdout !== "") console.log(`\nswept:\n${stdout}`);
+  try {
+    const { stdout } = await exec(
+      "node",
+      [join(root, "ts/e2e/kit/sweep.ts"), "--run", run],
+      { cwd: root },
+    );
+    if (stdout !== "") console.log(`\nswept:\n${stdout}`);
+  } catch (error) {
+    console.error(
+      `\nNot swept. Run \`mise run e2e:sweep -- --run ${run}\`.\n${
+        redact(String(error))
+      }`,
+    );
+    process.exitCode = 1;
+  }
 }
 
 const surprises = results.flatMap(([runtime, steps]) => {

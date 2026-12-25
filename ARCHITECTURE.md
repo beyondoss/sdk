@@ -26,6 +26,11 @@ specs/coverage.json ─┴─> scripts/coverage.mts (fails when a spec has somet
   point at the operation, not at a schema. Code outside `generated/` uses
   `names.ts` or `paths["/v1/..."]`, never a numbered schema.
 
+`sync:specs` (`scripts/sync-specs.mts`) takes both documents from the API or a
+folder, regenerates, and reports what coverage and the types now say.
+`sync-api.yml` runs it daily and opens a pull request: one job reads the fetched
+documents and can write nothing, another writes and runs none of them.
+
 ## Coverage
 
 `specs/coverage.json` says, for every operation in both documents, one of:
@@ -428,6 +433,14 @@ the compiled examples. The generator resolves every call in every example, and
 fails when a public method is called by none, so a new method needs an
 `@example`. `check:ts` fails on a stale file.
 
+## Where it runs, and how fast
+
+`test:runtimes:ts` installs the packed package in an empty project and runs
+`ts/e2e/runtimes/scenario.ts` on each Node line, Bun, `workerd` and the Edge
+Runtime, against real Beyond. It fails when a runtime differs from what the
+README says. `speed:ts` times the first command and each command, beside the
+same requests made with bare `fetch`.
+
 ## Checks
 
 All checks are mise tasks run by hand. `scripts/` runs on Node directly, with no
@@ -466,3 +479,6 @@ For development:
 | `zod`                                            | `ts/examples/agents` | That library takes tools as zod schemas.                        |
 | `openapi-typescript`                             | `ts/tools/generate`  | Turns an OpenAPI document into types.                           |
 | `typescript` 5                                   | `ts/tools/generate`  | The generators need its API, which 7 lacks, so own lockfile.    |
+| `@cloudflare/workerd-*`                          | `ts/tools/runtimes`  | The Workers runtime itself. `wrangler` needs install scripts.   |
+| `@edge-runtime/vm`                               | `ts/tools/runtimes`  | Vercel's Edge Runtime.                                          |
+| `rolldown`                                       | `ts/tools/runtimes`  | Bundles the scenario as a deploy would.                         |
