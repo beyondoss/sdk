@@ -29,9 +29,10 @@ export interface Volume {
   /** Whether many sandboxes can mount it at once. Today always `false`. */
   readonly shared: boolean;
   /**
-   * What it stores, as last measured while mounted; 0 before that. New writes
-   * count only once they are saved outside the sandbox, so it can lag behind.
-   * It does not go down when files are deleted.
+   * What it stores, as last measured; 0 before its first mount. New writes
+   * count once they are saved outside the sandbox: a little later while it is
+   * mounted, all of them once `inUse` is false. An empty volume holds about
+   * 82 MiB, its own file system. Deleting files does not lower it.
    */
   readonly sizeBytes: number;
   /** A sandbox has it: `Sandbox.list({ volumeId })` says which. */
