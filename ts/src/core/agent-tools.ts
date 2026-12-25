@@ -519,7 +519,7 @@ function all(sandbox: Sandbox, settings: Settings): AgentTools {
     search: tool<SearchInput, SearchOutput>(
       settings,
       "search",
-      "Search file contents under a folder for a regular expression. Files that .gitignore names are skipped. truncated says there was more.",
+      "Search file contents under a folder for a regular expression. Files that .gitignore names are skipped. A hit with is_match false is a line of context. truncated says there was more.",
       searchFields,
       async (input, signal) => {
         const path = await at(input.path ?? settings.folder ?? ".", signal);
