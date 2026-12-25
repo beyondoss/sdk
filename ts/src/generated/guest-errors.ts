@@ -43,6 +43,7 @@ export type GuestErrorCode =
   | "retiring"
   | "search_busy"
   | "spawn_failed"
+  | "stale_writer"
   | "stdin_closed"
   | "survivors"
   | "terminal_has_no_eof"
