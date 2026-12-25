@@ -45,7 +45,7 @@ have its method or its end-to-end test yet.
 ## Public shape
 
 `ts/src/` is the public API, one file per area; `ts/DESIGN.md` says how it fits
-together. What runs it is in `ts/src/core/`. `ts/examples/` is compiled with the package.
+together. What runs it is in `ts/src/core/`. `ts/examples/` is compiled with the package, and the end-to-end tests run every file in it.
 `ts/type-tests/mistakes.ts` holds code that must not compile:
 `scripts/type-mistakes.mts` fails unless each block is refused for the reason it
 names.
