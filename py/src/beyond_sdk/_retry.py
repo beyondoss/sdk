@@ -86,6 +86,18 @@ class Attempts:
         """An earlier attempt deleted it, and its answer was lost."""
         return self._method == "DELETE" and self.unanswered and error.status == 404
 
+    def give_up(self, error: BeyondError) -> None:
+        """``error`` is the last word: remembers whether the write may have been carried out."""
+        status = error.status
+        # A 4xx says nothing was done, unless an earlier attempt got no answer.
+        answered_no = (
+            status is not None
+            and status >= 400
+            and (status < 500 or status == 501 or _refused_before(self._method, error))
+        )
+        if self._method != "GET" and (self.unanswered or not answered_no):
+            _reached.add(error)
+
     def wait_before_retry(self, error: BeyondError, after: float | None) -> float | None:
         """Seconds to wait before the next attempt, or ``None`` to raise ``error``."""
         status = error.status
@@ -99,12 +111,7 @@ class Attempts:
             and (after or 0.0) <= _LONGEST_RETRY_WAIT
         )
         if not retry:
-            # A 4xx says nothing was done, unless an earlier attempt got no answer.
-            answered_no = (
-                status is not None and status >= 400 and (status < 500 or status == 501 or refused)
-            )
-            if self._method != "GET" and (self.unanswered or not answered_no):
-                _reached.add(error)
+            self.give_up(error)
             return None
         self.unanswered = self.unanswered or not refused
         self._made += 1

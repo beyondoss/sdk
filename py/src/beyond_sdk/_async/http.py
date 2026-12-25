@@ -17,6 +17,7 @@ from .._generated.platform import Operation
 from .._io_async import Pool, exchange, sleep
 from .._retry import HOLD, Attempts, retry_after
 from .._settings import RequestInfo, ResponseInfo, Settings, call_headers
+from .._waiting import FOREVER, Deadline
 from ..errors import ProtocolError, RequestTimeoutError, TransportError
 
 A = TypeVar("A")
@@ -42,19 +43,37 @@ class AsyncHttp:
     async def close(self) -> None:
         await self._pool.close()
 
+    def direct(self) -> httpx2.AsyncClient:
+        """The connections, for a request to a sandbox. It adds no API key."""
+        return self._pool.client()
+
     def server_time(self, at: float) -> float | None:
         """What the API's clock said at ``at`` of this machine's, or up to a second and the
         answer's travel time less. ``None`` until it has answered.
         """
         return None if self._ahead is None else at + self._ahead
 
+    @property
+    def base_url(self) -> str:
+        return self._settings.base_url
+
+    @property
+    def tenant_id(self) -> str | None:
+        return self._settings.tenant_id
+
     async def send(
-        self, operation: Operation[A, Any], *, once: bool = False, single: bool = False
+        self,
+        operation: Operation[A, Any],
+        *,
+        once: bool = False,
+        single: bool = False,
+        deadline: Deadline = FOREVER,
     ) -> A:
         """The answer of a 2xx, or a raised ``BeyondError``.
 
         ``once`` marks a write whose repeat would be refused although the first try worked.
-        ``single`` makes one attempt, whatever ``max_retries`` says.
+        ``single`` makes one attempt, whatever ``max_retries`` says. Nothing is sent, waited for
+        or retried past ``deadline``.
         """
         headers = call_headers(operation.headers)
         if self._settings.tenant_id is not None:  # a call may name its own workspace
@@ -72,7 +91,7 @@ class AsyncHttp:
             retries=0 if single else self._settings.max_retries,
         )
         while True:
-            result, after = await self._attempt(operation, url, headers)
+            result, after = await self._attempt(operation, url, headers, deadline)
             if not isinstance(result, BeyondError):
                 return result[0]
             if attempts.deleted_before(result):
@@ -80,15 +99,20 @@ class AsyncHttp:
             wait = attempts.wait_before_retry(result, after)
             if wait is None:
                 raise result
+            if wait >= deadline.left:
+                attempts.give_up(result)
+                raise result
             await sleep(wait)
 
     async def _attempt(
-        self, operation: Operation[A, Any], url: str, headers: dict[str, str]
+        self, operation: Operation[A, Any], url: str, headers: dict[str, str], deadline: Deadline
     ) -> tuple[tuple[A] | BeyondError, float | None]:
         """One attempt: the answer, or the error and its ``Retry-After``."""
         method = operation.method
         path = urlsplit(url).path
         what = f"{method} {path}"
+        if deadline.passed:
+            return RequestTimeoutError(f"No time was left for {what}."), None
         if self._on_request is not None:
             self._on_request(RequestInfo(method, url))
         client = self._pool.client()
@@ -96,6 +120,7 @@ class AsyncHttp:
         limit = self._settings.request_timeout
         if any(name == "wait" for name, _ in operation.query):
             limit += HOLD
+        limit = min(limit, deadline.left)
         try:
             response, data = await exchange(client, request, self._auth, limit)
         except (TimeoutError, httpx2.TimeoutException) as cause:

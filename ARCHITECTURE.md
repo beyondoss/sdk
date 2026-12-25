@@ -452,9 +452,32 @@ publish date of each locked version.
 
 ## Python
 
-`py/` holds `beyond-sdk`. So far: the HTTP core, `Beyond` and `AsyncBeyond` with
-`beyond.api`, `Pager`, the errors, and the parts of sealing that need no
-request. The public shape is in [py/DESIGN.md](py/DESIGN.md).
+`py/` holds `beyond-sdk`: `Beyond` and `AsyncBeyond`; `Sandbox` without
+commands, jobs, files or live logs; snapshots, volumes, templates and builds;
+limits, stored logs, variable events, connections and env groups; `beyond.api`,
+`Pager`, the errors and sealing. The public shape is in
+[py/DESIGN.md](py/DESIGN.md).
+
+`Sandbox`, `Snapshot`, `Volume`, `Template` and `Build` use a default client made
+on first use from the environment. `beyond.sandboxes` and its four siblings are
+the same classes bound to that client, and a handle stays on the client that made
+it (`_async/default.py`).
+
+The node key is fetched once per client and remembered in the same file, with
+the same name and bytes, as TypeScript's (`~/.beyond/node-keys/`). Sandbox and
+env group variables are sealed by one path (`_async/sealing.py`), and both send
+once more when the key was replaced.
+
+Every wait has one time limit, and every request and pause of it is bounded by
+what is left (`_async/waiting.py`), so neither client holds a read past it.
+Following a build's output is bounded the same way by the async client; the sync
+one cannot cut off a read on its way, so it can end up to one heartbeat (5 s)
+late. Cancelling a `create` or `fork`, or Ctrl-C, deletes what it made within 10
+seconds; what it could not delete is a `BeyondCleanupWarning`.
+
+A running build's output is read from its builder with `httpx2`, with a
+short-lived exec token sent only to the builder's own address, and then from the
+stored copy.
 
 The client is written once, in `_async/`. `tools/sync_twin.py` rewrites it token
 for token into `_sync/`, and fails on a name it has no sync spelling for. What

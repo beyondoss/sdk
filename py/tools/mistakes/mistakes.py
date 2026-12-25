@@ -1,6 +1,7 @@
 # Wrong programs. Each line marked `# mistake: <name>` must be refused by pyright, mypy, ty and
 # pyrefly; with those lines taken out, the file must pass all four. Adding one is adding a line.
-from beyond_sdk import AsyncBeyond, Beyond, ErrorCode, Page, PausedError, RequestInfo
+from beyond_sdk import AsyncBeyond, AsyncSandbox, AsyncVolume, Beyond, Build, ErrorCode, Page
+from beyond_sdk import PausedError, RequestInfo, Sandbox, Snapshot, Template, Volume
 from beyond_sdk.api import AppsCreateBody
 
 
@@ -47,3 +48,61 @@ def errors(beyond: Beyond, page: Page[str], seen: RequestInfo) -> None:
     code: ErrorCode = "not_fund"  # mistake: misspelt-code
     page.next = None  # mistake: writing-a-result
     print(seen.headers)  # mistake: credential-in-a-hook
+
+
+def sandboxes(beyond: Beyond) -> None:
+    with Sandbox.create(ttl=None, env_vars={"A": {"value": "v", "secret": False}}) as made:
+        made.fork(mode="filesystem", vcpus=2)
+        made.fork(vcpus=2)  # mistake: vcpus-on-a-memory-fork
+    with beyond.sandboxes.create(snapshot_id="s"):
+        pass
+    beyond.sandboxes.create(snapshot_id="s", template="t")  # mistake: two-sources-on-a-client
+    made.snapshot(template="web", tags=["prod"], note="n")
+    made.snapshot(mode="filesystem")
+    made.stored_logs(query="x", order="oldest")
+    made.snapshot(tags=["prod"])  # mistake: snapshot-tags-without-a-template
+    Sandbox.create(snapshot_id="s", template="t")  # mistake: two-sources
+    Sandbox.create(repo={"url": "u"}, snapshot_id="s")  # mistake: repo-with-a-snapshot
+    Sandbox.create(ttl_seconds=60)  # mistake: seconds-in-the-name
+    Sandbox.create(env_vars={"A": "v"})  # mistake: bare-string-variable
+    Sandbox.create(env_vars={"A": {"value": "v", "secret": False, "allowed_hosts": ["a.example.com"]}})  # mistake: setting-with-hosts
+    Sandbox.create(outbound={"mode": "deny_all", "allow": ["1.1.1.1"]})  # mistake: allow-with-deny-all
+    Sandbox.create(volumes=[{"path": "/w"}])  # mistake: volume-without-a-source
+    with Sandbox.connect("i"): pass  # mistake: with-on-a-connected-sandbox
+
+
+async def async_sandboxes() -> None:
+    async with AsyncSandbox.create() as made:
+        async with made.fork() as copies:
+            await copies[0].pause()
+    first = await AsyncSandbox.create()
+    print(first.id)
+    print(AsyncSandbox.create().id)  # mistake: forgotten-await-on-create
+    first.delete().x  # mistake: forgotten-await-on-delete
+    with AsyncSandbox.create(): pass  # mistake: plain-with-on-create
+    async with await AsyncSandbox.connect("i"): pass  # mistake: async-with-on-a-connected-sandbox
+
+
+def stored(beyond: Beyond, found: Snapshot) -> None:
+    Snapshot.list(template="web", tag="prod")
+    Snapshot.list(tag="prod")  # mistake: tag-without-a-template
+    found.set_tags(["prod"])
+    found.set_tags("prod")  # mistake: tags-as-one-string
+    Build.start("web", setup="npm ci")
+    Build.start("web")  # mistake: build-of-nothing
+    Build.start("web", setup="npm ci", auto_rebuild=True)  # mistake: auto-rebuild-without-a-repo
+    Template.build("web", setup="x", timeout=1)  # mistake: unknown-build-option
+    Volume.create("data")  # mistake: volume-name-by-position
+    Volume.create(name="data")
+    Template.get("t")
+    beyond.logs.search({"app_id": "a"})
+    beyond.logs.search({"app_id": "a", "sandbox_id": "b"})  # mistake: two-log-subjects
+    beyond.env_events.list(group_id="g")
+    beyond.env_events.list(group_id="g", sandbox_id="s")  # mistake: two-event-subjects
+    beyond.limits.get("max_snapshot")  # mistake: misspelt-limit
+    beyond.env_groups.set("ai", "PORT", "8080")  # mistake: bare-string-variable
+
+
+async def stored_async() -> None:
+    print((await AsyncVolume.get("v")).name)
+    print(AsyncVolume.get("v").name)  # mistake: forgotten-await-on-a-class-method

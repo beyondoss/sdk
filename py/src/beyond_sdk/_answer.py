@@ -179,6 +179,12 @@ def _build(
             "Pick another name, or reach the volume that has this one with Volume.get(volume_id)."
         )
         return taken
+    if cls is NotFoundError and _text(details.get("volume_id")) is not None:
+        missing = NotFoundError(message, status=status, request_id=request_id)
+        missing.hint = (
+            "Find the volume with Volume.list(app_id=...), or mount by name, which makes it."
+        )
+        return missing
     if cls is GenerationConflictError:
         number = _text(details.get("next_generation"))
         following = (

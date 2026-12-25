@@ -16,12 +16,17 @@ from typing import (
     Required,
     TypeAlias,
     TypedDict,
-    TypeGuard,
     TypeVar,
 )
 
-from ._refusal import Refusal
+from ._guards import bad, is_list, is_mapping
 from ._secret import Secret
+from .errors import (
+    BeyondError,
+    InvalidEnvVarError,
+    ProtocolError,
+    RefsInvalidError,
+)
 
 _T = TypeVar("_T")
 
@@ -91,34 +96,9 @@ Reason: TypeAlias = Literal[
     "from_with_fields",
 ]
 
-_HINTS: Final = {
-    "bad_input": "Fix the argument the message names.",
-    "invalid_env_var": "Fix the variable named by key; reason says which rule.",
-    "protocol": "Check base_url and any proxy in between.",
-    "refs_invalid": "Check the name in each { from } and ${...} reference.",
-}
-
-
-def _refuse(
-    code: str,
-    message: str,
-    hint: str,
-    details: Mapping[str, str | None] | None = None,
-) -> Never:
-    raise Refusal(code, message, hint, details)
-
-
-def _fail(code: str, message: str) -> Never:
-    _refuse(code, message, _HINTS[code])
-
 
 def refuse(name: str, reason: Reason, why: str) -> Never:
-    _refuse(
-        "invalid_env_var",
-        f"{name}: {why}",
-        _HINTS["invalid_env_var"],
-        {"key": name, "reason": reason},
-    )
+    raise InvalidEnvVarError(f"{name}: {why}", key=name, reason=reason)
 
 
 def _well_formed(text: str) -> bool:
@@ -142,7 +122,7 @@ _BAD_NAME: Final = "A variable's name is empty or has characters a name cannot h
 
 def check_name(name: str) -> None:
     if _unusable_name(name):
-        _fail("bad_input", _BAD_NAME)
+        bad(_BAD_NAME)
 
 
 # ---- allowed_hosts ----
@@ -216,25 +196,17 @@ def _host_problem(entry: str) -> str | None:
     return None
 
 
-def _is_list(value: object) -> TypeGuard[list[object] | tuple[object, ...]]:
-    return isinstance(value, (list, tuple))
-
-
-def _is_mapping(value: object) -> TypeGuard[Mapping[object, object]]:
-    return isinstance(value, Mapping)
-
-
 def _allowed_hosts(name: str, entry: Mapping[object, object]) -> tuple[str, ...]:
     """The list as sealed: each entry checked, none repeated, sorted."""
     given = entry.get("allowed_hosts")
-    if "allowed_hosts" not in entry or (_is_list(given) and len(given) == 0):
+    if "allowed_hosts" not in entry or (is_list(given) and len(given) == 0):
         refuse(
             name,
             "no_allowed_hosts",
             "a secret needs allowed_hosts, the hosts its value may be sent to."
             " If your program must read the value, pass secret: False.",
         )
-    if not _is_list(given):
+    if not is_list(given):
         refuse(name, "invalid_host", "allowed_hosts must be a list of host names.")
     if len(given) > 16:
         refuse(name, "invalid_host", "allowed_hosts takes at most 16 entries.")
@@ -286,8 +258,7 @@ def refs_of(name: str, value: str) -> tuple[str, ...]:
             end = value.find("}}", i + 3)
             ref = value[i + 3 : end].strip(_WHITE_SPACE) if end >= 0 else ""
             if not _is_reference(ref):
-                _fail(
-                    "refs_invalid",
+                raise RefsInvalidError(
                     f"{name}: the ${{{{ at character {i} is not a closed reference"
                     " to self.KEY, services.NAME.KEY or groups.NAME.KEY. Write"
                     " $${{ for the text itself.",
@@ -375,12 +346,11 @@ def _plan_var(name: str, given: object) -> PlannedVar:
             'write {"value": ..., "allowed_hosts": [...]} for a secret, or'
             ' {"value": ..., "secret": False} for a setting.',
         )
-    if not _is_mapping(given):
-        _fail("bad_input", f"{name}: a variable is a dict.")
+    if not is_mapping(given):
+        bad(f"{name}: a variable is a dict.")
     # The field's name is not repeated: it could be a value written as a key.
     if not all(field in _FIELDS for field in given):
-        _fail(
-            "bad_input",
+        bad(
             f"{name}: unknown field. A variable takes value, secret,"
             " allowed_hosts, in_url, allow_key_shaped or from.",
         )
@@ -393,20 +363,18 @@ def _plan_var(name: str, given: object) -> PlannedVar:
             )
         source = given["from"]
         if not (isinstance(source, str) and source.startswith("groups.") and _is_reference(source)):
-            _fail("bad_input", f"{name}: from must be groups.NAME.KEY.")
+            bad(f"{name}: from must be groups.NAME.KEY.")
         return PlannedFrom(source)
     value = given.get("value")
     if not isinstance(value, str):
-        _fail("bad_input", f"{name}: value must be a string.")
+        bad(f"{name}: value must be a string.")
     if not _well_formed(value):
-        _fail(
-            "bad_input",
+        bad(
             f"{name}: value has an unpaired surrogate, so it cannot be kept exact.",
         )
     for flag in ("secret", "in_url", "allow_key_shaped"):
         if flag in given and not isinstance(given[flag], bool):
-            _fail(
-                "bad_input",
+            bad(
                 f"{name}: secret, in_url and allow_key_shaped are True or False.",
             )
     if given.get("secret") is False:
@@ -430,23 +398,23 @@ def _plan_var(name: str, given: object) -> PlannedVar:
             )
         return PlannedSetting(Secret(value), refs_of(name, value))
     if "allow_key_shaped" in given:
-        _fail("bad_input", f"{name}: allow_key_shaped is only for a setting.")
+        bad(f"{name}: allow_key_shaped is only for a setting.")
     hosts = _allowed_hosts(name, given)
     return PlannedSecret(Secret(value), hosts, given.get("in_url") is True)
 
 
-def _try_plan(env_vars: object) -> Plan | Refusal:
+def _try_plan(env_vars: object) -> Plan | BeyondError:
     """The plan, or the refusal without the frames that saw the values."""
     try:
-        if not _is_mapping(env_vars):
-            _fail("bad_input", "env_vars is a dict of name to variable.")
+        if not is_mapping(env_vars):
+            bad("env_vars is a dict of name to variable.")
         plan: dict[str, PlannedVar] = {}
         for name, given in env_vars.items():
             if not isinstance(name, str):
-                _fail("bad_input", _BAD_NAME)
+                bad(_BAD_NAME)
             check_name(name)
             plan[name] = _plan_var(name, given)
-    except Refusal as refusal:
+    except BeyondError as refusal:
         refusal.__context__ = None
         return refusal.with_traceback(None)
     return plan
@@ -457,7 +425,7 @@ def plan_vars(env_vars: object) -> Plan:
     outcome = _try_plan(env_vars)
     # A traceback that shows locals must not show the values.
     del env_vars
-    if isinstance(outcome, Refusal):
+    if isinstance(outcome, BeyondError):
         raise outcome
     return outcome
 
@@ -508,6 +476,18 @@ class EnvList:
 
 
 @dataclass(frozen=True, slots=True)
+class EnvChange:
+    """When a change reaches the program."""
+
+    #: Secrets the program already had: it uses the new value on its next request (within 10 s; an
+    #: idle or paused sandbox, after it wakes).
+    applies_now: tuple[str, ...]
+    #: Keys that wait for a restart: settings, and names that are new.
+    applies_at_restart: tuple[str, ...]
+    warnings: tuple[EnvWarning, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class EnvGroupSummary:
     id: str
     app_id: str
@@ -523,8 +503,7 @@ class EnvGroup:
 
 
 def _wrong(at: str | None, expected: str) -> Never:
-    _fail(
-        "protocol",
+    raise ProtocolError(
         f"The API's answer is not as expected: {at or 'the body'} should be {expected}.",
     )
 
@@ -534,7 +513,7 @@ def _within(at: str | None, name: str) -> str:
 
 
 def _fields(value: object, at: str | None) -> Mapping[object, object]:
-    if not _is_mapping(value):
+    if not is_mapping(value):
         _wrong(at, "an object")
     return value
 
@@ -563,7 +542,7 @@ def _time(value: object, at: str) -> datetime:
 
 
 def _strings(value: object, at: str) -> tuple[str, ...]:
-    if not _is_list(value):
+    if not is_list(value):
         _wrong(at, "a list")
     return tuple(_str(item, f"{at}[{i}]") for i, item in enumerate(value))
 
@@ -586,8 +565,7 @@ def generation(value: object, at: str | None = None) -> int:
         return value
     if isinstance(value, float) and value.is_integer() and abs(value) < 2**53:
         return int(value)
-    _fail(
-        "protocol",
+    raise ProtocolError(
         f"The API's answer is not as expected: {at or 'a generation'} should be a whole number.",
     )
 
@@ -644,7 +622,7 @@ def env_list(value: object) -> EnvList:
     warnings = wire.get("warnings")
     if warnings is None:
         return EnvList(stored, ())
-    if not _is_list(warnings):
+    if not is_list(warnings):
         _wrong("warnings", "a list")
     return EnvList(
         stored,
@@ -665,3 +643,14 @@ def env_group(value: object, at: str | None = None) -> EnvGroup:
     summary = env_group_summary(value, at)
     stored = _entries(_fields(value, at).get("vars"), _within(at, "vars"))
     return EnvGroup(summary.id, summary.app_id, summary.name, stored)
+
+
+def next_generation(stored: Mapping[str, EnvEntry], name: str) -> int:
+    """Where a write to ``name`` goes: one past what is stored."""
+    entry = stored.get(name)
+    return 1 if entry is None else entry.generation + 1
+
+
+def is_secret(stored: Mapping[str, EnvEntry], name: str) -> bool:
+    entry = stored.get(name)
+    return entry is not None and entry.secret

@@ -13,13 +13,13 @@ from base64 import b64encode
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import Literal, Never, TypeAlias, TypedDict
+from typing import Literal, TypeAlias, TypedDict
 
 from pyhpke import AEADId, CipherSuite, KDFId, KEMId, PyHPKEError
 
 from ._env_rules import Plan, PlannedFrom, PlannedSecret, PlannedSetting, refuse
-from ._refusal import Refusal
 from ._secret import Secret
+from .errors import BadInputError, ProtocolError
 
 _SUITE = CipherSuite.new(
     KEMId.DHKEM_X25519_HKDF_SHA256,
@@ -81,10 +81,6 @@ def first_generation(name: str) -> int:
     return 1
 
 
-def _refuse(code: str, message: str, hint: str) -> Never:
-    raise Refusal(code, message, hint)
-
-
 def key_id_of(public_key: bytes) -> str:
     """hex(sha256(public_key)[..8]): the key's name in every envelope."""
     return sha256(public_key).digest()[:8].hex()
@@ -127,7 +123,6 @@ def _envelope(key_id: str, enc: bytes, sealed: bytes) -> Sealed:
 
 def seal(key: NodeKey, scope: Scope, value: Secret) -> Sealed:
     message = "Nothing could be encrypted to the key GET /v1/node-key answered with."
-    hint = "Check base_url and any proxy in between."
     cause: Exception | None = None
     try:
         recipient = _SUITE.kem.deserialize_public_key(key.public_key)
@@ -142,7 +137,7 @@ def seal(key: NodeKey, scope: Scope, value: Secret) -> Sealed:
         cause = error
     else:
         return _envelope(key.key_id, enc, sealed)
-    raise Refusal("protocol", message, hint) from cause
+    raise ProtocolError(message) from cause
 
 
 def _seal_var(
@@ -198,11 +193,9 @@ def seal_plan(
             raise ValueError("This plan seals something, so it needs the node key.")
         # Sealed for another workspace, the value would be stored and never open.
         if tenant_id is not None and key.tenant_id != tenant_id:
-            _refuse(
-                "bad_input",
+            raise BadInputError(
                 "That sandbox is in another workspace than the one your key seals"
-                " for. Pass its workspace as tenant_id.",
-                "Fix the argument the message names.",
+                " for. Pass its workspace as tenant_id."
             )
         entries[name] = _seal_var(key, name, planned, generation_of(name))
     return entries

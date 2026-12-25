@@ -101,4 +101,4 @@ ignore = ["E501", "TRY003"]
 "tools/*" = ["S603", "S607", "TRY301"]
 
 [tool.ruff.lint.flake8-builtins]
-ignorelist = ["TimeoutError"]
+ignorelist = ["TimeoutError", "id"]

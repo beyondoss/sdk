@@ -1,17 +1,9 @@
 """Time limits and moments a caller gives."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Never
 
-from ._refusal import Refusal
-
-
-def _refuse(code: str, message: str, hint: str) -> Never:
-    raise Refusal(code, message, hint)
-
-
-def _bad(message: str) -> Never:
-    _refuse("bad_input", message, "Fix the argument the message names.")
+from ._guards import bad
+from .errors import ProtocolError
 
 
 def _seconds(name: str, given: object) -> float:
@@ -20,13 +12,13 @@ def _seconds(name: str, given: object) -> float:
     elif isinstance(given, int | float) and not isinstance(given, bool):
         seconds = given
     else:
-        _bad(f"{name} must be a number of seconds or a timedelta, not {type(given).__name__}.")
+        bad(f"{name} must be a number of seconds or a timedelta, not {type(given).__name__}.")
     if not seconds > 0:
-        _bad(f'{name} must be above 0 seconds, or float("inf"), not {seconds}.')
+        bad(f'{name} must be above 0 seconds, or float("inf"), not {seconds}.')
     try:
         return float(seconds)
     except OverflowError:
-        _bad(f"{name} is too large.")
+        bad(f"{name} is too large.")
 
 
 def duration(name: str, value: float | timedelta) -> float:
@@ -36,7 +28,7 @@ def duration(name: str, value: float | timedelta) -> float:
 
 def _aware(name: str, given: object) -> datetime:
     if not isinstance(given, datetime) or given.utcoffset() is None:
-        _bad(f"{name} must be a datetime with a time zone.")
+        bad(f"{name} must be a datetime with a time zone.")
     return given
 
 
@@ -46,5 +38,20 @@ def rfc3339(name: str, value: datetime) -> str:
     try:
         utc = moment.astimezone(UTC)
     except OverflowError:
-        _bad(f"{name} is outside the years 1 to 9999 in UTC.")
+        bad(f"{name} is outside the years 1 to 9999 in UTC.")
     return utc.replace(tzinfo=None).isoformat(timespec="milliseconds") + "Z"
+
+
+def moment(text: str) -> datetime:
+    """A time the API sent."""
+    try:
+        found = datetime.fromisoformat(text)
+    except ValueError:
+        found = None
+    if found is None or found.utcoffset() is None:
+        raise ProtocolError("The API's answer is not as expected: a time should be RFC 3339.")
+    return found
+
+
+def optional_moment(text: str | None) -> datetime | None:
+    return None if text is None else moment(text)

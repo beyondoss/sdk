@@ -28,10 +28,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import PurePath
-from typing import Literal, Never, TypeAlias, TypeGuard
+from typing import Literal, Never, TypeAlias
 
-from ._refusal import Refusal
+from ._guards import is_mapping
 from ._seal import NodeKey, key_id_of
+from .errors import BadInputError, NodeKeyChangedError, ProtocolError
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,18 +44,6 @@ class Pin:
 
 
 Write: TypeAlias = Literal["create", "replace"]
-
-_PROTOCOL_HINT = "Check base_url and any proxy in between."
-_INPUT_HINT = "Fix the argument the message names."
-
-
-def _refuse(
-    code: str,
-    message: str,
-    hint: str,
-    details: Mapping[str, str | None] | None = None,
-) -> Never:
-    raise Refusal(code, message, hint, details)
 
 
 def _public_key_bytes(text: str) -> bytes | None:
@@ -71,22 +60,16 @@ def _public_key_bytes(text: str) -> bytes | None:
 def expected_key(node_key: str | None) -> str | None:
     """The key the caller named. Set but unusable is an error, not "none"."""
     if node_key is not None and _public_key_bytes(node_key) is None:
-        _refuse(
-            "bad_input",
+        raise BadInputError(
             "node_key (or BEYOND_NODE_KEY) is not a public key: use the whole"
-            " public_key of GET /v1/node-key, base64.",
-            _INPUT_HINT,
+            " public_key of GET /v1/node-key, base64."
         )
     return node_key
 
 
-def _is_mapping(value: object) -> TypeGuard[Mapping[object, object]]:
-    return isinstance(value, Mapping)
-
-
 def check_answer(answer: object, tenant_id: str | None) -> tuple[NodeKey, Pin]:
     """The key in an answer of `GET /v1/node-key`, when it holds together."""
-    fields: Mapping[object, object] = answer if _is_mapping(answer) else {}
+    fields: Mapping[object, object] = answer if is_mapping(answer) else {}
     offered = fields.get("public_key")
     public_key = _public_key_bytes(offered) if isinstance(offered, str) else None
     workspace = fields.get("tenant_id")
@@ -97,17 +80,12 @@ def check_answer(answer: object, tenant_id: str | None) -> tuple[NodeKey, Pin]:
         or not workspace
         or key_id_of(public_key) != fields.get("key_id")
     ):
-        _refuse(
-            "protocol",
-            "GET /v1/node-key did not answer with a key, its matching id and a workspace.",
-            _PROTOCOL_HINT,
+        raise ProtocolError(
+            "GET /v1/node-key did not answer with a key, its matching id and a workspace."
         )
     if tenant_id is not None and tenant_id != workspace:
-        _refuse(
-            "protocol",
-            "GET /v1/node-key answered for another workspace than tenant_id, so"
-            " nothing was sealed.",
-            _PROTOCOL_HINT,
+        raise ProtocolError(
+            "GET /v1/node-key answered for another workspace than tenant_id, so nothing was sealed."
         )
     key = NodeKey(key_id_of(public_key), public_key, workspace)
     return key, Pin(offered, workspace)
@@ -132,19 +110,15 @@ def _changed(
         if workspace and not named
         else ""
     )
-    _refuse(
-        "node_key_changed",
+    raise NodeKeyChangedError(
         f"{first}The API {what} from what was expected, so nothing was sealed or"
         " sent. If you expected this, pass the new key as node_key, or"
         " accept_new_node_key to replace a remembered one. If not, someone may be"
         " redirecting your secrets.",
-        "Check that base_url and tenant_id are yours, then set node_key to the key you expect.",
-        {
-            "expected_key": expected_public_key,
-            "offered_key": offered.public_key,
-            "expected_tenant_id": expected_tenant_id,
-            "offered_tenant_id": offered.tenant_id,
-        },
+        expected_key=expected_public_key,
+        offered_key=offered.public_key,
+        expected_tenant_id=expected_tenant_id,
+        offered_tenant_id=offered.tenant_id,
     )
 
 
@@ -169,13 +143,10 @@ def pin_path(home: str, address: str, tenant_id: str | None) -> str | None:
     return str(directory / ".beyond" / "node-keys" / name)
 
 
-def untrusted_pin(path: str, why: str) -> Refusal:
+def untrusted_pin(path: str, why: str) -> BadInputError:
     """For a file that cannot be read or trusted: never treated as "nothing"."""
-    return Refusal(
-        "bad_input",
-        f"The remembered encryption key in {path} {why}. Fix or delete that file,"
-        " or pass node_key.",
-        _INPUT_HINT,
+    return BadInputError(
+        f"The remembered encryption key in {path} {why}. Fix or delete that file, or pass node_key."
     )
 
 
@@ -190,7 +161,7 @@ def parse_pin(path: str, content: bytes) -> Pin:
         parsed: object = json.loads(content.decode("utf-8", "replace"))
     except (ValueError, RecursionError):
         parsed = None
-    fields: Mapping[object, object] = parsed if _is_mapping(parsed) else {}
+    fields: Mapping[object, object] = parsed if is_mapping(parsed) else {}
     public_key = fields.get("publicKey")
     tenant_id = fields.get("tenantId")
     if (

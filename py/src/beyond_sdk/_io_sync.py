@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import math
+import threading
 import time
+from collections.abc import Callable, Iterator, Sequence
+from typing import Generic, ParamSpec, TypeVar
 
 import httpx2
 
 from . import _fork
+
+P = ParamSpec("P")
+T = TypeVar("T")
 
 
 class Pool:
@@ -41,6 +47,13 @@ def sleep(seconds: float) -> None:
     time.sleep(seconds)
 
 
+def next_line(lines: Iterator[str], limit: float) -> str | None:
+    """The next line, None at the end. A blocking read cannot be cut off here: the request's read
+    timeout bounds it.
+    """
+    return next(lines, None)
+
+
 def exchange(
     client: httpx2.Client, request: httpx2.Request, auth: httpx2.Auth, limit: float
 ) -> tuple[httpx2.Response, bytes]:
@@ -61,3 +74,49 @@ def exchange(
         return response, b"".join(chunks)
     finally:
         response.close()
+
+
+def pending(work: Callable[P, T]) -> Callable[P, T]:
+    """The sync client returns what was made, which ``with`` takes as it is."""
+    return work
+
+
+class Gate:
+    """A lock for one client."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        _fork.register(self)
+
+    def forget(self) -> None:
+        """A lock held at a fork stays held in the child."""
+        self._lock = threading.Lock()
+
+    def __call__(self) -> threading.Lock:
+        return self._lock
+
+
+def together(calls: Sequence[Callable[[], T]]) -> list[T | Exception]:
+    """Makes the calls, one after another. Each one's answer, or what it raised."""
+    results: list[T | Exception] = []
+    for call in calls:
+        try:
+            results.append(call())
+        except Exception as error:  # noqa: BLE001
+            results.append(error)
+    return results
+
+
+class Flight(Generic[T]):
+    """A request. Ctrl-C closes its connection, so nothing is left on its way to hear out."""
+
+    def run(self, work: Callable[[], T]) -> T:
+        return work()
+
+    def land(self, limit: float) -> tuple[T] | Exception | None:
+        return None
+
+
+def unstoppable(work: Callable[[], None]) -> None:
+    """Runs ``work``. It bounds itself; a second Ctrl-C ends it."""
+    work()
