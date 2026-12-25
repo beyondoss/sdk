@@ -86,6 +86,7 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
     "Call refresh(), check the change still makes sense, then update again.",
   create_rate: "Wait a moment before creating more sandboxes.",
   already_public: "Use sandbox.url(): a public sandbox needs no preview link.",
+  agent_not_deployed: "Deploy that agent, then repeat the call.",
   repo_connection_ambiguous: "Pass repo.connectionId.",
   repo_not_with_snapshot: "Pass either repo or a snapshot, not both.",
   shape_fixed_by_snapshot:
@@ -185,6 +186,8 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
     "Read it with info() and output(), or start a new job with jobs.start().",
   job_starting: later,
   no_stdin: "Start the job with stdin: true.",
+  stdin_taken:
+    "Leave the input to the writer that took it over, or kill() the job and start another.",
   mark_mismatch: "Get the job that has this id now with jobs.get(id).",
   no_terminal: "Start the job with pty to use a terminal.",
   no_terminal_free:

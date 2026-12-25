@@ -46,10 +46,10 @@ class Frame(Struct, frozen=True, kw_only=True):
     """Final frame: this signal killed it."""
     started: int | None = None
     """First frame of a held start: the process group id."""
-    stderr: str | None = None
+    stderr: bytes | None = None
     """Output bytes, base64. Never empty."""
     stdin: bool | None = None
-    stdout: str | None = None
+    stdout: bytes | None = None
     """Output bytes, base64. Never empty."""
     timed_out: bool | None = None
     """Final frame: `timeout_ms` hit; the group is already killed."""

@@ -16947,7 +16947,7 @@ export interface operations {
           };
           /** @description What to call this install */
           display_name?: string;
-          /** @description For connectors whose app is installed at the provider. The calling account must already have write access to something the installation covers. */
+          /** @description For connectors whose app is installed at the provider. The calling account must manage the installation: for GitHub, an owner of the organization. */
           installation_id?: string;
           /** @description For a connector registered with auth `client_credentials`: required. The client's credentials are sent only to an authorization server whose metadata names exactly this issuer (RFC 8414), however the MCP server's own metadata points; a server that names another is refused and nothing is sent. Use your realm's issuer URL. */
           issuer?: string;

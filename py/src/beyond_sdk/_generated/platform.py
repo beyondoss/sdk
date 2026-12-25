@@ -1894,8 +1894,8 @@ class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=
     display_name: str | None = None
     """What to call this install."""
     installation_id: str | None = None
-    """For connectors whose app is installed at the provider. The calling account must already have
-    write access to something the installation covers.
+    """For connectors whose app is installed at the provider. The calling account must manage the
+    installation: for GitHub, an owner of the organization.
     """
     issuer: str | None = None
     """For a connector registered with auth `client_credentials`: required. The client's credentials

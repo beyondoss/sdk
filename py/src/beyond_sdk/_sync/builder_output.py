@@ -6,8 +6,6 @@ The one request the SDK makes to a sandbox here; the API key never goes there.
 
 from __future__ import annotations
 
-import base64
-import binascii
 import codecs
 import math
 import time
@@ -82,14 +80,6 @@ def _builder_endpoint(core: Core, sandbox_id: str, deadline: Deadline) -> _Build
     return _BuilderEndpoint(url, headers)
 
 
-def _bytes(text: str) -> bytes:
-    try:
-        return base64.b64decode(text, validate=True)
-    except binascii.Error:
-        msg = "The builder sent output that is not base64."
-        raise ProtocolError(msg) from None
-
-
 def _too_long() -> ProtocolError:
     return ProtocolError(f"The builder sent a line over {MAX_LINE} bytes.")
 
@@ -132,10 +122,9 @@ class _OutputCursor:
         if frame.gap is not None:
             self.offset += frame.gap
             self._dropped = True
-        for stream, sent in (("stdout", frame.stdout), ("stderr", frame.stderr)):
-            if sent is None:
+        for stream, data in (("stdout", frame.stdout), ("stderr", frame.stderr)):
+            if data is None:
                 continue
-            data = _bytes(sent)
             self.offset += len(data)
             text = self._decoders[stream].decode(data)
             if text:

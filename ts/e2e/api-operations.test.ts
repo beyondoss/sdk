@@ -692,7 +692,6 @@ async function agents(t: TestContext): Promise<void> {
   await notFound(api.GET(its, { params: channel }));
   await notFound(api.PATCH(its, { params: channel, body: {} }));
   await notFound(api.DELETE(its, { params: channel }));
-  // The API's code for this is one the SDK does not know.
   await assert.rejects(
     api.POST("/v1/channels", {
       body: {
@@ -702,8 +701,7 @@ async function agents(t: TestContext): Promise<void> {
       },
     }),
     (error) => {
-      assert.ok(isBeyondError(error, "unknown"), String(error));
-      assert.equal(error.apiCode, "agent_not_deployed");
+      assert.ok(isBeyondError(error, "agent_not_deployed"), String(error));
       assert.equal(error.status, 404);
       assert.equal(error.retryable, false);
       return true;

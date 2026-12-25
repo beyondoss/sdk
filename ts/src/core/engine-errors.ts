@@ -50,6 +50,7 @@ const renamed = {
   request_timeout: "timeout",
   path_stuck: "unavailable",
   survivors: "conflict",
+  stale_writer: "stdin_taken",
   io_error: "io",
   method_not_allowed: "not_offered",
   // The gateway in front of the sandbox.
@@ -130,7 +131,8 @@ function converted(
   if (error instanceof KeyConflictError) {
     return failWith("key_conflict", message, { jobId: error.id }, options);
   }
-  if (error instanceof StdinClosedError) {
+  // The engine gives a takeover this class too, and it has a name of its own here.
+  if (error instanceof StdinClosedError && error.code !== "stale_writer") {
     return failWith("stdin_closed", message, {
       reason: error.reason,
       written: error.written,

@@ -275,6 +275,37 @@ e2e(
   },
 );
 
+e2e("a writer whose input was taken over is told so", async (t) => {
+  let taking = false;
+  const beyond = t.client({
+    fetch: async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (taking && url.pathname.endsWith("/stdin")) {
+        taking = false;
+        const scope = url.searchParams.get("scope");
+        const take = new URL(url.pathname, url);
+        if (scope !== null) take.searchParams.set("scope", scope);
+        take.searchParams.set("take", "true");
+        const headers = init?.headers
+          ?? (input instanceof Request ? input.headers : {});
+        const taken = await fetch(take, { method: "POST", headers });
+        assert.equal(taken.status, 200, await taken.text());
+      }
+      return await fetch(input, init);
+    },
+  });
+  const sandbox = await beyond.sandboxes.create(t.owned);
+  const job = await sandbox.jobs.start("cat", [], { stdin: true });
+  await job.stdin.write("mine\n");
+  taking = true;
+  await assert.rejects(job.stdin.write("late\n"), (error) => {
+    assert.ok(isBeyondError(error, "stdin_taken"), String(error));
+    assert.match(error.hint ?? "", /took it over/);
+    assert.equal(error.retryable, false);
+    return true;
+  });
+});
+
 e2e(
   "a command that leaves a child writing has exited and then ended",
   async (t) => {

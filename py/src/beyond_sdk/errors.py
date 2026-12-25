@@ -12,6 +12,7 @@ __all__ = [
     "ERRORS",
     "ActionRefusedError",
     "ActionTimedOutError",
+    "AgentNotDeployedError",
     "AllowedHostsInvalidError",
     "AllowedHostsRequiredError",
     "AlreadyPublicError",
@@ -128,6 +129,7 @@ __all__ = [
     "SpawnFailedError",
     "StartFailedError",
     "StdinClosedError",
+    "StdinTakenError",
     "TemplateFixedError",
     "TemplateRequiredError",
     "TerminalHasNoEofError",
@@ -168,6 +170,7 @@ ErrorCode: TypeAlias = Literal[
     "version_conflict",
     "create_rate",
     "already_public",
+    "agent_not_deployed",
     "repo_connection_ambiguous",
     "repo_not_with_snapshot",
     "shape_fixed_by_snapshot",
@@ -237,6 +240,7 @@ ErrorCode: TypeAlias = Literal[
     "job_ended",
     "job_starting",
     "no_stdin",
+    "stdin_taken",
     "mark_mismatch",
     "no_terminal",
     "no_terminal_free",
@@ -427,6 +431,13 @@ class AlreadyPublicError(BeyondError):
 
     code = "already_public"
     default_hint = "Use sandbox.url(): a public sandbox needs no preview link."
+
+
+class AgentNotDeployedError(BeyondError):
+    """``agent_not_deployed``: The workspace has not deployed that agent."""
+
+    code = "agent_not_deployed"
+    default_hint = "Deploy that agent, then repeat the call."
 
 
 class RepoConnectionAmbiguousError(BeyondError):
@@ -952,6 +963,15 @@ class NoStdinError(BeyondError):
 
     code = "no_stdin"
     default_hint = "Start the job with stdin=True."
+
+
+class StdinTakenError(BeyondError):
+    """``stdin_taken``: Another writer took over the job's stdin."""
+
+    code = "stdin_taken"
+    default_hint = (
+        "Leave the input to the writer that took it over, or kill() the job and start another."
+    )
 
 
 class MarkMismatchError(BeyondError):
@@ -1807,6 +1827,7 @@ ERRORS: Final[dict[str, type[BeyondError]]] = {
     "version_conflict": VersionConflictError,
     "create_rate": CreateRateError,
     "already_public": AlreadyPublicError,
+    "agent_not_deployed": AgentNotDeployedError,
     "repo_connection_ambiguous": RepoConnectionAmbiguousError,
     "repo_not_with_snapshot": RepoNotWithSnapshotError,
     "shape_fixed_by_snapshot": ShapeFixedBySnapshotError,
@@ -1876,6 +1897,7 @@ ERRORS: Final[dict[str, type[BeyondError]]] = {
     "job_ended": JobEndedError,
     "job_starting": JobStartingError,
     "no_stdin": NoStdinError,
+    "stdin_taken": StdinTakenError,
     "mark_mismatch": MarkMismatchError,
     "no_terminal": NoTerminalError,
     "no_terminal_free": NoTerminalFreeError,

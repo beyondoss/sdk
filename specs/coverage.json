@@ -829,7 +829,12 @@
     },
     "POST /v1/jobs/{id}/stdin": {
       "in": "path:id query:scope query:at query:eof query:timeout_ms query:mark body",
-      "out": "written closed"
+      "out": "written closed",
+      "skip": {
+        "query:take": "taking the input over comes with the next engine version",
+        "query:fence": "taking the input over comes with the next engine version",
+        "fence": "taking the input over comes with the next engine version"
+      }
     },
     "POST /v1/jobs/{id}/signal": {
       "in": [

@@ -85,8 +85,13 @@ const stream = run({
   ...(values.name === undefined ? {} : { testNamePatterns: values.name }),
 });
 let passed = false;
+let failed = 0;
 stream.on("test:summary", (summary) => {
   passed = summary.success;
+  // The last summary is the whole run's. It also counts a test that failed
+  // before it began, such as one that needs more sandboxes than the run allows.
+  failed = summary.counts.tests - summary.counts.passed
+    - summary.counts.skipped;
 });
 const counted = (result: string) =>
   records.filter((each) => each.result === result);
@@ -105,9 +110,9 @@ stream.on("end", () => {
     for (const [name, why] of NOT_FOR_PYTHON) console.log(`  ${name}: ${why}`);
   }
   console.log(
-    `\n${SDK}: ${counted("pass").length} passed, ${
-      counted("fail").length
-    } failed, ${counted("skip").length} skipped${
+    `\n${SDK}: ${counted("pass").length} passed, ${failed} failed, ${
+      counted("skip").length
+    } skipped${
       [...reasons].map(([why, count]) => `\n  ${count}  ${why}`).join("")
     }`,
   );
