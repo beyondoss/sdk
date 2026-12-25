@@ -274,20 +274,37 @@ class Build(Bound, SdkMade):
                 return
             on_output(text)
 
-    def follow(self) -> Iterator[str]:
+    def follow(self, *, wait_timeout: Duration | None = None) -> Iterator[str]:
         """Read the output of the build's commands as it is produced.
 
         It comes from the sandbox that builds. Once that one is gone, it goes on from the stored
         copy, which holds the last 64 KiB with secrets masked. Where the two cannot be joined
         exactly, a line starting ``[beyond:`` says so.
 
+        Args:
+            wait_timeout: How long to read for, from this call on, in seconds or as a
+                ``timedelta``. Left out, until the commands end, which have at most 30 minutes.
+
         Returns:
             An iterator over pieces of text, which ends when the commands do.
 
         Raises:
             ForbiddenError: This key may not read the stored output.
+            WaitTimeoutError: ``wait_timeout`` ran out. The build goes on.
         """
-        return self._follow(FOREVER)
+        deadline = FOREVER if wait_timeout is None else Deadline.for_wait(wait_timeout)
+        return self._read_output(deadline)
+
+    def _read_output(self, deadline: Deadline) -> Iterator[str]:
+        known = Known(self._core.spell, build_id=self.id, made=True)
+        output = self._follow(deadline)
+
+        def more() -> str | None:
+            return next(output, None)
+
+        what = f"output of build {self.id}"
+        while (text := with_deadline(what, known, deadline, more)) is not None:
+            yield text
 
     def _follow(self, deadline: Deadline) -> Iterator[str]:
         # Its own copy: what reads here must not change the handle under a reader.

@@ -185,10 +185,13 @@ export interface Build {
    * The output of the build's commands as it is produced, read from the builder
    * sandbox, whose ID is the build's. Once the builder is gone it goes on from
    * the stored copy, which holds the last 64 KiB with secrets masked. Where the
-   * two cannot be joined exactly, a line starting `[beyond:` says so.
+   * two cannot be joined exactly, a line starting `[beyond:` says so. It ends
+   * when the commands do, which have at most 30 minutes; a `signal` ends it
+   * sooner and leaves the build running.
    *
    * @example
-   * for await (const text of build.follow()) process.stdout.write(text);
+   * const signal = AbortSignal.timeout(10 * 60_000);
+   * for await (const text of build.follow({ signal })) process.stdout.write(text);
    */
   follow(options?: CallOptions): AsyncIterable<string>;
   /**

@@ -64,7 +64,8 @@ Example:
 
 ```ts
 
-for await (const text of build.follow()) process.stdout.write(text);
+const signal = AbortSignal.timeout(10 * 60_000);
+for await (const text of build.follow({ signal })) process.stdout.write(text);
 
 ```
 
