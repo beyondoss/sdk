@@ -22,8 +22,9 @@ class _Flags(msgspec.Struct):
     used: dict[str, int]
 
 
-def _no_frames(data: bytes) -> Never:
-    raise ProtocolError("The limits are not streamed.")
+def _no_frames(_: bytes) -> Never:
+    msg = "The limits are not streamed."
+    raise ProtocolError(msg)
 
 
 _LIST: operations.Operation[_Flags, Never] = operations.Operation(
@@ -35,32 +36,64 @@ _LIST: operations.Operation[_Flags, Never] = operations.Operation(
 
 
 def _one(found: operations.CheckFlagResult) -> Limit:
-    return limit(found.name, found.value, found.used, found.remaining, found.bypass_cost)
+    return limit(
+        found.name,
+        value=found.value,
+        used=found.used,
+        remaining=found.remaining,
+        increase_cost=found.bypass_cost,
+    )
 
 
 class Limits(SdkMade):
-    """Your plan's limits. Only ``increase`` spends money, and nothing calls it for you."""
+    """Your plan's limits, as ``beyond.limits``.
+
+    Only ``increase`` spends money, and nothing calls it for you.
+    """
 
     _http: Http
 
     @classmethod
-    def __from_sdk__(cls, core: Core) -> Self:
+    def _from_sdk(cls, core: Core) -> Self:
         made = cls.__new__(cls)
         made._http = core.http
         return made
 
     def list(self) -> tuple[Limit, ...]:
+        """Read every limit of your plan.
+
+        Returns:
+            The limits, with what is used where the API counts it.
+        """
         found = self._http.send(_LIST)
         return tuple(
-            limit(name, value, found.used.get(name)) for name, value in found.flags.items()
+            limit(name, value=value, used=found.used.get(name))
+            for name, value in found.flags.items()
         )
 
     def get(self, name: LimitName) -> Limit:
+        """Read one limit.
+
+        Args:
+            name: Which limit.
+
+        Returns:
+            Its value, what is used and what raising it costs.
+        """
         return _one(self._http.send(operations.tenants_check_flag(name)))
 
     def increase(self, name: LimitName, *, idempotency_key: str) -> Limit:
-        """Raise by one. Uses credits first, then charges the payment method. It needs your own
-        key, so running it again never charges twice.
+        """Raise a limit by one. This costs money.
+
+        It uses credits first, then charges the payment method.
+
+        Args:
+            name: Which limit.
+            idempotency_key: A key of your own, such as a UUID. Running the call again with it never
+                charges twice.
+
+        Returns:
+            The limit as it now is.
         """
         body = operations.TenantsIncreaseLimitBody(idempotency_key=idempotency_key)
         return _one(self._http.send(operations.tenants_increase_limit(name, body)))

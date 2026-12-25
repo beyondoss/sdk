@@ -67,6 +67,8 @@ class _Hiding(Struct, frozen=True):
 
 
 class AgentSessionsListResponse(Struct, frozen=True, kw_only=True):
+    """``AgentSessionsListResponse``, as the API sends it."""
+
     data: list[AgentSessionSummary]
     """An array of results."""
     has_more: bool
@@ -79,38 +81,63 @@ class AgentSessionSummary(Struct, frozen=True, kw_only=True):
     """One session in the catalog."""
 
     created_at: str
-    """The earliest time anything about the session was reported"""
+    """The earliest time anything about the session was reported."""
     home_shard: str
-    """The replica shard that owns the session's files"""
+    """The replica shard that owns the session's files."""
     id: str
-    """The session ID"""
+    """The session ID."""
     last_run_at: str
-    """When the latest run last did anything; created_at until there is a run"""
+    """When the latest run last did anything; created_at until there is a run."""
     last_run_id: str | None = None
-    """The latest run"""
+    """The latest run."""
     last_state: str | None = None
-    """A run's state. `started` with no later terminal state is unknown, not failed: the agent may have been killed."""
+    """A run's state. `started` with no later terminal state is unknown, not failed: the agent may
+    have been killed.
+    """
     parent_session_id: str | None = None
-    """For an archived conversation, the slot it was archived out of"""
+    """For an archived conversation, the slot it was archived out of."""
     run_count: int
-    """Runs ever recorded for the session, including pruned ones"""
+    """Runs ever recorded for the session, including pruned ones."""
     title: str | None = None
-    """The name the agent gave the session; absent until it has one"""
+    """The name the agent gave the session; absent until it has one."""
 
 
 class AgentSessionsOpenBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AgentSessionsOpenBody``, as you send it."""
+
     agent: str | None = None
     """The deployed agent to run. Omit for a session with no definition."""
     app_id: str | None = None
     """The app the session's spend is reported under. Defaults to the tenant's default app."""
     channel: AgentSessionsOpenBodyChannel | None = None
-    """Start the session as a conversation in one of your channels (api/app/channels/ARCHITECTURE.md): the `opening` is posted at `target` first, which makes the thread, and the session is bound to it, so the answer to `prompt` is posted there and a reply in the thread continues the same session. Needs `agent` (the channel's agent, else 422 `agent_mismatch`). The `Idempotency-Key` fixes the opening's nonce: a repeated call with the same key posts no second opening and opens no second session. Without a key the server makes one for the request, so a client retry is a new request and may post a second opening. A medium dedupes only for a short while (Discord: a few minutes)."""
+    """Start the session as a conversation in one of your channels
+    (api/app/channels/ARCHITECTURE.md): the `opening` is posted at `target` first, which makes
+    the thread, and the session is bound to it, so the answer to `prompt` is posted there and a
+    reply in the thread continues the same session. Needs `agent` (the channel's agent, else 422
+    `agent_mismatch`). The `Idempotency-Key` fixes the opening's nonce: a repeated call with the
+    same key posts no second opening and opens no second session. Without a key the server makes
+    one for the request, so a client retry is a new request and may post a second opening. A
+    medium dedupes only for a short while (Discord: a few minutes).
+    """
     connectors: list[str] | None = None
-    """Managed connectors the session uses, by name (at most 8). Each acts as the signed-in user who opens the session, through their own connection; a user who has not connected one yet is asked to with 'connect', and the next 'grant' of the session picks the connection up. Needs a signed-in user, not an API key."""
+    """Managed connectors the session uses, by name (at most 8). Each acts as the signed-in user who
+    opens the session, through their own connection; a user who has not connected one yet is
+    asked to with 'connect', and the next 'grant' of the session picks the connection up. Needs a
+    signed-in user, not an API key.
+    """
     end_user_id: str | None = None
-    """The end user the session is for, as your backend knows them. Only a tenant key may set it (an end user's own token always opens a session for that end user). Absent: a session only the tenant's own key sees."""
+    """The end user the session is for, as your backend knows them. Only a tenant key may set it (an
+    end user's own token always opens a session for that end user). Absent: a session only the
+    tenant's own key sees.
+    """
     env_vars: dict[str, SealedEnvVar] | None = None
-    """Environment variables for the session's sandbox, each sealed by the client to the tenant's node key (GET /v1/node-key): the same entries and rules as a sandbox's `env_vars`. A secret reaches the sandbox as a stand-in and is swapped in on requests to its `allowed_hosts`; a setting is the value. Needs a sandbox. Only a tenant key may set them. A repeat with the same `idempotency_key` and the same entries is the same session; different entries are a 409 `env_differs`. Change them later with `PUT /v1/agent-sessions/{session_id}/env/{key}`."""
+    """Environment variables for the session's sandbox, each sealed by the client to the tenant's
+    node key (GET /v1/node-key): the same entries and rules as a sandbox's `env_vars`. A secret
+    reaches the sandbox as a stand-in and is swapped in on requests to its `allowed_hosts`; a
+    setting is the value. Needs a sandbox. Only a tenant key may set them. A repeat with the same
+    `idempotency_key` and the same entries is the same session; different entries are a 409
+    `env_differs`. Change them later with `PUT /v1/agent-sessions/{session_id}/env/{key}`.
+    """
     outbound: OutboundPolicy | None = None
     prompt: AgentPrompt | None = None
     sandbox: bool | None = None
@@ -118,7 +145,15 @@ class AgentSessionsOpenBody(Struct, frozen=True, kw_only=True, omit_defaults=Tru
 
 
 class AgentSessionsOpenBodyChannel(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """Start the session as a conversation in one of your channels (api/app/channels/ARCHITECTURE.md): the `opening` is posted at `target` first, which makes the thread, and the session is bound to it, so the answer to `prompt` is posted there and a reply in the thread continues the same session. Needs `agent` (the channel's agent, else 422 `agent_mismatch`). The `Idempotency-Key` fixes the opening's nonce: a repeated call with the same key posts no second opening and opens no second session. Without a key the server makes one for the request, so a client retry is a new request and may post a second opening. A medium dedupes only for a short while (Discord: a few minutes)."""
+    """Start the session as a conversation in one of your channels
+    (api/app/channels/ARCHITECTURE.md): the `opening` is posted at `target` first, which makes
+    the thread, and the session is bound to it, so the answer to `prompt` is posted there and a
+    reply in the thread continues the same session. Needs `agent` (the channel's agent, else 422
+    `agent_mismatch`). The `Idempotency-Key` fixes the opening's nonce: a repeated call with the
+    same key posts no second opening and opens no second session. Without a key the server makes
+    one for the request, so a client retry is a new request and may post a second opening. A
+    medium dedupes only for a short while (Discord: a few minutes).
+    """
 
     id: str
     """The channel's ID, from `/v1/channels`."""
@@ -129,45 +164,68 @@ class AgentSessionsOpenBodyChannel(Struct, frozen=True, kw_only=True, omit_defau
 
 
 class SealedEnvVar(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """An environment variable, sealed by the client. A secret (the default) is never visible to the workload: the node uses it only on connections to allowed_hosts. A setting (secret: false) is the value the workload reads. The API never holds a key that opens it."""
+    """An environment variable, sealed by the client. A secret (the default) is never visible to the
+    workload: the node uses it only on connections to allowed_hosts. A setting (secret: false) is
+    the value the workload reads. The API never holds a key that opens it.
+    """
 
     allowed_hosts: list[str] | None = None
-    """The only hosts a secret is ever used on: 1 to 16 of host or *.domain. Required for a secret; not for a setting."""
+    """The only hosts a secret is ever used on: 1 to 16 of host or *.domain. Required for a secret;
+    not for a setting.
+    """
     from_: str | None = _field(default=None, name="from")
     """Use a group's variable whole: groups.NAME.KEY. Takes no other field."""
     generation: int | None = None
-    """The generation sealed: 1 for a new variable, the stored one + 1 to change it. 409 generation_conflict otherwise."""
+    """The generation sealed: 1 for a new variable, the stored one + 1 to change it. 409
+    generation_conflict otherwise.
+    """
     in_url: bool | None = None
-    """Secrets only: the node also swaps the value in URL paths and queries of requests to allowed_hosts (never bodies), for keys that live in a URL (Telegram bot tokens, Google ?key=, webhook URLs). Sealed in the AAD."""
+    """Secrets only: the node also swaps the value in URL paths and queries of requests to
+    allowed_hosts (never bodies), for keys that live in a URL (Telegram bot tokens, Google ?key=,
+    webhook URLs). Sealed in the AAD.
+    """
     key_id: str | None = None
-    """Id of the node key it was sealed to; must equal sealed.kid"""
+    """Id of the node key it was sealed to; must equal sealed.kid."""
     refs: list[str] | None = None
-    """The references a setting names, canonical, sorted and unique: self.KEY, services.NAME.KEY, groups.NAME.KEY. Only for settings."""
+    """The references a setting names, canonical, sorted and unique: self.KEY, services.NAME.KEY,
+    groups.NAME.KEY. Only for settings.
+    """
     sealed: SealedBlob | None = None
     secret: bool | None = None
     """false makes it a setting the workload reads. Default true."""
 
 
 class SealedBlob(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """An HPKE-sealed value (RFC 9180; DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305). See GET /v1/node-key."""
+    """An HPKE-sealed value (RFC 9180; DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305).
+    See GET /v1/node-key.
+    """
 
     ct: str
-    """Base64 ciphertext and tag"""
+    """Base64 ciphertext and tag."""
     enc: str
-    """Base64 encapsulated key"""
+    """Base64 encapsulated key."""
     kid: str
-    """Id of the node key it was sealed to"""
+    """Id of the node key it was sealed to."""
     v: Literal[1]
-    """Envelope version"""
+    """Envelope version."""
 
 
 class OutboundPolicy(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """Which addresses off the private network a workload may send to. `deny_all` and `allow_list` block DNS through the platform. A resolver you list by address is reachable like any listed address. On E2B, the sandbox can still read its own instance metadata at 169.254.169.254; nothing else is reachable."""
+    """Which addresses off the private network a workload may send to. `deny_all` and `allow_list`
+    block DNS through the platform. A resolver you list by address is reachable like any listed
+    address. On E2B, the sandbox can still read its own instance metadata at 169.254.169.254;
+    nothing else is reachable.
+    """
 
     allow: list[str] | None = None
-    """With `allow_list`: up to 100 IPv4 or IPv6 addresses or CIDRs. Private, loopback, link-local, metadata and overlay ranges can't be listed. Names aren't supported yet. Empty with every other mode."""
+    """With `allow_list`: up to 100 IPv4 or IPv6 addresses or CIDRs. Private, loopback, link-local,
+    metadata and overlay ranges can't be listed. Names aren't supported yet. Empty with every
+    other mode.
+    """
     mode: Literal["allow_all", "deny_all", "allow_list"]
-    """`allow_all` (the default), `deny_all` (no direct network at all, DNS included), or `allow_list` (only the addresses in `allow`)."""
+    """`allow_all` (the default), `deny_all` (no direct network at all, DNS included), or
+    `allow_list` (only the addresses in `allow`).
+    """
 
 
 class AgentPrompt(Struct, frozen=True, kw_only=True, omit_defaults=True):
@@ -180,6 +238,8 @@ class AgentPrompt(Struct, frozen=True, kw_only=True, omit_defaults=True):
 
 
 class AgentPromptImage(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AgentPromptImage``, as you send it."""
+
     data: str
     """The image, base64."""
     media_type: Literal["image/png", "image/jpeg", "image/gif", "image/webp"]
@@ -192,19 +252,27 @@ class AgentSessionGrant(_Hiding, frozen=True, kw_only=True):
     expires_at: str
     """When the grant stops opening anything. Five minutes out; call `grant` to resume."""
     grant: str
-    """The `bsg_v1` session grant: send it as the `x-beyond-grant` header when connecting to the agent fleet. It carries the session's secrets (sealed to the fleet); treat it as a password until it expires."""
+    """The `bsg_v1` session grant: send it as the `x-beyond-grant` header when connecting to the
+    agent fleet. It carries the session's secrets (sealed to the fleet); treat it as a password
+    until it expires.
+    """
     home_shard: str
-    """The fleet shard that holds the session's files"""
+    """The fleet shard that holds the session's files."""
     run_id: str | None = None
     """The run the session's `prompt` started, when it was opened with one."""
     session_id: str
-    """The session ID, `<home_shard>.<opaque>`"""
+    """The session ID, `<home_shard>.<opaque>`."""
     _hidden: ClassVar[tuple[str, ...]] = ("grant",)
 
 
 class AgentSessionsConnectBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AgentSessionsConnectBody``, as you send it."""
+
     confirm_open: bool | None = None
-    """For a catalog server that needs no login: the person's yes to connecting it. There is no consent page for such a server, so this is the approval; without it nothing is created. Ignored for any other connector."""
+    """For a catalog server that needs no login: the person's yes to connecting it. There is no
+    consent page for such a server, so this is the approval; without it nothing is created.
+    Ignored for any other connector.
+    """
     connector: str
     """The connector's name."""
 
@@ -213,7 +281,9 @@ class AgentConnectorConsent(_Hiding, frozen=True, kw_only=True):
     """Where to send the user to connect an account."""
 
     authorization_url: str | None = None
-    """The provider's consent page. Valid for ten minutes, and once. Absent when the server needs no login."""
+    """The provider's consent page. Valid for ten minutes, and once. Absent when the server needs no
+    login.
+    """
     connection_id: str | None = None
     """Set instead of a consent page when the server needs no login: the connection was made."""
     _hidden: ClassVar[tuple[str, ...]] = ("authorization_url",)
@@ -223,47 +293,54 @@ class AgentConnectionTools(Struct, frozen=True, kw_only=True):
     """The tools a connection is pinned to and, when the server offers others, the list to approve."""
 
     offered: list[AgentTool] | None = None
-    """What the server offers now, when it differs from the pinned tools. Absent when it does not."""
+    """What the server offers now, when it differs from the pinned tools. Absent when it does not.
+    """
     offered_hash: str | None = None
     """The hash to send to approve the offered list. Absent when there is none."""
     pinned: list[AgentTool]
-    """The tools the user approved"""
+    """The tools the user approved."""
 
 
 class AgentTool(Struct, frozen=True, kw_only=True):
     """A tool as the model reads it."""
 
     changed: bool | None = None
-    """In an offered list: the tool is new or differs from the pinned one"""
+    """In an offered list: the tool is new or differs from the pinned one."""
     description: str | None = None
-    """What the server says it does"""
+    """What the server says it does."""
     name: str
-    """The tool's name"""
+    """The tool's name."""
 
 
 class AgentSessionsAcceptConnectionToolsBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AgentSessionsAcceptConnectionToolsBody``, as you send it."""
+
     offered_hash: str
     """The `offered_hash` of the list being approved."""
 
 
 class AgentSessionSearchResult(Struct, frozen=True, kw_only=True):
+    """``AgentSessionSearchResult``, as the API sends it."""
+
     data: list[AgentSessionHit]
-    """The best matches, ranked"""
+    """The best matches, ranked."""
 
 
 class AgentSessionHit(Struct, frozen=True, kw_only=True):
     """A search result."""
 
     matched_run_id: str | None = None
-    """The run whose summary matched; absent when the title matched"""
+    """The run whose summary matched; absent when the title matched."""
     rank: int | float
-    """Relevance; only comparable within one result"""
+    """Relevance; only comparable within one result."""
     session: AgentSessionSummary
     snippet: str
-    """The text that matched, as plain text"""
+    """The text that matched, as plain text."""
 
 
 class AgentSessionsTokenBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AgentSessionsTokenBody``, as you send it."""
+
     end_user_id: str
     """Your id for the end user: letters, digits and `._:@-`, up to 128."""
     ttl_seconds: int | None = None
@@ -284,85 +361,97 @@ class AgentSessionDetail(Struct, frozen=True, kw_only=True):
     """A session with its newest runs and its siblings."""
 
     runs: list[AgentRun]
-    """The newest runs, at most 100"""
+    """The newest runs, at most 100."""
     session: AgentSessionSummary
     siblings: list[AgentSessionSummary]
-    """Sessions archived out of the same slot, at most 100"""
+    """Sessions archived out of the same slot, at most 100."""
 
 
 class AgentRun(Struct, frozen=True, kw_only=True):
     """One run (one accepted prompt) of a session."""
 
     command_id: str | None = None
-    """The client's prompt id, when it sent one"""
+    """The client's prompt id, when it sent one."""
     ended_at: str | None = None
-    """When the run ended"""
+    """When the run ended."""
     error: str | None = None
-    """Why a failed run failed"""
+    """Why a failed run failed."""
     id: str
-    """The run ID"""
+    """The run ID."""
     last_seen_at: str
-    """When the control plane last heard anything about the run. Silence is not death: the agent only reports progress when it changes."""
+    """When the control plane last heard anything about the run. Silence is not death: the agent
+    only reports progress when it changes.
+    """
     model: str | None = None
-    """The model the run started on"""
+    """The model the run started on."""
     progress: object = None
-    """The latest progress sample while the run is in flight: steps, tool names, todos"""
+    """The latest progress sample while the run is in flight: steps, tool names, todos."""
     progress_at: str | None = None
-    """When the progress sample was taken"""
+    """When the progress sample was taken."""
     refused: bool
-    """The run ended in a refusal"""
+    """The run ended in a refusal."""
     started_at: str | None = None
-    """When the run started; absent if only later events have arrived"""
+    """When the run started; absent if only later events have arrived."""
     state: str
-    """A run's state. `started` with no later terminal state is unknown, not failed: the agent may have been killed."""
+    """A run's state. `started` with no later terminal state is unknown, not failed: the agent may
+    have been killed.
+    """
     steps: int
-    """Steps taken"""
+    """Steps taken."""
     summary: str | None = None
-    """The closing summary, at most 4000 characters"""
+    """The closing summary, at most 4000 characters."""
 
 
 class EnvVarsResult(Struct, frozen=True, kw_only=True):
     """Environment variables for a service."""
 
     vars: dict[str, EnvVarMeta]
-    """The environment variables by name. Values are never returned: they are sealed to the node key and only the deployment's nodes can open them."""
+    """The environment variables by name. Values are never returned: they are sealed to the node key
+    and only the deployment's nodes can open them.
+    """
     warnings: list[EnvWarning] | None = None
-    """What the write succeeded with that you should see, such as a secret that can now be used at more hosts than before."""
+    """What the write succeeded with that you should see, such as a secret that can now be used at
+    more hosts than before.
+    """
 
 
 class EnvVarMeta(Struct, frozen=True, kw_only=True):
     """What the API shows of an environment variable: never its value."""
 
     allowed_hosts: list[str] | None = None
-    """Where a secret is used"""
+    """Where a secret is used."""
     from_: str | None = _field(default=None, name="from")
-    """groups.NAME.KEY when the entry uses a group's variable whole"""
+    """groups.NAME.KEY when the entry uses a group's variable whole."""
     generation: int
-    """The stored generation; seal the next one"""
+    """The stored generation; seal the next one."""
     in_url: bool | None = None
-    """Secrets only: also swapped in URL paths and queries"""
+    """Secrets only: also swapped in URL paths and queries."""
     refs: list[str] | None = None
-    """The references a setting names"""
+    """The references a setting names."""
     revoked: bool | None = None
-    """true: the secret was deleted and has no value. Only name, secret and generation are shown; seal a new value at generation + 1."""
+    """true: the secret was deleted and has no value. Only name, secret and generation are shown;
+    seal a new value at generation + 1.
+    """
     secret: bool
-    """false: a setting the workload reads"""
+    """false: a setting the workload reads."""
     updated_at: str | None = None
-    """When the value was last set"""
+    """When the value was last set."""
 
 
 class EnvWarning(Struct, frozen=True, kw_only=True):
     """Something an env write succeeded with that the caller should see."""
 
     code: str
-    """What happened"""
+    """What happened."""
     key: str
-    """The variable"""
+    """The variable."""
     message: str
-    """In words"""
+    """In words."""
 
 
 class AgentSessionsSetEnvBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AgentSessionsSetEnvBody``, as you send it."""
+
     value: SealedEnvVar
 
 
@@ -388,8 +477,12 @@ class AgentMessages(Struct, frozen=True, kw_only=True):
 
 
 class AgentSessionsSendBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AgentSessionsSendBody``, as you send it."""
+
     mode: Literal["steer", "follow_up"] | None = None
-    """How the message reaches a run that is going: `steer` redirects it at its next step, `follow_up` queues behind it."""
+    """How the message reaches a run that is going: `steer` redirects it at its next step,
+    `follow_up` queues behind it.
+    """
     prompt: AgentPrompt
 
 
@@ -401,49 +494,59 @@ class AgentRunRef(Struct, frozen=True, kw_only=True):
 
 
 class AgentsListResponse(Struct, frozen=True, kw_only=True):
+    """``AgentsListResponse``, as the API sends it."""
+
     data: list[AgentSummary]
-    """The agents"""
+    """The agents."""
 
 
 class AgentSummary(Struct, frozen=True, kw_only=True):
     """A deployed agent."""
 
     deployed_at: str
-    """When the newest version was deployed"""
+    """When the newest version was deployed."""
     name: str
-    """The agent's name"""
+    """The agent's name."""
     sha256: str
-    """The newest version's SHA-256"""
+    """The newest version's SHA-256."""
 
 
 class AgentVersion(Struct, frozen=True, kw_only=True):
     """One version of a deployed agent."""
 
     changed: bool | None = None
-    """False when the call changed nothing: the version already was the newest. Set by deploy and rollback only."""
+    """False when the call changed nothing: the version already was the newest. Set by deploy and
+    rollback only.
+    """
     current: bool | None = None
     """Whether new sessions open with this version. Set when listing versions."""
     deployed_at: str
-    """When this version became the agent's newest"""
+    """When this version became the agent's newest."""
     pins: int | None = None
     """How many sessions hold this version. Set when listing versions."""
     sha256: str
-    """The SHA-256 of the version's tar, in hex: its name"""
+    """The SHA-256 of the version's tar, in hex: its name."""
     size: int
-    """The tar's size in bytes"""
+    """The tar's size in bytes."""
 
 
 class AgentsRollbackBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AgentsRollbackBody``, as you send it."""
+
     sha256: str | None = None
-    """The version to restore"""
+    """The version to restore."""
 
 
 class AgentsVersionsResponse(Struct, frozen=True, kw_only=True):
+    """``AgentsVersionsResponse``, as the API sends it."""
+
     data: list[AgentVersion]
-    """The versions"""
+    """The versions."""
 
 
 class APIKeysListResponse(Struct, frozen=True, kw_only=True):
+    """``APIKeysListResponse``, as the API sends it."""
+
     data: list[APIKey]
     """An array of results."""
     has_more: bool
@@ -453,81 +556,91 @@ class APIKeysListResponse(Struct, frozen=True, kw_only=True):
 
 
 class APIKey(Struct, frozen=True, kw_only=True):
+    """``APIKey``, as the API sends it."""
+
     created_at: str
-    """The API key creation time"""
+    """The API key creation time."""
     expires_at: str
-    """The API key expiration date"""
+    """The API key expiration date."""
     id: str
-    """The API key ID"""
+    """The API key ID."""
     last_used_at: str | None = None
-    """The last time the API key was used"""
+    """The last time the API key was used."""
     name: str
-    """The API key name"""
+    """The API key name."""
     permissions: list[str] | None = None
-    """The permissions the key holds. Absent for a key with a role"""
+    """The permissions the key holds. Absent for a key with a role."""
     role: str | None = None
     tenant_id: str
-    """The tenant ID that owns the API key"""
+    """The tenant ID that owns the API key."""
 
 
 class APIKeysCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``APIKeysCreateBody``, as you send it."""
+
     expires_at: str
-    """The API key expiration date"""
+    """The API key expiration date."""
     name: str
-    """The API key name"""
+    """The API key name."""
     permissions: list[str] | None = None
-    """Give the key only these permissions (GET /v1/permissions), and what they imply. Not with role"""
+    """Give the key only these permissions (GET /v1/permissions), and what they imply. Not with
+    role.
+    """
     role: Literal["admin", "member"] | None = None
-    """The API key role within the tenant: admin when neither role nor permissions is sent"""
+    """The API key role within the tenant: admin when neither role nor permissions is sent."""
 
 
 class APIKeyWithKey(_Hiding, frozen=True, kw_only=True):
+    """``APIKeyWithKey``, as the API sends it."""
+
     created_at: str
-    """The API key creation time"""
+    """The API key creation time."""
     expires_at: str
-    """The API key expiration date"""
+    """The API key expiration date."""
     id: str
-    """The API key ID"""
+    """The API key ID."""
     key: str
-    """The secret, returned only on creation"""
+    """The secret, returned only on creation."""
     last_used_at: str | None = None
-    """The last time the API key was used"""
+    """The last time the API key was used."""
     name: str
-    """The API key name"""
+    """The API key name."""
     permissions: list[str] | None = None
-    """The permissions the key holds. Absent for a key with a role"""
+    """The permissions the key holds. Absent for a key with a role."""
     role: str | None = None
     tenant_id: str
-    """The tenant ID that owns the API key"""
+    """The tenant ID that owns the API key."""
     _hidden: ClassVar[tuple[str, ...]] = ("key",)
 
 
 class CurrentAPIKey(Struct, frozen=True, kw_only=True):
-    """The current API key with tenant information"""
+    """The current API key with tenant information."""
 
     created_at: str
-    """The API key creation time"""
+    """The API key creation time."""
     id: str
-    """The API key ID"""
+    """The API key ID."""
     last_used_at: str | None = None
-    """The last time the API key was used"""
+    """The last time the API key was used."""
     name: str
-    """The API key name"""
+    """The API key name."""
     tenant: CurrentAPIKeyTenant
 
 
 class CurrentAPIKeyTenant(Struct, frozen=True, kw_only=True):
-    """Tenant information for the current API key"""
+    """Tenant information for the current API key."""
 
     display_name: str | None = None
-    """The tenant display name"""
+    """The tenant display name."""
     id: str
-    """The tenant ID"""
+    """The tenant ID."""
     name: str
-    """The tenant name"""
+    """The tenant name."""
 
 
 class AppsListResponse(Struct, frozen=True, kw_only=True):
+    """``AppsListResponse``, as the API sends it."""
+
     data: list[App]
     """An array of results."""
     has_more: bool
@@ -540,26 +653,30 @@ class App(Struct, frozen=True, kw_only=True):
     """Describes a app."""
 
     created_at: str
-    """The time the app was created"""
+    """The time the app was created."""
     description: str | None = None
-    """A short description of the app"""
+    """A short description of the app."""
     icon: str | None = None
-    """An icon for the app"""
+    """An icon for the app."""
     id: str
-    """The ID of the app"""
+    """The ID of the app."""
     name: str
-    """The name of the app"""
+    """The name of the app."""
     tenant_id: str
-    """The ID of the tenant the app belongs to"""
+    """The ID of the tenant the app belongs to."""
 
 
 class AppsCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AppsCreateBody``, as you send it."""
+
     description: str | None = None
     icon: str | None = None
     name: str
 
 
 class AppsUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AppsUpdateBody``, as you send it."""
+
     description: str | None = None
     icon: str | None = None
     name: str
@@ -569,41 +686,49 @@ class EnvGroup(Struct, frozen=True, kw_only=True):
     """A shared environment-variable group, referenced from service env via ${{ groups.NAME.KEY }}."""
 
     app_id: str
-    """The app this group belongs to"""
+    """The app this group belongs to."""
     id: str
-    """The group ID"""
+    """The group ID."""
     name: str
-    """The group name"""
+    """The group name."""
 
 
 class EnvGroupDetail(Struct, frozen=True, kw_only=True):
     """A shared environment-variable group and its variables."""
 
     app_id: str
-    """The app this group belongs to"""
+    """The app this group belongs to."""
     id: str
-    """The group ID"""
+    """The group ID."""
     name: str
-    """The group name"""
+    """The group name."""
     vars: dict[str, EnvVarMeta]
-    """The group's variables by name; values are never returned"""
+    """The group's variables by name; values are never returned."""
 
 
 class EnvGroupsPutBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``EnvGroupsPutBody``, as you send it."""
+
     vars: dict[str, SealedEnvVar]
     """The full set of variables for the group, each sealed by the client to the node public key."""
 
 
 class EnvGroupsMergeBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``EnvGroupsMergeBody``, as you send it."""
+
     vars: dict[str, SealedEnvVar]
     """The full set of variables for the group, each sealed by the client to the node public key."""
 
 
 class EnvGroupsSetVarBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``EnvGroupsSetVarBody``, as you send it."""
+
     value: SealedEnvVar
 
 
 class AppsListMembersResponse(Struct, frozen=True, kw_only=True):
+    """``AppsListMembersResponse``, as the API sends it."""
+
     data: list[AppMember]
     """An array of results."""
     has_more: bool
@@ -616,19 +741,19 @@ class AppMember(Struct, frozen=True, kw_only=True):
     """Describes a member of an tenant."""
 
     account_id: str
-    """The account ID of the member"""
+    """The account ID of the member."""
     app_id: str
-    """The app ID"""
+    """The app ID."""
     avatar: str | None = None
-    """The avatar of the member"""
+    """The avatar of the member."""
     created_at: str
-    """The time the member was created"""
+    """The time the member was created."""
     display_name: str
-    """The display name of the member"""
+    """The display name of the member."""
     id: str
-    """The ID of the membership"""
+    """The ID of the membership."""
     name: str
-    """The name of the member"""
+    """The name of the member."""
     profile: TenantProfile
     role: str
     """The role of a member within an app."""
@@ -640,28 +765,34 @@ class TenantProfile(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """Describes the profile of an org."""
 
     bio: str | None = None
-    """The bio of the org"""
+    """The bio of the org."""
     github_handle: str | None = None
-    """The GitHub handle of the org"""
+    """The GitHub handle of the org."""
     location: str | None = None
-    """The location of the org"""
+    """The location of the org."""
     twitter_handle: str | None = None
-    """The Twitter handle of the org"""
+    """The Twitter handle of the org."""
     website: str | None = None
-    """The website of the org"""
+    """The website of the org."""
 
 
 class AppsCreateMembersBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AppsCreateMembersBody``, as you send it."""
+
     account_ids: list[str]
-    """The member ID to look up"""
+    """The member ID to look up."""
 
 
 class AppsUpdateMemberBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AppsUpdateMemberBody``, as you send it."""
+
     role: Literal["owner", "contributor", "viewer"] | None = None
-    """The role of the member within the app"""
+    """The role of the member within the app."""
 
 
 class AutomationsListResponse(Struct, frozen=True, kw_only=True):
+    """``AutomationsListResponse``, as the API sends it."""
+
     data: list[Automation]
     """An array of results."""
     has_more: bool
@@ -674,66 +805,94 @@ class Automation(Struct, frozen=True, kw_only=True):
     """Events like this, an agent doing that, in this project."""
 
     app_id: str
-    """The project the agent runs in"""
+    """The project the agent runs in."""
     connection_id: str
-    """The install events arrive through"""
+    """The install events arrive through."""
     created_at: str
-    """When it was created"""
+    """When it was created."""
     enabled: bool
-    """Whether it fires"""
+    """Whether it fires."""
     event_types: list[str]
-    """The event types it subscribes to"""
+    """The event types it subscribes to."""
     filter: str | None = None
-    """The CEL expression it applies, if any"""
+    """The CEL expression it applies, if any."""
     id: str
-    """The automation ID"""
+    """The automation ID."""
     name: str
-    """What it is called"""
+    """What it is called."""
     options: AutomationOptions | None = None
     recipe: str | None = None
-    """The preset it came from, if any"""
+    """The preset it came from, if any."""
     require_linked_actor: bool | None = None
-    """Whether it refuses to run for an unidentified person"""
+    """Whether it refuses to run for an unidentified person."""
     source: str
-    """The connector slug"""
+    """The connector slug."""
     task: str
-    """The template for the note the agent receives"""
+    """The template for the note the agent receives."""
     tenant_id: str
-    """The tenant it belongs to"""
+    """The tenant it belongs to."""
     updated_at: str | None = None
-    """When it last changed"""
+    """When it last changed."""
 
 
 class AutomationOptions(Struct, frozen=True, kw_only=True):
     """What every agent this automation creates gets."""
 
     auto_merge: bool | None = None
-    """Let the provider merge this automation's pull requests once everything they are waiting on has happened. Off by default. It changes when a merge happens, not whether: every required review, check and protection rule still has to pass first."""
+    """Let the provider merge this automation's pull requests once everything they are waiting on
+    has happened. Off by default. It changes when a merge happens, not whether: every required
+    review, check and protection rule still has to pass first.
+    """
     auto_merge_method: str | None = None
-    """How auto-merge lands the change. Defaults to squash, which keeps a repository's history readable when the commits were written by an agent."""
+    """How auto-merge lands the change. Defaults to squash, which keeps a repository's history
+    readable when the commits were written by an agent.
+    """
     grant_repos: list[str] | None = None
-    """Other repositories an agent started by a GitHub event may also reach, as owner/name. Omit for none: such an agent reaches only the repository the event came from, which is what you want unless a task spans repositories. It adds nothing to a run that was not started by a GitHub event, which already reaches every repository the installation can see. A name that cannot be found is ignored."""
+    """Other repositories an agent started by a GitHub event may also reach, as owner/name. Omit for
+    none: such an agent reaches only the repository the event came from, which is what you want
+    unless a task spans repositories. It adds nothing to a run that was not started by a GitHub
+    event, which already reaches every repository the installation can see. A name that cannot be
+    found is ignored.
+    """
     grant_scopes: list[str] | None = None
-    """Provider scopes the agent may act with. Omit for none — most automations only need the note and a reply, and the platform does the replying. GitHub automations get contents and pull_requests by default, because an agent that cannot push cannot deliver."""
+    """Provider scopes the agent may act with. Omit for none — most automations only need the note
+    and a reply, and the platform does the replying. GitHub automations get contents and
+    pull_requests by default, because an agent that cannot push cannot deliver.
+    """
     max_runs_per_hour: int | None = None
     """Cap on how often this may spawn agents. Defaults to ten."""
     model: str | None = None
-    """Which model this automation's agents run on. A property of the work rather than of the message asking for it: an automation that triages failing CI wants a fast model every time. Omit for the platform default."""
+    """Which model this automation's agents run on. A property of the work rather than of the
+    message asking for it: an automation that triages failing CI wants a fast model every time.
+    Omit for the platform default.
+    """
     pull_request_ready: bool | None = None
-    """Open pull requests ready for review rather than as drafts. Draft is the default: work opened by something nobody watched is work to be looked at, not work asserted to be finished, and a non-draft notifies every reviewer."""
+    """Open pull requests ready for review rather than as drafts. Draft is the default: work opened
+    by something nobody watched is work to be looked at, not work asserted to be finished, and a
+    non-draft notifies every reviewer.
+    """
     reply: str | None = None
-    """Defaults to on_success. Reporting a failure into a public thread is rarely what you wanted."""
+    """Defaults to on_success. Reporting a failure into a public thread is rarely what you wanted.
+    """
     reply_channel: str | None = None
-    """Send this automation's answers somewhere other than the conversation that asked. The provider's own channel identifier. Omit and the answer goes back where the question was asked, which is where the person asking is looking."""
+    """Send this automation's answers somewhere other than the conversation that asked. The
+    provider's own channel identifier. Omit and the answer goes back where the question was
+    asked, which is where the person asking is looking.
+    """
     share_plan: bool | None = None
-    """Post what the agent set out to do, before it does it. Off by default — a one-line fix does not want a plan, and an automation that fires often would fill a channel with them. The agent keeps working either way; the Stop button covers 'no, not like that'."""
+    """Post what the agent set out to do, before it does it. Off by default — a one-line fix does
+    not want a plan, and an automation that fires often would fill a channel with them. The agent
+    keeps working either way; the Stop button covers 'no, not like that'.
+    """
 
 
 class AutomationsCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AutomationsCreateBody``, as you send it."""
+
     app_id: str
-    """The project the agent runs in"""
+    """The project the agent runs in."""
     connection_id: str
-    """The install events must arrive through"""
+    """The install events must arrive through."""
     enabled: bool | None = None
     """Whether it fires. Defaults to true."""
     event_types: list[str] | None = None
@@ -741,12 +900,15 @@ class AutomationsCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=Tru
     filter: str | None = None
     """A CEL expression over the event. Omit to fire on every event of these types."""
     name: str
-    """What to call it"""
+    """What to call it."""
     options: AutomationOptionsInput | None = None
     recipe: str | None = None
     """A connector recipe to use. Supplying this fills in event_types, filter and task."""
     require_linked_actor: bool | None = None
-    """Refuse to run for somebody whose chat handle is not linked to a Beyond account. Off by default: turning it on means an unlinked colleague's mention does nothing until they link, and declines are recorded with skip_reason=unlinked_actor."""
+    """Refuse to run for somebody whose chat handle is not linked to a Beyond account. Off by
+    default: turning it on means an unlinked colleague's mention does nothing until they link,
+    and declines are recorded with skip_reason=unlinked_actor.
+    """
     task: str | None = None
     """A template for the note the agent receives. Required unless a recipe is given."""
 
@@ -755,44 +917,77 @@ class AutomationOptionsInput(Struct, frozen=True, kw_only=True, omit_defaults=Tr
     """What every agent this automation creates gets."""
 
     auto_merge: bool | None = None
-    """Let the provider merge this automation's pull requests once everything they are waiting on has happened. Off by default. It changes when a merge happens, not whether: every required review, check and protection rule still has to pass first."""
+    """Let the provider merge this automation's pull requests once everything they are waiting on
+    has happened. Off by default. It changes when a merge happens, not whether: every required
+    review, check and protection rule still has to pass first.
+    """
     auto_merge_method: Literal["merge", "squash", "rebase"] | None = None
-    """How auto-merge lands the change. Defaults to squash, which keeps a repository's history readable when the commits were written by an agent."""
+    """How auto-merge lands the change. Defaults to squash, which keeps a repository's history
+    readable when the commits were written by an agent.
+    """
     grant_repos: list[str] | None = None
-    """Other repositories an agent started by a GitHub event may also reach, as owner/name. Omit for none: such an agent reaches only the repository the event came from, which is what you want unless a task spans repositories. It adds nothing to a run that was not started by a GitHub event, which already reaches every repository the installation can see. A name that cannot be found is ignored."""
+    """Other repositories an agent started by a GitHub event may also reach, as owner/name. Omit for
+    none: such an agent reaches only the repository the event came from, which is what you want
+    unless a task spans repositories. It adds nothing to a run that was not started by a GitHub
+    event, which already reaches every repository the installation can see. A name that cannot be
+    found is ignored.
+    """
     grant_scopes: list[str] | None = None
-    """Provider scopes the agent may act with. Omit for none — most automations only need the note and a reply, and the platform does the replying. GitHub automations get contents and pull_requests by default, because an agent that cannot push cannot deliver."""
+    """Provider scopes the agent may act with. Omit for none — most automations only need the note
+    and a reply, and the platform does the replying. GitHub automations get contents and
+    pull_requests by default, because an agent that cannot push cannot deliver.
+    """
     max_runs_per_hour: int | None = None
     """Cap on how often this may spawn agents. Defaults to ten."""
     model: str | None = None
-    """Which model this automation's agents run on. A property of the work rather than of the message asking for it: an automation that triages failing CI wants a fast model every time. Omit for the platform default."""
+    """Which model this automation's agents run on. A property of the work rather than of the
+    message asking for it: an automation that triages failing CI wants a fast model every time.
+    Omit for the platform default.
+    """
     pull_request_ready: bool | None = None
-    """Open pull requests ready for review rather than as drafts. Draft is the default: work opened by something nobody watched is work to be looked at, not work asserted to be finished, and a non-draft notifies every reviewer."""
+    """Open pull requests ready for review rather than as drafts. Draft is the default: work opened
+    by something nobody watched is work to be looked at, not work asserted to be finished, and a
+    non-draft notifies every reviewer.
+    """
     reply: Literal["on_success", "always", "never"] | None = None
-    """Defaults to on_success. Reporting a failure into a public thread is rarely what you wanted."""
+    """Defaults to on_success. Reporting a failure into a public thread is rarely what you wanted.
+    """
     reply_channel: str | None = None
-    """Send this automation's answers somewhere other than the conversation that asked. The provider's own channel identifier. Omit and the answer goes back where the question was asked, which is where the person asking is looking."""
+    """Send this automation's answers somewhere other than the conversation that asked. The
+    provider's own channel identifier. Omit and the answer goes back where the question was
+    asked, which is where the person asking is looking.
+    """
     share_plan: bool | None = None
-    """Post what the agent set out to do, before it does it. Off by default — a one-line fix does not want a plan, and an automation that fires often would fill a channel with them. The agent keeps working either way; the Stop button covers 'no, not like that'."""
+    """Post what the agent set out to do, before it does it. Off by default — a one-line fix does
+    not want a plan, and an automation that fires often would fill a channel with them. The agent
+    keeps working either way; the Stop button covers 'no, not like that'.
+    """
 
 
 class AutomationsUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AutomationsUpdateBody``, as you send it."""
+
     enabled: bool | None = None
-    """Whether it fires"""
+    """Whether it fires."""
     event_types: list[str] | None = None
-    """The event types to subscribe to"""
+    """The event types to subscribe to."""
     filter: str | None = None
-    """A CEL expression over the event"""
+    """A CEL expression over the event."""
     name: str | None = None
-    """What to call it"""
+    """What to call it."""
     options: AutomationOptionsInput | None = None
     require_linked_actor: bool | None = None
-    """Refuse to run for somebody whose chat handle is not linked to a Beyond account. Off by default: turning it on means an unlinked colleague's mention does nothing until they link, and declines are recorded with skip_reason=unlinked_actor."""
+    """Refuse to run for somebody whose chat handle is not linked to a Beyond account. Off by
+    default: turning it on means an unlinked colleague's mention does nothing until they link,
+    and declines are recorded with skip_reason=unlinked_actor.
+    """
     task: str | None = None
-    """A template for the note the agent receives"""
+    """A template for the note the agent receives."""
 
 
 class AutomationsListRunsResponse(Struct, frozen=True, kw_only=True):
+    """``AutomationsListRunsResponse``, as the API sends it."""
+
     data: list[AutomationRun]
     """An array of results."""
     has_more: bool
@@ -805,69 +1000,78 @@ class AutomationRun(Struct, frozen=True, kw_only=True):
     """One firing: this event, through this automation, and what became of it."""
 
     agent_run_id: str | None = None
-    """The agent run it started, if it started one"""
+    """The agent run it started, if it started one."""
     automation_id: str
-    """The automation that fired"""
+    """The automation that fired."""
     branch: str | None = None
-    """The forked code path the work landed on"""
+    """The forked code path the work landed on."""
     created_at: str
-    """When it fired"""
+    """When it fired."""
     event_id: str
-    """The event that fired it"""
+    """The event that fired it."""
     id: str
-    """The firing ID"""
+    """The firing ID."""
     preview_url: str | None = None
-    """The running preview, if there is one"""
+    """The running preview, if there is one."""
     reply_error: str | None = None
-    """Why posting the result failed, if it did"""
+    """Why posting the result failed, if it did."""
     reply_state: str
-    """Whether the result reached the source"""
+    """Whether the result reached the source."""
     skip_reason: str | None = None
-    """self_authored: our own agent caused the event. depth_exceeded: the chain of agent-caused events ran too deep. rate_limited: the automation used its hourly budget. connection_inactive: the integration needs reconnecting."""
+    """self_authored: our own agent caused the event. depth_exceeded: the chain of agent-caused
+    events ran too deep. rate_limited: the automation used its hourly budget.
+    connection_inactive: the integration needs reconnecting.
+    """
     status: str | None = None
-    """How the run ended"""
+    """How the run ended."""
     summary: str | None = None
-    """The agent's account of what it did"""
+    """The agent's account of what it did."""
 
 
 class AutomationsTestBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``AutomationsTestBody``, as you send it."""
+
     filter: str | None = None
-    """A draft filter to try instead of the saved one"""
+    """A draft filter to try instead of the saved one."""
     limit: int | None = None
     """How many recent events to replay. Defaults to twenty."""
     task: str | None = None
-    """A draft task template to try instead of the saved one"""
+    """A draft task template to try instead of the saved one."""
 
 
 class TestAutomationResult(Struct, frozen=True, kw_only=True):
     """What would have happened, without anything happening."""
 
     evaluated: int
-    """How many events were replayed"""
+    """How many events were replayed."""
     matched: int
-    """How many of the replayed events would have fired"""
+    """How many of the replayed events would have fired."""
     results: list[TestAutomationCase]
-    """One entry per replayed event, newest first"""
+    """One entry per replayed event, newest first."""
 
 
 class TestAutomationCase(Struct, frozen=True, kw_only=True):
+    """``TestAutomationCase``, as the API sends it."""
+
     error: str | None = None
-    """Why the filter or template failed on this event, if it did"""
+    """Why the filter or template failed on this event, if it did."""
     event_id: str
-    """The event that was replayed"""
+    """The event that was replayed."""
     event_type: str
-    """Its type"""
+    """Its type."""
     matched: bool
-    """Whether the filter accepted it"""
+    """Whether the filter accepted it."""
     occurred_at: str | None = None
-    """When it happened"""
+    """When it happened."""
     summary: str | None = None
-    """A one-line description of the event, for recognizing it"""
+    """A one-line description of the event, for recognizing it."""
     task: str | None = None
-    """The note the agent would have received"""
+    """The note the agent would have received."""
 
 
 class BuildsListResponse(Struct, frozen=True, kw_only=True):
+    """``BuildsListResponse``, as the API sends it."""
+
     data: list[Build]
     """An array of results."""
     has_more: bool
@@ -880,13 +1084,15 @@ class Build(Struct, frozen=True, kw_only=True):
     """One numbered version of a template."""
 
     app_id: str
-    """The app the build belongs to"""
+    """The app the build belongs to."""
     automatic: bool
     """True for a build Auto-rebuild made."""
     completed_at: str | None = None
-    """When the build finished. Absent while it runs, and for a failed capture, which records no time."""
+    """When the build finished. Absent while it runs, and for a failed capture, which records no
+    time.
+    """
     created_at: str
-    """When the build was asked for"""
+    """When the build was asked for."""
     error_code: str | None = None
     """Why the build failed. Present only when `status` is `failed`."""
     error_message: str | None = None
@@ -894,7 +1100,7 @@ class Build(Struct, frozen=True, kw_only=True):
     exit_code: int | None = None
     """The exit code of the setup commands."""
     id: str
-    """The build ID"""
+    """The build ID."""
     mode: str | None = None
     """What the snapshot holds. Present once there is a snapshot."""
     note: str | None = None
@@ -902,7 +1108,9 @@ class Build(Struct, frozen=True, kw_only=True):
     number: int
     """The build number. Never reused within a template."""
     output: str | None = None
-    """The end of the build's output, at most 64 KiB. Only on a single read, by a caller who may create snapshots."""
+    """The end of the build's output, at most 64 KiB. Only on a single read, by a caller who may
+    create snapshots.
+    """
     output_truncated: bool | None = None
     """True when `output` is only the end. Present with `output`."""
     repo: BuildRepo | None = None
@@ -913,15 +1121,20 @@ class Build(Struct, frozen=True, kw_only=True):
     snapshot_id: str | None = None
     """The build's snapshot, once there is one. Create a sandbox from it."""
     source: str
-    """What the build was made from: the name of the request field that made it. A repository with setup commands is `repo`. `sandbox` is a saved sandbox. A plain string: `sandbox.source`, which is an object, is another thing."""
+    """What the build was made from: the name of the request field that made it. A repository with
+    setup commands is `repo`. `sandbox` is a saved sandbox. A plain string: `sandbox.source`,
+    which is an object, is another thing.
+    """
     status: str
-    """`building` while the builder runs, `capturing` while its snapshot is taken, `ready` when sandboxes can start from it, `failed` when it did not finish."""
+    """`building` while the builder runs, `capturing` while its snapshot is taken, `ready` when
+    sandboxes can start from it, `failed` when it did not finish.
+    """
     tags: list[SnapshotTagAssignment]
     """The tags on this build, ordered by name."""
     template: str
     """The template's name."""
     template_id: str
-    """The template ID"""
+    """The template ID."""
 
 
 class BuildRepo(Struct, frozen=True, kw_only=True):
@@ -930,7 +1143,7 @@ class BuildRepo(Struct, frozen=True, kw_only=True):
     commit_title: str | None = None
     """The first line of the commit's message."""
     connection_id: str | None = None
-    """The connection the repository was read with"""
+    """The connection the repository was read with."""
     ref: str | None = None
     """The branch or tag that was asked for."""
     sha: str | None = None
@@ -943,39 +1156,58 @@ class SnapshotTagAssignment(Struct, frozen=True, kw_only=True):
     """A tag currently held by this build."""
 
     assigned_at: str
-    """When this version acquired the tag, in UTC. Repeating the assignment keeps the time. Moving the tag advances it."""
+    """When this version acquired the tag, in UTC. Repeating the assignment keeps the time. Moving
+    the tag advances it.
+    """
     name: str
     """Case-sensitive tag name."""
 
 
 class BuildsCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``BuildsCreateBody``, as you send it."""
+
     app_id: str
     """The app the template is in."""
     auto_rebuild: bool | None = None
-    """Follow this build's branch: build each new commit of it, checked once an hour, until turned off with PATCH /v1/templates/{template_id}. Needs `repo`, and `repo.ref` a branch or absent (the default branch). When already on, this replaces what is followed. Absent or false changes nothing about Auto-rebuild."""
+    """Follow this build's branch: build each new commit of it, checked once an hour, until turned
+    off with PATCH /v1/templates/{template_id}. Needs `repo`, and `repo.ref` a branch or absent
+    (the default branch). When already on, this replaces what is followed. Absent or false
+    changes nothing about Auto-rebuild.
+    """
     note: str | None = None
     """A note on the build, shown in its template's history."""
     repo: BuildRepoInput | None = None
     setup: str | None = None
-    """Shell commands, run with `sh -e` in the repository's directory when there is one. At most 16384 bytes. They are stored and shown to members who may create snapshots: put no secret in them."""
+    """Shell commands, run with `sh -e` in the repository's directory when there is one. At most
+    16384 bytes. They are stored and shown to members who may create snapshots: put no secret in
+    them.
+    """
     template: str
-    """The template to add a build to, made if the app has none of this name. Lowercase letters, digits and dashes."""
+    """The template to add a build to, made if the app has none of this name. Lowercase letters,
+    digits and dashes.
+    """
 
 
 class BuildRepoInput(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """The repository to build. Supply the URL alone to select the unique workspace connection you can link that can read it."""
+    """The repository to build. Supply the URL alone to select the unique workspace connection you
+    can link that can read it.
+    """
 
     connection_id: str | None = None
     """The workspace GitHub connection to read it with."""
     ref: str | None = None
     """A branch, a tag or a commit sha. Defaults to the repository's default branch."""
     sha: str | None = None
-    """Check out exactly this commit, whatever `ref` has moved to. `ref` is still recorded as asked, so a retry of a failed build builds what it built."""
+    """Check out exactly this commit, whatever `ref` has moved to. `ref` is still recorded as asked,
+    so a retry of a failed build builds what it built.
+    """
     url: str
     """The repository's `https` URL, `https://<host>/<owner>/<name>`."""
 
 
 class ChannelsListResponse(Struct, frozen=True, kw_only=True):
+    """``ChannelsListResponse``, as the API sends it."""
+
     data: list[Channel]
     """An array of results."""
     has_more: bool
@@ -988,44 +1220,59 @@ class Channel(Struct, frozen=True, kw_only=True):
     """One bot speaking for one agent."""
 
     agent: str
-    """The agent that answers"""
+    """The agent that answers."""
     allow: object = None
-    """Where and from whom the bot answers; absent for anywhere"""
+    """Where and from whom the bot answers; absent for anywhere."""
     bot: ChannelBot
     created_at: str
-    """When it was connected"""
+    """When it was connected."""
     id: str
-    """The channel ID"""
+    """The channel ID."""
     setup: dict[str, str] | None = None
-    """What to do next, by name: `invite_url` to open, `webhook_url` to paste"""
+    """What to do next, by name: `invite_url` to open, `webhook_url` to paste."""
     status: str
-    """connecting: saved, not yet connected or heard from. live: connected, or a verified delivery arrived. needs_attention: see status_detail. revoked: the medium revoked the install."""
+    """connecting: saved, not yet connected or heard from. live: connected, or a verified delivery
+    arrived. needs_attention: see status_detail. revoked: the medium revoked the install.
+    """
     status_detail: str | None = None
-    """In plain words, what to do about needs_attention"""
+    """In plain words, what to do about needs_attention."""
     type: str
-    """The medium"""
+    """The medium."""
 
 
 class ChannelBot(Struct, frozen=True, kw_only=True):
+    """``ChannelBot``, as the API sends it."""
+
     id: str
-    """The bot's id on the medium"""
+    """The bot's id on the medium."""
     name: str
-    """Its display name"""
+    """Its display name."""
 
 
 class ChannelsCreateBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
+    """``ChannelsCreateBody``, as you send it."""
+
     agent: str
-    """The name of the deployed agent that answers"""
+    """The name of the deployed agent that answers."""
     allow: object = None
-    """Where and from whom the bot answers, in the medium's own terms, for example `{"channels": ["…"]}` for Discord. Omit or `{}` for anywhere the bot is."""
+    """Where and from whom the bot answers, in the medium's own terms, for example `{"channels":
+    ["…"]}` for Discord. Omit or `{}` for anywhere the bot is.
+    """
     credentials: dict[str, object]
-    """What the medium asked for, for example `{"bot_token": "…"}` for Discord, or `{"url": "https://…", "secret": "whsec_…", "stream": true}` for a webhook (your endpoint, the secret that signs both directions, and whether to send progress). Sealed on receipt; never returned."""
+    """What the medium asked for, for example `{"bot_token": "…"}` for Discord, or `{"url":
+    "https://…", "secret": "whsec_…", "stream": true}` for a webhook (your endpoint, the secret
+    that signs both directions, and whether to send progress). Sealed on receipt; never returned.
+    """
     type: str
-    """The medium: `discord`, `github`, `gitlab`, `googlechat`, `linear`, `slack`, `teams`, `telegram`, `twilio`, `webhook` or `whatsapp`."""
+    """The medium: `discord`, `github`, `gitlab`, `googlechat`, `linear`, `slack`, `teams`,
+    `telegram`, `twilio`, `webhook` or `whatsapp`.
+    """
     _hidden: ClassVar[tuple[str, ...]] = ("credentials",)
 
 
 class ChannelsUpdateBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
+    """``ChannelsUpdateBody``, as you send it."""
+
     allow: object = None
     """Where and from whom the bot answers. `{}` clears it: anywhere the bot is."""
     credentials: dict[str, object] | None = None
@@ -1034,6 +1281,8 @@ class ChannelsUpdateBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True)
 
 
 class ConnectionsListResponse(Struct, frozen=True, kw_only=True):
+    """``ConnectionsListResponse``, as the API sends it."""
+
     data: list[ConnectionWithLinks]
     """An array of results."""
     has_more: bool
@@ -1046,36 +1295,42 @@ class ConnectionWithLinks(Struct, frozen=True, kw_only=True):
     """An installed connection and its linked projects and sandboxes."""
 
     app_ids: list[str] | None = None
-    """Projects allowed to use it"""
+    """Projects allowed to use it."""
     connector: str
-    """The connector slug"""
+    """The connector slug."""
     created_at: str
-    """When it was installed"""
+    """When it was installed."""
     display_name: str
-    """What the user will recognize"""
+    """What the user will recognize."""
     external_id: str | None = None
-    """The provider's id for the installed-into entity"""
+    """The provider's id for the installed-into entity."""
     id: str
-    """The connection ID"""
+    """The connection ID."""
     sandbox_ids: list[str]
-    """Linked live sandboxes in ascending ID order. Empty when no sandbox is linked. A link does not guarantee credentials are available."""
+    """Linked live sandboxes in ascending ID order. Empty when no sandbox is linked. A link does not
+    guarantee credentials are available.
+    """
     scopes: list[str] | None = None
-    """What it is authorized to do"""
+    """What it is authorized to do."""
     status: str
-    """Whether the credential still works"""
+    """Whether the credential still works."""
     tenant_id: str
-    """The tenant it belongs to"""
+    """The tenant it belongs to."""
 
 
 class ConnectionsSetWebhookSecretBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
+    """``ConnectionsSetWebhookSecretBody``, as you send it."""
+
     secret: str
-    """The secret the provider shows for the webhook"""
+    """The secret the provider shows for the webhook."""
     _hidden: ClassVar[tuple[str, ...]] = ("secret",)
 
 
 class ConnectorsListResponse(Struct, frozen=True, kw_only=True):
+    """``ConnectorsListResponse``, as the API sends it."""
+
     data: list[ConnectorRecord]
-    """The connectors"""
+    """The connectors."""
 
 
 class ConnectorRecord(Struct, frozen=True, kw_only=True):
@@ -1086,23 +1341,27 @@ class ConnectorRecord(Struct, frozen=True, kw_only=True):
     created_at: str | None = None
     """When this version was first registered. Only set when listing versions."""
     current: bool
-    """Whether it is the version new connections are made under"""
+    """Whether it is the version new connections are made under."""
     hash: str
-    """The SHA-256 of the manifest's canonical form, in hex: its name"""
+    """The SHA-256 of the manifest's canonical form, in hex: its name."""
     manifest: object
-    """The manifest"""
+    """The manifest."""
     platform: bool
     """Whether it is the platform's. Those are read-only."""
     slug: str
-    """The connector slug"""
+    """The connector slug."""
 
 
 class ConnectorsVersionsResponse(Struct, frozen=True, kw_only=True):
+    """``ConnectorsVersionsResponse``, as the API sends it."""
+
     data: list[ConnectorRecord]
-    """The connectors"""
+    """The connectors."""
 
 
 class DeploymentsListResponse(Struct, frozen=True, kw_only=True):
+    """``DeploymentsListResponse``, as the API sends it."""
+
     data: list[Deployment]
     """An array of results."""
     has_more: bool
@@ -1115,67 +1374,71 @@ class Deployment(Struct, frozen=True, kw_only=True):
     """A deployment."""
 
     app_id: str
-    """App ID"""
+    """App ID."""
     completed_at: str | None = None
-    """Completed timestamp"""
+    """Completed timestamp."""
     created_at: str
-    """Created timestamp"""
+    """Created timestamp."""
     error_message: str | None = None
-    """Error message if failed"""
+    """Error message if failed."""
     id: str
-    """Deployment ID"""
+    """Deployment ID."""
     status: str
     """Deployment status (aligned with orchestrator state machine)."""
     updated_at: str
-    """Updated timestamp"""
+    """Updated timestamp."""
 
 
 class DeploymentsCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``DeploymentsCreateBody``, as you send it."""
+
     app_id: str
-    """The app to deploy"""
+    """The app to deploy."""
     service_ids: list[str] | None = None
-    """Optional subset of service IDs to deploy (default: all with pending changes)"""
+    """Optional subset of service IDs to deploy (default: all with pending changes)."""
 
 
 class DeploymentWithInstances(Struct, frozen=True, kw_only=True):
     """Deployment with Instance details."""
 
     app_id: str
-    """App ID"""
+    """App ID."""
     completed_at: str | None = None
-    """Completed timestamp"""
+    """Completed timestamp."""
     created_at: str
-    """Created timestamp"""
+    """Created timestamp."""
     error_message: str | None = None
-    """Error message if failed"""
+    """Error message if failed."""
     id: str
-    """Deployment ID"""
+    """Deployment ID."""
     instances: list[DeploymentInstance]
-    """Instances in this deployment"""
+    """Instances in this deployment."""
     status: str
     """Deployment status (aligned with orchestrator state machine)."""
     updated_at: str
-    """Updated timestamp"""
+    """Updated timestamp."""
 
 
 class DeploymentInstance(Struct, frozen=True, kw_only=True):
     """Instance in a deployment (view on service_instance table)."""
 
     generation: int
-    """Generation number"""
+    """Generation number."""
     instance_id: str
-    """Instance ID"""
+    """Instance ID."""
     private_ip: str | None = None
-    """Private IP address"""
+    """Private IP address."""
     region: str
-    """Region"""
+    """Region."""
     service_id: str
-    """Service ID"""
+    """Service ID."""
     status: str
-    """Raw service_instance_status value from service_instance table"""
+    """Raw service_instance_status value from service_instance table."""
 
 
 class DomainsListResponse(Struct, frozen=True, kw_only=True):
+    """``DomainsListResponse``, as the API sends it."""
+
     data: list[Domain]
     """An array of results."""
     has_more: bool
@@ -1188,49 +1451,55 @@ class Domain(Struct, frozen=True, kw_only=True):
     """Describes a custom domain."""
 
     created_at: str
-    """The time the domain was created"""
+    """The time the domain was created."""
     dns_records: list[DomainDNSRecord]
-    """DNS records to configure for this domain"""
+    """DNS records to configure for this domain."""
     error_message: str | None = None
-    """Error message if the domain is in a failed state"""
+    """Error message if the domain is in a failed state."""
     hostname: str
-    """The domain hostname"""
+    """The domain hostname."""
     id: str
-    """The ID of the domain"""
+    """The ID of the domain."""
     is_wildcard: bool
-    """Whether this is a wildcard domain"""
+    """Whether this is a wildcard domain."""
     service_id: str | None = None
-    """The ID of the service this domain routes traffic to"""
+    """The ID of the service this domain routes traffic to."""
     status: str
     """The status of a custom domain."""
     tenant_id: str
-    """The ID of the tenant the domain belongs to"""
+    """The ID of the tenant the domain belongs to."""
     verified_at: str | None = None
-    """The time the domain was verified"""
+    """The time the domain was verified."""
 
 
 class DomainDNSRecord(Struct, frozen=True, kw_only=True):
     """A DNS record to configure for domain verification or ACME challenges."""
 
     name: str
-    """The DNS record name"""
+    """The DNS record name."""
     type: str
-    """The DNS record type"""
+    """The DNS record type."""
     value: str
-    """The DNS record value"""
+    """The DNS record value."""
 
 
 class DomainsCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``DomainsCreateBody``, as you send it."""
+
     hostname: str
-    """The domain hostname to add"""
+    """The domain hostname to add."""
 
 
 class DomainsAttachBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``DomainsAttachBody``, as you send it."""
+
     service_id: str
-    """The ID of the service to route traffic to"""
+    """The ID of the service to route traffic to."""
 
 
 class EnvEventsListResponse(Struct, frozen=True, kw_only=True):
+    """``EnvEventsListResponse``, as the API sends it."""
+
     data: list[EnvEvent]
     """An array of results."""
     has_more: bool
@@ -1240,12 +1509,16 @@ class EnvEventsListResponse(Struct, frozen=True, kw_only=True):
 
 
 class EnvEvent(Struct, frozen=True, kw_only=True):
-    """One change to an environment variable, one refusal to use a secret, or the uses of one. Names and hosts only: never a value, a sealed blob or a stand-in."""
+    """One change to an environment variable, one refusal to use a secret, or the uses of one. Names
+    and hosts only: never a value, a sealed blob or a stand-in.
+    """
 
     action: str
     """What happened."""
     actor_id: str | None = None
-    """Who made the change: an account or an API key. Absent for a refusal and for a change the platform made."""
+    """Who made the change: an account or an API key. Absent for a refusal and for a change the
+    platform made.
+    """
     allowed_hosts: list[str] | None = None
     """The hosts a secret may go to. Present on set and rotate."""
     at: str
@@ -1259,7 +1532,9 @@ class EnvEvent(Struct, frozen=True, kw_only=True):
     group_id: str | None = None
     """The env group, when the event is on a group's variable."""
     host: str | None = None
-    """The host the sandbox tried to send a secret to, or sent it to. Present on a refusal and on a use."""
+    """The host the sandbox tried to send a secret to, or sent it to. Present on a refusal and on a
+    use.
+    """
     id: str
     """The event's id. Newest first."""
     key: str
@@ -1277,6 +1552,8 @@ class EnvEvent(Struct, frozen=True, kw_only=True):
 
 
 class EventsListResponse(Struct, frozen=True, kw_only=True):
+    """``EventsListResponse``, as the API sends it."""
+
     data: list[Event]
     """An array of results."""
     has_more: bool
@@ -1290,66 +1567,72 @@ class Event(Struct, frozen=True, kw_only=True):
 
     actor: EventActor | None = None
     body: str | None = None
-    """The human text: the comment, the description, the message"""
+    """The human text: the comment, the description, the message."""
     connection_id: str | None = None
-    """The install it arrived through"""
+    """The install it arrived through."""
     created_at: str
-    """When Beyond received it"""
+    """When Beyond received it."""
     depth: int | None = None
-    """How many agent runs deep the chain that caused this is"""
+    """How many agent runs deep the chain that caused this is."""
     external_id: str | None = None
-    """The provider's own delivery id"""
+    """The provider's own delivery id."""
     id: str
-    """The event ID"""
+    """The event ID."""
     labels: list[str] | None = None
-    """Tags on the subject"""
+    """Tags on the subject."""
     occurred_at: str
-    """When the provider says it happened"""
+    """When the provider says it happened."""
     raw: object = None
-    """The provider's original payload — what a filter addresses as event.raw"""
+    """The provider's original payload — what a filter addresses as event.raw."""
     repo: EventRepo | None = None
     source: str
-    """The connector slug"""
+    """The connector slug."""
     subject: EventSubject | None = None
     tenant_id: str
-    """The tenant it belongs to"""
+    """The tenant it belongs to."""
     type: str
-    """The normalized event type"""
+    """The normalized event type."""
 
 
 class EventActor(Struct, frozen=True, kw_only=True):
+    """``EventActor``, as the API sends it."""
+
     avatar_url: str | None = None
-    """Their avatar"""
+    """Their avatar."""
     display_name: str | None = None
-    """Their human-readable name"""
+    """Their human-readable name."""
     external_id: str | None = None
-    """The provider's id for them"""
+    """The provider's id for them."""
     handle: str | None = None
-    """Their login or mention name"""
+    """Their login or mention name."""
     is_bot: bool | None = None
-    """Whether the provider reports them as a bot"""
+    """Whether the provider reports them as a bot."""
 
 
 class EventRepo(Struct, frozen=True, kw_only=True):
+    """``EventRepo``, as the API sends it."""
+
     external_id: str | None = None
-    """The provider's repository id"""
+    """The provider's repository id."""
     full_name: str | None = None
-    """owner/name"""
+    """owner/name."""
     ref: str | None = None
-    """The branch it concerns"""
+    """The branch it concerns."""
     sha: str | None = None
-    """The commit it concerns"""
+    """The commit it concerns."""
 
 
 class EventSubject(Struct, frozen=True, kw_only=True):
+    """``EventSubject``, as the API sends it."""
+
     id: str | None = None
-    """The provider's id for it"""
+    """The provider's id for it."""
     kind: str | None = None
-    """What sort of thing it is"""
+    """What sort of thing it is."""
     title: str | None = None
-    """A one-line description"""
+    """A one-line description."""
     url: str | None = None
-    """Where a human would go to look at it"""
+    """Where a human would go to look at it."""
 
 
 class TenantFlags(Struct, frozen=True, kw_only=True):
@@ -1358,12 +1641,14 @@ class TenantFlags(Struct, frozen=True, kw_only=True):
     defaults: TenantFlagMap
     flags: TenantFlagMap
     tenant_id: str
-    """The ID of the org"""
+    """The ID of the org."""
     used: TenantQuotaUsage
 
 
 class TenantFlagMap(Struct, frozen=True, kw_only=True):
-    """Sandbox, snapshot and volume limits are entitlements. Admission checks current usage separately."""
+    """Sandbox, snapshot and volume limits are entitlements. Admission checks current usage
+    separately.
+    """
 
     chat_support: bool
     log_integrations: bool
@@ -1384,47 +1669,64 @@ class TenantFlagMap(Struct, frozen=True, kw_only=True):
 
 
 class TenantQuotaUsage(Struct, frozen=True, kw_only=True):
-    """Current admission counts for this tenant. Per-sandbox CPU and memory ceilings have no tenant-wide counter."""
+    """Current admission counts for this tenant. Per-sandbox CPU and memory ceilings have no
+    tenant-wide counter.
+    """
 
     max_live_sandboxes: int
-    """Live sandboxes including claimed external provider homes"""
+    """Live sandboxes including claimed external provider homes."""
     max_snapshot_gib: int
-    """Snapshot storage rounded down to whole GiB after summing bytes. Admission uses the exact total bytes."""
+    """Snapshot storage rounded down to whole GiB after summing bytes. Admission uses the exact
+    total bytes.
+    """
     max_snapshots: int
-    """Snapshots counted by admission, including creating, deleting and fork-owned snapshots"""
+    """Snapshots counted by admission, including creating, deleting and fork-owned snapshots."""
     max_volume_gib: int
     """What all volumes store, unnamed copies included, rounded down to whole GiB."""
     max_volumes: int
     """Named volumes. A fork's unnamed copy is not counted: it is deleted with its sandbox."""
     sandbox_creates_per_minute: int
-    """Sandbox creates counted by admission in the preceding minute, including failed and deleted services"""
+    """Sandbox creates counted by admission in the preceding minute, including failed and deleted
+    services.
+    """
     snapshot_creates_per_minute: int
-    """Snapshot creates counted in the preceding minute, including failures"""
+    """Snapshot creates counted in the preceding minute, including failures."""
 
 
 class CheckFlagResult(Struct, frozen=True, kw_only=True):
+    """``CheckFlagResult``, as the API sends it."""
+
     bypass_cost: str | None = None
-    """Cost in credits to increase limit by 1 (absent if not increasable)"""
+    """Cost in credits to increase limit by 1 (absent if not increasable)."""
     default: int | bool | str
-    """Plan value before tenant overrides"""
+    """Plan value before tenant overrides."""
     name: str
-    """The registered feature flag"""
+    """The registered feature flag."""
     ok: bool
-    """Whether the org can use this feature. For sandbox and snapshot limits this means a nonzero entitlement, regardless of current usage. For notification settings, an empty value or none means disabled."""
+    """Whether the org can use this feature. For sandbox and snapshot limits this means a nonzero
+    entitlement, regardless of current usage. For notification settings, an empty value or none
+    means disabled.
+    """
     remaining: int | None = None
-    """Remaining capacity for app, member and invitation limits"""
+    """Remaining capacity for app, member and invitation limits."""
     used: int | None = None
-    """Current usage for metered sandbox or snapshot quotas only. Snapshot storage is rounded down to whole GiB. Admission uses exact bytes."""
+    """Current usage for metered sandbox or snapshot quotas only. Snapshot storage is rounded down
+    to whole GiB. Admission uses exact bytes.
+    """
     value: int | bool | str
-    """Effective value for this tenant"""
+    """Effective value for this tenant."""
 
 
 class TenantsIncreaseLimitBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``TenantsIncreaseLimitBody``, as you send it."""
+
     idempotency_key: str
     """A nonblank identifier for one purchase within the tenant. Reuse on retries."""
 
 
 class InstanceEventPage(Struct, frozen=True, kw_only=True):
+    """``InstanceEventPage``, as the API sends it."""
+
     data: list[InstanceEvent]
     """An array of results."""
     has_more: bool
@@ -1451,133 +1753,169 @@ class InstanceEvent(Struct, frozen=True, kw_only=True):
 
 
 class IntegrationsListResponse(Struct, frozen=True, kw_only=True):
+    """``IntegrationsListResponse``, as the API sends it."""
+
     data: list[Integration]
-    """The available connectors"""
+    """The available connectors."""
 
 
 class Integration(Struct, frozen=True, kw_only=True):
     """A connector: a third-party service Beyond can receive events from and act back through."""
 
     auth: str
-    """How its credential is obtained"""
+    """How its credential is obtained."""
     can_install: bool
-    """Whether it uses an OAuth-style handshake. When false, installing mints a signed URL instead."""
+    """Whether it uses an OAuth-style handshake. When false, installing mints a signed URL instead.
+    """
     can_mint_token: bool
-    """Whether agents can obtain credentials to call it directly: whether its connector names hosts"""
+    """Whether agents can obtain credentials to call it directly: whether its connector names hosts.
+    """
     can_react: bool
-    """Whether the triggering message gets a run-state reaction"""
+    """Whether the triggering message gets a run-state reaction."""
     can_reply: bool
-    """Whether an agent's result can be posted back to the source"""
+    """Whether an agent's result can be posted back to the source."""
     connections: list[Connection] | None = None
-    """This tenant's existing installs of it"""
+    """This tenant's existing installs of it."""
     description: str | None = None
-    """One sentence on what connecting it gets you"""
+    """One sentence on what connecting it gets you."""
     event_types: list[IntegrationEventType] | None = None
-    """What it can emit"""
+    """What it can emit."""
     name: str
-    """Human label"""
+    """Human label."""
     recipes: list[IntegrationRecipe] | None = None
-    """Ready-made automations, so nobody has to start from a blank filter"""
+    """Ready-made automations, so nobody has to start from a blank filter."""
     slug: str
-    """Stable identifier, used in URLs and on every event it produces"""
+    """Stable identifier, used in URLs and on every event it produces."""
 
 
 class Connection(Struct, frozen=True, kw_only=True):
     """One tenant's install of one connector — the credential and the event subscription together."""
 
     app_ids: list[str] | None = None
-    """Projects allowed to use it"""
+    """Projects allowed to use it."""
     connector: str
-    """The connector slug"""
+    """The connector slug."""
     created_at: str
-    """When it was installed"""
+    """When it was installed."""
     display_name: str
-    """What the user will recognize"""
+    """What the user will recognize."""
     external_id: str | None = None
-    """The provider's id for the installed-into entity"""
+    """The provider's id for the installed-into entity."""
     id: str
-    """The connection ID"""
+    """The connection ID."""
     scopes: list[str] | None = None
-    """What it is authorized to do"""
+    """What it is authorized to do."""
     status: str
-    """Whether the credential still works"""
+    """Whether the credential still works."""
     tenant_id: str
-    """The tenant it belongs to"""
+    """The tenant it belongs to."""
 
 
 class IntegrationEventType(Struct, frozen=True, kw_only=True):
+    """``IntegrationEventType``, as the API sends it."""
+
     description: str | None = None
-    """What it means"""
+    """What it means."""
     name: str
-    """Human label"""
+    """Human label."""
     type: str
-    """The normalized event type"""
+    """The normalized event type."""
 
 
 class IntegrationRecipe(Struct, frozen=True, kw_only=True):
     """A preset automation: the events, filter and task that express one common intent."""
 
     description: str | None = None
-    """When to reach for it"""
+    """When to reach for it."""
     event_types: list[str]
-    """The event types it subscribes to"""
+    """The event types it subscribes to."""
     filter: str | None = None
-    """The CEL expression it applies, if any"""
+    """The CEL expression it applies, if any."""
     name: str
-    """Human label"""
+    """Human label."""
     slug: str
-    """Stable identifier"""
+    """Stable identifier."""
     task: str
-    """The task template it renders"""
+    """The task template it renders."""
 
 
 class IntegrationsListIdentitiesResponse(Struct, frozen=True, kw_only=True):
+    """``IntegrationsListIdentitiesResponse``, as the API sends it."""
+
     identities: list[Identity]
 
 
 class Identity(Struct, frozen=True, kw_only=True):
+    """``Identity``, as the API sends it."""
+
     account_id: str
-    """The Beyond account behind the handle"""
+    """The Beyond account behind the handle."""
     connection_id: str
-    """The install this handle belongs to"""
+    """The install this handle belongs to."""
     external_user_id: str
-    """The provider's stable id for the person"""
+    """The provider's stable id for the person."""
     handle: str | None = None
-    """What they are called at the provider, for display"""
+    """What they are called at the provider, for display."""
 
 
 class IntegrationsLinkIdentityBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``IntegrationsLinkIdentityBody``, as you send it."""
+
     connection_id: str
-    """The install to link within"""
+    """The install to link within."""
 
 
 class IntegrationsLinkIdentityResponse(_Hiding, frozen=True, kw_only=True):
+    """``IntegrationsLinkIdentityResponse``, as the API sends it."""
+
     authorize_url: str
-    """Send the person here to confirm who they are"""
+    """Send the person here to confirm who they are."""
     _hidden: ClassVar[tuple[str, ...]] = ("authorize_url",)
 
 
 class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
+    """``IntegrationsInstallBody``, as you send it."""
+
     app_ids: list[str] | None = None
     """Automations can only fire in linked projects, so a connection with no links does nothing."""
     auth_method: Literal["client_secret", "private_key_jwt"] | None = None
-    """For a `client_credentials` connector: `client_secret` (send the secret in `secret_value`) or `private_key_jwt` (Beyond makes an ES256 key pair, seals the private key and returns the public JWK once; register it, then install again with the same `client_id` to finish)."""
+    """For a `client_credentials` connector: `client_secret` (send the secret in `secret_value`) or
+    `private_key_jwt` (Beyond makes an ES256 key pair, seals the private key and returns the
+    public JWK once; register it, then install again with the same `client_id` to finish).
+    """
     client_id: str | None = None
-    """For a connector registered with auth `client_credentials`. The server's authorization server is the one its own protected-resource metadata names."""
+    """For a connector registered with auth `client_credentials`. The server's authorization server
+    is the one its own protected-resource metadata names.
+    """
     config: dict[str, object] | None = None
-    """For a connector that is a role in your cloud: aws-role takes role_arn, and optionally region, session_policy (it can only narrow the role), duration_seconds (900 to 3600) and audience."""
+    """For a connector that is a role in your cloud: aws-role takes role_arn, and optionally region,
+    session_policy (it can only narrow the role), duration_seconds (900 to 3600) and audience.
+    """
     display_name: str | None = None
-    """What to call this install"""
+    """What to call this install."""
     installation_id: str | None = None
-    """For connectors whose app is installed at the provider. The calling account must already have write access to something the installation covers."""
+    """For connectors whose app is installed at the provider. The calling account must already have
+    write access to something the installation covers.
+    """
     issuer: str | None = None
-    """For a connector registered with auth `client_credentials`: required. The client's credentials are sent only to an authorization server whose metadata names exactly this issuer (RFC 8414), however the MCP server's own metadata points; a server that names another is refused and nothing is sent. Use your realm's issuer URL."""
+    """For a connector registered with auth `client_credentials`: required. The client's credentials
+    are sent only to an authorization server whose metadata names exactly this issuer (RFC 8414),
+    however the MCP server's own metadata points; a server that names another is refused and
+    nothing is sent. Use your realm's issuer URL.
+    """
     rotate: bool | None = None
-    """For a `private_key_jwt` client that already has a key: replace it. Without this, installing again reuses the key."""
+    """For a `private_key_jwt` client that already has a key: replace it. Without this, installing
+    again reuses the key.
+    """
     scopes: list[str] | None = None
-    """For a `client_credentials` connector: the ceiling. Empty is every scope the connector declares. A token never carries a scope outside it, and a step-up request outside it is refused."""
+    """For a `client_credentials` connector: the ceiling. Empty is every scope the connector
+    declares. A token never carries a scope outside it, and a step-up request outside it is
+    refused.
+    """
     secret_value: str | None = None
-    """For a connector you registered: the secret its hosts are sent. Sealed at rest and never returned."""
+    """For a connector you registered: the secret its hosts are sent. Sealed at rest and never
+    returned.
+    """
     _hidden: ClassVar[tuple[str, ...]] = ("secret_value",)
 
 
@@ -1585,16 +1923,18 @@ class InstallIntegrationResult(_Hiding, frozen=True, kw_only=True):
     """How to finish installing. Exactly one of authorize_url or connection is set."""
 
     authorize_url: str | None = None
-    """Redirect the user here to authorize the integration"""
+    """Redirect the user here to authorize the integration."""
     connection: Connection | None = None
     endpoint_url: str | None = None
-    """The URL to paste into the sending service"""
+    """The URL to paste into the sending service."""
     public_jwk: object = None
-    """For a private_key_jwt client: the public key to register at your authorization server. Shown whenever Beyond makes a key; the private key never leaves."""
+    """For a private_key_jwt client: the public key to register at your authorization server. Shown
+    whenever Beyond makes a key; the private key never leaves.
+    """
     secret: str | None = None
     """The shared secret to send with each delivery. Shown once and never again."""
     secret_header: str | None = None
-    """The header to send the secret in"""
+    """The header to send the secret in."""
     trust: CloudTrust | None = None
     _hidden: ClassVar[tuple[str, ...]] = (
         "authorize_url",
@@ -1604,20 +1944,23 @@ class InstallIntegrationResult(_Hiding, frozen=True, kw_only=True):
 
 
 class CloudTrust(Struct, frozen=True, kw_only=True):
-    """What a customer registers in their cloud so a session may assume a role: Beyond's issuer as an identity provider, and a trust policy naming the apps that may. The same shape for every cloud."""
+    """What a customer registers in their cloud so a session may assume a role: Beyond's issuer as
+    an identity provider, and a trust policy naming the apps that may. The same shape for every
+    cloud.
+    """
 
     audience: str
-    """The client id (AWS) or audience to register it with"""
+    """The client id (AWS) or audience to register it with."""
     document: object
-    """The trust policy, ready to paste"""
+    """The trust policy, ready to paste."""
     issuer: str
-    """The identity provider to register: your tenant's issuer"""
+    """The identity provider to register: your tenant's issuer."""
     note: str
-    """What to know about the policy"""
+    """What to know about the policy."""
     principal: str
-    """The federated principal the policy names"""
+    """The federated principal the policy names."""
     subjects: list[str]
-    """The sub values the policy trusts, one per linked app (app:* when none is linked)"""
+    """The sub values the policy trusts, one per linked app (app:* when none is linked)."""
 
 
 class LogSearchResult(Struct, frozen=True, kw_only=True):
@@ -1639,53 +1982,63 @@ class LogLine(Struct, frozen=True, kw_only=True):
     """A single log event from service_event."""
 
     execution_id: str | None = None
-    """Execution ID (populated for lifecycle logs)"""
+    """Execution ID (populated for lifecycle logs)."""
     fields: str | None = None
-    """JSON-encoded user fields"""
+    """JSON-encoded user fields."""
     id: int
-    """Unique log line ID"""
+    """Unique log line ID."""
     level: str
-    """Log level; empty for a sandbox line that says none"""
+    """Log level; empty for a sandbox line that says none."""
     message: str
-    """The log message"""
+    """The log message."""
     service_id: str
-    """Public service ID. Reuse as service_id or, for a sandbox, sandbox_id on log search. An unassigned app log can report 0, which does not identify a service."""
+    """Public service ID. Reuse as service_id or, for a sandbox, sandbox_id on log search. An
+    unassigned app log can report 0, which does not identify a service.
+    """
     stream: str | None = None
-    """Output stream (populated for lifecycle logs)"""
+    """Output stream (populated for lifecycle logs)."""
     target: str
-    """The log subsystem (e.g. 'service.lifecycle', 'service.app', 'edge.request')"""
+    """The log subsystem (e.g. 'service.lifecycle', 'service.app', 'edge.request')."""
     timestamp: str
-    """When this line was emitted"""
+    """When this line was emitted."""
 
 
 class LogsAggregateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``LogsAggregateBody``, as you send it."""
+
     app_id: str | None = None
-    """Scope to one app (optional)"""
+    """Scope to one app (optional)."""
     breakdowns: list[str] | None = None
-    """Field names to group results by. A column (job, run, stream, level, message) or a JSON field of the line. Limited to 4 fields to cap combinatorial explosion."""
+    """Field names to group results by. A column (job, run, stream, level, message) or a JSON field
+    of the line. Limited to 4 fields to cap combinatorial explosion.
+    """
     calculations: list[LogCalculationInput] | None = None
     """What to compute. Defaults to [{op:'count'}] when omitted."""
     end: str
-    """Window end (exclusive)"""
+    """Window end (exclusive)."""
     granularity: int | None = None
-    """Bucket size in seconds. Auto-computed from the window when omitted (~250 buckets). Must be ≥ 60."""
+    """Bucket size in seconds. Auto-computed from the window when omitted (~250 buckets). Must be ≥
+    60.
+    """
     query: str | None = None
     """A log query, as Search takes it."""
     sandbox_id: str | None = None
     """Scope to one sandbox, by ID. Instead of service_id."""
     service_id: str | None = None
-    """Scope to one service (optional)"""
+    """Scope to one service (optional)."""
     start: str
-    """Window start (inclusive)"""
+    """Window start (inclusive)."""
     target: str | None = None
-    """Restrict to a single log target (e.g. 'service.lifecycle', 'edge.request')"""
+    """Restrict to a single log target (e.g. 'service.lifecycle', 'edge.request')."""
 
 
 class LogCalculationInput(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """A single aggregation calculation. op=count requires no field; all others require field."""
 
     field: str | None = None
-    """Field to aggregate over. A column (job, run, stream, level, message) or a JSON field of the line."""
+    """Field to aggregate over. A column (job, run, stream, level, message) or a JSON field of the
+    line.
+    """
     op: Literal[
         "count",
         "count_distinct",
@@ -1704,16 +2057,21 @@ class LogCalculationInput(Struct, frozen=True, kw_only=True, omit_defaults=True)
 
 
 class LogAggResult(Struct, frozen=True, kw_only=True):
-    """Log aggregation response. Inspired by Honeycomb's query specification: calculations (what to compute) × breakdowns (how to group), with the log query language for filtering and aligned-array series for charting."""
+    """Log aggregation response. Inspired by Honeycomb's query specification: calculations (what to
+    compute) × breakdowns (how to group), with the log query language for filtering and
+    aligned-array series for charting.
+    """
 
     granularity: int
-    """Bucket size in seconds (echoed or auto-computed from the window)"""
+    """Bucket size in seconds (echoed or auto-computed from the window)."""
     period_end: str
-    """Window end (echoed from request)"""
+    """Window end (echoed from request)."""
     period_start: str
-    """Window start (echoed from request)"""
+    """Window start (echoed from request)."""
     series: list[LogAggSeries]
-    """One series per (calculation × breakdown group) combination, ordered by calculation then group."""
+    """One series per (calculation × breakdown group) combination, ordered by calculation then
+    group.
+    """
     timestamps: list[str]
     """Bucket start times, ascending. All series values align to this grid."""
 
@@ -1725,50 +2083,60 @@ class LogAggSeries(Struct, frozen=True, kw_only=True):
     group: dict[str, str]
     """Breakdown dimension values (field → value). Empty map when no breakdowns were requested."""
     total: int | float | None = None
-    """Window-wide aggregate. Omitted for quantile ops (not meaningfully summable across buckets)."""
+    """Window-wide aggregate. Omitted for quantile ops (not meaningfully summable across buckets).
+    """
     values: list[int | float]
-    """One value per timestamp in the top-level timestamps array. 0 means no data for that bucket."""
+    """One value per timestamp in the top-level timestamps array. 0 means no data for that bucket.
+    """
 
 
 class LogCalculation(Struct, frozen=True, kw_only=True):
     """A single aggregation calculation. op=count requires no field; all others require field."""
 
     field: str | None = None
-    """Field to aggregate over. A column (job, run, stream, level, message) or a JSON field of the line."""
+    """Field to aggregate over. A column (job, run, stream, level, message) or a JSON field of the
+    line.
+    """
     op: str
     """Aggregation operation. count requires no field. All others require field."""
 
 
 class ConnectorsRulesResponse(Struct, frozen=True, kw_only=True):
+    """``ConnectorsRulesResponse``, as the API sends it."""
+
     data: list[CatalogRuleRecord]
-    """The rules"""
+    """The rules."""
 
 
 class CatalogRuleRecord(Struct, frozen=True, kw_only=True):
     """A rule of your policy over the MCP catalog."""
 
     created_at: str | None = None
-    """When the rule was first set"""
+    """When the rule was first set."""
     effect: str
-    """allow or deny"""
+    """allow or deny."""
     kind: str
-    """namespace or name"""
+    """namespace or name."""
     selector: str
-    """A registry namespace or a registry name"""
+    """A registry namespace or a registry name."""
 
 
 class ConnectorsSetRuleBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``ConnectorsSetRuleBody``, as you send it."""
+
     effect: Literal["allow", "deny"]
-    """allow or deny"""
+    """allow or deny."""
     kind: Literal["namespace", "name"]
-    """namespace or name"""
+    """namespace or name."""
     selector: str
-    """A registry namespace or a registry name"""
+    """A registry namespace or a registry name."""
 
 
 class ConnectorsServersResponse(Struct, frozen=True, kw_only=True):
+    """``ConnectorsServersResponse``, as the API sends it."""
+
     data: list[McpServer]
-    """The servers"""
+    """The servers."""
     next_cursor: str | None = None
     """Pass as cursor for the next page; absent on the last."""
 
@@ -1781,20 +2149,24 @@ class McpServer(Struct, frozen=True, kw_only=True):
     manifest: object = None
     """The connector manifest. Absent when unmapped."""
     name: str
-    """The registry's name for it, e.g. io.github.acme/weather"""
+    """The registry's name for it, e.g. io.github.acme/weather."""
     reason: str | None = None
     """Why it is not listed: a code. Absent when listed."""
     registry_status: str
-    """The registry's own status: active or deprecated"""
+    """The registry's own status: active or deprecated."""
     slug: str | None = None
     """The connector slug. Absent when unmapped."""
     state: str
-    """listed, quarantined or unmapped"""
+    """listed, quarantined or unmapped."""
     verified: bool
-    """Whether the name's domain is the server's: the publisher plausibly runs it. An unverified server is installable only by a tenant that names it."""
+    """Whether the name's domain is the server's: the publisher plausibly runs it. An unverified
+    server is installable only by a tenant that names it.
+    """
 
 
 class TenantsListMemberInvitesResponse(Struct, frozen=True, kw_only=True):
+    """``TenantsListMemberInvitesResponse``, as the API sends it."""
+
     data: list[TenantMemberInvite]
     """An array of results."""
     has_more: bool
@@ -1807,34 +2179,36 @@ class TenantMemberInvite(Struct, frozen=True, kw_only=True):
     """Describes an invite to join an org."""
 
     created_at: str
-    """The time the invite was created"""
+    """The time the invite was created."""
     email: str | None = None
-    """The email of the invitee"""
+    """The email of the invitee."""
     expires_at: str
-    """The time the invite expires"""
+    """The time the invite expires."""
     id: str
-    """The ID of the invite"""
+    """The ID of the invite."""
     invited_by: TenantMemberInvitedBy | None = None
     role: str
     """The role of a member within an org."""
     tenant_id: str
-    """The ID of the org that the invite is for"""
+    """The ID of the org that the invite is for."""
 
 
 class TenantMemberInvitedBy(Struct, frozen=True, kw_only=True):
     """Describes the member that invited an invitee."""
 
     avatar: str | None = None
-    """The avatar of the member"""
+    """The avatar of the member."""
     display_name: str
-    """The display name of the member"""
+    """The display name of the member."""
     id: str
-    """The account ID of the member"""
+    """The account ID of the member."""
     name: str
-    """The name of the member"""
+    """The name of the member."""
 
 
 class TenantsInviteMembersBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``TenantsInviteMembersBody``, as you send it."""
+
     invitees: list[Invitee] | None = None
     """The emails to invite with their roles. If omitted, an invite link will be generated."""
 
@@ -1843,7 +2217,7 @@ class Invitee(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """Describes an invitee to an org."""
 
     email: str
-    """The email of the invitee"""
+    """The email of the invitee."""
     role: Literal["owner", "admin", "member"]
     """The role of a member within an org."""
 
@@ -1852,28 +2226,32 @@ class TenantMemberInviteWithLink(Struct, frozen=True, kw_only=True):
     """Describes an invite to join an org."""
 
     created_at: str
-    """The time the invite was created"""
+    """The time the invite was created."""
     email: str | None = None
-    """The email of the invitee"""
+    """The email of the invitee."""
     expires_at: str
-    """The time the invite expires"""
+    """The time the invite expires."""
     id: str
-    """The ID of the invite"""
+    """The ID of the invite."""
     invited_by: TenantMemberInvitedBy | None = None
     link: str | None = None
-    """The link to accept the invite"""
+    """The link to accept the invite."""
     role: str
     """The role of a member within an org."""
     tenant_id: str
-    """The ID of the org that the invite is for"""
+    """The ID of the org that the invite is for."""
 
 
 class TenantsUpdateMemberInviteBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``TenantsUpdateMemberInviteBody``, as you send it."""
+
     role: Literal["owner", "admin", "member"]
-    """The role of the invite"""
+    """The role of the invite."""
 
 
 class TenantsListMembersResponse(Struct, frozen=True, kw_only=True):
+    """``TenantsListMembersResponse``, as the API sends it."""
+
     data: list[TenantMember]
     """An array of results."""
     has_more: bool
@@ -1886,31 +2264,37 @@ class TenantMember(Struct, frozen=True, kw_only=True):
     """Describes a member of an org."""
 
     account_id: str
-    """The account ID of the member"""
+    """The account ID of the member."""
     avatar: str | None = None
-    """The avatar of the member"""
+    """The avatar of the member."""
     created_at: str
-    """The time the member was created"""
+    """The time the member was created."""
     display_name: str
-    """The display name of the member"""
+    """The display name of the member."""
     email: str | None = None
-    """The primary email address of the member's account. Present only for a caller with `member.get` on the workspace, and on the caller's own membership."""
+    """The primary email address of the member's account. Present only for a caller with
+    `member.get` on the workspace, and on the caller's own membership.
+    """
     id: str
-    """The ID of the membership"""
+    """The ID of the membership."""
     name: str
-    """The name of the member"""
+    """The name of the member."""
     profile: TenantProfile
     role: str
     """The role of a member within an org."""
     tenant_id: str
-    """The tenant ID"""
+    """The tenant ID."""
     two_factor: bool | None = None
-    """Whether the member's account has a second step on (a passkey or an authenticator). Present only for a caller with `member.get` on the workspace, and on the caller's own membership."""
+    """Whether the member's account has a second step on (a passkey or an authenticator). Present
+    only for a caller with `member.get` on the workspace, and on the caller's own membership.
+    """
 
 
 class TenantsUpdateMemberBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``TenantsUpdateMemberBody``, as you send it."""
+
     role: Literal["owner", "admin", "member"] | None = None
-    """The role of the member within the org"""
+    """The role of the member within the org."""
 
 
 class MetricsResult(Struct, frozen=True, kw_only=True):
@@ -1919,28 +2303,35 @@ class MetricsResult(Struct, frozen=True, kw_only=True):
     clamped: bool
     """True when the requested start was moved to the retention cutoff."""
     granularity: int
-    """Bucket size in seconds (echoed or auto-computed)"""
+    """Bucket size in seconds (echoed or auto-computed)."""
     metrics: list[MetricSeries]
-    """Requested metrics, in the order they were requested (or catalog order when names was omitted)"""
+    """Requested metrics, in the order they were requested (or catalog order when names was
+    omitted).
+    """
     period_end: str
-    """Window end (echoed from request)"""
+    """Window end (echoed from request)."""
     period_start: str
-    """Effective window start after applying retention"""
+    """Effective window start after applying retention."""
     retention: str
     """Earliest available source bucket for all requested metrics (UTC)."""
     timestamps: list[str]
-    """Every UTC bucket intersecting the effective window, aligned to the Unix epoch, sorted ascending. A partial first bucket spanning the retention boundary is labeled with the cutoff. Every metric's `values` array aligns with this list."""
+    """Every UTC bucket intersecting the effective window, aligned to the Unix epoch, sorted
+    ascending. A partial first bucket spanning the retention boundary is labeled with the cutoff.
+    Every metric's `values` array aligns with this list.
+    """
 
 
 class MetricSeries(Struct, frozen=True, kw_only=True):
     """Time-aligned values for a single metric over the shared timestamp grid."""
 
     aggregation: str
-    """How values are aggregated within a bucket. 'sum' and 'max' have window-wide totals. 'avg', 'last' and 'quantile' omit total."""
+    """How values are aggregated within a bucket. 'sum' and 'max' have window-wide totals. 'avg',
+    'last' and 'quantile' omit total.
+    """
     name: str
-    """Metric identifier (e.g. 'req_count', 'edge_egress_bytes')"""
+    """Metric identifier (e.g. 'req_count', 'edge_egress_bytes')."""
     per_service: list[MetricPerService] | None = None
-    """Per-service breakdown when group_by=service"""
+    """Per-service breakdown when group_by=service."""
     total: int | float | None = None
     """Window-wide total. Present only for observed sum or max series."""
     unit: str
@@ -1953,7 +2344,7 @@ class MetricPerService(Struct, frozen=True, kw_only=True):
     """One service's contribution to a metric's series."""
 
     service_id: str
-    """The service ID"""
+    """The service ID."""
     total: int | float | None = None
     """Window-wide total for this service. Present only for observed sum or max series."""
     values: list[int | float | None]
@@ -1961,33 +2352,43 @@ class MetricPerService(Struct, frozen=True, kw_only=True):
 
 
 class NodeKey(Struct, frozen=True, kw_only=True):
-    """The public key to seal environment variables to. Only the deployment's nodes hold the private key."""
+    """The public key to seal environment variables to. Only the deployment's nodes hold the private
+    key.
+    """
 
     holder: str | None = None
-    """Whose key it is: node (a Beyond sandbox's, opened by a node) or front (a Docker or E2B session's, opened by the exec front)"""
+    """Whose key it is: node (a Beyond sandbox's, opened by a node) or front (a Docker or E2B
+    session's, opened by the exec front).
+    """
     key_id: str
     """Id of the key: hex of the first 8 bytes of SHA-256(public_key). Put it in sealed.kid."""
     public_key: str
-    """The X25519 public key, base64 of the raw 32 bytes"""
+    """The X25519 public key, base64 of the raw 32 bytes."""
     tenant_id: str | None = None
-    """The caller's tenant id: what a value is sealed to, whichever key is served"""
+    """The caller's tenant id: what a value is sealed to, whichever key is served."""
 
 
 class PermissionList(Struct, frozen=True, kw_only=True):
+    """``PermissionList``, as the API sends it."""
+
     data: list[Permission]
-    """The permissions, in the list's order"""
+    """The permissions, in the list's order."""
 
 
 class Permission(Struct, frozen=True, kw_only=True):
+    """``Permission``, as the API sends it."""
+
     description: str
-    """What holding it allows"""
+    """What holding it allows."""
     implies: list[str]
-    """The permissions a key with this one also holds"""
+    """The permissions a key with this one also holds."""
     name: str
-    """The permission's name, as POST /v1/api-keys takes it"""
+    """The permission's name, as POST /v1/api-keys takes it."""
 
 
 class SandboxesListResponse(Struct, frozen=True, kw_only=True):
+    """``SandboxesListResponse``, as the API sends it."""
+
     data: list[Sandbox]
     """An array of results."""
     has_more: bool
@@ -2000,84 +2401,140 @@ class Sandbox(Struct, frozen=True, kw_only=True):
     """An ephemeral sandbox VM."""
 
     action_timed_out: bool | None = None
-    """Present and true when a pause, resume or restart missed its confirmation deadline. The action can still complete. Resize delivery failures appear in `last_failure`."""
+    """Present and true when a pause, resume or restart missed its confirmation deadline. The action
+    can still complete. Resize delivery failures appear in `last_failure`.
+    """
     app_id: str
-    """The ID of the app the sandbox belongs to"""
+    """The ID of the app the sandbox belongs to."""
     created_at: str
-    """The time the sandbox was created"""
+    """The time the sandbox was created."""
     error_message: str | None = None
     """Why the sandbox failed, in a sentence. Present only when `status` is `failed`."""
     expires_at: str | None = None
-    """Lifetime deadline in RFC 3339 UTC, including fractional seconds when present. Deletion is asynchronous and can begin at this time even during activity. Absent without a lifetime limit. Read-only. Set the lifetime with `ttl_seconds`."""
+    """Lifetime deadline in RFC 3339 UTC, including fractional seconds when present. Deletion is
+    asynchronous and can begin at this time even during activity. Absent without a lifetime
+    limit. Read-only. Set the lifetime with `ttl_seconds`.
+    """
     http_ports: list[int] | None = None
-    """Published ports in order. The first serves the sandbox URL. Absent when none are published."""
+    """Published ports in order. The first serves the sandbox URL. Absent when none are published.
+    """
     id: str
-    """The ID of the sandbox"""
+    """The ID of the sandbox."""
     idle_ttl_seconds: int | None
-    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion. Expiration still applies. Cleanup checks hourly by default, only after created_at + idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was never metered can be eligible without other evidence of activity. A probe can wake a VM to check for running work. Enforcement depends on worker configuration."""
+    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion.
+    Expiration still applies. Cleanup checks hourly by default, only after created_at +
+    idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of
+    hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was
+    never metered can be eligible without other evidence of activity. A probe can wake a VM to
+    check for running work. Enforcement depends on worker configuration.
+    """
     labels: dict[str, str]
-    """The sandbox's labels"""
+    """The sandbox's labels."""
     last_failure: LastFailure | None = None
     memory_mb: int | None = None
     """Memory in MiB the sandbox is configured with."""
     name: str
-    """The name of the sandbox"""
+    """The name of the sandbox."""
     outbound: OutboundState | None = None
     pending_action: str | None = None
-    """Accepted action awaiting confirmation. Pause and resume report paused while pending. Restart retains active or degraded status. A pending `resize` awaits the node configuration write. Check `resources_pending` separately for the boot."""
+    """Accepted action awaiting confirmation. Pause and resume report paused while pending. Restart
+    retains active or degraded status. A pending `resize` awaits the node configuration write.
+    Check `resources_pending` separately for the boot.
+    """
     private_networking: bool | None = None
-    """Whether this sandbox shares its app's private network. Set at creation and unavailable to PATCH. Omitted without an active revision. The public_traffic setting independently controls authentication for incoming requests."""
+    """Whether this sandbox shares its app's private network. Set at creation and unavailable to
+    PATCH. Omitted without an active revision. The public_traffic setting independently controls
+    authentication for incoming requests.
+    """
     public_traffic: bool | None = None
     """Whether anyone can reach the sandbox's ports without its traffic access token."""
     region: str | None = None
-    """Region reported to the control plane for a single active placement. Omitted when paused, unplaced, ambiguous or unknown, and on lifecycle action acknowledgments. The next wake may use a different region."""
+    """Region reported to the control plane for a single active placement. Omitted when paused,
+    unplaced, ambiguous or unknown, and on lifecycle action acknowledgments. The next wake may
+    use a different region.
+    """
     repo: SandboxRepo | None = None
     resources_pending: bool
-    """True until a boot confirms the changed size. Node configuration alone does not clear it. After delivery, restart the sandbox to apply the size. A resume or wake can retain the old size."""
+    """True until a boot confirms the changed size. Node configuration alone does not clear it.
+    After delivery, restart the sandbox to apply the size. A resume or wake can retain the old
+    size.
+    """
     source: SandboxSource | None = None
     status: str
     """The status of a service."""
     tenant_id: str
-    """The ID of the tenant the sandbox belongs to"""
+    """The ID of the tenant the sandbox belongs to."""
     vcpus: int | None = None
-    """Virtual CPUs the sandbox is configured with. A running sandbox may still have its old size: see `resources_pending`."""
+    """Virtual CPUs the sandbox is configured with. A running sandbox may still have its old size:
+    see `resources_pending`.
+    """
     version: int
-    """Rises by one each time the sandbox changes, whoever changed it. A response with one sandbox also carries it as `ETag: "<version>"`. Send that value in `If-Match` to change or delete the sandbox only if it has not changed since you read it."""
+    """Rises by one each time the sandbox changes, whoever changed it. A response with one sandbox
+    also carries it as `ETag: "<version>"`. Send that value in `If-Match` to change or delete the
+    sandbox only if it has not changed since you read it.
+    """
 
 
 class LastFailure(Struct, frozen=True, kw_only=True):
-    """A refused policy push on wake or an operation the API accepted (202) that the sandbox then refused or never carried out, or whose refused attempt is still being retried: its message then starts with "Retrying" and the operation has not failed yet."""
+    """A refused policy push on wake or an operation the API accepted (202) that the sandbox then
+    refused or never carried out, or whose refused attempt is still being retried: its message
+    then starts with "Retrying" and the operation has not failed yet.
+    """
 
     at: str
     """When the failure was recorded, RFC 3339 UTC."""
     message: str
     """Why, in a sentence. Never carries a node or instance id."""
     operation: str
-    """The operation that did not take effect. `outbound_push` means the sandbox refused the stored outbound policy on wake and direct traffic remains blocked until a supported policy is applied."""
+    """The operation that did not take effect. `outbound_push` means the sandbox refused the stored
+    outbound policy on wake and direct traffic remains blocked until a supported policy is
+    applied.
+    """
 
 
 class OutboundState(Struct, frozen=True, kw_only=True):
-    """Configured direct traffic policy. Check `pending` for policy confirmation and `wake_pending` for retained instances awaiting a node. Neither proves end-to-end connectivity. Credential destinations are listed separately under `brokered`."""
+    """Configured direct traffic policy. Check `pending` for policy confirmation and `wake_pending`
+    for retained instances awaiting a node. Neither proves end-to-end connectivity. Credential
+    destinations are listed separately under `brokered`.
+    """
 
     allow: list[str]
     """The addresses and CIDRs of an `allow_list`, as you set them. Empty otherwise."""
     brokered: list[OutboundBrokered] | None = None
-    """Secret names with allowed hosts and connections granted to a hosted session. For a plain sandbox, linked AWS roles include their signing hosts. GitHub appears only while the active source link authorizes the selected repository. See `repo` for the original clone source. A link describes configured access and does not confirm a token was issued. A credential can reach its configured hosts independently of direct traffic policy. An entry does not open those hosts for direct traffic. Create, get, update and fork can include this field. It is omitted on list, when empty or when the inventory cannot be read."""
+    """Secret names with allowed hosts and connections granted to a hosted session. For a plain
+    sandbox, linked AWS roles include their signing hosts. GitHub appears only while the active
+    source link authorizes the selected repository. See `repo` for the original clone source. A
+    link describes configured access and does not confirm a token was issued. A credential can
+    reach its configured hosts independently of direct traffic policy. An entry does not open
+    those hosts for direct traffic. Create, get, update and fork can include this field. It is
+    omitted on list, when empty or when the inventory cannot be read.
+    """
     mode: str
     """`allow_all`, `deny_all` or `allow_list`."""
     pending: bool
-    """True while the stored policy generation awaits confirmation for placed instances. A retained instance with no node does not delay confirmation."""
+    """True while the stored policy generation awaits confirmation for placed instances. A retained
+    instance with no node does not delay confirmation.
+    """
     wake_pending: bool | None = None
-    """True when at least one retained instance has no node. On wake, direct traffic stays blocked until its policy is applied. False means all retained instances have a node or there are none. Placement can finish before the policy push does. Omitted on list and when placement is unavailable."""
+    """True when at least one retained instance has no node. On wake, direct traffic stays blocked
+    until its policy is applied. False means all retained instances have a node or there are
+    none. Placement can finish before the policy push does. Omitted on list and when placement is
+    unavailable.
+    """
 
 
 class OutboundBrokered(Struct, frozen=True, kw_only=True):
-    """A credential name and its configured destinations. This entry contains no secret value and gives no assurance that a request will succeed."""
+    """A credential name and its configured destinations. This entry contains no secret value and
+    gives no assurance that a request will succeed.
+    """
 
     connection_id: str | None = None
-    """The linked connection ID for a plain sandbox. Omitted for secrets and hosted session grants."""
+    """The linked connection ID for a plain sandbox. Omitted for secrets and hosted session grants.
+    """
     hosts: list[str]
-    """Host patterns from the secret or the connection catalog, such as `api.example.com` or `*.example.com`."""
+    """Host patterns from the secret or the connection catalog, such as `api.example.com` or
+    `*.example.com`.
+    """
     name: str
     """The secret's name, or the connection's display name with its connector slug as fallback."""
     source: str
@@ -2085,71 +2542,141 @@ class OutboundBrokered(Struct, frozen=True, kw_only=True):
 
 
 class SandboxRepo(Struct, frozen=True, kw_only=True):
-    """The GitHub repository selected for clone at creation. `connection_id` identifies the connection used for this repository. It contains no token and grants no general network access. A repository can appear here even when its connection is absent from `outbound.brokered`."""
+    """The GitHub repository selected for clone at creation. `connection_id` identifies the
+    connection used for this repository. It contains no token and grants no general network
+    access. A repository can appear here even when its connection is absent from
+    `outbound.brokered`.
+    """
 
     connection_id: str
     """The workspace GitHub connection used for this checkout."""
     path: str | None = None
-    """Where the clone is made: an absolute path outside `/proc`, `/sys`, `/dev` and `/run`. Defaults to `/workspace/<name>`. A path that already holds a clone is left as it is."""
+    """Where the clone is made: an absolute path outside `/proc`, `/sys`, `/dev` and `/run`.
+    Defaults to `/workspace/<name>`. A path that already holds a clone is left as it is.
+    """
     ref: str | None = None
-    """A branch, a tag or a full 40-character commit sha to check out. Defaults to the repository's default branch. A sha or a tag leaves HEAD detached."""
+    """A branch, a tag or a full 40-character commit sha to check out. Defaults to the repository's
+    default branch. A sha or a tag leaves HEAD detached.
+    """
     url: str
-    """The repository's `https` URL, `https://<host>/<owner>/<name>` (a trailing `.git` is dropped). The host must be the connection's own host: github.com, or your GitHub Enterprise Server."""
+    """The repository's `https` URL, `https://<host>/<owner>/<name>` (a trailing `.git` is dropped).
+    The host must be the connection's own host: github.com, or your GitHub Enterprise Server.
+    """
 
 
 class SandboxSource(Struct, frozen=True, kw_only=True):
     """Where a sandbox's disk came from."""
 
     restored: str | None = None
-    """What the sandbox was restored from: `memory` (its processes were resumed) or `filesystem` (the snapshot's files only: the snapshot holds no memory, its memory was lost, or it was revoked). Absent in the create response, which returns before the sandbox boots, and until it has."""
+    """What the sandbox was restored from: `memory` (its processes were resumed) or `filesystem`
+    (the snapshot's files only: the snapshot holds no memory, its memory was lost, or it was
+    revoked). Absent in the create response, which returns before the sandbox boots, and until it
+    has.
+    """
     snapshot_id: str
     """The snapshot the sandbox was created from."""
 
 
 class SandboxesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``SandboxesCreateBody``, as you send it."""
+
     app_id: str | None = None
     """The app to place the sandbox in. Omit to use the tenant's default app."""
     env_vars: dict[str, SealedEnvVar] | None = None
-    """Environment variables to set on the sandbox VM at creation time, each sealed by the client to the node public key (GET /v1/node-key)."""
+    """Environment variables to set on the sandbox VM at creation time, each sealed by the client to
+    the node public key (GET /v1/node-key).
+    """
     http_ports: list[int] | None = None
-    """The first HTTP port serves the sandbox URL. Each remaining port has its own URL at `{sandbox_id}-{port}`. Choose up to 16 distinct ports from 1 to 65535 excluding the reserved execution and control ports. Send [] to remove all HTTP ports. Exec is independent. Omit to use [8080]. Keep the order when retrying with an Idempotency-Key."""
+    """The first HTTP port serves the sandbox URL. Each remaining port has its own URL at
+    `{sandbox_id}-{port}`. Choose up to 16 distinct ports from 1 to 65535 excluding the reserved
+    execution and control ports. Send [] to remove all HTTP ports. Exec is independent. Omit to
+    use [8080]. Keep the order when retrying with an Idempotency-Key.
+    """
     idle_ttl_seconds: int | UnsetType | None = UNSET
-    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion. Expiration still applies. Cleanup checks hourly by default, only after created_at + idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was never metered can be eligible without other evidence of activity. A probe can wake a VM to check for running work. Enforcement depends on worker configuration. Idle deletion is off by default."""
+    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion.
+    Expiration still applies. Cleanup checks hourly by default, only after created_at +
+    idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of
+    hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was
+    never metered can be eligible without other evidence of activity. A probe can wake a VM to
+    check for running work. Enforcement depends on worker configuration. Idle deletion is off by
+    default.
+    """
     labels: dict[str, str] | None = None
-    """Labels to find and group the sandbox by: up to 10 pairs. A key starts with a lowercase letter, then lowercase letters, digits, `.`, `_` or `-`, up to 63 characters; a value is letters, digits, `.`, `_` or `-`, up to 63 characters. List with `label=key:value`."""
+    """Labels to find and group the sandbox by: up to 10 pairs. A key starts with a lowercase
+    letter, then lowercase letters, digits, `.`, `_` or `-`, up to 63 characters; a value is
+    letters, digits, `.`, `_` or `-`, up to 63 characters. List with `label=key:value`.
+    """
     memory_mb: int | None = None
-    """Memory limit in MiB. Use a positive multiple of 512 up to your plan's maximum. Defaults to the captured size for snapshots and templates, otherwise to the largest supported size within your plan. You pay for what you use. Changes via PATCH apply at the next restart. The disk is not configurable."""
+    """Memory limit in MiB. Use a positive multiple of 512 up to your plan's maximum. Defaults to
+    the captured size for snapshots and templates, otherwise to the largest supported size within
+    your plan. You pay for what you use. Changes via PATCH apply at the next restart. The disk is
+    not configurable.
+    """
     name: str
     """A human-readable name for the sandbox."""
     outbound: OutboundPolicy | None = None
     private_networking: bool | None = None
-    """Let the sandbox reach, and be reached by, the other sandboxes and VMs of its app over the private network. Off by default: a sandbox reaches the internet and nothing else in your app."""
+    """Let the sandbox reach, and be reached by, the other sandboxes and VMs of its app over the
+    private network. Off by default: a sandbox reaches the internet and nothing else in your app.
+    """
     public_traffic: bool | None = None
-    """Let anyone reach the sandbox's ports without its traffic access token. Off by default: private URLs require a token. Turn it on or off later with PATCH."""
+    """Let anyone reach the sandbox's ports without its traffic access token. Off by default:
+    private URLs require a token. Turn it on or off later with PATCH.
+    """
     repo: SandboxRepoInput | None = None
     snapshot_id: str | None = None
-    """Create the sandbox from this snapshot: its disk starts as a copy of the snapshot's, in the snapshot's app, at the shape the snapshot was captured at (a memory snapshot's shape is fixed: `vcpus` or `memory_mb` that differ are 400 `shape_fixed_by_snapshot`; PATCH the sandbox after, and restart). A snapshot that is still being captured is 409 `snapshot_not_ready`: retry once it is ready. One whose capture failed is 409 `snapshot_failed`: it is never retried, so take a new snapshot. One in another app or tenant is 404."""
+    """Create the sandbox from this snapshot: its disk starts as a copy of the snapshot's, in the
+    snapshot's app, at the shape the snapshot was captured at (a memory snapshot's shape is
+    fixed: `vcpus` or `memory_mb` that differ are 400 `shape_fixed_by_snapshot`; PATCH the
+    sandbox after, and restart). A snapshot that is still being captured is 409
+    `snapshot_not_ready`: retry once it is ready. One whose capture failed is 409
+    `snapshot_failed`: it is never retried, so take a new snapshot. One in another app or tenant
+    is 404.
+    """
     template: str | None = None
-    """Create the sandbox from a template: `name` is the newest ready version, `name:tag` the version that tag is on. It is the same as `snapshot_id` of that version. Not with `snapshot_id`."""
+    """Create the sandbox from a template: `name` is the newest ready version, `name:tag` the
+    version that tag is on. It is the same as `snapshot_id` of that version. Not with
+    `snapshot_id`.
+    """
     ttl_seconds: int | UnsetType | None = UNSET
-    """Expires after 1200 seconds (20 minutes) by default, even during activity. Send `null` for no deadline. Change it later with PATCH. Read the deadline in `expires_at`."""
+    """Expires after 1200 seconds (20 minutes) by default, even during activity. Send `null` for no
+    deadline. Change it later with PATCH. Read the deadline in `expires_at`.
+    """
     vcpus: int | None = None
-    """Virtual CPUs, from 1 to your plan's maximum. Defaults to your plan's maximum, which is a limit billed on use, not a reservation. Lower it now or later with PATCH; it applies at the next restart (a resume keeps the shape the sandbox was paused at)."""
+    """Virtual CPUs, from 1 to your plan's maximum. Defaults to your plan's maximum, which is a
+    limit billed on use, not a reservation. Lower it now or later with PATCH; it applies at the
+    next restart (a resume keeps the shape the sandbox was paused at).
+    """
     volumes: list[SandboxVolumeInput] | None = None
-    """Volumes to mount, up to 8. A volume outlives the sandbox. One sandbox has a volume at a time: one that another sandbox has is 409 `volume_in_use`, with that sandbox's ID, and nothing is made. If that sandbox is being deleted, the create is accepted and starts once it is gone. With `snapshot_id` or `template`, a volume you mount takes the place of the snapshot's at the same path, and the sandbox starts from the snapshot's files, not its memory (`source.restored` is `filesystem`). Making a volume at the workspace's `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key also needs `volume.create`."""
+    """Volumes to mount, up to 8. A volume outlives the sandbox. One sandbox has a volume at a time:
+    one that another sandbox has is 409 `volume_in_use`, with that sandbox's ID, and nothing is
+    made. If that sandbox is being deleted, the create is accepted and starts once it is gone.
+    With `snapshot_id` or `template`, a volume you mount takes the place of the snapshot's at the
+    same path, and the sandbox starts from the snapshot's files, not its memory
+    (`source.restored` is `filesystem`). Making a volume at the workspace's `max_volumes` or
+    `max_volume_gib` is 403 `plan_limit`. An API key also needs `volume.create`.
+    """
 
 
 class SandboxRepoInput(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """Supply the GitHub URL alone to select the unique active workspace connection you can link that can read this repository. For multiple matches, retry with the chosen connection_id."""
+    """Supply the GitHub URL alone to select the unique active workspace connection you can link
+    that can read this repository. For multiple matches, retry with the chosen connection_id.
+    """
 
     connection_id: str | None = None
     """The workspace GitHub connection used for this checkout."""
     path: str | None = None
-    """Where the clone is made: an absolute path outside `/proc`, `/sys`, `/dev` and `/run`. Defaults to `/workspace/<name>`. A path that already holds a clone is left as it is."""
+    """Where the clone is made: an absolute path outside `/proc`, `/sys`, `/dev` and `/run`.
+    Defaults to `/workspace/<name>`. A path that already holds a clone is left as it is.
+    """
     ref: str | None = None
-    """A branch, a tag or a full 40-character commit sha to check out. Defaults to the repository's default branch. A sha or a tag leaves HEAD detached."""
+    """A branch, a tag or a full 40-character commit sha to check out. Defaults to the repository's
+    default branch. A sha or a tag leaves HEAD detached.
+    """
     url: str
-    """The repository's `https` URL, `https://<host>/<owner>/<name>` (a trailing `.git` is dropped). The host must be the connection's own host: github.com, or your GitHub Enterprise Server."""
+    """The repository's `https` URL, `https://<host>/<owner>/<name>` (a trailing `.git` is dropped).
+    The host must be the connection's own host: github.com, or your GitHub Enterprise Server.
+    """
 
 
 class SandboxVolumeInput(Struct, frozen=True, kw_only=True, omit_defaults=True):
@@ -2158,7 +2685,9 @@ class SandboxVolumeInput(Struct, frozen=True, kw_only=True, omit_defaults=True):
     name: str | None = None
     """The app's volume of this name, made if there is none."""
     path: str
-    """Where to mount it: an absolute path, not `/` and not under /proc, /sys, /dev or /run. No two volumes at one path or one inside another."""
+    """Where to mount it: an absolute path, not `/` and not under /proc, /sys, /dev or /run. No two
+    volumes at one path or one inside another.
+    """
     volume_id: str | None = None
     """A volume that exists, in the sandbox's app. 404 otherwise: an ID never makes one."""
 
@@ -2167,59 +2696,102 @@ class SandboxDetail(_Hiding, frozen=True, kw_only=True):
     """A sandbox with the URLs it is reached at."""
 
     action_timed_out: bool | None = None
-    """Present and true when a pause, resume or restart missed its confirmation deadline. The action can still complete. Resize delivery failures appear in `last_failure`."""
+    """Present and true when a pause, resume or restart missed its confirmation deadline. The action
+    can still complete. Resize delivery failures appear in `last_failure`.
+    """
     app_id: str
-    """The ID of the app the sandbox belongs to"""
+    """The ID of the app the sandbox belongs to."""
     created_at: str
-    """The time the sandbox was created"""
+    """The time the sandbox was created."""
     error_message: str | None = None
     """Why the sandbox failed, in a sentence. Present only when `status` is `failed`."""
     exec_url: str | None = None
-    """The sandbox's exec endpoint. Mint a token (POST exec-token) and send it as `Authorization: Bearer <token>`. Absent when the deployment has no edge domain."""
+    """The sandbox's exec endpoint. Mint a token (POST exec-token) and send it as `Authorization:
+    Bearer <token>`. Absent when the deployment has no edge domain.
+    """
     expires_at: str | None = None
-    """Lifetime deadline in RFC 3339 UTC, including fractional seconds when present. Deletion is asynchronous and can begin at this time even during activity. Absent without a lifetime limit. Read-only. Set the lifetime with `ttl_seconds`."""
+    """Lifetime deadline in RFC 3339 UTC, including fractional seconds when present. Deletion is
+    asynchronous and can begin at this time even during activity. Absent without a lifetime
+    limit. Read-only. Set the lifetime with `ttl_seconds`.
+    """
     http_ports: list[int] | None = None
-    """Published ports in order. The first serves the sandbox URL. Absent when none are published."""
+    """Published ports in order. The first serves the sandbox URL. Absent when none are published.
+    """
     id: str
-    """The ID of the sandbox"""
+    """The ID of the sandbox."""
     idle_ttl_seconds: int | None
-    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion. Expiration still applies. Cleanup checks hourly by default, only after created_at + idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was never metered can be eligible without other evidence of activity. A probe can wake a VM to check for running work. Enforcement depends on worker configuration."""
+    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion.
+    Expiration still applies. Cleanup checks hourly by default, only after created_at +
+    idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of
+    hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was
+    never metered can be eligible without other evidence of activity. A probe can wake a VM to
+    check for running work. Enforcement depends on worker configuration.
+    """
     labels: dict[str, str]
-    """The sandbox's labels"""
+    """The sandbox's labels."""
     last_failure: LastFailure | None = None
     memory_mb: int | None = None
     """Memory in MiB the sandbox is configured with."""
     name: str
-    """The name of the sandbox"""
+    """The name of the sandbox."""
     outbound: OutboundState | None = None
     pending_action: str | None = None
-    """Accepted action awaiting confirmation. Pause and resume report paused while pending. Restart retains active or degraded status. A pending `resize` awaits the node configuration write. Check `resources_pending` separately for the boot."""
+    """Accepted action awaiting confirmation. Pause and resume report paused while pending. Restart
+    retains active or degraded status. A pending `resize` awaits the node configuration write.
+    Check `resources_pending` separately for the boot.
+    """
     port_urls: dict[str, str] | None = None
-    """HTTPS URLs for the additional ports in `http_ports`, keyed by decimal port number. Private URLs accept a traffic access token or a browser link issued for that URL. Absent when there are no additional ports or the deployment has no edge domain."""
+    """HTTPS URLs for the additional ports in `http_ports`, keyed by decimal port number. Private
+    URLs accept a traffic access token or a browser link issued for that URL. Absent when there
+    are no additional ports or the deployment has no edge domain.
+    """
     preview_url: str | None = None
-    """URL for the first HTTP port. Absent when the preview is off or the deployment has no edge domain."""
+    """URL for the first HTTP port. Absent when the preview is off or the deployment has no edge
+    domain.
+    """
     private_networking: bool | None = None
-    """Whether this sandbox shares its app's private network. Set at creation and unavailable to PATCH. Omitted without an active revision. The public_traffic setting independently controls authentication for incoming requests."""
+    """Whether this sandbox shares its app's private network. Set at creation and unavailable to
+    PATCH. Omitted without an active revision. The public_traffic setting independently controls
+    authentication for incoming requests.
+    """
     public_traffic: bool | None = None
     """Whether anyone can reach the sandbox's ports without its traffic access token."""
     region: str | None = None
-    """Region reported to the control plane for a single active placement. Omitted when paused, unplaced, ambiguous or unknown, and on lifecycle action acknowledgments. The next wake may use a different region."""
+    """Region reported to the control plane for a single active placement. Omitted when paused,
+    unplaced, ambiguous or unknown, and on lifecycle action acknowledgments. The next wake may
+    use a different region.
+    """
     repo: SandboxRepo | None = None
     resources_pending: bool
-    """True until a boot confirms the changed size. Node configuration alone does not clear it. After delivery, restart the sandbox to apply the size. A resume or wake can retain the old size."""
+    """True until a boot confirms the changed size. Node configuration alone does not clear it.
+    After delivery, restart the sandbox to apply the size. A resume or wake can retain the old
+    size.
+    """
     source: SandboxSource | None = None
     status: str
     """The status of a service."""
     tenant_id: str
-    """The ID of the tenant the sandbox belongs to"""
+    """The ID of the tenant the sandbox belongs to."""
     traffic_access_token: str | None = None
-    """Only present for a private sandbox when traffic signing is configured, and only for a caller who holds `ssh.connect` on it (the permission that mints preview links and exec tokens): a read-only member sees the sandbox without it. Omitted while draining or deleting. Send this token in the `Beyond-Traffic-Access-Token` header to reach its ports. Treat it as a password. It has no expiry. Access ends when the sandbox routes are withdrawn."""
+    """Only present for a private sandbox when traffic signing is configured, and only for a caller
+    who holds `ssh.connect` on it (the permission that mints preview links and exec tokens): a
+    read-only member sees the sandbox without it. Omitted while draining or deleting. Send this
+    token in the `Beyond-Traffic-Access-Token` header to reach its ports. Treat it as a password.
+    It has no expiry. Access ends when the sandbox routes are withdrawn.
+    """
     vcpus: int | None = None
-    """Virtual CPUs the sandbox is configured with. A running sandbox may still have its old size: see `resources_pending`."""
+    """Virtual CPUs the sandbox is configured with. A running sandbox may still have its old size:
+    see `resources_pending`.
+    """
     version: int
-    """Rises by one each time the sandbox changes, whoever changed it. A response with one sandbox also carries it as `ETag: "<version>"`. Send that value in `If-Match` to change or delete the sandbox only if it has not changed since you read it."""
+    """Rises by one each time the sandbox changes, whoever changed it. A response with one sandbox
+    also carries it as `ETag: "<version>"`. Send that value in `If-Match` to change or delete the
+    sandbox only if it has not changed since you read it.
+    """
     volumes: list[SandboxVolume] | None = None
-    """The volumes the sandbox mounts. Empty when it has none. Absent only when they could not be read: get the sandbox again."""
+    """The volumes the sandbox mounts. Empty when it has none. Absent only when they could not be
+    read: get the sandbox again.
+    """
     _hidden: ClassVar[tuple[str, ...]] = ("traffic_access_token",)
 
 
@@ -2229,58 +2801,113 @@ class SandboxVolume(Struct, frozen=True, kw_only=True):
     name: str | None = None
     """The volume's name. Absent on a copy a fork made that nobody has named."""
     path: str
-    """Where it is mounted"""
+    """Where it is mounted."""
     volume_id: str
-    """The volume's ID"""
+    """The volume's ID."""
 
 
 class SandboxesUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``SandboxesUpdateBody``, as you send it."""
+
     http_ports: list[int] | None = None
-    """The first HTTP port serves the sandbox URL. Each remaining port has its own URL at `{sandbox_id}-{port}`. Choose up to 16 distinct ports from 1 to 65535 excluding the reserved execution and control ports. Send [] to remove all HTTP ports. Exec is independent. Replace the list without restarting or waking the sandbox. Omit to keep it. On 503 ports_not_applied, retry the requested routing fields without ttl_seconds."""
+    """The first HTTP port serves the sandbox URL. Each remaining port has its own URL at
+    `{sandbox_id}-{port}`. Choose up to 16 distinct ports from 1 to 65535 excluding the reserved
+    execution and control ports. Send [] to remove all HTTP ports. Exec is independent. Replace
+    the list without restarting or waking the sandbox. Omit to keep it. On 503 ports_not_applied,
+    retry the requested routing fields without ttl_seconds.
+    """
     idle_ttl_seconds: int | UnsetType | None = UNSET
-    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion. Expiration still applies. Cleanup checks hourly by default, only after created_at + idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was never metered can be eligible without other evidence of activity. A probe can wake a VM to check for running work. Enforcement depends on worker configuration. Omit to keep the current setting."""
+    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion.
+    Expiration still applies. Cleanup checks hourly by default, only after created_at +
+    idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of
+    hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was
+    never metered can be eligible without other evidence of activity. A probe can wake a VM to
+    check for running work. Enforcement depends on worker configuration. Omit to keep the current
+    setting.
+    """
     labels: dict[str, object] | None = None
     """Labels to set (a string) or remove (null), by key. Up to 10 labels in all."""
     memory_mb: int | None = None
-    """Memory in MiB: a positive multiple of 512, up to your plan's maximum. Stored at once, applied at the next restart (a resume keeps the shape the sandbox was paused at): `resources_pending` is true until then. The disk is not configurable."""
+    """Memory in MiB: a positive multiple of 512, up to your plan's maximum. Stored at once, applied
+    at the next restart (a resume keeps the shape the sandbox was paused at): `resources_pending`
+    is true until then. The disk is not configurable.
+    """
     outbound: OutboundPolicy | None = None
     public_traffic: bool | None = None
-    """Turn public access on (anyone reaches the sandbox's ports) or off (private URLs require a token). It is in force on the running and the sleeping sandbox before this request returns, and a sleeping sandbox stays asleep. A `503 public_traffic_not_applied` means it is stored and not in force yet: retry the requested policy and routing fields without `ttl_seconds`."""
+    """Turn public access on (anyone reaches the sandbox's ports) or off (private URLs require a
+    token). It is in force on the running and the sleeping sandbox before this request returns,
+    and a sleeping sandbox stays asleep. A `503 public_traffic_not_applied` means it is stored
+    and not in force yet: retry the requested policy and routing fields without `ttl_seconds`.
+    """
     ttl_seconds: int | UnsetType | None = UNSET
-    """Omit to keep the deadline. Send `null` to clear it or 1 to 31536000 seconds to replace it. Each successful database write starts a new countdown, including a retry. Check `expires_at` with GET after a lost response. The lifetime applies regardless of activity. Once due, a periodic sweep can begin deletion. A lifetime change returns 409 while the sandbox is draining or deleting."""
+    """Omit to keep the deadline. Send `null` to clear it or 1 to 31536000 seconds to replace it.
+    Each successful database write starts a new countdown, including a retry. Check `expires_at`
+    with GET after a lost response. The lifetime applies regardless of activity. Once due, a
+    periodic sweep can begin deletion. A lifetime change returns 409 while the sandbox is
+    draining or deleting.
+    """
     vcpus: int | None = None
-    """Virtual CPUs, from 1 to your plan's maximum. Stored at once, applied at the next restart (a resume keeps the shape the sandbox was paused at): `resources_pending` is true until then."""
+    """Virtual CPUs, from 1 to your plan's maximum. Stored at once, applied at the next restart (a
+    resume keeps the shape the sandbox was paused at): `resources_pending` is true until then.
+    """
 
 
 class SandboxActivity(Struct, frozen=True, kw_only=True):
+    """``SandboxActivity``, as the API sends it."""
+
     eligible_at: str | None
-    """Creation time plus the idle window, or null when idle deletion is off. Cleanup may consider the sandbox after this time."""
+    """Creation time plus the idle window, or null when idle deletion is off. Cleanup may consider
+    the sandbox after this time.
+    """
     freshness_seconds: int | None
-    """Whole seconds since observed_at, or null if the meter is absent or ahead of the server clock."""
+    """Whole seconds since observed_at, or null if the meter is absent or ahead of the server clock.
+    """
     idle_ttl_seconds: int | None
-    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion. Expiration still applies. Cleanup checks hourly by default, only after created_at + idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was never metered can be eligible without other evidence of activity. A probe can wake a VM to check for running work. Enforcement depends on worker configuration."""
+    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion.
+    Expiration still applies. Cleanup checks hourly by default, only after created_at +
+    idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of
+    hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was
+    never metered can be eligible without other evidence of activity. A probe can wake a VM to
+    check for running work. Enforcement depends on worker configuration.
+    """
     last_active_at: str | None
-    """Newest UTC meter hour with an increase in running time or bytes over one year of retained counters. Null (JSON null) without retained growth. An epoch reset alone does not count. A first positive reading in a series counts from zero, so an older baseline lost to retention may place earlier use in the first retained hour. Legacy usage can affect state without a growth timestamp."""
+    """Newest UTC meter hour with an increase in running time or bytes over one year of retained
+    counters. Null (JSON null) without retained growth. An epoch reset alone does not count. A
+    first positive reading in a series counts from zero, so an older baseline lost to retention
+    may place earlier use in the first retained hour. Legacy usage can affect state without a
+    growth timestamp.
+    """
     observed_at: str | None
     """Start of the newest observed meter hour in UTC, or null without an observation."""
     stale_after_seconds: int
     """A reading older than this threshold is stale."""
     state: str
-    """Activity during the idle window, or the past seven days with idle deletion off, subject to meter freshness."""
+    """Activity during the idle window, or the past seven days with idle deletion off, subject to
+    meter freshness.
+    """
 
 
 class SandboxesMergeEnvBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``SandboxesMergeEnvBody``, as you send it."""
+
     vars: dict[str, SealedEnvVar]
     """The full set of variables for the group, each sealed by the client to the node public key."""
 
 
 class SandboxesSetEnvBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``SandboxesSetEnvBody``, as you send it."""
+
     value: SealedEnvVar
 
 
 class SandboxesExecTokenBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``SandboxesExecTokenBody``, as you send it."""
+
     expires_at: str | None = None
-    """Requested RFC 3339 deadline, for example five minutes from now. It must still be in the future after rounding down to a whole UTC second. The default and maximum are 24 hours from minting for an API key and 10 minutes for a person's login. Later deadlines are capped."""
+    """Requested RFC 3339 deadline, for example five minutes from now. It must still be in the
+    future after rounding down to a whole UTC second. The default and maximum are 24 hours from
+    minting for an API key and 10 minutes for a person's login. Later deadlines are capped.
+    """
 
 
 class SandboxExecToken(_Hiding, frozen=True, kw_only=True):
@@ -2289,29 +2916,56 @@ class SandboxExecToken(_Hiding, frozen=True, kw_only=True):
     exec_url: str
     """The sandbox's exec endpoint. POST commands here with `Authorization: Bearer <token>`."""
     expires_at: str
-    """The signed expiration deadline, in whole UTC seconds. At or after this time the token is invalid. Revocation or sandbox deletion can end access earlier."""
+    """The signed expiration deadline, in whole UTC seconds. At or after this time the token is
+    invalid. Revocation or sandbox deletion can end access earlier.
+    """
     token: str
-    """Bearer token bound to this sandbox. Treat it as a password. It grants permission to run commands as root."""
+    """Bearer token bound to this sandbox. Treat it as a password. It grants permission to run
+    commands as root.
+    """
     _hidden: ClassVar[tuple[str, ...]] = ("token",)
 
 
 class SandboxesForkBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``SandboxesForkBody``, as you send it."""
+
     count: int | None = None
     """How many sandboxes to start. Defaults to 1."""
     env_vars: dict[str, SealedEnvVar] | None = None
-    """Environment variables for the children, each sealed by the client to the node public key (GET /v1/node-key), merged over the source's by key: a key given here replaces the whole source variable, so its `generation` is the source's plus one (1 for a new key). A plain string is refused."""
+    """Environment variables for the children, each sealed by the client to the node public key (GET
+    /v1/node-key), merged over the source's by key: a key given here replaces the whole source
+    variable, so its `generation` is the source's plus one (1 for a new key). A plain string is
+    refused.
+    """
     idle_ttl_seconds: int | UnsetType | None = UNSET
-    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion. Expiration still applies. Cleanup checks hourly by default, only after created_at + idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was never metered can be eligible without other evidence of activity. A probe can wake a VM to check for running work. Enforcement depends on worker configuration. Idle deletion is off by default."""
+    """Idle deletion after 3600 to 31536000 seconds without activity. Null disables idle deletion.
+    Expiration still applies. Cleanup checks hourly by default, only after created_at +
+    idle_ttl_seconds. The sweep rounds the start of the window down to the hour. This use of
+    hourly meter data errs toward active. A stale meter keeps the sandbox. A sandbox that was
+    never metered can be eligible without other evidence of activity. A probe can wake a VM to
+    check for running work. Enforcement depends on worker configuration. Idle deletion is off by
+    default.
+    """
     labels: dict[str, object] | None = None
-    """Labels to set (a string) or remove (null) on the children, over the source's. Up to 10 in all."""
+    """Labels to set (a string) or remove (null) on the children, over the source's. Up to 10 in
+    all.
+    """
     memory_mb: int | None = None
-    """Memory in MiB for the children, with `mode` `filesystem` only: a positive multiple of 512, up to your plan's maximum."""
+    """Memory in MiB for the children, with `mode` `filesystem` only: a positive multiple of 512, up
+    to your plan's maximum.
+    """
     mode: Literal["filesystem", "memory"] | None = None
-    """What the children keep. `memory` (the default): the files and the running processes. `filesystem`: the files only; the children boot."""
+    """What the children keep. `memory` (the default): the files and the running processes.
+    `filesystem`: the files only; the children boot.
+    """
     ttl_seconds: int | UnsetType | None = UNSET
-    """Expires after 1200 seconds (20 minutes) by default, even during activity. Send `null` for no deadline. Change it later with PATCH. Read the deadline in `expires_at`."""
+    """Expires after 1200 seconds (20 minutes) by default, even during activity. Send `null` for no
+    deadline. Change it later with PATCH. Read the deadline in `expires_at`.
+    """
     vcpus: int | None = None
-    """Virtual CPUs for the children, with `mode` `filesystem` only. A memory fork keeps the source's shape."""
+    """Virtual CPUs for the children, with `mode` `filesystem` only. A memory fork keeps the
+    source's shape.
+    """
 
 
 class ForkResult(Struct, frozen=True, kw_only=True):
@@ -2320,10 +2974,14 @@ class ForkResult(Struct, frozen=True, kw_only=True):
     sandboxes: list[SandboxDetail]
     """The children, `created` until each is running, each as POST /v1/sandboxes returns it."""
     snapshot_id: str
-    """The copy of the source the children start from. A snapshot like any other (billed, counted, read at GET /v1/snapshots/{id}), but not in the list; it is deleted when its last child is."""
+    """The copy of the source the children start from. A snapshot like any other (billed, counted,
+    read at GET /v1/snapshots/{id}), but not in the list; it is deleted when its last child is.
+    """
 
 
 class SandboxPreviewToken(_Hiding, frozen=True, kw_only=True):
+    """``SandboxPreviewToken``, as the API sends it."""
+
     expires_at: str | None = None
     """Signed deadline. Absent when neither the sandbox nor the caller sets a time limit."""
     url: str
@@ -2332,25 +2990,31 @@ class SandboxPreviewToken(_Hiding, frozen=True, kw_only=True):
 
 
 class SandboxesIssueSshCertificateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``SandboxesIssueSshCertificateBody``, as you send it."""
+
     public_key: str
-    """User's SSH public key in OpenSSH format"""
+    """User's SSH public key in OpenSSH format."""
     ttl_seconds: int | None = None
-    """Certificate validity in seconds (default: 3600, max: 86400). A person's login gets 600 at most. Use the returned `valid_until`."""
+    """Certificate validity in seconds (default: 3600, max: 86400). A person's login gets 600 at
+    most. Use the returned `valid_until`.
+    """
 
 
 class SSHCertificateResult(_Hiding, frozen=True, kw_only=True):
     """SSH certificate issuance response."""
 
     certificate: str
-    """The SSH certificate in OpenSSH format"""
+    """The SSH certificate in OpenSSH format."""
     principal: str
-    """The service namespace this certificate is valid for"""
+    """The service namespace this certificate is valid for."""
     valid_until: str
-    """Certificate expiration time (RFC3339)"""
+    """Certificate expiration time (RFC3339)."""
     _hidden: ClassVar[tuple[str, ...]] = ("certificate",)
 
 
 class ServicesListResponse(Struct, frozen=True, kw_only=True):
+    """``ServicesListResponse``, as the API sends it."""
+
     data: list[ServiceInfo]
     """An array of results."""
     has_more: bool
@@ -2363,171 +3027,201 @@ class ServiceInfo(Struct, frozen=True, kw_only=True):
     """A Firecracker microInstance."""
 
     active_revision_id: str | None = None
-    """The currently deployed revision ID"""
+    """The currently deployed revision ID."""
     app_id: str
-    """The ID of the app the service belongs to"""
+    """The ID of the app the service belongs to."""
     base_image: str
     """Base image used to boot the VM. For the active OCI image, see oci_image."""
     build_command: str | None = None
-    """Command to run in release mode before starting"""
+    """Command to run in release mode before starting."""
     created_at: str
-    """The time the service was created"""
+    """The time the service was created."""
     dev_command: str | None = None
-    """Command to run in development mode"""
+    """Command to run in development mode."""
     disk_size_mb: int
-    """Disk size in megabytes"""
+    """Disk size in megabytes."""
     error_message: str | None = None
-    """Reason for a failed service. When image resolution fails, includes the requested image reference and a description of the failure."""
+    """Reason for a failed service. When image resolution fails, includes the requested image
+    reference and a description of the failure.
+    """
     git_ref: str | None = None
-    """Git branch/ref (set when repo connected)"""
+    """Git branch/ref (set when repo connected)."""
     has_pending_revision: bool | None = None
-    """Whether the latest revision differs from the deployed revision"""
+    """Whether the latest revision differs from the deployed revision."""
     health_check_command: str | None = None
-    """Health check shell command (nil = auto-detect)"""
+    """Health check shell command (nil = auto-detect)."""
     http_ports: list[int] | None = None
     """Published ports in URL order. Empty when disabled. Absent while waiting for detection."""
     id: str
-    """The ID of the service"""
+    """The ID of the service."""
     instances: list[ServiceInstance] | None = None
-    """instances for this service"""
+    """instances for this service."""
     kernel_id: str
-    """The kernel ID used for the service"""
+    """The kernel ID used for the service."""
     last_failure: LastFailure | None = None
     memory_mb: int
-    """Memory in megabytes"""
+    """Memory in megabytes."""
     mode: str
     """How a service runs its application."""
     name: str
-    """The service name of the service"""
+    """The service name of the service."""
     oci_digest: str | None = None
-    """Manifest digest of the image the active revision runs (sha256:...). It can be used as name@sha256:... to pin that image. Absent until the image is resolved."""
+    """Manifest digest of the image the active revision runs (sha256:...). It can be used as
+    name@sha256:... to pin that image. Absent until the image is resolved.
+    """
     oci_image: str | None = None
-    """OCI image reference from active revision"""
+    """OCI image reference from active revision."""
     ref: str
-    """The ref label (variant identifier)"""
+    """The ref label (variant identifier)."""
     setup_command: str | None = None
-    """Command to run once when Instance is created"""
+    """Command to run once when Instance is created."""
     source_repo_id: str | None = None
-    """Repository this deploys from (set when one is connected)"""
+    """Repository this deploys from (set when one is connected)."""
     source_service_id: str | None = None
-    """The ID of the service this was cloned/promoted from"""
+    """The ID of the service this was cloned/promoted from."""
     ssh_enabled: bool
-    """Whether SSH access is enabled via tunnel proxy"""
+    """Whether SSH access is enabled via tunnel proxy."""
     start_command: str | None = None
-    """Command to run in release mode after build"""
+    """Command to run in release mode after build."""
     status: str
     """The status of a service."""
     tcp_ports: list[int]
-    """TCP ports exposed via tunnel proxy"""
+    """TCP ports exposed via tunnel proxy."""
     tenant_id: str
-    """The ID of the tenant the service belongs to"""
+    """The ID of the tenant the service belongs to."""
     urls: list[str] | None = None
-    """Every public URL this service serves — the primary port first, then one per additional port. Derived server-side so clients never have to know the hostname scheme."""
+    """Every public URL this service serves — the primary port first, then one per additional port.
+    Derived server-side so clients never have to know the hostname scheme.
+    """
     vcpus: int
-    """Number of virtual CPUs"""
+    """Number of virtual CPUs."""
     working_dir: str | None = None
-    """Working directory for commands"""
+    """Working directory for commands."""
 
 
 class ServiceInstance(Struct, frozen=True, kw_only=True):
     """An instance belonging to a service."""
 
     generation: int
-    """Generation number for this service+region"""
+    """Generation number for this service+region."""
     git_sha: str | None = None
-    """Git commit SHA (git-backed only)"""
+    """Git commit SHA (git-backed only)."""
     instance_id: str
-    """The instance ID"""
+    """The instance ID."""
     private_ip: str | None = None
-    """Private IPv4 address"""
+    """Private IPv4 address."""
     region: str
-    """The region where the Instance is deployed"""
+    """The region where the Instance is deployed."""
     status: str
     """The status of an instance."""
 
 
 class ServicesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``ServicesCreateBody``, as you send it."""
+
     app_id: str | None = None
-    """The app ID"""
+    """The app ID."""
     asleep: Literal["deep"] | None = None
-    """Create the service's instance already asleep (scale-to-zero) instead of booting it. 'deep' provisions the instance and parks it without ever booting — zero compute until the first request cold-wakes it. Omit to boot normally."""
+    """Create the service's instance already asleep (scale-to-zero) instead of booting it. 'deep'
+    provisions the instance and parks it without ever booting — zero compute until the first
+    request cold-wakes it. Omit to boot normally.
+    """
     build_command: str | None = None
-    """Command to run in release mode before starting (e.g., 'npm run build')"""
+    """Command to run in release mode before starting (e.g., 'npm run build')."""
     dev_command: str | None = None
-    """Command to run in dev mode (e.g., 'npm run dev')"""
+    """Command to run in dev mode (e.g., 'npm run dev')."""
     env_vars: dict[str, SealedEnvVar] | None = None
-    """Environment variables to set on the service at creation time, each sealed by the client to the node public key (GET /v1/node-key) to the tenant's node key. Passed directly to the first deployment."""
+    """Environment variables to set on the service at creation time, each sealed by the client to
+    the node public key (GET /v1/node-key) to the tenant's node key. Passed directly to the first
+    deployment.
+    """
     git_ref: str | None = None
-    """Git branch/ref to deploy (for git-backed services)"""
+    """Git branch/ref to deploy (for git-backed services)."""
     health_check_command: str | None = None
-    """Shell command to verify the service is healthy (e.g., 'curl -f http://localhost:3000/health'). Omit to use auto-detection."""
+    """Shell command to verify the service is healthy (e.g., 'curl -f
+    http://localhost:3000/health'). Omit to use auto-detection.
+    """
     http_ports: list[int] | None = None
-    """The first port serves the service URL. Each remaining port has a numbered URL. Omit to detect one port or send [] to disable HTTP."""
+    """The first port serves the service URL. Each remaining port has a numbered URL. Omit to detect
+    one port or send [] to disable HTTP.
+    """
     mode: Literal["dev", "release"] | None = None
-    """How the service runs: 'dev' (dev_command, file sync) or 'release' (build pipeline, start_command). Defaults to 'release'."""
+    """How the service runs: 'dev' (dev_command, file sync) or 'release' (build pipeline,
+    start_command). Defaults to 'release'.
+    """
     name: str
-    """The service name for the service (e.g., 'api', 'db', 'worker')"""
+    """The service name for the service (e.g., 'api', 'db', 'worker')."""
     oci_image: str | None = None
-    """OCI image reference (e.g., 'nginx:1.25', 'ghcr.io/org/app:v2')"""
+    """OCI image reference (e.g., 'nginx:1.25', 'ghcr.io/org/app:v2')."""
     ref: str | None = None
-    """The ref label (e.g., 'production', 'pr-123'). Defaults based on mode: 'production' for release, 'dev' for dev."""
+    """The ref label (e.g., 'production', 'pr-123'). Defaults based on mode: 'production' for
+    release, 'dev' for dev.
+    """
     setup_command: str | None = None
-    """Command to run once when Instance is created (e.g., 'npm install')"""
+    """Command to run once when Instance is created (e.g., 'npm install')."""
     source_repo_id: str | None = None
-    """The platform's repository id, as returned by the code-host endpoints. Replaces github_repo_id: a string, because not every code host numbers repositories."""
+    """The platform's repository id, as returned by the code-host endpoints. Replaces
+    github_repo_id: a string, because not every code host numbers repositories.
+    """
     ssh_enabled: bool | None = None
-    """Whether SSH access is enabled via tunnel proxy"""
+    """Whether SSH access is enabled via tunnel proxy."""
     start_command: str | None = None
-    """Command to run in release mode after build (e.g., 'npm start')"""
+    """Command to run in release mode after build (e.g., 'npm start')."""
     tcp_ports: list[int] | None = None
-    """TCP ports to expose via tunnel proxy (e.g., 5432 for Postgres)"""
+    """TCP ports to expose via tunnel proxy (e.g., 5432 for Postgres)."""
     working_dir: str | None = None
-    """Working directory for commands (defaults to /app)"""
+    """Working directory for commands (defaults to /app)."""
 
 
 class ServiceDiscoveryResult(Struct, frozen=True, kw_only=True):
     """Combined project discovery and workload detection for a service."""
 
     discovery: object = None
-    """Raw beyond-launch Discovery JSON from project scan"""
+    """Raw beyond-launch Discovery JSON from project scan."""
     discovery_detected_at: str | None = None
-    """Timestamp of most recent project discovery scan (RFC3339)"""
+    """Timestamp of most recent project discovery scan (RFC3339)."""
     has_stateful: bool
-    """True if any stateful process (database, etc.) was detected"""
+    """True if any stateful process (database, etc.) was detected."""
     workloads: list[DetectedProcess]
-    """Processes detected by the guest agent inside the running Instance"""
+    """Processes detected by the guest agent inside the running Instance."""
     workloads_detected_at: str | None = None
-    """Timestamp of most recent workload detection (RFC3339)"""
+    """Timestamp of most recent workload detection (RFC3339)."""
 
 
 class DetectedProcess(Struct, frozen=True, kw_only=True):
     """A process detected by the guest agent's workload scanner."""
 
     exe_name: str
-    """Process executable name"""
+    """Process executable name."""
     http_ports: list[int]
-    """HTTP-serving ports"""
+    """HTTP-serving ports."""
     is_stateful: bool
-    """Whether this process manages persistent state"""
+    """Whether this process manages persistent state."""
     kind_engine: str | None = None
-    """Engine name (e.g. postgres, redis, node, express)"""
+    """Engine name (e.g. postgres, redis, node, express)."""
     kind_type: str
-    """Process type"""
+    """Process type."""
     listening_ports: list[int]
-    """All TCP ports this process listens on"""
+    """All TCP ports this process listens on."""
 
 
 class ServicesBulkSetEnvVarsBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``ServicesBulkSetEnvVarsBody``, as you send it."""
+
     vars: dict[str, SealedEnvVar]
     """The full set of variables for the group, each sealed by the client to the node public key."""
 
 
 class ServicesMergeEnvVarsBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``ServicesMergeEnvVarsBody``, as you send it."""
+
     vars: dict[str, SealedEnvVar]
     """The full set of variables for the group, each sealed by the client to the node public key."""
 
 
 class ServicesSetEnvVarBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``ServicesSetEnvVarBody``, as you send it."""
+
     value: SealedEnvVar
 
 
@@ -2535,52 +3229,65 @@ class LifecycleExecution(Struct, frozen=True, kw_only=True):
     """A lifecycle command execution record."""
 
     command: str | None = None
-    """The command that was executed"""
+    """The command that was executed."""
     completed_at: str | None = None
-    """When the execution completed"""
+    """When the execution completed."""
     exit_code: int | None = None
-    """Exit code (0 = success)"""
+    """Exit code (0 = success)."""
     id: str
-    """Unique execution ID"""
+    """Unique execution ID."""
     phase: str
-    """Which lifecycle phase"""
+    """Which lifecycle phase."""
     service_id: str
-    """The service ID"""
+    """The service ID."""
     started_at: str
-    """When the execution started"""
+    """When the execution started."""
     status: str
-    """Execution status"""
+    """Execution status."""
     trigger: str
-    """What triggered this execution"""
+    """What triggered this execution."""
 
 
 class ServicesUpdateRevisionBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``ServicesUpdateRevisionBody``, as you send it."""
+
     build_command: str | None = None
-    """Update build command"""
+    """Update build command."""
     clear: list[str] | None = None
-    """Reset these keys. Clearing http_ports restores automatic detection. Omit keys you clear from the rest of the request."""
+    """Reset these keys. Clearing http_ports restores automatic detection. Omit keys you clear from
+    the rest of the request.
+    """
     dev_command: str | None = None
-    """Update dev command"""
+    """Update dev command."""
     git_ref: str | None = None
     """Branch, tag or commit to deploy. A push to this ref redeploys the service."""
     health_check_command: str | None = None
-    """Shell command to verify the service is healthy (e.g., 'curl -f http://localhost:3000/health'). Omit to use auto-detection."""
+    """Shell command to verify the service is healthy (e.g., 'curl -f
+    http://localhost:3000/health'). Omit to use auto-detection.
+    """
     http_ports: list[int] | None = None
-    """Replace the ordered list. The first port serves the service URL. Send [] to disable HTTP or clear this key to restore detection."""
+    """Replace the ordered list. The first port serves the service URL. Send [] to disable HTTP or
+    clear this key to restore detection.
+    """
     oci_image: str | None = None
-    """Update OCI image reference. A changed image is resolved first and deploys when it is resolved; has_pending_revision stays true until then. Any other change keeps the image already resolved."""
+    """Update OCI image reference. A changed image is resolved first and deploys when it is
+    resolved; has_pending_revision stays true until then. Any other change keeps the image
+    already resolved.
+    """
     setup_command: str | None = None
-    """Update setup command"""
+    """Update setup command."""
     source_repo_id: str | None = None
-    """Repository to deploy from, by its platform id from GET /v1/code-hosts/{provider}/repos. Must be a repository you can write to. Set with git_ref, or on its own to keep the current ref."""
+    """Repository to deploy from, by its platform id from GET /v1/code-hosts/{provider}/repos. Must
+    be a repository you can write to. Set with git_ref, or on its own to keep the current ref.
+    """
     ssh_enabled: bool | None = None
-    """Update SSH access"""
+    """Update SSH access."""
     start_command: str | None = None
-    """Update start command"""
+    """Update start command."""
     tcp_ports: list[int] | None = None
-    """Update TCP ports"""
+    """Update TCP ports."""
     working_dir: str | None = None
-    """Update working directory"""
+    """Update working directory."""
 
 
 class ServiceRevisionResult(Struct, frozen=True, kw_only=True):
@@ -2589,57 +3296,68 @@ class ServiceRevisionResult(Struct, frozen=True, kw_only=True):
     base_image: str
     """Base image used to boot the VM. For this revision's OCI image, see oci_image."""
     build_command: str | None = None
-    """Build command"""
+    """Build command."""
     created_at: str
-    """When this revision was created"""
+    """When this revision was created."""
     created_via: str | None = None
-    """How this revision was created (user, api, github_push, rollback)"""
+    """How this revision was created (user, api, github_push, rollback)."""
     dev_command: str | None = None
-    """Dev command"""
+    """Dev command."""
     disk_size_mb: int
-    """Disk size in megabytes"""
+    """Disk size in megabytes."""
     git_ref: str | None = None
-    """Git branch/ref to checkout (set when repo connected)"""
+    """Git branch/ref to checkout (set when repo connected)."""
     health_check_command: str | None = None
-    """Health check shell command (nil = auto-detect)"""
+    """Health check shell command (nil = auto-detect)."""
     http_ports: list[int] | None = None
     """Published ports in URL order. Empty when disabled. Absent while waiting for detection."""
     id: str
-    """The revision ID"""
+    """The revision ID."""
     kernel_id: str
-    """The kernel ID"""
+    """The kernel ID."""
     memory_mb: int
-    """Memory in megabytes"""
+    """Memory in megabytes."""
     oci_digest: str | None = None
-    """Manifest digest for this revision, including the sha256: prefix. To pin the image, append @ and this digest to the repository name. Absent until the image is resolved or if there is no OCI image."""
+    """Manifest digest for this revision, including the sha256: prefix. To pin the image, append @
+    and this digest to the repository name. Absent until the image is resolved or if there is no
+    OCI image.
+    """
     oci_image: str | None = None
-    """OCI reference for this revision, including while resolution is pending. Absent for revisions without an OCI image."""
+    """OCI reference for this revision, including while resolution is pending. Absent for revisions
+    without an OCI image.
+    """
     service_id: str
-    """The service this revision belongs to"""
+    """The service this revision belongs to."""
     setup_command: str | None = None
-    """Setup command"""
+    """Setup command."""
     source_repo_id: str | None = None
-    """Repository this deploys from (set when one is connected)"""
+    """Repository this deploys from (set when one is connected)."""
     ssh_enabled: bool
-    """Whether SSH is enabled"""
+    """Whether SSH is enabled."""
     start_command: str | None = None
-    """Start command"""
+    """Start command."""
     tcp_ports: list[int]
-    """TCP ports exposed"""
+    """TCP ports exposed."""
     vcpus: int
-    """Number of virtual CPUs"""
+    """Number of virtual CPUs."""
     working_dir: str | None = None
-    """Working directory"""
+    """Working directory."""
 
 
 class ServicesIssueSshCertificateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``ServicesIssueSshCertificateBody``, as you send it."""
+
     public_key: str
-    """User's SSH public key in OpenSSH format"""
+    """User's SSH public key in OpenSSH format."""
     ttl_seconds: int | None = None
-    """Certificate validity in seconds (default: 3600, max: 86400). A person's login gets 600 at most. Use the returned `valid_until`."""
+    """Certificate validity in seconds (default: 3600, max: 86400). A person's login gets 600 at
+    most. Use the returned `valid_until`.
+    """
 
 
 class SnapshotsListResponse(Struct, frozen=True, kw_only=True):
+    """``SnapshotsListResponse``, as the API sends it."""
+
     data: list[Snapshot]
     """An array of results."""
     has_more: bool
@@ -2658,78 +3376,140 @@ class Snapshot(Struct, frozen=True, kw_only=True):
     build_number: int | None = None
     """The build's number in its template."""
     created_at: str
-    """The time the snapshot was requested"""
+    """The time the snapshot was requested."""
     error_message: str | None = None
     """Why the capture failed. Present only when `status` is `failed`."""
     id: str
-    """The ID of the snapshot"""
+    """The ID of the snapshot."""
     memory: SnapshotMemory | None = None
     memory_mb: int
-    """Memory in MiB a sandbox created from it gets unless the create says otherwise: the source's, when it was captured. The disk is not configurable."""
+    """Memory in MiB a sandbox created from it gets unless the create says otherwise: the source's,
+    when it was captured. The disk is not configurable.
+    """
     mode: str | None = None
     """What it holds: `memory` (running processes and files) or `filesystem` (files only)."""
     released_sandboxes: list[str] | None = None
-    """For the snapshot of a fork (POST /v1/sandboxes/{id}/fork) whose capture failed: the sandboxes the fork returned, which were released and now read as deleted. This is where a failed fork is read: the snapshot is kept for 24 hours from its `created_at`, then deleted and reads 404. Absent otherwise."""
+    """For the snapshot of a fork (POST /v1/sandboxes/{id}/fork) whose capture failed: the sandboxes
+    the fork returned, which were released and now read as deleted. This is where a failed fork
+    is read: the snapshot is kept for 24 hours from its `created_at`, then deleted and reads 404.
+    Absent otherwise.
+    """
     restore: str | None = None
-    """Predicted restore mode for a new sandbox at the captured shape. Present only when ready. A node may still fall back to files. Read source.restored on the sandbox for the actual outcome."""
+    """Predicted restore mode for a new sandbox at the captured shape. Present only when ready. A
+    node may still fall back to files. Read source.restored on the sandbox for the actual
+    outcome.
+    """
     sandbox_id: str | None = None
-    """The sandbox it was captured from. Absent once that sandbox is deleted: the snapshot outlives it."""
+    """The sandbox it was captured from. Absent once that sandbox is deleted: the snapshot outlives
+    it.
+    """
     size_bytes: int | None = None
     """What it stores, in bytes, and what it is billed on. Absent until it is ready."""
     status: str
-    """`creating` while it is captured, `ready` when sandboxes can start from it, `failed` when the capture did not finish. A failed snapshot is not retried: send the request again, and the same Idempotency-Key makes a new one."""
+    """`creating` while it is captured, `ready` when sandboxes can start from it, `failed` when the
+    capture did not finish. A failed snapshot is not retried: send the request again, and the
+    same Idempotency-Key makes a new one.
+    """
     stored_at: str | None = None
-    """When storage billing began, in UTC. Absent until the snapshot is stored. For a fork snapshot, billing stops when deletion begins after the last child is removed. A caller who still has access then gets 404 when reading the snapshot."""
+    """When storage billing began, in UTC. Absent until the snapshot is stored. For a fork snapshot,
+    billing stops when deletion begins after the last child is removed. A caller who still has
+    access then gets 404 when reading the snapshot.
+    """
     tags: list[SnapshotTagAssignment] | None = None
-    """Current assignments ordered by tag name. Empty for an untagged template version. Absent without a template. A response with one snapshot also carries its tags as `ETag: "prod,v2"`, or `ETag: ""` when it has none. Send that value in `If-Match` to change the tags only if they have not changed since you read them."""
+    """Current assignments ordered by tag name. Empty for an untagged template version. Absent
+    without a template. A response with one snapshot also carries its tags as `ETag: "prod,v2"`,
+    or `ETag: ""` when it has none. Send that value in `If-Match` to change the tags only if they
+    have not changed since you read them.
+    """
     template: str | None = None
     """The template's name."""
     template_id: str | None = None
-    """The template the snapshot is a build of. Absent when it is of none, as are `template`, `build_id` and `build_number`."""
+    """The template the snapshot is a build of. Absent when it is of none, as are `template`,
+    `build_id` and `build_number`.
+    """
     vcpus: int
-    """Virtual CPUs a sandbox created from it gets unless the create says otherwise: the source's, when it was captured."""
+    """Virtual CPUs a sandbox created from it gets unless the create says otherwise: the source's,
+    when it was captured.
+    """
 
 
 class SnapshotMemory(Struct, frozen=True, kw_only=True):
     """The memory half of a memory snapshot."""
 
     restorable: bool
-    """True when ready and eligible for memory resume at the captured shape. Missing references, known memory loss or an untrusted platform disqualify it. A node may still fall back to files."""
+    """True when ready and eligible for memory resume at the captured shape. Missing references,
+    known memory loss or an untrusted platform disqualify it. A node may still fall back to
+    files.
+    """
 
 
 class SnapshotsCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``SnapshotsCreateBody``, as you send it."""
+
     mode: Literal["filesystem", "memory"] | None = None
-    """What to capture. `memory` (the default) keeps the sandbox's running processes as well as its files: a sandbox created from it resumes where the source was. `filesystem` keeps the files only. A memory snapshot is refused while the sandbox has a changed size that has not booted (409 `resources_pending`: restart it first). Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant. In memory mode, the source pauses briefly during capture and keeps running afterwards."""
+    """What to capture. `memory` (the default) keeps the sandbox's running processes as well as its
+    files: a sandbox created from it resumes where the source was. `filesystem` keeps the files
+    only. A memory snapshot is refused while the sandbox has a changed size that has not booted
+    (409 `resources_pending`: restart it first). Every data volume is copied with the disk, and
+    each sandbox made from the capture gets its own copies at the same mount paths, independent
+    of the source's. With `mode: memory` the disk and every volume are cut at the same paused
+    instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and
+    each volume are copied within moments of each other but not at one instant. In memory mode,
+    the source pauses briefly during capture and keeps running afterwards.
+    """
     note: str | None = None
     """A note on the build, shown in its template's history. Needs `template`."""
     sandbox_id: str
     """The sandbox to capture."""
     startup: SnapshotStartup | None = None
     tags: list[str] | None = None
-    """Tags to put on the snapshot the moment it is ready, at most 10, each taken from any other build of the template. Needs `template`. Neither `latest` nor a number is a tag: the bare name is the newest ready build."""
+    """Tags to put on the snapshot the moment it is ready, at most 10, each taken from any other
+    build of the template. Needs `template`. Neither `latest` nor a number is a tag: the bare
+    name is the newest ready build.
+    """
     template: str | None = None
-    """Save the snapshot as the next build of this template, made if the app has none of this name: a name that `POST /v1/sandboxes` takes as `template`, resolving to the highest-numbered ready build. Lowercase letters, digits and dashes."""
+    """Save the snapshot as the next build of this template, made if the app has none of this name:
+    a name that `POST /v1/sandboxes` takes as `template`, resolving to the highest-numbered ready
+    build. Lowercase letters, digits and dashes.
+    """
 
 
 class SnapshotStartup(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """A process to start in the source sandbox, and how to tell it is ready. Both run as root through `sh -c`; the sandbox is left running as the command left it."""
+    """A process to start in the source sandbox, and how to tell it is ready. Both run as root
+    through `sh -c`; the sandbox is left running as the command left it.
+    """
 
     command: str
-    """The command that starts the process. It runs detached, so it may stay in the foreground. 1 to 4096 bytes."""
+    """The command that starts the process. It runs detached, so it may stay in the foreground. 1 to
+    4096 bytes.
+    """
     ready_command: str
-    """Exit 0 means ready. Tried about once a second, each try cut at 10 seconds. 1 to 4096 bytes."""
+    """Exit 0 means ready. Tried about once a second, each try cut at 10 seconds. 1 to 4096 bytes.
+    """
     timeout_seconds: int | None = None
-    """How long to wait for `ready_command` to pass, 1 to 180 seconds. A snapshot whose process is not ready by then is `failed`, with the reason in `error_message`."""
+    """How long to wait for `ready_command` to pass, 1 to 180 seconds. A snapshot whose process is
+    not ready by then is `failed`, with the reason in `error_message`.
+    """
 
 
 class SnapshotsUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``SnapshotsUpdateBody``, as you send it."""
+
     tags: list[str] | None = None
-    """The snapshot's tags: at most 10, each 1 to 63 letters, digits, dots, dashes or underscores, starting with a letter or digit. Neither `latest` nor a number is a tag: the bare name is the newest ready build."""
+    """The snapshot's tags: at most 10, each 1 to 63 letters, digits, dots, dashes or underscores,
+    starting with a letter or digit. Neither `latest` nor a number is a tag: the bare name is the
+    newest ready build.
+    """
     template: str | None = None
-    """Save the snapshot as the next build of this template: a name that `POST /v1/sandboxes` takes as `template`. Lowercase letters, digits and dashes. Allowed once, while the snapshot has none."""
+    """Save the snapshot as the next build of this template: a name that `POST /v1/sandboxes` takes
+    as `template`. Lowercase letters, digits and dashes. Allowed once, while the snapshot has
+    none.
+    """
 
 
 class TemplatesListResponse(Struct, frozen=True, kw_only=True):
+    """``TemplatesListResponse``, as the API sends it."""
+
     data: list[Template]
     """An array of results."""
     has_more: bool
@@ -2742,13 +3522,13 @@ class Template(Struct, frozen=True, kw_only=True):
     """A named, versioned starting point for sandboxes, in one app."""
 
     app_id: str
-    """The app the template belongs to"""
+    """The app the template belongs to."""
     auto_rebuild: TemplateAutoRebuild | None = None
     build_count: int
     """How many builds the template has, whatever their status."""
     default_build: TemplateDefaultBuild | None = None
     id: str
-    """The template ID"""
+    """The template ID."""
     latest_build: TemplateLatestBuild | None = None
     name: str
     """The template's name, unique in its app."""
@@ -2764,7 +3544,9 @@ class TemplateAutoRebuild(Struct, frozen=True, kw_only=True):
     commit: str | None = None
     """The last commit a build was started for."""
     error_code: str | None = None
-    """Why the last check could not check or start a build. Absent after one that could. It is tried again in an hour."""
+    """Why the last check could not check or start a build. Absent after one that could. It is tried
+    again in an hour.
+    """
     error_message: str | None = None
     """`error_code` in words."""
     url: str
@@ -2775,18 +3557,18 @@ class TemplateDefaultBuild(Struct, frozen=True, kw_only=True):
     """The highest-numbered ready build of a template: what a create by the template's name uses."""
 
     id: str
-    """The build ID"""
+    """The build ID."""
     number: int
     """The build number."""
     snapshot_id: str
-    """The snapshot to create a sandbox from"""
+    """The snapshot to create a sandbox from."""
 
 
 class TemplateLatestBuild(Struct, frozen=True, kw_only=True):
     """The highest-numbered build of a template."""
 
     id: str
-    """The build ID"""
+    """The build ID."""
     number: int
     """The build number."""
     status: str
@@ -2794,11 +3576,15 @@ class TemplateLatestBuild(Struct, frozen=True, kw_only=True):
 
 
 class TemplatesUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``TemplatesUpdateBody``, as you send it."""
+
     auto_rebuild: bool
     """Whether to build each new commit of the followed branch."""
 
 
 class TenantsListResponse(Struct, frozen=True, kw_only=True):
+    """``TenantsListResponse``, as the API sends it."""
+
     data: list[Tenant]
     """An array of results."""
     has_more: bool
@@ -2811,31 +3597,35 @@ class Tenant(Struct, frozen=True, kw_only=True):
     """Describes an org."""
 
     avatar: str | None = None
-    """The avatar of the org"""
+    """The avatar of the org."""
     created_at: str
-    """The time the org was created"""
+    """The time the org was created."""
     display_name: str
-    """The display name of the org"""
+    """The display name of the org."""
     id: str
-    """The ID of the org"""
+    """The ID of the org."""
     name: str
-    """The name of the org"""
+    """The name of the org."""
     profile: TenantProfile
     two_factor_required: bool
-    """Whether the org is closed to members without two-factor authentication"""
+    """Whether the org is closed to members without two-factor authentication."""
     updated_at: str
-    """The time the org was last updated"""
+    """The time the org was last updated."""
 
 
 class TenantsUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``TenantsUpdateBody``, as you send it."""
+
     display_name: str
-    """The display name of the org"""
+    """The display name of the org."""
     name: str
-    """The name of the org"""
+    """The name of the org."""
     profile: TenantProfile
 
 
 class TenantsListMembersByTenantResponse(Struct, frozen=True, kw_only=True):
+    """``TenantsListMembersByTenantResponse``, as the API sends it."""
+
     data: list[TenantMember]
     """An array of results."""
     has_more: bool
@@ -2845,6 +3635,8 @@ class TenantsListMembersByTenantResponse(Struct, frozen=True, kw_only=True):
 
 
 class VolumesListResponse(Struct, frozen=True, kw_only=True):
+    """``VolumesListResponse``, as the API sends it."""
+
     data: list[Volume]
     """An array of results."""
     has_more: bool
@@ -2859,33 +3651,54 @@ class Volume(Struct, frozen=True, kw_only=True):
     app_id: str
     """The app the volume is in. Only that app's sandboxes can mount it."""
     created_at: str
-    """The time the volume was created"""
+    """The time the volume was created."""
     id: str
-    """The ID of the volume"""
+    """The ID of the volume."""
     in_use: bool
-    """Whether a sandbox has the volume, in any state until its delete has finished. List sandboxes with `volume_id` to see which."""
+    """Whether a sandbox has the volume, in any state until its delete has finished. List sandboxes
+    with `volume_id` to see which.
+    """
     name: str | None = None
-    """The volume's name. Absent on a copy a fork made that nobody has named: it is deleted with its sandbox."""
+    """The volume's name. Absent on a copy a fork made that nobody has named: it is deleted with its
+    sandbox.
+    """
     shared: bool
     """Whether many sandboxes can mount the volume at once. Otherwise one at a time."""
     size_bytes: int
-    """What the volume has in storage, as last measured while mounted. New writes count once they are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0 before the first measurement. Deleting files does not lower it yet."""
+    """What the volume has in storage, as last measured while mounted. New writes count once they
+    are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0
+    before the first measurement. Deleting files does not lower it yet.
+    """
     source_volume_id: str | None = None
-    """The volume this one was copied from by a fork. Absent when it was not, or when that volume is gone."""
+    """The volume this one was copied from by a fork. Absent when it was not, or when that volume is
+    gone.
+    """
 
 
 class VolumesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``VolumesCreateBody``, as you send it."""
+
     app_id: str | None = None
-    """The app the volume is in. Omit to use the tenant's default app, where a sandbox created without `app_id` goes."""
+    """The app the volume is in. Omit to use the tenant's default app, where a sandbox created
+    without `app_id` goes.
+    """
     name: str
-    """Unique among the app's volumes. A lowercase letter, then lowercase letters, digits and `-`, up to 63 characters."""
+    """Unique among the app's volumes. A lowercase letter, then lowercase letters, digits and `-`,
+    up to 63 characters.
+    """
     shared: bool | None = None
-    """Whether many sandboxes can mount the volume at once. Fixed when the volume is made. Only `false` is available today: `true` is 400."""
+    """Whether many sandboxes can mount the volume at once. Fixed when the volume is made. Only
+    `false` is available today: `true` is 400.
+    """
 
 
 class VolumesUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``VolumesUpdateBody``, as you send it."""
+
     name: str
-    """Unique among the app's volumes. A lowercase letter, then lowercase letters, digits and `-`, up to 63 characters."""
+    """Unique among the app's volumes. A lowercase letter, then lowercase letters, digits and `-`,
+    up to 63 characters.
+    """
 
 
 class AbuseReviewCase(Struct, frozen=True, kw_only=True):
@@ -2958,11 +3771,11 @@ class Account(Struct, frozen=True, kw_only=True):
     """Describes an account."""
 
     created_at: str
-    """The time the account was created"""
+    """The time the account was created."""
     id: str
-    """The ID of the account"""
+    """The ID of the account."""
     personal_tenant_id: str
-    """The ID of the personal tenant attached to the account"""
+    """The ID of the personal tenant attached to the account."""
     primary_email_address_id: str
     """The ID of the email address used as the primary one."""
 
@@ -2971,43 +3784,43 @@ class AuthMethod(Struct, frozen=True, kw_only=True):
     """Describes an authentication method."""
 
     account_id: str
-    """The ID of the account that owns the auth method"""
+    """The ID of the account that owns the auth method."""
     created_at: str
-    """The time the authentication method was created"""
+    """The time the authentication method was created."""
     id: str
     """The ID of the authentication method."""
     provider: str
-    """The authentication method provider"""
+    """The authentication method provider."""
     provider_id: str
-    """The ID of the authentication method within the provider"""
+    """The ID of the authentication method within the provider."""
 
 
 class Authenticator(Struct, frozen=True, kw_only=True):
     """Describes an authenticator app configuration."""
 
     created_at: str
-    """The time the authentication method was created"""
+    """The time the authentication method was created."""
     id: str
     """The ID of the authentication method."""
     last_used_at: str | None = None
-    """The last time it finished a sign-in"""
+    """The last time it finished a sign-in."""
 
 
 class BillingAddress(Struct, frozen=True, kw_only=True):
     """Describes the address on a payment method."""
 
     city: str
-    """The city"""
+    """The city."""
     country: str
-    """The country"""
+    """The country."""
     line1: str
-    """The first line of the address"""
+    """The first line of the address."""
     line2: str
-    """The second line of the address"""
+    """The second line of the address."""
     postal_code: str
-    """The postal code"""
+    """The postal code."""
     state: str
-    """The state"""
+    """The state."""
 
 
 class BillingDetails(Struct, frozen=True, kw_only=True):
@@ -3015,55 +3828,63 @@ class BillingDetails(Struct, frozen=True, kw_only=True):
 
     address: BillingAddress | None = None
     email: str
-    """The email on the card"""
+    """The email on the card."""
     name: str
-    """The name on the card"""
+    """The name on the card."""
     phone: str
-    """The phone number on the card"""
+    """The phone number on the card."""
 
 
 class BillingPortalSession(_Hiding, frozen=True, kw_only=True):
     """A Stripe Billing Portal session URL for self-service billing management."""
 
     return_url: str
-    """Where Stripe will redirect after the session ends"""
+    """Where Stripe will redirect after the session ends."""
     url: str
-    """One-time URL to open in a browser"""
+    """One-time URL to open in a browser."""
     _hidden: ClassVar[tuple[str, ...]] = ("url",)
 
 
 class BillingUsageGroup(Struct, frozen=True, kw_only=True):
-    """One priced breakdown group (a service, a volume, a hosted-agent session or an app) within a usage summary."""
+    """One priced breakdown group (a service, a volume, a hosted-agent session or an app) within a
+    usage summary.
+    """
 
     currency: str
-    """ISO currency code (e.g. 'usd')"""
+    """ISO currency code (e.g. 'usd')."""
     line_items: list[BillingUsageLineItem]
-    """Per-SKU line items for this scope"""
+    """Per-SKU line items for this scope."""
     scope_id: str
-    """The service, volume, session or app ID this group represents. A session's ID is its AI gateway credential's key id."""
+    """The service, volume, session or app ID this group represents. A session's ID is its AI
+    gateway credential's key id.
+    """
     scope_type: str
-    """Dimension of this group: `service` and `volume` under `group_by=service`, `session` (a hosted-agent session's AI model usage) under `group_by=session`, `app` under `group_by=app`"""
+    """Dimension of this group: `service` and `volume` under `group_by=service`, `session` (a
+    hosted-agent session's AI model usage) under `group_by=session`, `app` under `group_by=app`.
+    """
     subtotal: str
-    """Sum of line totals for this scope (decimal string)"""
+    """Sum of line totals for this scope (decimal string)."""
 
 
 class BillingUsageLineItem(Struct, frozen=True, kw_only=True):
     """One billable line item for a usage summary."""
 
     currency: str
-    """ISO currency code (e.g. 'usd')"""
+    """ISO currency code (e.g. 'usd')."""
     quantity: str
-    """Quantity consumed (decimal string for precision)"""
+    """Quantity consumed (decimal string for precision)."""
     resource_type: str
-    """Resource family (e.g. 'compute', 'storage', 'egress')"""
+    """Resource family (e.g. 'compute', 'storage', 'egress')."""
     sku: str
-    """Pricing SKU (e.g. 'vcpu_hours', 'memory_gb_hours', 'disk_gb_month', 'bandwidth', 'middleware_ops')"""
+    """Pricing SKU (e.g. 'vcpu_hours', 'memory_gb_hours', 'disk_gb_month', 'bandwidth',
+    'middleware_ops').
+    """
     total: str
-    """Line total (quantity × unit_price; decimal string)"""
+    """Line total (quantity × unit_price; decimal string)."""
     unit: str
-    """Unit the quantity is measured in (e.g. 'GB', '1000_ops')"""
+    """Unit the quantity is measured in (e.g. 'GB', '1000_ops')."""
     unit_price: str
-    """Price per unit (decimal string in currency)"""
+    """Price per unit (decimal string in currency)."""
 
 
 class BillingUsageSummary(Struct, frozen=True, kw_only=True):
@@ -3072,40 +3893,40 @@ class BillingUsageSummary(Struct, frozen=True, kw_only=True):
     basis: str | None = None
     """Present as metered for sandbox estimates. Absence means committed usage."""
     currency: str
-    """ISO currency code (e.g. 'usd')"""
+    """ISO currency code (e.g. 'usd')."""
     groups: list[BillingUsageGroup] | None = None
     """Per-scope breakdown when `group_by` was set. Omitted otherwise."""
     line_items: list[BillingUsageLineItem]
-    """Per-SKU line items for this tenant or the selected sandbox"""
+    """Per-SKU line items for this tenant or the selected sandbox."""
     period_end: str
-    """Window end (exclusive)"""
+    """Window end (exclusive)."""
     period_start: str
-    """Window start (inclusive)"""
+    """Window start (inclusive)."""
     sandbox_id: str | None = None
     """The requested sandbox for metered estimates. Omitted for committed charges."""
     subtotal: str
-    """Sum of line totals (decimal string)"""
+    """Sum of line totals (decimal string)."""
     tenant_id: str
-    """The tenant this summary applies to"""
+    """The tenant this summary applies to."""
 
 
 class Card(Struct, frozen=True, kw_only=True):
     """Describes the card details for a payment method."""
 
     brand: str
-    """The card brand"""
+    """The card brand."""
     country: str
-    """The country"""
+    """The country."""
     exp_month: int
-    """The expiration month"""
+    """The expiration month."""
     exp_year: int
-    """The expiration year"""
+    """The expiration year."""
     fingerprint: str
-    """The fingerprint"""
+    """The fingerprint."""
     funding: str
-    """The funding type"""
+    """The funding type."""
     last4: str
-    """The last 4 digits of the card"""
+    """The last 4 digits of the card."""
     three_d_secure_usage: ThreeDSecureUsage | None = None
 
 
@@ -3113,89 +3934,95 @@ class ThreeDSecureUsage(Struct, frozen=True, kw_only=True):
     """Describes the 3D secure usage."""
 
     supported: bool
-    """Whether 3D secure is supported"""
+    """Whether 3D secure is supported."""
 
 
 class CheckAuthzResult(Struct, frozen=True, kw_only=True):
+    """``CheckAuthzResult``, as the API sends it."""
+
     ok: bool
-    """Whether the check succeeded"""
+    """Whether the check succeeded."""
 
 
 class CodeHostNamespace(Struct, frozen=True, kw_only=True):
     """An organization, team or personal account at a code host."""
 
     external_id: str
-    """The provider's own id for it"""
+    """The provider's own id for it."""
     host: str
     """Varies within a provider: a self-hosted instance, or an org carried in a subdomain."""
     id: str
-    """The platform's namespace id"""
+    """The platform's namespace id."""
     kind: str
-    """What kind of account it is"""
+    """What kind of account it is."""
     name: str
-    """Display name"""
+    """Display name."""
     provider: str
-    """The code host slug"""
+    """The code host slug."""
     slug: str
-    """Its name at the provider"""
+    """Its name at the provider."""
     suspended_at: str | None = None
-    """When the install was suspended, if it is"""
+    """When the install was suspended, if it is."""
 
 
 class CodeHostProvider(Struct, frozen=True, kw_only=True):
     """A code host this deployment has configured."""
 
     auth: str
-    """How an install is authenticated"""
+    """How an install is authenticated."""
     can_list_repos: bool
     """False for a host with no catalog, where a repository is named directly."""
     can_report_deploys: bool
-    """Whether deploy state is reported back to the host"""
+    """Whether deploy state is reported back to the host."""
     can_report_pushes: bool
-    """Whether a push can trigger a deploy"""
+    """Whether a push can trigger a deploy."""
     default_host: str
-    """Where it lives"""
+    """Where it lives."""
     has_installations: bool
-    """Whether its app is installed at the provider"""
+    """Whether its app is installed at the provider."""
     ids: str
     """numeric for GitHub, prefixed for Cursor Origin, opaque when nothing may be assumed."""
     name: str
-    """Human label"""
+    """Human label."""
     slug: str
-    """Stable identifier used in URLs"""
+    """Stable identifier used in URLs."""
 
 
 class CodeHostRepo(Struct, frozen=True, kw_only=True):
     """A repository the authenticated user can deploy."""
 
     default_branch: str | None = None
-    """Its default branch"""
+    """Its default branch."""
     external_id: str
     """A string, because not every provider numbers repositories."""
     full_name: str
-    """namespace/name"""
+    """namespace/name."""
     host: str
-    """The instance it lives at"""
+    """The instance it lives at."""
     id: str
     """Pass this as source_repo_id when creating a git-backed service."""
     name: str
-    """Repository name"""
+    """Repository name."""
     namespace_id: str
-    """The platform's id for its namespace"""
+    """The platform's id for its namespace."""
     private: bool
-    """Whether it is private"""
+    """Whether it is private."""
     provider: str
-    """The code host slug"""
+    """The code host slug."""
 
 
 class CodeHostSyncResult(Struct, frozen=True, kw_only=True):
+    """``CodeHostSyncResult``, as the API sends it."""
+
     status: str
-    """Sync status"""
+    """Sync status."""
 
 
 class CreateOneTimePasswordPayload(Struct, frozen=True, kw_only=True):
+    """``CreateOneTimePasswordPayload``, as the API sends it."""
+
     email: str
-    """The email address of the account"""
+    """The email address of the account."""
     fingerprint: Fingerprint
 
 
@@ -3203,38 +4030,51 @@ class Fingerprint(Struct, frozen=True, kw_only=True):
     """Fingerprint describes a device fingerprint."""
 
     components: str
-    """The components of the fingerprint"""
+    """The components of the fingerprint."""
     confidence: int | float
-    """The confidence of the fingerprint"""
+    """The confidence of the fingerprint."""
     version: str
-    """The version of the fingerprint"""
+    """The version of the fingerprint."""
     visitor_id: str
-    """The visitor ID of the device"""
+    """The visitor ID of the device."""
 
 
 class CreateTenantPayload(Struct, frozen=True, kw_only=True):
+    """``CreateTenantPayload``, as the API sends it."""
+
     name: str
-    """The name of the org"""
+    """The name of the org."""
 
 
 class CreatedVolume(Struct, frozen=True, kw_only=True):
+    """``CreatedVolume``, as the API sends it."""
+
     app_id: str
     """The app the volume is in. Only that app's sandboxes can mount it."""
     created_at: str
-    """The time the volume was created"""
+    """The time the volume was created."""
     id: str
-    """The ID of the volume"""
+    """The ID of the volume."""
     in_use: bool
-    """Whether a sandbox has the volume, in any state until its delete has finished. List sandboxes with `volume_id` to see which."""
+    """Whether a sandbox has the volume, in any state until its delete has finished. List sandboxes
+    with `volume_id` to see which.
+    """
     name: str | None = None
-    """The volume's name. Absent on a copy a fork made that nobody has named: it is deleted with its sandbox."""
+    """The volume's name. Absent on a copy a fork made that nobody has named: it is deleted with its
+    sandbox.
+    """
     outcome: str
     shared: bool
     """Whether many sandboxes can mount the volume at once. Otherwise one at a time."""
     size_bytes: int
-    """What the volume has in storage, as last measured while mounted. New writes count once they are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0 before the first measurement. Deleting files does not lower it yet."""
+    """What the volume has in storage, as last measured while mounted. New writes count once they
+    are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0
+    before the first measurement. Deleting files does not lower it yet.
+    """
     source_volume_id: str | None = None
-    """The volume this one was copied from by a fork. Absent when it was not, or when that volume is gone."""
+    """The volume this one was copied from by a fork. Absent when it was not, or when that volume is
+    gone.
+    """
 
 
 class CreditPaymentIntent(_Hiding, frozen=True, kw_only=True):
@@ -3278,51 +4118,57 @@ class Credits(Struct, frozen=True, kw_only=True):
 
 
 class DeleteAppPayload(Struct, frozen=True, kw_only=True):
+    """``DeleteAppPayload``, as the API sends it."""
+
     app_id: str
-    """The app ID or name to delete"""
+    """The app ID or name to delete."""
 
 
 class EmailAddress(Struct, frozen=True, kw_only=True):
     """Describes an email address."""
 
     account_id: str
-    """The ID of the account that owns the email address"""
+    """The ID of the account that owns the email address."""
     created_at: str
-    """The time the email address was created"""
+    """The time the email address was created."""
     email: str
-    """The email address"""
+    """The email address."""
     id: str
-    """The ID of the email address"""
+    """The ID of the email address."""
     verified_at: str | None = None
-    """The time the email address was verified"""
+    """The time the email address was verified."""
 
 
 class EmailAddressVerification(Struct, frozen=True, kw_only=True):
     """Describes an email address verification response."""
 
     created_at: str
-    """The time the email address was created"""
+    """The time the email address was created."""
     expires_at: str
-    """The time the email address verification code expires"""
+    """The time the email address verification code expires."""
     id: str
-    """The ID of the email address"""
+    """The ID of the email address."""
 
 
 class EnvFailure(Struct, frozen=True, kw_only=True):
     """Failure describes an API error."""
 
     cause: EnvFailureCause | None = None
-    """Only on generation_conflict with a successor in 1..9223372036854775806. Seal the value again at this generation before retrying."""
+    """Only on generation_conflict with a successor in 1..9223372036854775806. Seal the value again
+    at this generation before retrying.
+    """
     code: str
-    """The code of the error"""
+    """The code of the error."""
     message: str
-    """The message of the error"""
+    """The message of the error."""
     url: str | None = None
-    """Where a person clears the refusal, for proof_required and two_factor_required"""
+    """Where a person clears the refusal, for proof_required and two_factor_required."""
 
 
 class EnvFailureCause(Struct, frozen=True, kw_only=True):
-    """Only on generation_conflict with a successor in 1..9223372036854775806. Seal the value again at this generation before retrying."""
+    """Only on generation_conflict with a successor in 1..9223372036854775806. Seal the value again
+    at this generation before retrying.
+    """
 
     next_generation: str
     """Exact decimal generation, preserved as a string beyond 53 bits."""
@@ -3332,13 +4178,13 @@ class Failure(Struct, frozen=True, kw_only=True):
     """Failure describes an API error."""
 
     cause: object = None
-    """The cause of the error"""
+    """The cause of the error."""
     code: str
-    """The code of the error"""
+    """The code of the error."""
     message: str
-    """The message of the error"""
+    """The message of the error."""
     url: str | None = None
-    """Where a person clears the refusal, for proof_required and two_factor_required"""
+    """Where a person clears the refusal, for proof_required and two_factor_required."""
 
 
 class FraudReviewCase(Struct, frozen=True, kw_only=True):
@@ -3423,110 +4269,114 @@ class Invoice(Struct, frozen=True, kw_only=True):
     """Describes an invoice."""
 
     amount_due: int
-    """The amount due"""
+    """The amount due."""
     amount_paid: int
-    """The amount paid"""
+    """The amount paid."""
     amount_remaining: int
-    """The amount remaining"""
+    """The amount remaining."""
     attempt_count: int
-    """The number of attempts"""
+    """The number of attempts."""
     attempted: bool
-    """Whether the invoice has been attempted"""
+    """Whether the invoice has been attempted."""
     created: str
-    """The created timestamp"""
+    """The created timestamp."""
     currency: str
-    """The currency"""
+    """The currency."""
     due_date: str
-    """The due date timestamp"""
+    """The due date timestamp."""
     id: str
-    """The invoice ID"""
+    """The invoice ID."""
     invoice_pdf: str
-    """The invoice PDF URL"""
+    """The invoice PDF URL."""
     paid: bool
-    """Whether the invoice has been paid"""
+    """Whether the invoice has been paid."""
     period_end: str
-    """The period end timestamp"""
+    """The period end timestamp."""
     period_start: str
-    """The period start timestamp"""
+    """The period start timestamp."""
     total: int
-    """The total amount after discounts and taxes"""
+    """The total amount after discounts and taxes."""
 
 
 class Me(Struct, frozen=True, kw_only=True):
     """Describes the viewer."""
 
     created_at: str
-    """The time the viewer was created"""
+    """The time the viewer was created."""
     github_app_installed: bool | None = None
-    """Whether the user has any GitHub App installations (requires GitHub OAuth to be linked)"""
+    """Whether the user has any GitHub App installations (requires GitHub OAuth to be linked)."""
     id: str
-    """The account ID of the viewer"""
+    """The account ID of the viewer."""
     personal_tenant: Tenant
     primary_email_address: EmailAddress | None = None
     tenant_memberships: list[TenantMembership]
-    """The tenants the viewer is a member of"""
+    """The tenants the viewer is a member of."""
     two_factor: bool
-    """Whether the viewer has two-factor authentication on. A tenant with `two_factor_required` is closed to them while it is false."""
+    """Whether the viewer has two-factor authentication on. A tenant with `two_factor_required` is
+    closed to them while it is false.
+    """
 
 
 class TenantMembership(Struct, frozen=True, kw_only=True):
     """Describes the membership of an org."""
 
     created_at: str
-    """The time the membership was created"""
+    """The time the membership was created."""
     id: str
-    """The ID of the membership"""
+    """The ID of the membership."""
     role: str
     """The role of a member within an org."""
     tenant: Tenant
 
 
 class OAuthDeviceAuthorizationResponse(_Hiding, frozen=True, kw_only=True):
-    """OAuth 2.0 Device Authorization Response per RFC 8628 Section 3.2"""
+    """OAuth 2.0 Device Authorization Response per RFC 8628 Section 3.2."""
 
     device_code: str
-    """The device verification code"""
+    """The device verification code."""
     expires_in: int
-    """The lifetime in seconds of the device_code and user_code"""
+    """The lifetime in seconds of the device_code and user_code."""
     interval: int
-    """The minimum polling interval in seconds"""
+    """The minimum polling interval in seconds."""
     user_code: str
-    """The end-user verification code"""
+    """The end-user verification code."""
     verification_uri: str
-    """The end-user verification URI"""
+    """The end-user verification URI."""
     verification_uri_complete: str | None = None
-    """The verification URI with user_code included for QR codes"""
+    """The verification URI with user_code included for QR codes."""
     _hidden: ClassVar[tuple[str, ...]] = ("device_code",)
 
 
 class OAuthRegistrationError(Struct, frozen=True, kw_only=True):
-    """OAuth 2.0 Dynamic Client Registration error response per RFC 7591 Section 3.2.2"""
+    """OAuth 2.0 Dynamic Client Registration error response per RFC 7591 Section 3.2.2."""
 
     error_code: str
-    """Error code"""
+    """Error code."""
     error_description: str | None = None
-    """Human-readable error description"""
+    """Human-readable error description."""
 
 
 class OAuthTokenError(Struct, frozen=True, kw_only=True):
-    """OAuth 2.0 token endpoint error response per RFC 6749 Section 5.2 and RFC 8628 Section 3.5"""
+    """OAuth 2.0 token endpoint error response per RFC 6749 Section 5.2 and RFC 8628 Section 3.5."""
 
     error_code: str
-    """Error code"""
+    """Error code."""
     error_description: str | None = None
-    """Human-readable error description"""
+    """Human-readable error description."""
 
 
 class OneTimePassword(Struct, frozen=True, kw_only=True):
     """Describes a one-time password."""
 
     expires_at: str
-    """The time the one-time password was created"""
+    """The time the one-time password was created."""
     id: str
-    """The ID of the one-time password"""
+    """The ID of the one-time password."""
 
 
 class PageMeta(Struct, frozen=True, kw_only=True):
+    """``PageMeta``, as the API sends it."""
+
     has_more: bool
     """Whether there are more results available."""
     next_page: str | None = None
@@ -3537,13 +4387,13 @@ class Passkey(Struct, frozen=True, kw_only=True):
     """A passkey or security key that finishes sign-ins."""
 
     created_at: str
-    """The time it was added"""
+    """The time it was added."""
     id: str
-    """The ID of the passkey"""
+    """The ID of the passkey."""
     last_used_at: str | None = None
-    """The last time it finished a sign-in"""
+    """The last time it finished a sign-in."""
     name: str
-    """What its owner calls it"""
+    """What its owner calls it."""
 
 
 class PaymentMethod(Struct, frozen=True, kw_only=True):
@@ -3552,9 +4402,9 @@ class PaymentMethod(Struct, frozen=True, kw_only=True):
     billing_details: BillingDetails
     card: Card
     default: bool
-    """Whether this is the default payment method"""
+    """Whether this is the default payment method."""
     id: str
-    """The payment method ID"""
+    """The payment method ID."""
 
 
 class ProviderToken(_Hiding, frozen=True, kw_only=True):
@@ -3563,11 +4413,11 @@ class ProviderToken(_Hiding, frozen=True, kw_only=True):
     access_token: str
     """Treat it as a password."""
     expires_at: str
-    """When it stops working"""
+    """When it stops working."""
     scopes: list[str] | None = None
-    """What it can do"""
+    """What it can do."""
     token_type: str
-    """How to present it"""
+    """How to present it."""
     _hidden: ClassVar[tuple[str, ...]] = ("access_token",)
 
 
@@ -3575,13 +4425,13 @@ class PublicTenantMemberInvite(Struct, frozen=True, kw_only=True):
     """Describes an invite to join an org."""
 
     created_at: str
-    """The time the invite was created"""
+    """The time the invite was created."""
     email: str | None = None
-    """The email of the invitee"""
+    """The email of the invitee."""
     expires_at: str
-    """The time the invite expires"""
+    """The time the invite expires."""
     id: str
-    """The ID of the invite"""
+    """The ID of the invite."""
     invited_by: TenantMemberInvitedBy | None = None
     role: str
     """The role of a member within an org."""
@@ -3592,114 +4442,129 @@ class RealtimeClientMessage(Struct, frozen=True, kw_only=True):
     """Message sent from client to server over WebSocket."""
 
     id: str | None = None
-    """Client-provided ID for request/response correlation"""
+    """Client-provided ID for request/response correlation."""
     payload: object = None
-    """Type-specific payload (see RealtimeSubscribePayload, RealtimeUnsubscribePayload)"""
+    """Type-specific payload (see RealtimeSubscribePayload, RealtimeUnsubscribePayload)."""
     type: str
-    """Message type"""
+    """Message type."""
 
 
 class RealtimeErrorPayload(Struct, frozen=True, kw_only=True):
-    """Payload for error messages. Sent as the payload field of RealtimeServerMessage when type is 'error'."""
+    """Payload for error messages. Sent as the payload field of RealtimeServerMessage when type is
+    'error'.
+    """
 
     code: str
-    """Error code"""
+    """Error code."""
     message: str
-    """Human-readable error message"""
+    """Human-readable error message."""
 
 
 class RealtimeEventPayload(Struct, frozen=True, kw_only=True):
-    """Payload for event messages. Sent as the payload field of RealtimeServerMessage when type is 'event'."""
+    """Payload for event messages. Sent as the payload field of RealtimeServerMessage when type is
+    'event'.
+    """
 
     data: object
-    """Event data"""
+    """Event data."""
     topic: str
-    """Topic the event occurred on"""
+    """Topic the event occurred on."""
 
 
 class RealtimeServerMessage(Struct, frozen=True, kw_only=True):
     """Message sent from server to client over WebSocket."""
 
     id: str | None = None
-    """Message ID (echoes client request ID for sub_result and error)"""
+    """Message ID (echoes client request ID for sub_result and error)."""
     payload: object = None
-    """Type-specific payload (see RealtimeSubResultPayload, RealtimeEventPayload, RealtimeErrorPayload)"""
+    """Type-specific payload (see RealtimeSubResultPayload, RealtimeEventPayload,
+    RealtimeErrorPayload).
+    """
     type: str
-    """Message type"""
+    """Message type."""
 
 
 class RealtimeSubResultPayload(Struct, frozen=True, kw_only=True):
-    """Payload for sub_result messages. Sent as the payload field of RealtimeServerMessage after subscribe/unsubscribe."""
+    """Payload for sub_result messages. Sent as the payload field of RealtimeServerMessage after
+    subscribe/unsubscribe.
+    """
 
     action: str
-    """The action that was performed"""
+    """The action that was performed."""
     errors: list[str] | None = None
-    """Topics that failed (e.g., unauthorized)"""
+    """Topics that failed (e.g., unauthorized)."""
     topics: list[str] | None = None
-    """Topics that were successfully subscribed/unsubscribed"""
+    """Topics that were successfully subscribed/unsubscribed."""
 
 
 class RealtimeSubscribePayload(Struct, frozen=True, kw_only=True):
-    """Payload for subscribe messages. Sent as the payload field of RealtimeClientMessage when type is 'subscribe'."""
+    """Payload for subscribe messages. Sent as the payload field of RealtimeClientMessage when type
+    is 'subscribe'.
+    """
 
     topics: list[str]
-    """Topics to subscribe to as {resource_type}.{event}.{resource_id} (e.g., 'service.status.abc123'); the viewer must be able to get the resource. Clients cannot publish"""
+    """Topics to subscribe to as {resource_type}.{event}.{resource_id} (e.g.,
+    'service.status.abc123'); the viewer must be able to get the resource. Clients cannot
+    publish.
+    """
 
 
 class RealtimeUnsubscribePayload(Struct, frozen=True, kw_only=True):
-    """Payload for unsubscribe messages. Sent as the payload field of RealtimeClientMessage when type is 'unsubscribe'."""
+    """Payload for unsubscribe messages. Sent as the payload field of RealtimeClientMessage when
+    type is 'unsubscribe'.
+    """
 
     topics: list[str]
-    """Topics to unsubscribe from"""
+    """Topics to unsubscribe from."""
 
 
 class SandboxCreateForbidden(Struct, frozen=True, kw_only=True):
     """Failure describes an API error."""
 
     cause: object = None
-    """The cause of the error"""
+    """The cause of the error."""
     code: str
-    """The code of the error"""
+    """The code of the error."""
     limit: str | None = None
     """Present with max and used only for a live sandbox plan_limit refusal."""
     max: int | None = None
-    """Live sandbox cap at admission"""
+    """Live sandbox cap at admission."""
     message: str
-    """The message of the error"""
+    """The message of the error."""
     url: str | None = None
-    """Where a person clears the refusal, for proof_required and two_factor_required"""
+    """Where a person clears the refusal, for proof_required and two_factor_required."""
     used: int | None = None
-    """Live sandbox count at admission"""
+    """Live sandbox count at admission."""
 
 
 class SandboxFailure(Struct, frozen=True, kw_only=True):
     """Failure describes an API error."""
 
     cause: object = None
-    """The cause of the error"""
+    """The cause of the error."""
     code: str
-    """The code of the error"""
+    """The code of the error."""
     message: str
-    """The message of the error"""
+    """The message of the error."""
     url: str | None = None
-    """Where a person clears the refusal, for proof_required and two_factor_required"""
+    """Where a person clears the refusal, for proof_required and two_factor_required."""
 
 
 class Session(_Hiding, frozen=True, kw_only=True):
     """Session describes a account session."""
 
     account_id: str
-    """The ID of the account"""
+    """The ID of the account."""
     created_at: str
-    """The time the session was created"""
+    """The time the session was created."""
     id: str
-    """The ID of the session"""
+    """The ID of the session."""
     ip_address: str
-    """The IP address that created the session"""
+    """The IP address that created the session."""
     oauth_client: SessionOAuthClient | None = None
     token: SessionToken
     user_agent: str
-    """The user agent that created the session"""
+    """The user agent that created the session."""
     _hidden: ClassVar[tuple[str, ...]] = ("token",)
 
 
@@ -3707,79 +4572,93 @@ class SessionOAuthClient(Struct, frozen=True, kw_only=True):
     """The third-party client an MCP grant was approved for."""
 
     host: str
-    """The client's host"""
+    """The client's host."""
     name: str
-    """The name the client gave itself"""
+    """The name the client gave itself."""
 
 
 class SessionToken(Struct, frozen=True, kw_only=True):
     """Describes a session token."""
 
     created_at: str
-    """The time the session token was created"""
+    """The time the session token was created."""
     expires_at: str
-    """The time the session token expires"""
+    """The time the session token expires."""
     id: str
-    """The ID of the session token"""
+    """The ID of the session token."""
     last_used_at: str | None = None
-    """The time the session token was last used"""
+    """The time the session token was last used."""
 
 
 class ShouldRequestProductFeedbackResult(Struct, frozen=True, kw_only=True):
+    """``ShouldRequestProductFeedbackResult``, as the API sends it."""
+
     ok: bool
-    """Whether the account should be requested for feedback"""
+    """Whether the account should be requested for feedback."""
 
 
 class SnapshotFailure(Struct, frozen=True, kw_only=True):
     """Failure describes an API error."""
 
     cause: SnapshotFailureCause | None = None
-    """Present on 409 `snapshot_in_use` as `{"sandboxes": N}` (sandboxes created from the snapshot that still exist) and on 409 `snapshot_tagged` as `{"tags": N}`; absent otherwise."""
+    """Present on 409 `snapshot_in_use` as `{"sandboxes": N}` (sandboxes created from the snapshot
+    that still exist) and on 409 `snapshot_tagged` as `{"tags": N}`; absent otherwise.
+    """
     code: str
-    """The code of the error"""
+    """The code of the error."""
     message: str
-    """The message of the error"""
+    """The message of the error."""
     url: str | None = None
-    """Where a person clears the refusal, for proof_required and two_factor_required"""
+    """Where a person clears the refusal, for proof_required and two_factor_required."""
 
 
 class SnapshotFailureCause(Struct, frozen=True, kw_only=True):
-    """Present on 409 `snapshot_in_use` as `{"sandboxes": N}` (sandboxes created from the snapshot that still exist) and on 409 `snapshot_tagged` as `{"tags": N}`; absent otherwise."""
+    """Present on 409 `snapshot_in_use` as `{"sandboxes": N}` (sandboxes created from the snapshot
+    that still exist) and on 409 `snapshot_tagged` as `{"tags": N}`; absent otherwise.
+    """
 
     sandboxes: int | None = None
     tags: int | None = None
 
 
 class StripePublishableKey(Struct, frozen=True, kw_only=True):
+    """``StripePublishableKey``, as the API sends it."""
+
     key: str
-    """The publishable key"""
+    """The publishable key."""
 
 
 class StripeSetupIntent(_Hiding, frozen=True, kw_only=True):
+    """``StripeSetupIntent``, as the API sends it."""
+
     client_secret: str
-    """The client secret"""
+    """The client secret."""
     id: str
-    """The intent ID"""
+    """The intent ID."""
     payment_method: PaymentMethod | None = None
     _hidden: ClassVar[tuple[str, ...]] = ("client_secret",)
 
 
 class UpdateAppMemberPayload(Struct, frozen=True, kw_only=True):
+    """``UpdateAppMemberPayload``, as the API sends it."""
+
     app_id: str
-    """The app ID or name"""
+    """The app ID or name."""
     member_id: str
-    """The member ID to look up"""
+    """The member ID to look up."""
     role: str
     """The role of a member within an app."""
 
 
 class UpdateTenantMemberPayload(Struct, frozen=True, kw_only=True):
+    """``UpdateTenantMemberPayload``, as the API sends it."""
+
     member_id: str
-    """The member ID to look up"""
+    """The member ID to look up."""
     role: str
     """The role of a member within an org."""
     tenant_id: str | None = None
-    """The tenant ID to look up"""
+    """The tenant ID to look up."""
 
 
 class VolumeInUse(Struct, frozen=True, kw_only=True):
@@ -3787,32 +4666,45 @@ class VolumeInUse(Struct, frozen=True, kw_only=True):
 
     cause: VolumeInUseCause
     code: str
-    """volume_in_use"""
+    """volume_in_use."""
     message: str
 
 
 class VolumeInUseCause(Struct, frozen=True, kw_only=True):
+    """``VolumeInUseCause``, as the API sends it."""
+
     sandbox_id: str
-    """The sandbox that has it"""
+    """The sandbox that has it."""
     volume_id: str
-    """The volume"""
+    """The volume."""
 
 
 KnownAgentSessionSummaryLastState: TypeAlias = Literal["started", "succeeded", "failed", "aborted"]
+"""The values this version knows of ``AgentSessionSummaryLastState``."""
 KnownAgentRunState: TypeAlias = Literal["started", "succeeded", "failed", "aborted"]
+"""The values this version knows of ``AgentRunState``."""
 KnownAPIKeyRole: TypeAlias = Literal["admin", "member"]
+"""The values this version knows of ``APIKeyRole``."""
 KnownAPIKeyWithKeyRole: TypeAlias = Literal["admin", "member"]
+"""The values this version knows of ``APIKeyWithKeyRole``."""
 KnownAppMemberRole: TypeAlias = Literal["owner", "contributor", "viewer"]
+"""The values this version knows of ``AppMemberRole``."""
 KnownAppMemberTenantRole: TypeAlias = Literal["owner", "admin", "member"]
+"""The values this version knows of ``AppMemberTenantRole``."""
 KnownAutomationOptionsAutoMergeMethod: TypeAlias = Literal["merge", "squash", "rebase"]
+"""The values this version knows of ``AutomationOptionsAutoMergeMethod``."""
 KnownAutomationOptionsReply: TypeAlias = Literal["on_success", "always", "never"]
+"""The values this version knows of ``AutomationOptionsReply``."""
 KnownAutomationRunReplyState: TypeAlias = Literal["none", "pending", "posted", "failed"]
+"""The values this version knows of ``AutomationRunReplyState``."""
 KnownAutomationRunSkipReason: TypeAlias = Literal[
     "self_authored", "depth_exceeded", "rate_limited", "connection_inactive"
 ]
+"""The values this version knows of ``AutomationRunSkipReason``."""
 KnownAutomationRunStatus: TypeAlias = Literal[
     "pending", "running", "succeeded", "failed", "skipped"
 ]
+"""The values this version knows of ``AutomationRunStatus``."""
 KnownBuildErrorCode: TypeAlias = Literal[
     "builder_failed",
     "sandbox_limit",
@@ -3822,11 +4714,17 @@ KnownBuildErrorCode: TypeAlias = Literal[
     "setup_timeout",
     "capture_failed",
 ]
+"""The values this version knows of ``BuildErrorCode``."""
 KnownBuildMode: TypeAlias = Literal["filesystem", "memory"]
+"""The values this version knows of ``BuildMode``."""
 KnownBuildSource: TypeAlias = Literal["repo", "setup", "sandbox"]
+"""The values this version knows of ``BuildSource``."""
 KnownBuildStatus: TypeAlias = Literal["building", "capturing", "ready", "failed"]
+"""The values this version knows of ``BuildStatus``."""
 KnownChannelStatus: TypeAlias = Literal["connecting", "live", "needs_attention", "revoked"]
+"""The values this version knows of ``ChannelStatus``."""
 KnownConnectionWithLinksStatus: TypeAlias = Literal["active", "needs_reauth", "revoked"]
+"""The values this version knows of ``ConnectionWithLinksStatus``."""
 KnownDeploymentStatus: TypeAlias = Literal[
     "pending",
     "creating",
@@ -3841,6 +4739,7 @@ KnownDeploymentStatus: TypeAlias = Literal[
     "cancelled",
     "failed",
 ]
+"""The values this version knows of ``DeploymentStatus``."""
 KnownDeploymentWithInstancesStatus: TypeAlias = Literal[
     "pending",
     "creating",
@@ -3855,7 +4754,9 @@ KnownDeploymentWithInstancesStatus: TypeAlias = Literal[
     "cancelled",
     "failed",
 ]
+"""The values this version knows of ``DeploymentWithInstancesStatus``."""
 KnownDomainDNSRecordType: TypeAlias = Literal["TXT", "CNAME"]
+"""The values this version knows of ``DomainDNSRecordType``."""
 KnownDomainStatus: TypeAlias = Literal[
     "pending_verification",
     "verified",
@@ -3865,7 +4766,9 @@ KnownDomainStatus: TypeAlias = Literal[
     "suspended",
     "failed",
 ]
+"""The values this version knows of ``DomainStatus``."""
 KnownEnvEventAction: TypeAlias = Literal["set", "rotate", "delete", "refused", "used"]
+"""The values this version knows of ``EnvEventAction``."""
 KnownEnvEventReason: TypeAlias = Literal[
     "host_not_allowed",
     "unknown_secret",
@@ -3875,10 +4778,13 @@ KnownEnvEventReason: TypeAlias = Literal[
     "scope_mismatch",
     "expired",
 ]
+"""The values this version knows of ``EnvEventReason``."""
 KnownEventSubjectKind: TypeAlias = Literal[
     "issue", "pull_request", "comment", "message", "check", "commit", "document", "alert", "unknown"
 ]
+"""The values this version knows of ``EventSubjectKind``."""
 KnownInstanceEventSource: TypeAlias = Literal["runtime"]
+"""The values this version knows of ``InstanceEventSource``."""
 KnownInstanceEventStatus: TypeAlias = Literal[
     "creating",
     "starting",
@@ -3894,35 +4800,57 @@ KnownInstanceEventStatus: TypeAlias = Literal[
     "destroying",
     "deleted",
 ]
+"""The values this version knows of ``InstanceEventStatus``."""
 KnownInstanceEventType: TypeAlias = Literal[
     "create", "delete", "sleep", "stop", "restart", "start", "wake", "state_changed"
 ]
+"""The values this version knows of ``InstanceEventType``."""
 KnownIntegrationAuth: TypeAlias = Literal["app_installation", "oauth", "static", "none"]
+"""The values this version knows of ``IntegrationAuth``."""
 KnownConnectionStatus: TypeAlias = Literal["active", "needs_reauth", "revoked"]
+"""The values this version knows of ``ConnectionStatus``."""
 KnownLogLineLevel: TypeAlias = Literal["", "trace", "debug", "info", "warn", "error", "fatal"]
+"""The values this version knows of ``LogLineLevel``."""
 KnownLogLineStream: TypeAlias = Literal["", "stdout", "stderr"]
+"""The values this version knows of ``LogLineStream``."""
 KnownLogCalculationOp: TypeAlias = Literal[
     "count", "count_distinct", "sum", "avg", "max", "min", "p50", "p75", "p90", "p95", "p99", "p999"
 ]
+"""The values this version knows of ``LogCalculationOp``."""
 KnownCatalogRuleRecordEffect: TypeAlias = Literal["allow", "deny"]
+"""The values this version knows of ``CatalogRuleRecordEffect``."""
 KnownCatalogRuleRecordKind: TypeAlias = Literal["namespace", "name"]
+"""The values this version knows of ``CatalogRuleRecordKind``."""
 KnownMcpServerRegistryStatus: TypeAlias = Literal["active", "deprecated", "deleted"]
+"""The values this version knows of ``McpServerRegistryStatus``."""
 KnownMcpServerState: TypeAlias = Literal["listed", "quarantined", "unmapped"]
+"""The values this version knows of ``McpServerState``."""
 KnownTenantMemberInviteRole: TypeAlias = Literal["owner", "admin", "member"]
+"""The values this version knows of ``TenantMemberInviteRole``."""
 KnownTenantMemberInviteWithLinkRole: TypeAlias = Literal["owner", "admin", "member"]
+"""The values this version knows of ``TenantMemberInviteWithLinkRole``."""
 KnownTenantMemberRole: TypeAlias = Literal["owner", "admin", "member"]
+"""The values this version knows of ``TenantMemberRole``."""
 KnownMetricSeriesAggregation: TypeAlias = Literal["sum", "max", "quantile", "avg", "last"]
+"""The values this version knows of ``MetricSeriesAggregation``."""
 KnownMetricSeriesUnit: TypeAlias = Literal[
     "count", "bytes", "microseconds", "hours", "gb_hours", "ratio", "seconds"
 ]
+"""The values this version knows of ``MetricSeriesUnit``."""
 KnownNodeKeyHolder: TypeAlias = Literal["node", "front"]
+"""The values this version knows of ``NodeKeyHolder``."""
 KnownLastFailureOperation: TypeAlias = Literal[
     "pause", "resume", "restart", "resize", "delete", "stop", "outbound_push"
 ]
+"""The values this version knows of ``LastFailureOperation``."""
 KnownOutboundBrokeredSource: TypeAlias = Literal["secret", "connection"]
+"""The values this version knows of ``OutboundBrokeredSource``."""
 KnownOutboundStateMode: TypeAlias = Literal["allow_all", "deny_all", "allow_list"]
+"""The values this version knows of ``OutboundStateMode``."""
 KnownSandboxPendingAction: TypeAlias = Literal["pause", "resume", "restart", "resize"]
+"""The values this version knows of ``SandboxPendingAction``."""
 KnownSandboxSourceRestored: TypeAlias = Literal["filesystem", "memory"]
+"""The values this version knows of ``SandboxSourceRestored``."""
 KnownSandboxStatus: TypeAlias = Literal[
     "created",
     "active",
@@ -3935,7 +4863,9 @@ KnownSandboxStatus: TypeAlias = Literal[
     "deleting",
     "deleted",
 ]
+"""The values this version knows of ``SandboxStatus``."""
 KnownSandboxDetailPendingAction: TypeAlias = Literal["pause", "resume", "restart", "resize"]
+"""The values this version knows of ``SandboxDetailPendingAction``."""
 KnownSandboxDetailStatus: TypeAlias = Literal[
     "created",
     "active",
@@ -3948,7 +4878,9 @@ KnownSandboxDetailStatus: TypeAlias = Literal[
     "deleting",
     "deleted",
 ]
+"""The values this version knows of ``SandboxDetailStatus``."""
 KnownSandboxActivityState: TypeAlias = Literal["active", "idle", "unknown"]
+"""The values this version knows of ``SandboxActivityState``."""
 KnownServiceInstanceStatus: TypeAlias = Literal[
     "pending",
     "creating",
@@ -3961,7 +4893,9 @@ KnownServiceInstanceStatus: TypeAlias = Literal[
     "deleted",
     "failed",
 ]
+"""The values this version knows of ``ServiceInstanceStatus``."""
 KnownServiceInfoMode: TypeAlias = Literal["dev", "release"]
+"""The values this version knows of ``ServiceInfoMode``."""
 KnownServiceInfoStatus: TypeAlias = Literal[
     "created",
     "active",
@@ -3974,15 +4908,23 @@ KnownServiceInfoStatus: TypeAlias = Literal[
     "deleting",
     "deleted",
 ]
+"""The values this version knows of ``ServiceInfoStatus``."""
 KnownDetectedProcessKindType: TypeAlias = Literal[
     "web_server", "database", "message_broker", "cache", "queue", "unknown"
 ]
+"""The values this version knows of ``DetectedProcessKindType``."""
 KnownLifecycleExecutionPhase: TypeAlias = Literal["setup", "build", "dev", "start"]
+"""The values this version knows of ``LifecycleExecutionPhase``."""
 KnownLifecycleExecutionStatus: TypeAlias = Literal["pending", "running", "success", "failed"]
+"""The values this version knows of ``LifecycleExecutionStatus``."""
 KnownLifecycleExecutionTrigger: TypeAlias = Literal["create", "deploy", "manual"]
+"""The values this version knows of ``LifecycleExecutionTrigger``."""
 KnownSnapshotMode: TypeAlias = Literal["filesystem", "memory"]
+"""The values this version knows of ``SnapshotMode``."""
 KnownSnapshotRestore: TypeAlias = Literal["filesystem", "memory"]
+"""The values this version knows of ``SnapshotRestore``."""
 KnownSnapshotStatus: TypeAlias = Literal["creating", "ready", "failed"]
+"""The values this version knows of ``SnapshotStatus``."""
 KnownTemplateAutoRebuildErrorCode: TypeAlias = Literal[
     "repo_connection_inactive",
     "repo_not_found",
@@ -3995,34 +4937,53 @@ KnownTemplateAutoRebuildErrorCode: TypeAlias = Literal[
     "forbidden",
     "conflict",
 ]
+"""The values this version knows of ``TemplateAutoRebuildErrorCode``."""
 KnownTemplateLatestBuildStatus: TypeAlias = Literal["building", "capturing", "ready", "failed"]
+"""The values this version knows of ``TemplateLatestBuildStatus``."""
 KnownAbuseReviewCaseCategory: TypeAlias = Literal[
     "egress_abuse", "crypto_mining", "content_abuse", "complaint"
 ]
+"""The values this version knows of ``AbuseReviewCaseCategory``."""
 KnownAbuseReviewCaseSource: TypeAlias = Literal["manual", "mail", "auto", "auto_workload"]
+"""The values this version knows of ``AbuseReviewCaseSource``."""
 KnownAbuseReviewCaseStatus: TypeAlias = Literal["open", "closed"]
+"""The values this version knows of ``AbuseReviewCaseStatus``."""
 KnownAbuseReviewCaseSummaryCategory: TypeAlias = Literal[
     "egress_abuse", "crypto_mining", "content_abuse", "complaint"
 ]
+"""The values this version knows of ``AbuseReviewCaseSummaryCategory``."""
 KnownAbuseReviewCaseSummarySource: TypeAlias = Literal["manual", "mail", "auto", "auto_workload"]
+"""The values this version knows of ``AbuseReviewCaseSummarySource``."""
 KnownAbuseReviewCaseSummaryStatus: TypeAlias = Literal["open", "closed"]
+"""The values this version knows of ``AbuseReviewCaseSummaryStatus``."""
 KnownAuthMethodProvider: TypeAlias = Literal[
     "one_time_password", "passkey", "authenticator", "mfa", "google", "github", "apple", "other"
 ]
+"""The values this version knows of ``AuthMethodProvider``."""
 KnownBillingUsageGroupScopeType: TypeAlias = Literal["service", "volume", "session", "app"]
+"""The values this version knows of ``BillingUsageGroupScopeType``."""
 KnownBillingUsageSummaryBasis: TypeAlias = Literal["metered"]
+"""The values this version knows of ``BillingUsageSummaryBasis``."""
 KnownCardBrand: TypeAlias = Literal[
     "amex", "diners", "discover", "eftpos_au", "jcb", "mastercard", "unionpay", "visa", "unknown"
 ]
+"""The values this version knows of ``CardBrand``."""
 KnownCardFunding: TypeAlias = Literal["credit", "debit", "prepaid", "unknown"]
+"""The values this version knows of ``CardFunding``."""
 KnownCodeHostNamespaceKind: TypeAlias = Literal["organization", "user", "bot"]
+"""The values this version knows of ``CodeHostNamespaceKind``."""
 KnownCodeHostProviderAuth: TypeAlias = Literal["app_installation", "token", "oauth2"]
+"""The values this version knows of ``CodeHostProviderAuth``."""
 KnownCodeHostProviderIds: TypeAlias = Literal["numeric", "prefixed", "opaque"]
+"""The values this version knows of ``CodeHostProviderIds``."""
 KnownCodeHostSyncResultStatus: TypeAlias = Literal["queued"]
+"""The values this version knows of ``CodeHostSyncResultStatus``."""
 KnownCreatedVolumeOutcome: TypeAlias = Literal["created", "existing"]
+"""The values this version knows of ``CreatedVolumeOutcome``."""
 KnownCreditTransactionTransactionType: TypeAlias = Literal[
     "purchase", "usage", "refund", "adjustment", "bonus"
 ]
+"""The values this version knows of ``CreditTransactionTransactionType``."""
 KnownFailureCode: TypeAlias = Literal[
     "bad_input",
     "forbidden",
@@ -4038,19 +4999,25 @@ KnownFailureCode: TypeAlias = Literal[
     "proof_required",
     "two_factor_required",
 ]
+"""The values this version knows of ``FailureCode``."""
 KnownFraudSignalsEmailDomainReputation: TypeAlias = Literal[
     "disposable", "free", "corporate", "unknown"
 ]
+"""The values this version knows of ``FraudSignalsEmailDomainReputation``."""
 KnownFraudReviewCaseStatus: TypeAlias = Literal[
     "pending_auto_approve", "pending_manual_review", "approved", "rejected", "auto_approved"
 ]
+"""The values this version knows of ``FraudReviewCaseStatus``."""
 KnownFraudReviewCaseSummaryStatus: TypeAlias = Literal[
     "pending_auto_approve", "pending_manual_review", "approved", "rejected", "auto_approved"
 ]
+"""The values this version knows of ``FraudReviewCaseSummaryStatus``."""
 KnownTenantMembershipRole: TypeAlias = Literal["owner", "admin", "member"]
+"""The values this version knows of ``TenantMembershipRole``."""
 KnownOAuthRegistrationErrorErrorCode: TypeAlias = Literal[
     "invalid_redirect_uri", "invalid_client_metadata"
 ]
+"""The values this version knows of ``OAuthRegistrationErrorErrorCode``."""
 KnownOAuthTokenErrorErrorCode: TypeAlias = Literal[
     "invalid_request",
     "invalid_client",
@@ -4064,8 +5031,11 @@ KnownOAuthTokenErrorErrorCode: TypeAlias = Literal[
     "access_denied",
     "expired_token",
 ]
+"""The values this version knows of ``OAuthTokenErrorErrorCode``."""
 KnownPublicTenantMemberInviteRole: TypeAlias = Literal["owner", "admin", "member"]
+"""The values this version knows of ``PublicTenantMemberInviteRole``."""
 KnownRealtimeClientMessageType: TypeAlias = Literal["subscribe", "unsubscribe", "ping"]
+"""The values this version knows of ``RealtimeClientMessageType``."""
 KnownRealtimeErrorPayloadCode: TypeAlias = Literal[
     "bad_request",
     "unauthorized",
@@ -4075,11 +5045,17 @@ KnownRealtimeErrorPayloadCode: TypeAlias = Literal[
     "rate_limited",
     "invalid_state",
 ]
+"""The values this version knows of ``RealtimeErrorPayloadCode``."""
 KnownRealtimeServerMessageType: TypeAlias = Literal["sub_result", "event", "pong", "error"]
+"""The values this version knows of ``RealtimeServerMessageType``."""
 KnownRealtimeSubResultPayloadAction: TypeAlias = Literal["subscribe", "unsubscribe"]
+"""The values this version knows of ``RealtimeSubResultPayloadAction``."""
 KnownSandboxCreateForbiddenLimit: TypeAlias = Literal["max_live_sandboxes"]
+"""The values this version knows of ``SandboxCreateForbiddenLimit``."""
 KnownUpdateAppMemberPayloadRole: TypeAlias = Literal["owner", "contributor", "viewer"]
+"""The values this version knows of ``UpdateAppMemberPayloadRole``."""
 KnownUpdateTenantMemberPayloadRole: TypeAlias = Literal["owner", "admin", "member"]
+"""The values this version knows of ``UpdateTenantMemberPayloadRole``."""
 
 
 _AGENT_SESSIONS_LIST_RESPONSE: Final = msgspec.json.Decoder(AgentSessionsListResponse)
@@ -4184,19 +5160,22 @@ def _segment(name: str, value: str | int) -> str:
     text = str(value)
     # URL parsing would resolve these to another operation.
     if text in ("", ".", ".."):
-        raise BadInputError(f"{name} is missing or not an ID: {text!r}.")
+        msg = f"{name} is missing or not an ID: {text!r}."
+        raise BadInputError(msg)
     try:
         return quote(text, safe="")
     except UnicodeError:
-        raise BadInputError(f"{name} has an unpaired surrogate, so it is not an ID.") from None
+        msg = f"{name} has an unpaired surrogate, so it is not an ID."
+        raise BadInputError(msg) from None
 
 
-def _nothing(data: bytes) -> None:
+def _nothing(_: bytes) -> None:
     return None
 
 
-def _no_frames(data: bytes) -> Never:
-    raise TypeError("this operation does not stream")
+def _no_frames(_: bytes) -> Never:
+    msg = "this operation does not stream"
+    raise TypeError(msg)
 
 
 def _or_empty(read: Callable[[bytes], A]) -> Callable[[bytes], A | None]:
@@ -4233,23 +5212,11 @@ def agent_sessions_list(
     | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[AgentSessionsListResponse, Never]:
-    """List agent sessions
+    """List agent sessions.
 
-    List the caller's agent sessions, newest activity first by default. Filter by the state of the latest run and by a time range on the sort column.
-
-    ``state``: Only sessions whose latest run is in this state.
-
-    ``since``: Only sessions whose sort column is at or after this time.
-
-    ``until``: Only sessions whose sort column is before this time.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List the caller's agent sessions, newest activity first by default. Filter by the state of the
+    latest run and by a time range on the sort column.
+    """
     return Operation(
         method="GET",
         path="/v1/agent-sessions",
@@ -4273,13 +5240,15 @@ def agent_sessions_open(
     idempotency_key: str | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[AgentSessionGrant, Never]:
-    """Open an agent session
+    """Open an agent session.
 
-    Start a hosted-agent session and return its first grant. The session id is `<home_shard>.<opaque>`, on the tenant's home shard. Give it an `agent` to run a deployed agent (the session pins its newest deploy for life), a `sandbox` to give it tools in a VM, or both; a session needs at least one. Opening creates no VM: the sandbox is made when a tool first needs it. The grant is the `x-beyond-grant` header value for the agent fleet's front, good for five minutes; resume with `grant`.
-
-    ``idempotency_key``: Optional client key (8-64 of letters, digits, `_` and `-`). Opening again with the same key returns the same session and the same first run and never sends the prompt twice, so a request that failed in transit can simply be repeated.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Start a hosted-agent session and return its first grant. The session id is
+    `<home_shard>.<opaque>`, on the tenant's home shard. Give it an `agent` to run a deployed agent
+    (the session pins its newest deploy for life), a `sandbox` to give it tools in a VM, or both; a
+    session needs at least one. Opening creates no VM: the sandbox is made when a tool first needs
+    it. The grant is the `x-beyond-grant` header value for the agent fleet's front, good for five
+    minutes; resume with `grant`.
+    """
     return Operation(
         method="POST",
         path="/v1/agent-sessions",
@@ -4293,11 +5262,14 @@ def agent_sessions_open(
 def agent_sessions_connect(
     body: AgentSessionsConnectBody, *, x_tenant_id: str | None = None
 ) -> Operation[AgentConnectorConsent, Never]:
-    """Connect an account to a managed connector
+    """Connect an account to a managed connector.
 
-    Start the consent the signed-in user owes a managed connector before it can act as them: returns the provider's authorization URL to send their browser to, or, for a catalog server that needs no login and with `confirm_open`, makes the connection and returns its id. When they finish, the next `grant` of any of their sessions that uses the connector binds the account. Needs a signed-in user, not an API key.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Start the consent the signed-in user owes a managed connector before it can act as them: returns
+    the provider's authorization URL to send their browser to, or, for a catalog server that needs
+    no login and with `confirm_open`, makes the connection and returns its id. When they finish, the
+    next `grant` of any of their sessions that uses the connector binds the account. Needs a
+    signed-in user, not an API key.
+    """
     return Operation(
         method="POST",
         path="/v1/agent-sessions/connect",
@@ -4311,13 +5283,12 @@ def agent_sessions_connect(
 def agent_sessions_connection_tools(
     connection_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[AgentConnectionTools, Never]:
-    """Review a connection's tools
+    """Review a connection's tools.
 
-    The tools a connected account is pinned to, and the list its server offers now when that differs: what the signed-in user is asked to approve. The agent is served only the pinned tools that have not changed. Needs a signed-in user, not an API key.
-
-    ``connection_id``: The connection ID.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    The tools a connected account is pinned to, and the list its server offers now when that
+    differs: what the signed-in user is asked to approve. The agent is served only the pinned tools
+    that have not changed. Needs a signed-in user, not an API key.
+    """
     return Operation(
         method="GET",
         path=f"/v1/agent-sessions/connections/{_segment('connection_id', connection_id)}/tools",
@@ -4333,13 +5304,13 @@ def agent_sessions_accept_connection_tools(
     *,
     x_tenant_id: str | None = None,
 ) -> Operation[None, Never]:
-    """Approve a connection's changed tools
+    """Approve a connection's changed tools.
 
-    Approve the tools a connected account's server offers now, named by the `offered_hash` of the list the user was shown. Refused (conflict) if the server has offered something else since. Needs the signed-in user who owns the connection: a session's credentials cannot approve, so an agent cannot approve its own tools.
-
-    ``connection_id``: The connection ID.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Approve the tools a connected account's server offers now, named by the `offered_hash` of the
+    list the user was shown. Refused (conflict) if the server has offered something else since.
+    Needs the signed-in user who owns the connection: a session's credentials cannot approve, so an
+    agent cannot approve its own tools.
+    """
     return Operation(
         method="POST",
         path=f"/v1/agent-sessions/connections/{_segment('connection_id', connection_id)}/tools/accept",
@@ -4353,15 +5324,11 @@ def agent_sessions_accept_connection_tools(
 def agent_sessions_search(
     *, q: str, limit: int | None = None, x_tenant_id: str | None = None
 ) -> Operation[AgentSessionSearchResult, Never]:
-    """Search agent sessions
+    """Search agent sessions.
 
-    Search session titles and run summaries. Returns the best matches, ranked, one per session, with a snippet of the text that matched. Not paginated: refine the query instead.
-
-    ``q``: Search text. Words are stemmed; quoted phrases, -exclusions and OR are understood.
-
-    ``limit``: The maximum number of results to return.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Search session titles and run summaries. Returns the best matches, ranked, one per session, with
+    a snippet of the text that matched. Not paginated: refine the query instead.
+    """
     return Operation(
         method="GET",
         path="/v1/agent-sessions/search",
@@ -4375,11 +5342,16 @@ def agent_sessions_search(
 def agent_sessions_token(
     body: AgentSessionsTokenBody, *, x_tenant_id: str | None = None
 ) -> Operation[AgentEndUserToken, Never]:
-    """Mint an end-user token
+    """Mint an end-user token.
 
-    Sign a short-lived token that speaks for one of your end users, to hand to their browser or app. With it, `Authorization: Bearer <token>` on the agent-session routes (open, list, get, send, messages, events, abort, end, grant) reaches that end user's sessions and no others: anything else is not found. It is good on no other route and has no other power. Sessions you open with `end_user_id` belong to that end user. Tokens are signed by your tenant's own OIDC issuer with `aud` set to this API, `typ` `at+jwt` and scope `agent_sessions`; a workload-identity token from the same issuer is refused here.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Sign a short-lived token that speaks for one of your end users, to hand to their browser or app.
+    With it, `Authorization: Bearer <token>` on the agent-session routes (open, list, get, send,
+    messages, events, abort, end, grant) reaches that end user's sessions and no others: anything
+    else is not found. It is good on no other route and has no other power. Sessions you open with
+    `end_user_id` belong to that end user. Tokens are signed by your tenant's own OIDC issuer with
+    `aud` set to this API, `typ` `at+jwt` and scope `agent_sessions`; a workload-identity token from
+    the same issuer is refused here.
+    """
     return Operation(
         method="POST",
         path="/v1/agent-sessions/tokens",
@@ -4393,13 +5365,11 @@ def agent_sessions_token(
 def agent_sessions_get(
     session_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[AgentSessionDetail, Never]:
-    """Get an agent session
+    """Get an agent session.
 
-    Get a session with its newest runs and its sibling sessions (the conversations archived out of the same slot).
-
-    ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Get a session with its newest runs and its sibling sessions (the conversations archived out of
+    the same slot).
+    """
     return Operation(
         method="GET",
         path=f"/v1/agent-sessions/{_segment('session_id', session_id)}",
@@ -4412,13 +5382,14 @@ def agent_sessions_get(
 def agent_sessions_end(
     session_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """End an agent session
+    """End an agent session.
 
-    End a session this tenant opened, for good: its gateway key is revoked, its connector bindings are removed, its sandbox is destroyed and every exec token it held stops working, and its bundle is released. Repeat it after a failure; it is safe to repeat. An id the tenant did not open changes nothing. A grant minted before the end opens nothing once it expires, and the session cannot be granted again.
-
-    ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    End a session this tenant opened, for good: its gateway key is revoked, its connector bindings
+    are removed, its sandbox is destroyed and every exec token it held stops working, and its bundle
+    is released. Repeat it after a failure; it is safe to repeat. An id the tenant did not open
+    changes nothing. A grant minted before the end opens nothing once it expires, and the session
+    cannot be granted again.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/agent-sessions/{_segment('session_id', session_id)}",
@@ -4431,13 +5402,11 @@ def agent_sessions_end(
 def agent_sessions_abort(
     session_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Stop an agent session's run
+    """Stop an agent session's run.
 
-    Stop the turn the session's newest run is in. The run ends `aborted` when the agent reports it. Nothing running is nothing to stop, and not an error.
-
-    ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Stop the turn the session's newest run is in. The run ends `aborted` when the agent reports it.
+    Nothing running is nothing to stop, and not an error.
+    """
     return Operation(
         method="POST",
         path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/abort",
@@ -4450,13 +5419,11 @@ def agent_sessions_abort(
 def agent_sessions_list_env(
     session_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[EnvVarsResult, Never]:
-    """List an agent session's env
+    """List an agent session's env.
 
-    The names and metadata of the session's environment variables: never a value. Use `generation` to seal the next one.
-
-    ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    The names and metadata of the session's environment variables: never a value. Use `generation`
+    to seal the next one.
+    """
     return Operation(
         method="GET",
         path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/env",
@@ -4469,15 +5436,13 @@ def agent_sessions_list_env(
 def agent_sessions_set_env(
     session_id: str, key: str, body: AgentSessionsSetEnvBody, *, x_tenant_id: str | None = None
 ) -> Operation[EnvVarsResult, Never]:
-    """Set an agent session env variable
+    """Set an agent session env variable.
 
-    Set one variable of a session's env, sealed by the client. The generation is the stored one + 1 (1 for a new variable): `409 generation_conflict` otherwise. A stored secret re-sent as a setting is `409 would_expose`. Reaches a running sandbox on its next request; the write is audited. Only a tenant key may call it.
-
-    ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-    ``key``: The variable's name.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Set one variable of a session's env, sealed by the client. The generation is the stored one + 1
+    (1 for a new variable): `409 generation_conflict` otherwise. A stored secret re-sent as a
+    setting is `409 would_expose`. Reaches a running sandbox on its next request; the write is
+    audited. Only a tenant key may call it.
+    """
     return Operation(
         method="PUT",
         path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/env/{_segment('key', key)}",
@@ -4491,15 +5456,11 @@ def agent_sessions_set_env(
 def agent_sessions_delete_env(
     session_id: str, key: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Delete an agent session env variable
+    """Delete an agent session env variable.
 
-    Remove one variable. A name that is not there is not an error. The sandbox stops being able to use it on its next request; the delete is audited.
-
-    ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-    ``key``: The variable's name.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Remove one variable. A name that is not there is not an error. The sandbox stops being able to
+    use it on its next request; the delete is audited.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/env/{_segment('key', key)}",
@@ -4512,13 +5473,17 @@ def agent_sessions_delete_env(
 def agent_sessions_events(
     session_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[AgentEventStream, Never]:
-    """Where to stream an agent session
+    """Where to stream an agent session.
 
-    Where and how to watch a session as a Server-Sent Events stream: the fleet's URL and a fresh five-minute grant. Stream it with `curl -N -H "x-beyond-grant: $GRANT" "$URL"`; the grant is checked when the stream opens, and an open stream outlives it. The stream starts with a `catchup` event, then the turn in flight replayed, then live frames. Each message commit is a `committed` event whose `id` is the message to resume from: reconnect with `Last-Event-ID` (or `?since=`) and take the replay of the turn in flight in place of any partial turn you hold. A connection that falls behind is closed after `event: reconnect`. Beyond is not on the stream's path.
-
-    ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Where and how to watch a session as a Server-Sent Events stream: the fleet's URL and a fresh
+    five-minute grant. Stream it with `curl -N -H "x-beyond-grant: $GRANT" "$URL"`; the grant is
+    checked when the stream opens, and an open stream outlives it. The stream starts with a
+    `catchup` event, then the turn in flight replayed, then live frames. Each message commit is a
+    `committed` event whose `id` is the message to resume from: reconnect with `Last-Event-ID` (or
+    `?since=`) and take the replay of the turn in flight in place of any partial turn you hold. A
+    connection that falls behind is closed after `event: reconnect`. Beyond is not on the stream's
+    path.
+    """
     return Operation(
         method="GET",
         path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/events",
@@ -4531,13 +5496,12 @@ def agent_sessions_events(
 def agent_sessions_grant(
     session_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[AgentSessionGrant, Never]:
-    """Grant an agent session
+    """Grant an agent session.
 
-    Mint the next grant of a session this tenant opened: a fresh five minutes, the same session, keys and shape. Call it each time the session is resumed. An id the tenant did not open is `not_found`; a session that has ended is a `conflict`.
-
-    ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Mint the next grant of a session this tenant opened: a fresh five minutes, the same session,
+    keys and shape. Call it each time the session is resumed. An id the tenant did not open is
+    `not_found`; a session that has ended is a `conflict`.
+    """
     return Operation(
         method="POST",
         path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/grant",
@@ -4550,15 +5514,14 @@ def agent_sessions_grant(
 def agent_sessions_messages(
     session_id: str, *, since: str | None = None, x_tenant_id: str | None = None
 ) -> Operation[AgentMessages, Never]:
-    """Read an agent session's messages
+    """Read an agent session's messages.
 
-    The session's committed transcript, read through the fleet: every message, or only those committed after `since`, a message id from an earlier read or from the event stream. A killed replica's session is read from storage by whichever replica takes it over, so this can answer `timeout` for as long as the takeover takes (about a minute and a half after a hard kill); retry. An id the session does not have is a conflict.
-
-    ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-    ``since``: A message id: return only the messages committed after it.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    The session's committed transcript, read through the fleet: every message, or only those
+    committed after `since`, a message id from an earlier read or from the event stream. A killed
+    replica's session is read from storage by whichever replica takes it over, so this can answer
+    `timeout` for as long as the takeover takes (about a minute and a half after a hard kill);
+    retry. An id the session does not have is a conflict.
+    """
     return Operation(
         method="GET",
         path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/messages",
@@ -4576,15 +5539,13 @@ def agent_sessions_send(
     idempotency_key: str | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[AgentRunRef, Never]:
-    """Send a message to an agent session
+    """Send a message to an agent session.
 
-    Say something to a session without holding a connection to the fleet. If the session's newest run is still going (or is waiting on an answer) the message steers or follows up that run; otherwise it starts a new run. Returns the run the message belongs to. An id the tenant did not open is `not_found`; a session that has ended is a `conflict`.
-
-    ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-    ``idempotency_key``: Optional client key (8-64 of letters, digits, `_` and `-`). Sending again with the same key, session and words returns the same run and queues nothing new; the same key for anything else is a conflict.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Say something to a session without holding a connection to the fleet. If the session's newest
+    run is still going (or is waiting on an answer) the message steers or follows up that run;
+    otherwise it starts a new run. Returns the run the message belongs to. An id the tenant did not
+    open is `not_found`; a session that has ended is a `conflict`.
+    """
     return Operation(
         method="POST",
         path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/messages",
@@ -4596,11 +5557,10 @@ def agent_sessions_send(
 
 
 def agents_list(*, x_tenant_id: str | None = None) -> Operation[AgentsListResponse, Never]:
-    """List deployed agents
+    """List deployed agents.
 
     The tenant's deployed agents, each with its newest version.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path="/v1/agents",
@@ -4613,15 +5573,15 @@ def agents_list(*, x_tenant_id: str | None = None) -> Operation[AgentsListRespon
 def agents_deploy(
     name: str, *, x_tenant_id: str | None = None, content_type: Literal["application/x-tar"]
 ) -> Operation[AgentVersion, Never]:
-    """Deploy an agent
+    """Deploy an agent.
 
-    Deploy an agent. The body is the agent's folder as a plain ustar tar (`AGENTS.md`, `.mcp.json`, `.agents/skills`, `.agents/agents`, ...), at most 64 MiB. It is checked against every rule the fleet applies when it opens a session, and refused here with the path and the rule if any fails. The version is named by the SHA-256 of the bytes: deploying the bytes that already are the newest version changes nothing, so a retry is safe. Sessions already open keep the version they opened with.
-
-    ``name``: The agent's name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions.
-
-    ``content_type``: Must be application/x-tar"""
+    Deploy an agent. The body is the agent's folder as a plain ustar tar (`AGENTS.md`, `.mcp.json`,
+    `.agents/skills`, `.agents/agents`, ...), at most 64 MiB. It is checked against every rule the
+    fleet applies when it opens a session, and refused here with the path and the rule if any fails.
+    The version is named by the SHA-256 of the bytes: deploying the bytes that already are the
+    newest version changes nothing, so a retry is safe. Sessions already open keep the version they
+    opened with.
+    """
     return Operation(
         method="PUT",
         path=f"/v1/agents/{_segment('name', name)}",
@@ -4634,13 +5594,12 @@ def agents_deploy(
 def agents_rollback(
     name: str, body: AgentsRollbackBody, *, x_tenant_id: str | None = None
 ) -> Operation[AgentVersion, Never]:
-    """Roll an agent back
+    """Roll an agent back.
 
-    Make an earlier version of the agent its newest again. It must be a version the agent has had that is still stored: one of its listed versions, or one a live session of this agent holds. Anything else is not found. Rolling back to the newest version changes nothing.
-
-    ``name``: The agent's name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Make an earlier version of the agent its newest again. It must be a version the agent has had
+    that is still stored: one of its listed versions, or one a live session of this agent holds.
+    Anything else is not found. Rolling back to the newest version changes nothing.
+    """
     return Operation(
         method="POST",
         path=f"/v1/agents/{_segment('name', name)}/rollback",
@@ -4654,13 +5613,12 @@ def agents_rollback(
 def agents_versions(
     name: str, *, x_tenant_id: str | None = None
 ) -> Operation[AgentsVersionsResponse, Never]:
-    """List an agent's versions
+    """List an agent's versions.
 
-    The versions of an agent that are still stored, newest first. The newest is what a new session opens with. At most the last 10 deploys are kept; an older version stays stored only while a live session holds it.
-
-    ``name``: The agent's name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    The versions of an agent that are still stored, newest first. The newest is what a new session
+    opens with. At most the last 10 deploys are kept; an older version stays stored only while a
+    live session holds it.
+    """
     return Operation(
         method="GET",
         path=f"/v1/agents/{_segment('name', name)}/versions",
@@ -4677,17 +5635,10 @@ def api_keys_list(
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[APIKeysListResponse, Never]:
-    """List APIKeys
+    """List APIKeys.
 
     List tenant API key metadata without secrets. Members can list metadata.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path="/v1/api-keys",
@@ -4701,11 +5652,12 @@ def api_keys_list(
 def api_keys_create(
     body: APIKeysCreateBody, *, x_tenant_id: str | None = None
 ) -> Operation[APIKeyWithKey, Never]:
-    """Create APIKeys
+    """Create APIKeys.
 
-    Create a key for this tenant: an admin key (the default), a member key, or one holding only the permissions you list. Creating a key takes api_key.create, and a key never gets more than its creator has. Store the secret securely. The response includes it only once.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Create a key for this tenant: an admin key (the default), a member key, or one holding only the
+    permissions you list. Creating a key takes api_key.create, and a key never gets more than its
+    creator has. Store the secret securely. The response includes it only once.
+    """
     return Operation(
         method="POST",
         path="/v1/api-keys",
@@ -4717,9 +5669,11 @@ def api_keys_create(
 
 
 def api_keys_get_current() -> Operation[CurrentAPIKey, Never]:
-    """GetCurrent APIKeys
+    """GetCurrent APIKeys.
 
-    Return metadata for the API key supplied in X-API-Key or Authorization: Bearer. A user session is not an API key and returns 400. A revoked key may return 404."""
+    Return metadata for the API key supplied in X-API-Key or Authorization: Bearer. A user session
+    is not an API key and returns 400. A revoked key may return 404.
+    """
     return Operation(
         method="GET",
         path="/v1/api-keys/current",
@@ -4729,13 +5683,10 @@ def api_keys_get_current() -> Operation[CurrentAPIKey, Never]:
 
 
 def api_keys_get(api_key_id: str, *, x_tenant_id: str | None = None) -> Operation[APIKey, Never]:
-    """Get APIKeys
+    """Get APIKeys.
 
     Return API key metadata without the secret.
-
-    ``api_key_id``: The API key ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/api-keys/{_segment('api_key_id', api_key_id)}",
@@ -4746,13 +5697,10 @@ def api_keys_get(api_key_id: str, *, x_tenant_id: str | None = None) -> Operatio
 
 
 def api_keys_delete(api_key_id: str, *, x_tenant_id: str | None = None) -> Operation[None, Never]:
-    """Delete APIKeys
+    """Delete APIKeys.
 
     Revoke an API key. An unknown key or a repeated delete normally returns 403.
-
-    ``api_key_id``: The API key ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/api-keys/{_segment('api_key_id', api_key_id)}",
@@ -4769,17 +5717,10 @@ def apps_list(
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[AppsListResponse, Never]:
-    """List apps
+    """List apps.
 
     List all of the apps for a tenant.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path="/v1/apps",
@@ -4791,11 +5732,10 @@ def apps_list(
 
 
 def apps_create(body: AppsCreateBody, *, x_tenant_id: str | None = None) -> Operation[App, Never]:
-    """Create a app
+    """Create a app.
 
     Create a new app.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="POST",
         path="/v1/apps",
@@ -4807,13 +5747,10 @@ def apps_create(body: AppsCreateBody, *, x_tenant_id: str | None = None) -> Oper
 
 
 def apps_get(app_id: str, *, x_tenant_id: str | None = None) -> Operation[App, Never]:
-    """Get a app
+    """Get a app.
 
     Get a app by its ID or name.
-
-    ``app_id``: The app ID or name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/apps/{_segment('app_id', app_id)}",
@@ -4826,13 +5763,10 @@ def apps_get(app_id: str, *, x_tenant_id: str | None = None) -> Operation[App, N
 def apps_update(
     app_id: str, body: AppsUpdateBody, *, x_tenant_id: str | None = None
 ) -> Operation[App, Never]:
-    """Update a app
+    """Update a app.
 
     Update a app by its ID.
-
-    ``app_id``: The app ID or name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="PUT",
         path=f"/v1/apps/{_segment('app_id', app_id)}",
@@ -4844,13 +5778,10 @@ def apps_update(
 
 
 def apps_delete(app_id: str, *, x_tenant_id: str | None = None) -> Operation[None, Never]:
-    """Delete a app
+    """Delete a app.
 
     Delete a app by its ID.
-
-    ``app_id``: The app ID or name to delete
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/apps/{_segment('app_id', app_id)}",
@@ -4863,13 +5794,10 @@ def apps_delete(app_id: str, *, x_tenant_id: str | None = None) -> Operation[Non
 def env_groups_list(
     app_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[list[EnvGroup], Never]:
-    """List env groups
+    """List env groups.
 
     List all environment-variable groups in an app.
-
-    ``app_id``: The app ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/apps/{_segment('app_id', app_id)}/env-groups",
@@ -4882,15 +5810,10 @@ def env_groups_list(
 def env_groups_get(
     app_id: str, name: str, *, x_tenant_id: str | None = None
 ) -> Operation[EnvGroupDetail, Never]:
-    """Get an env group
+    """Get an env group.
 
     Get a group and its variables (decrypted).
-
-    ``app_id``: The app ID
-
-    ``name``: The group name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/apps/{_segment('app_id', app_id)}/env-groups/{_segment('name', name)}",
@@ -4903,15 +5826,10 @@ def env_groups_get(
 def env_groups_put(
     app_id: str, name: str, body: EnvGroupsPutBody, *, x_tenant_id: str | None = None
 ) -> Operation[EnvGroupDetail, Never]:
-    """Create or replace an env group
+    """Create or replace an env group.
 
     Create the group if absent and replace its variables wholesale. Idempotent.
-
-    ``app_id``: The app ID
-
-    ``name``: The group name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="PUT",
         path=f"/v1/apps/{_segment('app_id', app_id)}/env-groups/{_segment('name', name)}",
@@ -4925,15 +5843,10 @@ def env_groups_put(
 def env_groups_merge(
     app_id: str, name: str, body: EnvGroupsMergeBody, *, x_tenant_id: str | None = None
 ) -> Operation[EnvGroupDetail, Never]:
-    """Merge env group variables
+    """Merge env group variables.
 
     Upsert variables into an existing group; variables not listed are left unchanged. Idempotent.
-
-    ``app_id``: The app ID
-
-    ``name``: The group name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="PATCH",
         path=f"/v1/apps/{_segment('app_id', app_id)}/env-groups/{_segment('name', name)}",
@@ -4947,15 +5860,10 @@ def env_groups_merge(
 def env_groups_delete(
     app_id: str, name: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Delete an env group
+    """Delete an env group.
 
     Delete a group and all its variables.
-
-    ``app_id``: The app ID
-
-    ``name``: The group name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/apps/{_segment('app_id', app_id)}/env-groups/{_segment('name', name)}",
@@ -4968,17 +5876,10 @@ def env_groups_delete(
 def env_groups_set_var(
     app_id: str, name: str, key: str, body: EnvGroupsSetVarBody, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Set one env group variable
+    """Set one env group variable.
 
     Set a single variable in a group. Idempotent.
-
-    ``app_id``: The app ID
-
-    ``name``: The group name
-
-    ``key``: The variable name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="PUT",
         path=f"/v1/apps/{_segment('app_id', app_id)}/env-groups/{_segment('name', name)}/{_segment('key', key)}",
@@ -4992,17 +5893,10 @@ def env_groups_set_var(
 def env_groups_delete_var(
     app_id: str, name: str, key: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Delete one env group variable
+    """Delete one env group variable.
 
     Delete a single variable from a group. Idempotent.
-
-    ``app_id``: The app ID
-
-    ``name``: The group name
-
-    ``key``: The variable name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/apps/{_segment('app_id', app_id)}/env-groups/{_segment('name', name)}/{_segment('key', key)}",
@@ -5022,21 +5916,10 @@ def apps_list_members(
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[AppsListMembersResponse, Never]:
-    """List app collaborators
+    """List app collaborators.
 
     List all of the members of an app.
-
-    ``app_id``: The app ID or name
-
-    ``role``: The role of the members to list
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/apps/{_segment('app_id', app_id)}/members",
@@ -5050,13 +5933,10 @@ def apps_list_members(
 def apps_create_members(
     app_id: str, body: AppsCreateMembersBody, *, x_tenant_id: str | None = None
 ) -> Operation[list[AppMember], Never]:
-    """Create an app collaborator
+    """Create an app collaborator.
 
     Add members to an app.
-
-    ``app_id``: The app ID or name
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="POST",
         path=f"/v1/apps/{_segment('app_id', app_id)}/members",
@@ -5070,15 +5950,10 @@ def apps_create_members(
 def apps_get_member(
     app_id: str, member_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[AppMember, Never]:
-    """Get an app collaborator
+    """Get an app collaborator.
 
     Get a member of an app by ID.
-
-    ``app_id``: The app ID or name
-
-    ``member_id``: The member ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/apps/{_segment('app_id', app_id)}/members/{_segment('member_id', member_id)}",
@@ -5091,15 +5966,10 @@ def apps_get_member(
 def apps_update_member(
     app_id: str, member_id: str, body: AppsUpdateMemberBody, *, x_tenant_id: str | None = None
 ) -> Operation[AppMember, Never]:
-    """Update an app collaborator
+    """Update an app collaborator.
 
     Update a member of an app.
-
-    ``app_id``: The app ID or name
-
-    ``member_id``: The member ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="PUT",
         path=f"/v1/apps/{_segment('app_id', app_id)}/members/{_segment('member_id', member_id)}",
@@ -5113,15 +5983,10 @@ def apps_update_member(
 def apps_delete_member(
     app_id: str, member_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Delete an app collaborator
+    """Delete an app collaborator.
 
     Delete a member of an app.
-
-    ``app_id``: The app ID or name
-
-    ``member_id``: The member ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/apps/{_segment('app_id', app_id)}/members/{_segment('member_id', member_id)}",
@@ -5138,15 +6003,7 @@ def automations_list(
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[AutomationsListResponse, Never]:
-    """List automations
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """List automations."""
     return Operation(
         method="GET",
         path="/v1/automations",
@@ -5160,11 +6017,12 @@ def automations_list(
 def automations_create(
     body: AutomationsCreateBody, *, x_tenant_id: str | None = None
 ) -> Operation[Automation, Never]:
-    """Create an automation
+    """Create an automation.
 
-    Create an automation. Supply a recipe slug to use one of the connector's ready-made presets, or a filter and task of your own. Filters and task templates are validated here, so a broken one is an error on this request rather than a surprise weeks later when it fails to fire.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Create an automation. Supply a recipe slug to use one of the connector's ready-made presets, or
+    a filter and task of your own. Filters and task templates are validated here, so a broken one is
+    an error on this request rather than a surprise weeks later when it fails to fire.
+    """
     return Operation(
         method="POST",
         path="/v1/automations",
@@ -5178,11 +6036,7 @@ def automations_create(
 def automations_get(
     automation_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[Automation, Never]:
-    """Get an automation
-
-    ``automation_id``: The automation ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """Get an automation."""
     return Operation(
         method="GET",
         path=f"/v1/automations/{_segment('automation_id', automation_id)}",
@@ -5195,11 +6049,7 @@ def automations_get(
 def automations_update(
     automation_id: str, body: AutomationsUpdateBody, *, x_tenant_id: str | None = None
 ) -> Operation[Automation, Never]:
-    """Update an automation
-
-    ``automation_id``: The automation ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """Update an automation."""
     return Operation(
         method="PATCH",
         path=f"/v1/automations/{_segment('automation_id', automation_id)}",
@@ -5213,11 +6063,7 @@ def automations_update(
 def automations_delete(
     automation_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Delete an automation
-
-    ``automation_id``: The automation ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """Delete an automation."""
     return Operation(
         method="DELETE",
         path=f"/v1/automations/{_segment('automation_id', automation_id)}",
@@ -5234,17 +6080,11 @@ def automations_list_runs(
     limit: int | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[AutomationsListRunsResponse, Never]:
-    """List an automation's firings
+    """List an automation's firings.
 
-    List what this automation has done: which events fired it, which were declined and why, and how each run ended.
-
-    ``automation_id``: The automation ID
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List what this automation has done: which events fired it, which were declined and why, and how
+    each run ended.
+    """
     return Operation(
         method="GET",
         path=f"/v1/automations/{_segment('automation_id', automation_id)}/runs",
@@ -5258,13 +6098,12 @@ def automations_list_runs(
 def automations_test(
     automation_id: str, body: AutomationsTestBody, *, x_tenant_id: str | None = None
 ) -> Operation[TestAutomationResult, Never]:
-    """Dry-run an automation against recent events
+    """Dry-run an automation against recent events.
 
-    Replay this tenant's recent events for the connection against a filter and task template, and report which would have fired and what each would have told the agent. Nothing is created and no rate budget is spent. This is what makes handing someone an expression language safe.
-
-    ``automation_id``: The automation to test
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Replay this tenant's recent events for the connection against a filter and task template, and
+    report which would have fired and what each would have told the agent. Nothing is created and no
+    rate budget is spent. This is what makes handing someone an expression language safe.
+    """
     return Operation(
         method="POST",
         path=f"/v1/automations/{_segment('automation_id', automation_id)}/test",
@@ -5283,19 +6122,12 @@ def builds_list(
     limit: int | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[BuildsListResponse, Never]:
-    """List builds
+    """List builds.
 
-    List one template's builds, highest number first. A build of a list has no `setup` and no `output`: get the build for them. `search` matches the number (`31` or `#31`), the note, the commit title, the start of the commit and a tag. Pass next_page as after with the same filters.
-
-    ``template_id``: The template whose builds to list.
-
-    ``search``: Only builds that match this.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List one template's builds, highest number first. A build of a list has no `setup` and no
+    `output`: get the build for them. `search` matches the number (`31` or `#31`), the note, the
+    commit title, the start of the commit and a tag. Pass next_page as after with the same filters.
+    """
     return Operation(
         method="GET",
         path="/v1/builds",
@@ -5311,13 +6143,18 @@ def builds_list(
 def builds_create(
     body: BuildsCreateBody, *, x_tenant_id: str | None = None, idempotency_key: str | None = None
 ) -> Operation[Build, Never]:
-    """Start a build
+    """Start a build.
 
-    Run a repository, setup commands or both in a builder sandbox, and capture what is left on disk as the next build of a template, made if the app has none of this name. Give `repo`, `setup` or both. Returns 202 Accepted with the build `building`; get it to see it `ready` or `failed`. The builder is a private sandbox in the same app whose ID is the build's ID; it is billed like any sandbox and deleted when the build ends. A build has 30 minutes from `created_at` to boot, check out and run the setup commands. The snapshot holds files only, never running processes. The snapshot and sandbox limits are checked before anything is made. Repeat a request with the same `Idempotency-Key` and you get the first build back, whatever became of it; to try a failed build again, send a new key.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions.
-
-    ``idempotency_key``: Optional client key; replaying a request with the same key returns the original build instead of starting another."""
+    Run a repository, setup commands or both in a builder sandbox, and capture what is left on disk
+    as the next build of a template, made if the app has none of this name. Give `repo`, `setup` or
+    both. Returns 202 Accepted with the build `building`; get it to see it `ready` or `failed`. The
+    builder is a private sandbox in the same app whose ID is the build's ID; it is billed like any
+    sandbox and deleted when the build ends. A build has 30 minutes from `created_at` to boot, check
+    out and run the setup commands. The snapshot holds files only, never running processes. The
+    snapshot and sandbox limits are checked before anything is made. Repeat a request with the same
+    `Idempotency-Key` and you get the first build back, whatever became of it; to try a failed build
+    again, send a new key.
+    """
     return Operation(
         method="POST",
         path="/v1/builds",
@@ -5331,15 +6168,14 @@ def builds_create(
 def builds_get(
     build_id: str, *, wait: Literal["ready"] | None = None, x_tenant_id: str | None = None
 ) -> Operation[Build, Never]:
-    """Get a build
+    """Get a build.
 
-    Get a build by its ID. `setup` and `output` are present only for a caller who may create snapshots. With `wait=ready`, hold while `building` or `capturing` for up to 25 seconds, then return 200 with the build as it is; repeat if it is not finished. A separate request deadline can return 504 `timeout`. A tenant at its concurrent wait limit receives 429 `rate`. A full server or unavailable watch returns 503 `unavailable`. Retry later or omit wait.
-
-    ``build_id``: The build ID
-
-    ``wait``: Wait for the build to finish. The only value is `ready`.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Get a build by its ID. `setup` and `output` are present only for a caller who may create
+    snapshots. With `wait=ready`, hold while `building` or `capturing` for up to 25 seconds, then
+    return 200 with the build as it is; repeat if it is not finished. A separate request deadline
+    can return 504 `timeout`. A tenant at its concurrent wait limit receives 429 `rate`. A full
+    server or unavailable watch returns 503 `unavailable`. Retry later or omit wait.
+    """
     return Operation(
         method="GET",
         path=f"/v1/builds/{_segment('build_id', build_id)}",
@@ -5351,13 +6187,13 @@ def builds_get(
 
 
 def builds_delete(build_id: str, *, x_tenant_id: str | None = None) -> Operation[None, Never]:
-    """Delete a build
+    """Delete a build.
 
-    Delete a build. A `building` build is stopped and its builder deleted. A `ready` build or a failed capture deletes its snapshot, and is refused as deleting that snapshot is: 409 `snapshot_in_use` or `snapshot_tagged`. A `capturing` build is 409 `snapshot_not_ready`. A build that is already gone is 204.
-
-    ``build_id``: The build ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Delete a build. A `building` build is stopped and its builder deleted. A `ready` build or a
+    failed capture deletes its snapshot, and is refused as deleting that snapshot is: 409
+    `snapshot_in_use` or `snapshot_tagged`. A `capturing` build is 409 `snapshot_not_ready`. A build
+    that is already gone is 204.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/builds/{_segment('build_id', build_id)}",
@@ -5374,17 +6210,10 @@ def channels_list(
     limit: int | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[ChannelsListResponse, Never]:
-    """List channels
+    """List channels.
 
     List the tenant's channels, oldest first, optionally those of one agent.
-
-    ``agent``: Only the channels of this agent
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path="/v1/channels",
@@ -5398,11 +6227,16 @@ def channels_list(
 def channels_create(
     body: ChannelsCreateBody, *, x_tenant_id: str | None = None
 ) -> Operation[Channel, Never]:
-    """Connect a channel
+    """Connect a channel.
 
-    Connect a deployed agent to a bot. The credentials are checked with the medium first, and nothing is saved if it refuses them (422 credentials_rejected) or does not answer (502 upstream_unavailable). A bot that is already connected is 409 already_connected, whoever connected it; an agent that has never been deployed is 404 agent_not_deployed. The credentials are sealed under your tenant's key and never returned. `setup` says what to do next: open `invite_url`, or paste `webhook_url` into the app. `status` is `connecting` until the bot is connected or its first delivery arrives.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Connect a deployed agent to a bot. The credentials are checked with the medium first, and
+    nothing is saved if it refuses them (422 credentials_rejected) or does not answer (502
+    upstream_unavailable). A bot that is already connected is 409 already_connected, whoever
+    connected it; an agent that has never been deployed is 404 agent_not_deployed. The credentials
+    are sealed under your tenant's key and never returned. `setup` says what to do next: open
+    `invite_url`, or paste `webhook_url` into the app. `status` is `connecting` until the bot is
+    connected or its first delivery arrives.
+    """
     return Operation(
         method="POST",
         path="/v1/channels",
@@ -5414,13 +6248,10 @@ def channels_create(
 
 
 def channels_get(channel_id: str, *, x_tenant_id: str | None = None) -> Operation[Channel, Never]:
-    """Get a channel
+    """Get a channel.
 
     One channel, with its status and what to do next.
-
-    ``channel_id``: The channel ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/channels/{_segment('channel_id', channel_id)}",
@@ -5433,13 +6264,12 @@ def channels_get(channel_id: str, *, x_tenant_id: str | None = None) -> Operatio
 def channels_update(
     channel_id: str, body: ChannelsUpdateBody, *, x_tenant_id: str | None = None
 ) -> Operation[Channel, Never]:
-    """Update a channel
+    """Update a channel.
 
-    Change where the bot answers, or replace its credentials after a reset. New credentials are checked with the medium first and must be for the same bot; the channel and its conversations stay as they are. Omit a field to leave it.
-
-    ``channel_id``: The channel ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Change where the bot answers, or replace its credentials after a reset. New credentials are
+    checked with the medium first and must be for the same bot; the channel and its conversations
+    stay as they are. Omit a field to leave it.
+    """
     return Operation(
         method="PATCH",
         path=f"/v1/channels/{_segment('channel_id', channel_id)}",
@@ -5451,13 +6281,12 @@ def channels_update(
 
 
 def channels_delete(channel_id: str, *, x_tenant_id: str | None = None) -> Operation[None, Never]:
-    """Disconnect a channel
+    """Disconnect a channel.
 
-    Disconnect the bot: its connection and credentials are deleted and its conversations are forgotten. Sessions it started keep working through the sessions API. Deleting the channel's connection does the same.
-
-    ``channel_id``: The channel ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Disconnect the bot: its connection and credentials are deleted and its conversations are
+    forgotten. Sessions it started keep working through the sessions API. Deleting the channel's
+    connection does the same.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/channels/{_segment('channel_id', channel_id)}",
@@ -5475,19 +6304,12 @@ def connections_list(
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[ConnectionsListResponse, Never]:
-    """List connections
+    """List connections.
 
-    List tenant installations, newest first. Order by created_at and then ID in the same direction. Use +created_at for oldest first. Pass next_page as after with the same filter and sort. Each page reports current links at the time of its read.
-
-    ``sandbox_id``: Limit the page to installations linked to this live sandbox. An unknown or foreign sandbox returns an empty page. Each match still lists all linked sandboxes.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List tenant installations, newest first. Order by created_at and then ID in the same direction.
+    Use +created_at for oldest first. Pass next_page as after with the same filter and sort. Each
+    page reports current links at the time of its read.
+    """
     return Operation(
         method="GET",
         path="/v1/connections",
@@ -5503,11 +6325,7 @@ def connections_list(
 def connections_get(
     connection_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[ConnectionWithLinks, Never]:
-    """Get a connection
-
-    ``connection_id``: The connection ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """Get a connection."""
     return Operation(
         method="GET",
         path=f"/v1/connections/{_segment('connection_id', connection_id)}",
@@ -5520,13 +6338,11 @@ def connections_get(
 def connections_delete(
     connection_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Disconnect an integration
+    """Disconnect an integration.
 
-    Disconnect an integration. Automations that depended on it stop firing; the events and runs it already produced are kept, because disconnecting should not erase the record of what happened.
-
-    ``connection_id``: The connection ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Disconnect an integration. Automations that depended on it stop firing; the events and runs it
+    already produced are kept, because disconnecting should not erase the record of what happened.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/connections/{_segment('connection_id', connection_id)}",
@@ -5539,15 +6355,11 @@ def connections_delete(
 def connections_link_app(
     connection_id: str, app_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Allow a project to use a connection
+    """Allow a project to use a connection.
 
-    Link a connection to a project. Automations can only fire in linked projects, and only a linked project's agents can obtain credentials for it — this link is the authorization boundary.
-
-    ``connection_id``: The connection ID
-
-    ``app_id``: The project ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Link a connection to a project. Automations can only fire in linked projects, and only a linked
+    project's agents can obtain credentials for it — this link is the authorization boundary.
+    """
     return Operation(
         method="POST",
         path=f"/v1/connections/{_segment('connection_id', connection_id)}/apps/{_segment('app_id', app_id)}",
@@ -5560,13 +6372,7 @@ def connections_link_app(
 def connections_unlink_app(
     connection_id: str, app_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Stop a project using a connection
-
-    ``connection_id``: The connection ID
-
-    ``app_id``: The project ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """Stop a project using a connection."""
     return Operation(
         method="DELETE",
         path=f"/v1/connections/{_segment('connection_id', connection_id)}/apps/{_segment('app_id', app_id)}",
@@ -5579,15 +6385,11 @@ def connections_unlink_app(
 def connections_link_sandbox(
     connection_id: str, sandbox_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Allow a sandbox to use a connection
+    """Allow a sandbox to use a connection.
 
-    Link a connection to a sandbox, the same link a project has. The link ends when the sandbox is deleted.
-
-    ``connection_id``: The connection ID
-
-    ``sandbox_id``: The sandbox ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Link a connection to a sandbox, the same link a project has. The link ends when the sandbox is
+    deleted.
+    """
     return Operation(
         method="POST",
         path=f"/v1/connections/{_segment('connection_id', connection_id)}/sandboxes/{_segment('sandbox_id', sandbox_id)}",
@@ -5600,13 +6402,7 @@ def connections_link_sandbox(
 def connections_unlink_sandbox(
     connection_id: str, sandbox_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Stop a sandbox using a connection
-
-    ``connection_id``: The connection ID
-
-    ``sandbox_id``: The sandbox ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """Stop a sandbox using a connection."""
     return Operation(
         method="DELETE",
         path=f"/v1/connections/{_segment('connection_id', connection_id)}/sandboxes/{_segment('sandbox_id', sandbox_id)}",
@@ -5619,13 +6415,13 @@ def connections_unlink_sandbox(
 def connections_set_webhook_secret(
     connection_id: str, body: ConnectionsSetWebhookSecretBody, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Set a connection's webhook secret
+    """Set a connection's webhook secret.
 
-    Save the secret a provider signs its webhooks with, for a connection whose install returned an endpoint_url and no secret. Add that URL as a webhook at the provider, then save the secret it gives you here. Events start arriving once both are done. Saving again replaces the secret. It is never returned.
-
-    ``connection_id``: The connection ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Save the secret a provider signs its webhooks with, for a connection whose install returned an
+    endpoint_url and no secret. Add that URL as a webhook at the provider, then save the secret it
+    gives you here. Events start arriving once both are done. Saving again replaces the secret. It
+    is never returned.
+    """
     return Operation(
         method="PUT",
         path=f"/v1/connections/{_segment('connection_id', connection_id)}/webhook-secret",
@@ -5637,11 +6433,11 @@ def connections_set_webhook_secret(
 
 
 def connectors_list(*, x_tenant_id: str | None = None) -> Operation[ConnectorsListResponse, Never]:
-    """List connectors
+    """List connectors.
 
-    List the current version of every connector you can use: the platform's, which are read-only, and your own.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List the current version of every connector you can use: the platform's, which are read-only,
+    and your own.
+    """
     return Operation(
         method="GET",
         path="/v1/connectors",
@@ -5654,13 +6450,12 @@ def connectors_list(*, x_tenant_id: str | None = None) -> Operation[ConnectorsLi
 def connectors_register(
     body: object, *, x_tenant_id: str | None = None
 ) -> Operation[ConnectorRecord, Never]:
-    """Register a connector
+    """Register a connector.
 
-    Register a connector manifest. It is checked, stored under the hash of its canonical form and made the current version of its slug; registering the same manifest again changes nothing. Connections made before keep the version they were made under.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions.
-
-    The connector manifest"""
+    Register a connector manifest. It is checked, stored under the hash of its canonical form and
+    made the current version of its slug; registering the same manifest again changes nothing.
+    Connections made before keep the version they were made under.
+    """
     return Operation(
         method="POST",
         path="/v1/connectors",
@@ -5674,13 +6469,11 @@ def connectors_register(
 def connectors_versions(
     slug: str, *, x_tenant_id: str | None = None
 ) -> Operation[ConnectorsVersionsResponse, Never]:
-    """List a connector's versions
+    """List a connector's versions.
 
-    Every stored version of one of your connectors, newest first, with whether it is current and how many connections pin it.
-
-    ``slug``: The connector slug
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Every stored version of one of your connectors, newest first, with whether it is current and how
+    many connections pin it.
+    """
     return Operation(
         method="GET",
         path=f"/v1/connectors/{_segment('slug', slug)}/versions",
@@ -5693,15 +6486,11 @@ def connectors_versions(
 def connectors_delete_version(
     slug: str, hash_: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Delete a connector version
+    """Delete a connector version.
 
-    Delete a version of one of your connectors. A version that is current, or that a connection pins, is not deleted: the answer is a conflict.
-
-    ``slug``: The connector slug
-
-    ``hash_``: The version's hash
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Delete a version of one of your connectors. A version that is current, or that a connection
+    pins, is not deleted: the answer is a conflict.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/connectors/{_segment('slug', slug)}/versions/{_segment('hash_', hash_)}",
@@ -5753,21 +6542,10 @@ def deployments_list(
     | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[DeploymentsListResponse, Never]:
-    """List deployments
+    """List deployments.
 
     List deployments with optional filters.
-
-    ``app_id``: Filter by app ID
-
-    ``status``: Filter by status
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path="/v1/deployments",
@@ -5787,11 +6565,12 @@ def deployments_list(
 def deployments_create(
     body: DeploymentsCreateBody, *, x_tenant_id: str | None = None
 ) -> Operation[Deployment, Never]:
-    """Create a deployment
+    """Create a deployment.
 
-    Deploy pending config changes for an app's services. Resolves the latest revision for each service, pins deployment intent, and publishes to the orchestrator. Returns 202 Accepted as deployment is asynchronous.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Deploy pending config changes for an app's services. Resolves the latest revision for each
+    service, pins deployment intent, and publishes to the orchestrator. Returns 202 Accepted as
+    deployment is asynchronous.
+    """
     return Operation(
         method="POST",
         path="/v1/deployments",
@@ -5805,13 +6584,10 @@ def deployments_create(
 def deployments_get(
     deployment_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[DeploymentWithInstances, Never]:
-    """Get a deployment
+    """Get a deployment.
 
     Get deployment details including Instances.
-
-    ``deployment_id``: Deployment ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/deployments/{_segment('deployment_id', deployment_id)}",
@@ -5824,13 +6600,10 @@ def deployments_get(
 def deployments_cancel(
     deployment_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[Deployment | None, Never]:
-    """Cancel a deployment
+    """Cancel a deployment.
 
     Cancel an in-progress deployment. Returns 202 Accepted as cancellation is async.
-
-    ``deployment_id``: Deployment ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/deployments/{_segment('deployment_id', deployment_id)}",
@@ -5870,19 +6643,10 @@ def domains_list(
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[DomainsListResponse, Never]:
-    """List domains
+    """List domains.
 
     List all custom domains for a tenant.
-
-    ``status``: Filter by status
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path="/v1/domains",
@@ -5896,11 +6660,10 @@ def domains_list(
 def domains_create(
     body: DomainsCreateBody, *, x_tenant_id: str | None = None
 ) -> Operation[Domain, Never]:
-    """Add a custom domain
+    """Add a custom domain.
 
     Add a custom domain to a tenant. Returns the TXT record to add for verification.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="POST",
         path="/v1/domains",
@@ -5912,13 +6675,10 @@ def domains_create(
 
 
 def domains_get(domain_id: str, *, x_tenant_id: str | None = None) -> Operation[Domain, Never]:
-    """Get a domain
+    """Get a domain.
 
     Get a domain by its ID.
-
-    ``domain_id``: The ID of the domain to get
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/domains/{_segment('domain_id', domain_id)}",
@@ -5929,13 +6689,10 @@ def domains_get(domain_id: str, *, x_tenant_id: str | None = None) -> Operation[
 
 
 def domains_delete(domain_id: str, *, x_tenant_id: str | None = None) -> Operation[None, Never]:
-    """Delete a domain
+    """Delete a domain.
 
     Remove a custom domain from a tenant.
-
-    ``domain_id``: The ID of the domain to delete
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/domains/{_segment('domain_id', domain_id)}",
@@ -5948,13 +6705,10 @@ def domains_delete(domain_id: str, *, x_tenant_id: str | None = None) -> Operati
 def domains_attach(
     domain_id: str, body: DomainsAttachBody, *, x_tenant_id: str | None = None
 ) -> Operation[Domain, Never]:
-    """Attach a domain to a service
+    """Attach a domain to a service.
 
     Route traffic from this domain to a service.
-
-    ``domain_id``: The ID of the domain to attach
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="POST",
         path=f"/v1/domains/{_segment('domain_id', domain_id)}/attach",
@@ -5968,13 +6722,10 @@ def domains_attach(
 def domains_detach(
     domain_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[Domain | None, Never]:
-    """Detach a domain from its service
+    """Detach a domain from its service.
 
     Remove the routing target from this domain.
-
-    ``domain_id``: The ID of the domain to detach
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/domains/{_segment('domain_id', domain_id)}/attach",
@@ -5985,13 +6736,10 @@ def domains_detach(
 
 
 def domains_verify(domain_id: str, *, x_tenant_id: str | None = None) -> Operation[Domain, Never]:
-    """Verify a domain
+    """Verify a domain.
 
     Trigger verification of a domain's TXT record.
-
-    ``domain_id``: The ID of the domain to verify
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="POST",
         path=f"/v1/domains/{_segment('domain_id', domain_id)}/verify",
@@ -6011,23 +6759,12 @@ def env_events_list(
     limit: int | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[EnvEventsListResponse, Never]:
-    """List env events
+    """List env events.
 
-    Who changed which variable and when, which secrets a sandbox was refused and which it used, for one sandbox, one agent session or one env group, newest first. Names, hosts and actions only; never a value. Events are kept for 13 months.
-
-    ``service_id``: The sandbox. Exactly one of service_id, session_id and group_id.
-
-    ``session_id``: The agent session. Exactly one of service_id, session_id and group_id.
-
-    ``group_id``: The env group. Exactly one of service_id, session_id and group_id.
-
-    ``action``: Only events of this kind.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Who changed which variable and when, which secrets a sandbox was refused and which it used, for
+    one sandbox, one agent session or one env group, newest first. Names, hosts and actions only;
+    never a value. Events are kept for 13 months.
+    """
     return Operation(
         method="GET",
         path="/v1/env-events",
@@ -6053,19 +6790,11 @@ def events_list(
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[EventsListResponse, Never]:
-    """List events
+    """List events.
 
-    List received events, newest first. Events that matched nothing are kept and listed too — "why didn't my automation fire?" is unanswerable without them.
-
-    ``source``: Only events from this connector
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List received events, newest first. Events that matched nothing are kept and listed too — "why
+    didn't my automation fire?" is unanswerable without them.
+    """
     return Operation(
         method="GET",
         path="/v1/events",
@@ -6077,13 +6806,11 @@ def events_list(
 
 
 def events_get(event_id: str, *, x_tenant_id: str | None = None) -> Operation[Event, Never]:
-    """Get an event
+    """Get an event.
 
-    Get one event, including the provider's original payload — which is what you write a filter against.
-
-    ``event_id``: The event ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Get one event, including the provider's original payload — which is what you write a filter
+    against.
+    """
     return Operation(
         method="GET",
         path=f"/v1/events/{_segment('event_id', event_id)}",
@@ -6094,11 +6821,11 @@ def events_get(event_id: str, *, x_tenant_id: str | None = None) -> Operation[Ev
 
 
 def tenants_get_flags(*, x_tenant_id: str | None = None) -> Operation[TenantFlags, Never]:
-    """Get feature flags
+    """Get feature flags.
 
-    Get current tenant entitlements and measured usage. Counts are a read-only snapshot and do not reserve capacity. Each rolling rate uses its own query time.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Get current tenant entitlements and measured usage. Counts are a read-only snapshot and do not
+    reserve capacity. Each rolling rate uses its own query time.
+    """
     return Operation(
         method="GET",
         path="/v1/flags",
@@ -6130,13 +6857,10 @@ def tenants_check_flag(
     *,
     x_tenant_id: str | None = None,
 ) -> Operation[CheckFlagResult, Never]:
-    """Check feature flag
+    """Check feature flag.
 
     Read the entitlement and any measured usage. A nonzero quota does not guarantee admission.
-
-    ``flag``: The feature flag to check
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/flags/{_segment('flag', flag)}",
@@ -6149,13 +6873,13 @@ def tenants_check_flag(
 def tenants_increase_limit(
     flag: str, body: TenantsIncreaseLimitBody, *, x_tenant_id: str | None = None
 ) -> Operation[CheckFlagResult, Never]:
-    """Increase feature limit
+    """Increase feature limit.
 
-    Pay to increase a feature limit by 1. Uses credits first, then charges the payment method for the remainder. Reuse the same key in this tenant after a lost response. A successful replay returns the current allowance. A different flag or an unresolved payment returns 409. If this persists, contact support before starting another purchase.
-
-    ``flag``: The feature flag to increase
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Pay to increase a feature limit by 1. Uses credits first, then charges the payment method for
+    the remainder. Reuse the same key in this tenant after a lost response. A successful replay
+    returns the current allowance. A different flag or an unresolved payment returns 409. If this
+    persists, contact support before starting another purchase.
+    """
     return Operation(
         method="POST",
         path=f"/v1/flags/{_segment('flag', flag)}/increase",
@@ -6177,25 +6901,14 @@ def instance_events_list(
     limit: int | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[InstanceEventPage, Never]:
-    """List instance events
+    """List instance events.
 
-    Give either service_id or sandbox_id. Events are ordered by timestamp, then event ID and instance ID, oldest first. Set include_previous=true to include each instance’s last confirmed status before start at its original timestamp. Without one, its opening state is unknown. While has_more is true, pass next_page as after with the same scope, window and include_previous. Reads do not wake instances.
-
-    ``service_id``: Service ID or name. Omit when using sandbox_id.
-
-    ``sandbox_id``: Sandbox ID. Omit when using service_id.
-
-    ``start``: Window start, inclusive.
-
-    ``end``: Window end, exclusive.
-
-    ``include_previous``: Also return the last event with a confirmed status before start for each instance.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Give either service_id or sandbox_id. Events are ordered by timestamp, then event ID and
+    instance ID, oldest first. Set include_previous=true to include each instance’s last confirmed
+    status before start at its original timestamp. Without one, its opening state is unknown. While
+    has_more is true, pass next_page as after with the same scope, window and include_previous.
+    Reads do not wake instances.
+    """
     return Operation(
         method="GET",
         path="/v1/instance-events",
@@ -6217,11 +6930,11 @@ def instance_events_list(
 def integrations_list(
     *, x_tenant_id: str | None = None
 ) -> Operation[IntegrationsListResponse, Never]:
-    """List available integrations
+    """List available integrations.
 
-    List every connector, what it can do, the event types it emits, and its ready-made automation recipes. This is what a client renders as the integrations catalog.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List every connector, what it can do, the event types it emits, and its ready-made automation
+    recipes. This is what a client renders as the integrations catalog.
+    """
     return Operation(
         method="GET",
         path="/v1/integrations",
@@ -6234,11 +6947,11 @@ def integrations_list(
 def integrations_list_identities(
     *, x_tenant_id: str | None = None
 ) -> Operation[IntegrationsListIdentitiesResponse, Never]:
-    """List your linked chat identities
+    """List your linked chat identities.
 
-    The handles you have linked, so you can see what your runs are attributed to and unlink any of them.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    The handles you have linked, so you can see what your runs are attributed to and unlink any of
+    them.
+    """
     return Operation(
         method="GET",
         path="/v1/integrations/identities",
@@ -6251,15 +6964,11 @@ def integrations_list_identities(
 def integrations_unlink_identity(
     connection_id: str, external_user_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Unlink a chat identity
+    """Unlink a chat identity.
 
-    Forget that a handle is yours. Past runs keep their attribution — a run is history and does not change because somebody unlinked afterwards.
-
-    ``connection_id``: The install the handle belongs to
-
-    ``external_user_id``: The provider's id for the handle
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Forget that a handle is yours. Past runs keep their attribution — a run is history and does not
+    change because somebody unlinked afterwards.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/integrations/identities/{_segment('connection_id', connection_id)}/{_segment('external_user_id', external_user_id)}",
@@ -6276,17 +6985,11 @@ def integrations_callback(
     state: str | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[Connection, Never]:
-    """Complete an OAuth install
+    """Complete an OAuth install.
 
-    The redirect target for an OAuth install. Exchanges the authorization code and stores the connection.
-
-    ``connector``: The connector slug
-
-    ``code``: The authorization code from the provider
-
-    ``state``: The state value issued when the install began
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    The redirect target for an OAuth install. Exchanges the authorization code and stores the
+    connection.
+    """
     return Operation(
         method="GET",
         path=f"/v1/integrations/{_segment('connector', connector)}/callback",
@@ -6300,13 +7003,13 @@ def integrations_callback(
 def integrations_link_identity(
     connector: str, body: IntegrationsLinkIdentityBody, *, x_tenant_id: str | None = None
 ) -> Operation[IntegrationsLinkIdentityResponse, Never]:
-    """Begin linking your chat identity
+    """Begin linking your chat identity.
 
-    Start the handshake that tells Beyond which provider account is yours, so runs you ask for are attributed to you. Deliberately separate from installing: installing is an admin authorizing Beyond for a workspace, this is one person saying which handle is theirs. It asks for the narrowest scopes the provider offers — enough to read who you are and nothing else.
-
-    ``connector``: The connector slug
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Start the handshake that tells Beyond which provider account is yours, so runs you ask for are
+    attributed to you. Deliberately separate from installing: installing is an admin authorizing
+    Beyond for a workspace, this is one person saying which handle is theirs. It asks for the
+    narrowest scopes the provider offers — enough to read who you are and nothing else.
+    """
     return Operation(
         method="POST",
         path=f"/v1/integrations/{_segment('connector', connector)}/identity",
@@ -6324,17 +7027,11 @@ def integrations_identity_callback(
     state: str | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[Identity, Never]:
-    """Complete an identity link
+    """Complete an identity link.
 
-    The redirect target for an identity link. Exchanges the code, records who the handle belongs to, and discards the provider token — it is used once to read the profile and never stored.
-
-    ``connector``: The connector slug
-
-    ``code``: The authorization code from the provider
-
-    ``state``: The state value issued when the link began
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    The redirect target for an identity link. Exchanges the code, records who the handle belongs to,
+    and discards the provider token — it is used once to read the profile and never stored.
+    """
     return Operation(
         method="GET",
         path=f"/v1/integrations/{_segment('connector', connector)}/identity/callback",
@@ -6348,13 +7045,14 @@ def integrations_identity_callback(
 def integrations_install(
     connector: str, body: IntegrationsInstallBody, *, x_tenant_id: str | None = None
 ) -> Operation[InstallIntegrationResult, Never]:
-    """Begin installing an integration
+    """Begin installing an integration.
 
-    Start an install. For connectors that authenticate with OAuth this returns a URL to redirect the user to; for the generic webhook connector it creates the endpoint immediately and returns the URL and secret to paste into the sending service. The secret is shown once and never again. For connectors whose app is installed at the provider, pass installation_id to claim an install that already exists.
-
-    ``connector``: The connector slug
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Start an install. For connectors that authenticate with OAuth this returns a URL to redirect the
+    user to; for the generic webhook connector it creates the endpoint immediately and returns the
+    URL and secret to paste into the sending service. The secret is shown once and never again. For
+    connectors whose app is installed at the provider, pass installation_id to claim an install that
+    already exists.
+    """
     return Operation(
         method="POST",
         path=f"/v1/integrations/{_segment('connector', connector)}/install",
@@ -6380,33 +7078,22 @@ def logs_search(
     sort_by: Literal["timestamp", "-timestamp", "+timestamp"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[LogSearchResult, Never]:
-    """Search logs
+    """Search logs.
 
-    Search log events for a sandbox, service or app. The query is the language of execd's logs, with words and phrases found anywhere in the line, and field filters such as level:>=warn or status:>=500; a space means AND. At least one of app_id, service_id or sandbox_id must be supplied. Use RFC3339 timestamps. The optional start is inclusive and must precede the optional exclusive end. The default and maximum page size is 1,000 rows. Pagination uses event ID (write order). A later write may carry an earlier timestamp. Rows within each page appear in ascending ID order. Omit sort_by or use timestamp or -timestamp for the newest page first. Use +timestamp (sort_by=%2Btimestamp in a URL) for the oldest page first and for live tailing. Keep the same filters and sort order. Pass the opaque next_page as after. For a tail, keep polling even when has_more is false and retain the last nonempty page's cursor across empty pages. Logs are kept for 90 days. The retention field gives the earliest available time. An earlier start moves to that time and sets clamped to true. Omitting start reads retained logs with clamped false. An end at or before retention returns 400 outside_retention.
-
-    ``app_id``: Scope to one app (ID or name). Optional.
-
-    ``service_id``: Scope to one service (ID or name). Optional.
-
-    ``sources``: Log sources to include. Defaults to ['app','lifecycle','platform']. Accepted values: 'app', 'lifecycle', 'platform' (the platform's record of the instance: started, slept, woken, destroyed).
-
-    ``execution_id``: Filter to a single lifecycle execution
-
-    ``start``: Return logs at or after this time (inclusive). RFC3339.
-
-    ``end``: Return logs before this time (exclusive). RFC3339.
-
-    ``query``: A log query in the language of execd's logs, where words match anywhere in the line, field:value matches a JSON field of the line, or job, run, stream, level, message and timestamp.
-
-    ``sandbox_id``: Scope to one sandbox, by ID. Instead of service_id.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Search log events for a sandbox, service or app. The query is the language of execd's logs, with
+    words and phrases found anywhere in the line, and field filters such as level:>=warn or
+    status:>=500; a space means AND. At least one of app_id, service_id or sandbox_id must be
+    supplied. Use RFC3339 timestamps. The optional start is inclusive and must precede the optional
+    exclusive end. The default and maximum page size is 1,000 rows. Pagination uses event ID (write
+    order). A later write may carry an earlier timestamp. Rows within each page appear in ascending
+    ID order. Omit sort_by or use timestamp or -timestamp for the newest page first. Use +timestamp
+    (sort_by=%2Btimestamp in a URL) for the oldest page first and for live tailing. Keep the same
+    filters and sort order. Pass the opaque next_page as after. For a tail, keep polling even when
+    has_more is false and retain the last nonempty page's cursor across empty pages. Logs are kept
+    for 90 days. The retention field gives the earliest available time. An earlier start moves to
+    that time and sets clamped to true. Omitting start reads retained logs with clamped false. An
+    end at or before retention returns 400 outside_retention.
+    """
     return Operation(
         method="GET",
         path="/v1/logs",
@@ -6432,11 +7119,14 @@ def logs_search(
 def logs_aggregate(
     body: LogsAggregateBody, *, x_tenant_id: str | None = None
 ) -> Operation[LogAggResult, Never]:
-    """Aggregate logs
+    """Aggregate logs.
 
-    Time-bucketed log analytics. Returns one series per (calculation × breakdown group) combination, all aligned to a shared timestamp grid. Inspired by Honeycomb's query specification: calculations describe what to compute (count, p99, sum, …), breakdowns describe how to group results, and query filters the lines, as Search does. At least one of app_id, service_id or sandbox_id is required.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Time-bucketed log analytics. Returns one series per (calculation × breakdown group) combination,
+    all aligned to a shared timestamp grid. Inspired by Honeycomb's query specification:
+    calculations describe what to compute (count, p99, sum, …), breakdowns describe how to group
+    results, and query filters the lines, as Search does. At least one of app_id, service_id or
+    sandbox_id is required.
+    """
     return Operation(
         method="POST",
         path="/v1/logs/aggregations",
@@ -6450,11 +7140,11 @@ def logs_aggregate(
 def connectors_rules(
     *, x_tenant_id: str | None = None
 ) -> Operation[ConnectorsRulesResponse, Never]:
-    """List your catalog rules
+    """List your catalog rules.
 
-    The rules of your policy over the MCP catalog. The catalog is allowed by default; a rule denies a publisher's namespace or one server, or allows an unverified server by its exact name.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    The rules of your policy over the MCP catalog. The catalog is allowed by default; a rule denies
+    a publisher's namespace or one server, or allows an unverified server by its exact name.
+    """
     return Operation(
         method="GET",
         path="/v1/mcp/rules",
@@ -6467,11 +7157,15 @@ def connectors_rules(
 def connectors_set_rule(
     body: ConnectorsSetRuleBody, *, x_tenant_id: str | None = None
 ) -> Operation[CatalogRuleRecord, Never]:
-    """Set a catalog rule
+    """Set a catalog rule.
 
-    Deny a publisher's namespace (`kind: namespace`, `selector: io.github.acme`) or one server (`kind: name`, `selector: io.github.acme/weather`), or allow an unverified server by its exact name. A namespace rule only denies. Deny beats allow. Setting the same rule again changes only its effect. Administrators only. A server that is denied starts no consent, is granted to no session, and is refused on a live session's next call; lifting the rule restores the connections made before it.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Deny a publisher's namespace (`kind: namespace`, `selector: io.github.acme`) or one server
+    (`kind: name`, `selector: io.github.acme/weather`), or allow an unverified server by its exact
+    name. A namespace rule only denies. Deny beats allow. Setting the same rule again changes only
+    its effect. Administrators only. A server that is denied starts no consent, is granted to no
+    session, and is refused on a live session's next call; lifting the rule restores the connections
+    made before it.
+    """
     return Operation(
         method="PUT",
         path="/v1/mcp/rules",
@@ -6485,15 +7179,10 @@ def connectors_set_rule(
 def connectors_delete_rule(
     *, kind: Literal["namespace", "name"], selector: str, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Delete a catalog rule
+    """Delete a catalog rule.
 
     Remove a rule. Administrators only. Lifting a deny gives back every connection it held.
-
-    ``kind``: namespace or name
-
-    ``selector``: The rule's selector
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path="/v1/mcp/rules",
@@ -6512,19 +7201,14 @@ def connectors_servers(
     limit: int | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[ConnectorsServersResponse, Never]:
-    """List MCP servers
+    """List MCP servers.
 
-    List the remote MCP servers of the public catalog, by registry name. Each is an ordinary connector manifest (auth mcp_oauth) that a person connects to with their own login. By default only the servers that are listed (mapped and passing their probes); quarantined ones (mapped, failing their probes) and unmapped ones (that cannot be a connector, with the reason) are shown on request and are never installable.
-
-    ``state``: Which servers: listed (the default), quarantined or unmapped.
-
-    ``prefix``: Only registry names that start with this, e.g. a publisher's namespace `io.github.acme/`.
-
-    ``cursor``: Where the last page ended: its next_cursor.
-
-    ``limit``: The most servers to return.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List the remote MCP servers of the public catalog, by registry name. Each is an ordinary
+    connector manifest (auth mcp_oauth) that a person connects to with their own login. By default
+    only the servers that are listed (mapped and passing their probes); quarantined ones (mapped,
+    failing their probes) and unmapped ones (that cannot be a connector, with the reason) are shown
+    on request and are never installable.
+    """
     return Operation(
         method="GET",
         path="/v1/mcp/servers",
@@ -6547,19 +7231,10 @@ def tenants_list_member_invites(
     | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[TenantsListMemberInvitesResponse, Never]:
-    """List member invites
+    """List member invites.
 
     List all of the invites to a tenant.
-
-    ``role``: The role of the invites to list
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path="/v1/member-invites",
@@ -6573,11 +7248,10 @@ def tenants_list_member_invites(
 def tenants_invite_members(
     body: TenantsInviteMembersBody, *, x_tenant_id: str | None = None
 ) -> Operation[list[TenantMemberInviteWithLink], Never]:
-    """Invite members
+    """Invite members.
 
     Invite members to a tenant.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="POST",
         path="/v1/member-invites",
@@ -6591,13 +7265,10 @@ def tenants_invite_members(
 def tenants_get_member_invite(
     member_invite_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[TenantMemberInvite, Never]:
-    """Get a member invite
+    """Get a member invite.
 
     Get an invite to a tenant by ID.
-
-    ``member_invite_id``: The invite ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/member-invites/{_segment('member_invite_id', member_invite_id)}",
@@ -6610,13 +7281,10 @@ def tenants_get_member_invite(
 def tenants_update_member_invite(
     member_invite_id: str, body: TenantsUpdateMemberInviteBody, *, x_tenant_id: str | None = None
 ) -> Operation[TenantMemberInvite, Never]:
-    """Update a member invite
+    """Update a member invite.
 
     Update an invite to a tenant.
-
-    ``member_invite_id``: The invite ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="PUT",
         path=f"/v1/member-invites/{_segment('member_invite_id', member_invite_id)}",
@@ -6630,13 +7298,10 @@ def tenants_update_member_invite(
 def tenants_delete_member_invite(
     member_invite_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Delete a member invite
+    """Delete a member invite.
 
     Delete an invite to a tenant.
-
-    ``member_invite_id``: The invite ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/member-invites/{_segment('member_invite_id', member_invite_id)}",
@@ -6649,13 +7314,10 @@ def tenants_delete_member_invite(
 def tenants_resend_member_invite(
     member_invite_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[TenantMemberInvite, Never]:
-    """Resend a member invite
+    """Resend a member invite.
 
     Resend an invite to a tenant.
-
-    ``member_invite_id``: The invite ID to resend
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="POST",
         path=f"/v1/member-invites/{_segment('member_invite_id', member_invite_id)}/resend",
@@ -6674,19 +7336,10 @@ def tenants_list_members(
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[TenantsListMembersResponse, Never]:
-    """List members
+    """List members.
 
     List all of the members of a tenant.
-
-    ``role``: The role of the members to list
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path="/v1/members",
@@ -6700,13 +7353,10 @@ def tenants_list_members(
 def tenants_get_member(
     member_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[TenantMember, Never]:
-    """Get a member
+    """Get a member.
 
     Get a member of a tenant by ID.
-
-    ``member_id``: The member ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/members/{_segment('member_id', member_id)}",
@@ -6719,13 +7369,10 @@ def tenants_get_member(
 def tenants_update_member(
     member_id: str, body: TenantsUpdateMemberBody, *, x_tenant_id: str | None = None
 ) -> Operation[TenantMember, Never]:
-    """Update a member
+    """Update a member.
 
     Update a member of a tenant.
-
-    ``member_id``: The member ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="PUT",
         path=f"/v1/members/{_segment('member_id', member_id)}",
@@ -6739,13 +7386,10 @@ def tenants_update_member(
 def tenants_delete_member(
     member_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Delete a member
+    """Delete a member.
 
     Delete a member of a tenant.
-
-    ``member_id``: The member ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/members/{_segment('member_id', member_id)}",
@@ -6767,27 +7411,27 @@ def metrics_get(
     sandbox_id: str | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[MetricsResult, Never]:
-    """Get metrics
+    """Get metrics.
 
-    Return time-bucketed metrics. Supply at least one of app_id, service_id or sandbox_id. Omit names for the default metrics compatible with the selected granularity. With sandbox_id, request running_seconds for time awake, or the following 14-day resource observations. cpu_utilization and memory_used_bytes are sample means. Append _max or _p95 for peaks or the 95th percentile. cpu_used_vcpus and cpu_used_vcpus_max return mean and peak fractional vCPU counts using each sample’s effective limit. cpu_utilization is relative to the effective vCPU ceiling. cpu_throttled_ratio is the mean fraction of scheduling periods throttled. memory_pressure is the mean guest PSI some ratio over ten-second samples. oom_kills counts observed out-of-memory kills. vcpus_max and memory_max_bytes are effective limits at observation time. disk_used_bytes, disk_available_bytes and disk_total_bytes describe the guest filesystem. Limits and disk metrics use the last observation per field in each bucket. A missing observation is returned as null. Ratios range from 0 to 1. Reads do not wake a sandbox. Edge requests retain 7 days of minute buckets and 365 days of hourly buckets. Metered compute and network totals retain 14 days of minute buckets and 1 year of hourly buckets. Hourly usage retains 2 years. The retention field gives the first available source bucket common to all requested metrics. An earlier start moves to that time and sets clamped to true. An end at or before retention returns 400 outside_retention. More than 1,048,576 values across aggregate and per-service series returns 400 bad_input. Increase granularity or narrow the query.
-
-    ``app_id``: Scope to one app (optional)
-
-    ``service_id``: Scope to one service (optional; may be combined with app_id)
-
-    ``start``: Window start (inclusive)
-
-    ``end``: Window end (exclusive)
-
-    ``granularity``: Bucket size in seconds. Auto-computed from the time window when omitted (~250 buckets). Values < 3600 select the minute-resolution table (requires window ≤ 7 days); values ≥ 3600 select the hourly table (max 365 days). Must be a multiple of 60.
-
-    ``names``: Comma-separated metric names. Omit to return every metric compatible with the granularity.
-
-    ``group_by``: If 'service', each metric includes a per_service breakdown.
-
-    ``sandbox_id``: Scope to one sandbox, by ID. Instead of service_id.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Return time-bucketed metrics. Supply at least one of app_id, service_id or sandbox_id. Omit
+    names for the default metrics compatible with the selected granularity. With sandbox_id, request
+    running_seconds for time awake, or the following 14-day resource observations. cpu_utilization
+    and memory_used_bytes are sample means. Append _max or _p95 for peaks or the 95th percentile.
+    cpu_used_vcpus and cpu_used_vcpus_max return mean and peak fractional vCPU counts using each
+    sample’s effective limit. cpu_utilization is relative to the effective vCPU ceiling.
+    cpu_throttled_ratio is the mean fraction of scheduling periods throttled. memory_pressure is the
+    mean guest PSI some ratio over ten-second samples. oom_kills counts observed out-of-memory
+    kills. vcpus_max and memory_max_bytes are effective limits at observation time. disk_used_bytes,
+    disk_available_bytes and disk_total_bytes describe the guest filesystem. Limits and disk metrics
+    use the last observation per field in each bucket. A missing observation is returned as null.
+    Ratios range from 0 to 1. Reads do not wake a sandbox. Edge requests retain 7 days of minute
+    buckets and 365 days of hourly buckets. Metered compute and network totals retain 14 days of
+    minute buckets and 1 year of hourly buckets. Hourly usage retains 2 years. The retention field
+    gives the first available source bucket common to all requested metrics. An earlier start moves
+    to that time and sets clamped to true. An end at or before retention returns 400
+    outside_retention. More than 1,048,576 values across aggregate and per-service series returns
+    400 bad_input. Increase granularity or narrow the query.
+    """
     return Operation(
         method="GET",
         path="/v1/metrics",
@@ -6813,15 +7457,13 @@ def node_keys_get(
     for_new_session: bool | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[NodeKey, Never]:
-    """Get the node key
+    """Get the node key.
 
-    The public key to seal env values to: HPKE (RFC 9180), DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305. A tenant on its own deployment (BYOC) gets its own key and never the hosted one. 503 when no key is registered for this deployment: nothing can be sealed, and nothing falls back to plaintext. Clients pin the key id on first use.
-
-    ``session``: A session's id: the key its secrets are sealed to is the one of the provider it was opened with (a Beyond sandbox's env is opened by a node, a Docker or E2B sandbox's by the exec front). Not with for_new_session.
-
-    ``for_new_session``: The key a session opened now is sealed to: the one of the provider the tenant's policy names first. Not with session.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    The public key to seal env values to: HPKE (RFC 9180), DHKEM(X25519, HKDF-SHA256), HKDF-SHA256,
+    ChaCha20-Poly1305. A tenant on its own deployment (BYOC) gets its own key and never the hosted
+    one. 503 when no key is registered for this deployment: nothing can be sealed, and nothing falls
+    back to plaintext. Clients pin the key id on first use.
+    """
     return Operation(
         method="GET",
         path="/v1/node-key",
@@ -6835,11 +7477,11 @@ def node_keys_get(
 def api_keys_list_permissions(
     *, x_tenant_id: str | None = None
 ) -> Operation[PermissionList, Never]:
-    """List permissions
+    """List permissions.
 
-    The permissions you may give an API key in this tenant: every one a key can hold if you are an owner or admin, the ones it holds if you are a key that can create keys, and none otherwise.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    The permissions you may give an API key in this tenant: every one a key can hold if you are an
+    owner or admin, the ones it holds if you are a key that can create keys, and none otherwise.
+    """
     return Operation(
         method="GET",
         path="/v1/permissions",
@@ -6890,29 +7532,19 @@ def sandboxes_list(
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[SandboxesListResponse, Never]:
-    """List sandboxes
+    """List sandboxes.
 
-    List sandboxes in the workspace selected by X-Tenant-ID or the credential's default. Requires permission to list in that workspace. Names are exact and can repeat across apps. Use the returned ID for detail, URLs and actions. Combine filters with AND. Repeat `status=active&status=paused` to accept any listed status and `label=team:red&label=task:Run` to require all pairs. Contradictory label values, a foreign app, a foreign or unknown snapshot, or a deleted sandbox cannot match. The default page size is 24. Results sort by creation time, then ID, newest first. For oldest first use `sort_by=%2Bcreated_at`. When has_more is true, pass the opaque next_page as after with the same filters and sort. Each page reads current data. Refresh from the start for earlier changes. Empty, malformed or unknown parameters, repeated scalar filters and invalid cursors return 400 bad_input. Omit after to restart pagination.
-
-    ``label``: Require every `key:value` pair. Repeat up to 10 times. Use `key:` for an empty value.
-
-    ``app_id``: Only sandboxes in this app.
-
-    ``snapshot_id``: Only sandboxes created from this snapshot, including fork children and failed restores. Use source.restored to see the reported restore mode after boot.
-
-    ``volume_id``: Only the sandbox that has this volume, in any state until its delete has finished.
-
-    ``name``: Exact sandbox name. Different apps can have the same name. Use the returned ID for operations.
-
-    ``status``: Only sandboxes in one of these lifecycle states. Repeat to include multiple states.
-
-    ``after``: Opaque next_page from the preceding sandbox list response.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: created_at or -created_at for newest first. Use +created_at (encode + as %2B) for oldest first.
-
-    ``x_tenant_id``: If supplied, must match the tenant of the authenticated request."""
+    List sandboxes in the workspace selected by X-Tenant-ID or the credential's default. Requires
+    permission to list in that workspace. Names are exact and can repeat across apps. Use the
+    returned ID for detail, URLs and actions. Combine filters with AND. Repeat
+    `status=active&status=paused` to accept any listed status and `label=team:red&label=task:Run` to
+    require all pairs. Contradictory label values, a foreign app, a foreign or unknown snapshot, or
+    a deleted sandbox cannot match. The default page size is 24. Results sort by creation time, then
+    ID, newest first. For oldest first use `sort_by=%2Bcreated_at`. When has_more is true, pass the
+    opaque next_page as after with the same filters and sort. Each page reads current data. Refresh
+    from the start for earlier changes. Empty, malformed or unknown parameters, repeated scalar
+    filters and invalid cursors return 400 bad_input. Omit after to restart pagination.
+    """
     return Operation(
         method="GET",
         path="/v1/sandboxes",
@@ -6936,13 +7568,24 @@ def sandboxes_list(
 def sandboxes_create(
     body: SandboxesCreateBody, *, x_tenant_id: str | None = None, idempotency_key: str | None = None
 ) -> Operation[SandboxDetail, Never]:
-    """Create a sandbox
+    """Create a sandbox.
 
-    Create a new sandbox. Runs asynchronously; returns 202 Accepted. If app_id is omitted the sandbox is placed in the tenant's default app. When the platform is starting as many sandboxes as it can, the request is refused before it does anything: 503 `overloaded`, or 429 `create_rate` when your tenant already holds its share of what can be started now. The same 503 answers when the platform has accepted more sandboxes than it has started. Both carry `Retry-After` (seconds). The request made no sandbox, so send the same request again after it, with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours did make the sandbox, the retry returns it. A tenant with no live slots gets 403 `plan_limit` with `limit: max_live_sandboxes`, `max` and `used` measured at admission. Delete an unneeded sandbox to free a slot. A size over the plan gets 403 `plan_limit` without those fields. When your tenant reaches `sandbox_creates_per_minute`, 429 `rate` carries `Retry-After: 60` in seconds. A retry competes for the capacity available then. An accepted sandbox ends running or failed: one that has not reached running within its deadline (five minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its start is cancelled. Delete it and create again.
-
-    ``x_tenant_id``: Select the workspace that owns and pays for the sandbox. Omit for the credential's default. With an API key, the workspace must match the key's scope. Signed-in users may select a workspace where they can create sandboxes. Unauthorized selections return 403 before creation or idempotent replay.
-
-    ``idempotency_key``: Tenant-scoped key. Replay with identical inputs, including sealed bytes, to recover the original sandbox. A changed request returns 409 idempotency_conflict. A pending create returns 409 conflict. Retry it unchanged while startup is in progress. If the original outcome is unavailable or unconfirmed, inspect your sandboxes before using a new key."""
+    Create a new sandbox. Runs asynchronously; returns 202 Accepted. If app_id is omitted the
+    sandbox is placed in the tenant's default app. When the platform is starting as many sandboxes
+    as it can, the request is refused before it does anything: 503 `overloaded`, or 429
+    `create_rate` when your tenant already holds its share of what can be started now. The same 503
+    answers when the platform has accepted more sandboxes than it has started. Both carry
+    `Retry-After` (seconds). The request made no sandbox, so send the same request again after it,
+    with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours did make the
+    sandbox, the retry returns it. A tenant with no live slots gets 403 `plan_limit` with `limit:
+    max_live_sandboxes`, `max` and `used` measured at admission. Delete an unneeded sandbox to free
+    a slot. A size over the plan gets 403 `plan_limit` without those fields. When your tenant
+    reaches `sandbox_creates_per_minute`, 429 `rate` carries `Retry-After: 60` in seconds. A retry
+    competes for the capacity available then. An accepted sandbox ends running or failed: one that
+    has not reached running within its deadline (five minutes by default, set by the operator with
+    `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its
+    start is cancelled. Delete it and create again.
+    """
     return Operation(
         method="POST",
         path="/v1/sandboxes",
@@ -6956,15 +7599,18 @@ def sandboxes_create(
 def sandboxes_get(
     sandbox_id: str, *, wait: Literal["active"] | None = None, x_tenant_id: str | None = None
 ) -> Operation[SandboxDetail, Never]:
-    """Get a sandbox
+    """Get a sandbox.
 
-    Get a sandbox by its ID, with the URLs it is reached at. With `wait=active`, a sandbox that is still starting (`created`) is held open until it is no longer starting, for at most 25 seconds, and answered the moment its status changes: `active` when it came up, `failed` (with `error_message`) when it did not, or whatever it became. A sandbox that is already past `created` is answered at once, whatever its status: a failed, paused, deleting or stopped sandbox is never waited on. When the 25 seconds run out the answer is the sandbox as it is (still `created`): send the same request again. One request replaces polling. A server holding as many waiting requests as it allows answers 503 `unavailable`, and a tenant holding its share answers 429 `rate`: retry in a moment, or poll without `wait`.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``wait``: Hold the request until the sandbox is no longer starting. The only value is `active`; any other is 400.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Get a sandbox by its ID, with the URLs it is reached at. With `wait=active`, a sandbox that is
+    still starting (`created`) is held open until it is no longer starting, for at most 25 seconds,
+    and answered the moment its status changes: `active` when it came up, `failed` (with
+    `error_message`) when it did not, or whatever it became. A sandbox that is already past
+    `created` is answered at once, whatever its status: a failed, paused, deleting or stopped
+    sandbox is never waited on. When the 25 seconds run out the answer is the sandbox as it is
+    (still `created`): send the same request again. One request replaces polling. A server holding
+    as many waiting requests as it allows answers 503 `unavailable`, and a tenant holding its share
+    answers 429 `rate`: retry in a moment, or poll without `wait`.
+    """
     return Operation(
         method="GET",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}",
@@ -6982,15 +7628,26 @@ def sandboxes_update(
     if_match: str | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[SandboxDetail, Never]:
-    """Update a sandbox
+    """Update a sandbox.
 
-    Change a sandbox. Send only what changes; what you leave out stays. `labels` is a merge patch: a key with a value is set, a key with null is removed, a key you leave out is kept. On a lifetime update, a 200 response shows the deadline saved by this request. It may already have elapsed or changed when the response arrives. GET returns the current state. A mixed PATCH may save the deadline even if applying other changes later fails. Application stops at the first error, so later routing changes may still be pending. Omit `ttl_seconds` on retry to keep that deadline. Send `vcpus`, `memory_mb` or both as integers. Omit either to keep its configured value. Nulls, duplicate size fields and alternate spellings are invalid. A size change returns 409 while the sandbox is draining or deleting. It requires resize permission and returns 409 for an expired sandbox or a pending pause, resume or restart. A 200 saves the requested size. Follow GET /v1/sandboxes/{sandbox_id}. While `pending_action` is `resize`, wait for the node to confirm its configuration. Check `last_failure` for a resize failure. After confirmation, restart to apply the size. `resources_pending` stays true until a matching boot. With no assigned node the size is saved without a pending action. A 409 `node_unavailable` or a publish error can also follow a successful save. After an uncertain response, read the sandbox and retry the size fields without `ttl_seconds` to preserve the deadline. Repeating the same size retries a failed delivery without creating another revision. It does not duplicate an outstanding or confirmed delivery.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``if_match``: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match: "7"`. When the sandbox has another version, the request returns 412 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it to apply the request whatever the version. Any other form is 400.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Change a sandbox. Send only what changes; what you leave out stays. `labels` is a merge patch: a
+    key with a value is set, a key with null is removed, a key you leave out is kept. On a lifetime
+    update, a 200 response shows the deadline saved by this request. It may already have elapsed or
+    changed when the response arrives. GET returns the current state. A mixed PATCH may save the
+    deadline even if applying other changes later fails. Application stops at the first error, so
+    later routing changes may still be pending. Omit `ttl_seconds` on retry to keep that deadline.
+    Send `vcpus`, `memory_mb` or both as integers. Omit either to keep its configured value. Nulls,
+    duplicate size fields and alternate spellings are invalid. A size change returns 409 while the
+    sandbox is draining or deleting. It requires resize permission and returns 409 for an expired
+    sandbox or a pending pause, resume or restart. A 200 saves the requested size. Follow GET
+    /v1/sandboxes/{sandbox_id}. While `pending_action` is `resize`, wait for the node to confirm its
+    configuration. Check `last_failure` for a resize failure. After confirmation, restart to apply
+    the size. `resources_pending` stays true until a matching boot. With no assigned node the size
+    is saved without a pending action. A 409 `node_unavailable` or a publish error can also follow a
+    successful save. After an uncertain response, read the sandbox and retry the size fields without
+    `ttl_seconds` to preserve the deadline. Repeating the same size retries a failed delivery
+    without creating another revision. It does not duplicate an outstanding or confirmed delivery.
+    """
     return Operation(
         method="PATCH",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}",
@@ -7004,15 +7661,16 @@ def sandboxes_update(
 def sandboxes_delete(
     sandbox_id: str, *, if_match: str | None = None, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Delete a sandbox
+    """Delete a sandbox.
 
-    Delete a sandbox by ID in the selected tenant. A 204 with no body means deletion was accepted, is already in progress, or the ID is absent from this tenant. Cleanup is asynchronous. While draining or deleting, the sandbox may still be visible and existing connections or grants may still work until teardown. Its named volumes stay, with their files. A copy a fork made that nobody named is deleted with it. Pausing or restarting deletes no volume. Retry the same DELETE after a lost response or a 409 conflict caused by concurrent status changes. A sandbox already being deleted answers 204 whatever `If-Match` says.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``if_match``: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match: "7"`. When the sandbox has another version, the request returns 412 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it to apply the request whatever the version. Any other form is 400.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Delete a sandbox by ID in the selected tenant. A 204 with no body means deletion was accepted,
+    is already in progress, or the ID is absent from this tenant. Cleanup is asynchronous. While
+    draining or deleting, the sandbox may still be visible and existing connections or grants may
+    still work until teardown. Its named volumes stay, with their files. A copy a fork made that
+    nobody named is deleted with it. Pausing or restarting deletes no volume. Retry the same DELETE
+    after a lost response or a 409 conflict caused by concurrent status changes. A sandbox already
+    being deleted answers 204 whatever `If-Match` says.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}",
@@ -7025,13 +7683,16 @@ def sandboxes_delete(
 def sandboxes_activity(
     sandbox_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[SandboxActivity, Never]:
-    """Get sandbox activity
+    """Get sandbox activity.
 
-    Read hourly meter evidence without a wake or a probe. The window starts at the beginning of the hour containing now minus idle_ttl_seconds. With idle deletion off, activity uses a seven-day window and eligible_at is null. With a fresh meter, active means run time or network traffic grew, or legacy usage was recorded. Idle means no activity was observed. The state is unknown if the meter is absent, older than stale_after_seconds or ahead of the server clock. This does not count running jobs. The eligible_at field is an age gate only. Cleanup has separate checks including live session ownership.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Read hourly meter evidence without a wake or a probe. The window starts at the beginning of the
+    hour containing now minus idle_ttl_seconds. With idle deletion off, activity uses a seven-day
+    window and eligible_at is null. With a fresh meter, active means run time or network traffic
+    grew, or legacy usage was recorded. Idle means no activity was observed. The state is unknown if
+    the meter is absent, older than stale_after_seconds or ahead of the server clock. This does not
+    count running jobs. The eligible_at field is an age gate only. Cleanup has separate checks
+    including live session ownership.
+    """
     return Operation(
         method="GET",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/activity",
@@ -7044,13 +7705,12 @@ def sandboxes_activity(
 def sandboxes_list_env(
     sandbox_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[EnvVarsResult, Never]:
-    """List a sandbox's env
+    """List a sandbox's env.
 
-    The names and metadata of the sandbox's environment variables: never a value. Use `generation` to seal the next one. A sandbox that belongs to an agent session is `409 session_sandbox_env`: its env is the session's.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    The names and metadata of the sandbox's environment variables: never a value. Use `generation`
+    to seal the next one. A sandbox that belongs to an agent session is `409 session_sandbox_env`:
+    its env is the session's.
+    """
     return Operation(
         method="GET",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/env",
@@ -7063,13 +7723,11 @@ def sandboxes_list_env(
 def sandboxes_merge_env(
     sandbox_id: str, body: SandboxesMergeEnvBody, *, x_tenant_id: str | None = None
 ) -> Operation[EnvVarsResult, Never]:
-    """Set or rotate several sandbox env variables
+    """Set or rotate several sandbox env variables.
 
-    Upsert several variables in one call, each sealed and at its own next generation; variables not listed are left as they are. All or none is written. Same rules as setting one.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Upsert several variables in one call, each sealed and at its own next generation; variables not
+    listed are left as they are. All or none is written. Same rules as setting one.
+    """
     return Operation(
         method="PATCH",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/env",
@@ -7083,15 +7741,15 @@ def sandboxes_merge_env(
 def sandboxes_set_env(
     sandbox_id: str, key: str, body: SandboxesSetEnvBody, *, x_tenant_id: str | None = None
 ) -> Operation[EnvVarsResult, Never]:
-    """Set or rotate a sandbox env variable
+    """Set or rotate a sandbox env variable.
 
-    Set one variable of a running, sleeping or stopped sandbox, sealed by the client to the node key (GET /v1/node-key): the same entry as create's `env_vars`. The generation is the stored one + 1 (1 for a new variable): `409 generation_conflict` otherwise, so a rotation is the next generation and an old one is refused. A stored secret re-sent as a setting is `409 would_expose`. The write is audited and reaches a running sandbox on its next request. A sandbox that belongs to an agent session is `409 session_sandbox_env`: change its env on the session.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``key``: The variable's name.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Set one variable of a running, sleeping or stopped sandbox, sealed by the client to the node key
+    (GET /v1/node-key): the same entry as create's `env_vars`. The generation is the stored one + 1
+    (1 for a new variable): `409 generation_conflict` otherwise, so a rotation is the next
+    generation and an old one is refused. A stored secret re-sent as a setting is `409
+    would_expose`. The write is audited and reaches a running sandbox on its next request. A sandbox
+    that belongs to an agent session is `409 session_sandbox_env`: change its env on the session.
+    """
     return Operation(
         method="PUT",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/env/{_segment('key', key)}",
@@ -7105,15 +7763,11 @@ def sandboxes_set_env(
 def sandboxes_delete_env(
     sandbox_id: str, key: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Delete a sandbox env variable
+    """Delete a sandbox env variable.
 
-    Remove one variable: a revoked secret stops being usable on the sandbox's next request. A name that is not there is not an error. The delete is audited.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``key``: The variable's name.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Remove one variable: a revoked secret stops being usable on the sandbox's next request. A name
+    that is not there is not an error. The delete is audited.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/env/{_segment('key', key)}",
@@ -7126,13 +7780,17 @@ def sandboxes_delete_env(
 def sandboxes_exec_token(
     sandbox_id: str, body: SandboxesExecTokenBody, *, x_tenant_id: str | None = None
 ) -> Operation[SandboxExecToken, Never]:
-    """Mint a sandbox exec token
+    """Mint a sandbox exec token.
 
-    Requires `ssh.connect` on this sandbox. Use the ID from create to mint a token without a separate GET. Minting does not require the sandbox to be ready. Returns 409 while the sandbox is draining or deleting. When ready, send commands directly to the returned `exec_url` with `Authorization: Bearer <token>`. For a private sandbox (the default), also send the `traffic_access_token` from create or get in the `Beyond-Traffic-Access-Token` header. Use the returned `expires_at` as the signed token deadline. Minting again does not revoke earlier tokens. Token lifetime is independent of sandbox lifetime and does not extend it. See [command, streaming and job examples](/sandbox-http.md).
-
-    ``sandbox_id``: The sandbox ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Requires `ssh.connect` on this sandbox. Use the ID from create to mint a token without a
+    separate GET. Minting does not require the sandbox to be ready. Returns 409 while the sandbox is
+    draining or deleting. When ready, send commands directly to the returned `exec_url` with
+    `Authorization: Bearer <token>`. For a private sandbox (the default), also send the
+    `traffic_access_token` from create or get in the `Beyond-Traffic-Access-Token` header. Use the
+    returned `expires_at` as the signed token deadline. Minting again does not revoke earlier
+    tokens. Token lifetime is independent of sandbox lifetime and does not extend it. See [command,
+    streaming and job examples](/sandbox-http.md).
+    """
     return Operation(
         method="POST",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/exec-token",
@@ -7146,13 +7804,15 @@ def sandboxes_exec_token(
 def sandboxes_end_session(
     sandbox_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[None, Never]:
-    """Revoke a sandbox's exec tokens
+    """Revoke a sandbox's exec tokens.
 
-    Requires `ssh.connect`. Advance this sandbox's token epoch to revoke earlier exec tokens. A 204 confirms the new epoch was recorded. A running sandbox rejects older tokens once it receives the new epoch. The API waits up to five seconds for delivery by default. Delivery may continue in the background or fail, so older tokens may still work until a newer token reaches the sandbox. An error can occur after the epoch was recorded. Retrying advances the epoch again and revokes any tokens minted between attempts. Mint a replacement after the final attempt.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Requires `ssh.connect`. Advance this sandbox's token epoch to revoke earlier exec tokens. A 204
+    confirms the new epoch was recorded. A running sandbox rejects older tokens once it receives the
+    new epoch. The API waits up to five seconds for delivery by default. Delivery may continue in
+    the background or fail, so older tokens may still work until a newer token reaches the sandbox.
+    An error can occur after the epoch was recorded. Retrying advances the epoch again and revokes
+    any tokens minted between attempts. Mint a replacement after the final attempt.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/exec-tokens",
@@ -7169,15 +7829,39 @@ def sandboxes_fork(
     idempotency_key: str | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[ForkResult, Never]:
-    """Fork a sandbox
+    """Fork a sandbox.
 
-    Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the default) each child resumes where the source was: its files and its running processes. With `filesystem` each child boots from the source's files only. The source keeps its ID and keeps running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the first time a node forks from a given base, and its open connections drop. Runs asynchronously: returns 202 Accepted with the children `created` (their IDs are valid at once; get each to see it `active`) and the `snapshot_id` of the copy the fork made. That snapshot is billed and counted like any, is not in the snapshot list, and is deleted when its last child is. Children are in the source's app, with its shape, `http_ports`, `public_traffic`, private networking, labels, `repo` and environment variables, the last copied as the sealed values they are (`labels` is a merge patch over the source's, `env_vars` is merged over its own by key); a child of a sandbox created with `repo` has the same access to that repository while the source has it, and is not cloned again; each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds` are not inherited. One request admits all of its children or none: over a limit is refused and nothing is made. If the copy cannot be made, every child is released and reads as a deleted sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to retrieve the remaining children of that fork. A retry includes each child's reported restore mode in `source.restored` once known. After the last child is deleted a matching retry returns 404 `not_found` while the capture is pending or its snapshot still holds the key. A failed capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing a free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409 `resources_pending` while the sandbox has a changed size that has not booted: restart it first, or use `mode: filesystem`, which never pauses the source. Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant. A child's copy has no name and is deleted with the child. Name it (PATCH /v1/volumes/{volume_id}) to keep it.
-
-    ``sandbox_id``: The sandbox to fork
-
-    ``idempotency_key``: Optional client key; replaying a fork with the same key returns the first fork instead of making another.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the
+    default) each child resumes where the source was: its files and its running processes. With
+    `filesystem` each child boots from the source's files only. The source keeps its ID and keeps
+    running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the first
+    time a node forks from a given base, and its open connections drop. Runs asynchronously: returns
+    202 Accepted with the children `created` (their IDs are valid at once; get each to see it
+    `active`) and the `snapshot_id` of the copy the fork made. That snapshot is billed and counted
+    like any, is not in the snapshot list, and is deleted when its last child is. Children are in
+    the source's app, with its shape, `http_ports`, `public_traffic`, private networking, labels,
+    `repo` and environment variables, the last copied as the sealed values they are (`labels` is a
+    merge patch over the source's, `env_vars` is merged over its own by key); a child of a sandbox
+    created with `repo` has the same access to that repository while the source has it, and is not
+    cloned again; each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds`
+    are not inherited. One request admits all of its children or none: over a limit is refused and
+    nothing is made. If the copy cannot be made, every child is released and reads as a deleted
+    sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status
+    `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the
+    snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to
+    retrieve the remaining children of that fork. A retry includes each child's reported restore
+    mode in `source.restored` once known. After the last child is deleted a matching retry returns
+    404 `not_found` while the capture is pending or its snapshot still holds the key. A failed
+    capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing a
+    free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409
+    `resources_pending` while the sandbox has a changed size that has not booted: restart it first,
+    or use `mode: filesystem`, which never pauses the source. Every data volume is copied with the
+    disk, and each sandbox made from the capture gets its own copies at the same mount paths,
+    independent of the source's. With `mode: memory` the disk and every volume are cut at the same
+    paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and
+    each volume are copied within moments of each other but not at one instant. A child's copy has
+    no name and is deleted with the child. Name it (PATCH /v1/volumes/{volume_id}) to keep it.
+    """
     return Operation(
         method="POST",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/fork",
@@ -7191,15 +7875,21 @@ def sandboxes_fork(
 def sandboxes_pause(
     sandbox_id: str, *, if_match: str | None = None, x_tenant_id: str | None = None
 ) -> Operation[Sandbox, Never]:
-    """Pause a sandbox
+    """Pause a sandbox.
 
-    Send no body or an empty JSON object. A 202 response means the pause was accepted. It reports status `paused` and `pending_action` set to `pause`. Poll GET /v1/sandboxes/{sandbox_id}. A completed pause has status `paused` without a pending action. Check `last_failure` for a refusal. A completed pause holds no node resources and incurs storage charges only. Only resume starts it again. Preview, exec and SSH requests cannot wake it. Private peers cannot reach it until it resumes at the same address. Pause saves memory when possible. If memory is unavailable the sandbox resumes from its files. Idle cleanup does not wake or delete a paused sandbox, but its `expires_at` deadline still applies. An unanswered pause can show `action_timed_out` and still complete later. Read the sandbox before retrying. A timed-out pause may be retried while the instance is still active. An in-flight or completed pause, an outstanding resize delivery, an ineligible state or a session sandbox returns 409. A node that is not reachable returns 409 `node_unavailable`.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``if_match``: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match: "7"`. When the sandbox has another version, the request returns 412 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it to apply the request whatever the version. Any other form is 400.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Send no body or an empty JSON object. A 202 response means the pause was accepted. It reports
+    status `paused` and `pending_action` set to `pause`. Poll GET /v1/sandboxes/{sandbox_id}. A
+    completed pause has status `paused` without a pending action. Check `last_failure` for a
+    refusal. A completed pause holds no node resources and incurs storage charges only. Only resume
+    starts it again. Preview, exec and SSH requests cannot wake it. Private peers cannot reach it
+    until it resumes at the same address. Pause saves memory when possible. If memory is unavailable
+    the sandbox resumes from its files. Idle cleanup does not wake or delete a paused sandbox, but
+    its `expires_at` deadline still applies. An unanswered pause can show `action_timed_out` and
+    still complete later. Read the sandbox before retrying. A timed-out pause may be retried while
+    the instance is still active. An in-flight or completed pause, an outstanding resize delivery,
+    an ineligible state or a session sandbox returns 409. A node that is not reachable returns 409
+    `node_unavailable`.
+    """
     return Operation(
         method="POST",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/pause",
@@ -7216,17 +7906,16 @@ def sandboxes_preview_token(
     port: int | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[SandboxPreviewToken, Never]:
-    """Create a private sandbox browser link
+    """Create a private sandbox browser link.
 
-    Mint a bearer link to one published HTTP URL. Defaults to the first port. A link follows its hostname if the first port changes. Anyone with the link can use the app until the current sandbox deadline or deletion. A shorter lifetime is optional. Extending the sandbox does not extend a signed deadline. Opening it sets a host-only cookie and redirects to the clean URL. Execution token revocation does not revoke browser links. Requires `ssh.connect`. Returns 409 `already_public` if the sandbox is public. Use the public preview URL instead. Returns 409 `conflict` while the sandbox is draining or deleting.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``ttl_seconds``: Optional shorter link lifetime in seconds, capped by the current sandbox deadline.
-
-    ``port``: Published HTTP port to preview. Defaults to the first.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Mint a bearer link to one published HTTP URL. Defaults to the first port. A link follows its
+    hostname if the first port changes. Anyone with the link can use the app until the current
+    sandbox deadline or deletion. A shorter lifetime is optional. Extending the sandbox does not
+    extend a signed deadline. Opening it sets a host-only cookie and redirects to the clean URL.
+    Execution token revocation does not revoke browser links. Requires `ssh.connect`. Returns 409
+    `already_public` if the sandbox is public. Use the public preview URL instead. Returns 409
+    `conflict` while the sandbox is draining or deleting.
+    """
     return Operation(
         method="POST",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/preview-token",
@@ -7244,17 +7933,26 @@ def sandboxes_restart(
     if_match: str | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[Sandbox, Never]:
-    """Restart a sandbox
+    """Restart a sandbox.
 
-    Send no body or an empty JSON object. Restart boots from the same disk, including when asleep. Files, sandbox ID, exec URL and unexpired, unrevoked exec tokens survive. Processes end. A fresh 202 means accepted. The current status can still be active. Follow `pending_action` on GET /v1/sandboxes/{sandbox_id}. While it is `restart`, even a responding exec endpoint may be the old boot. Check `last_failure` for a refusal and `action_timed_out` for a missed deadline. A timed-out restart may still complete. Compare the Linux boot ID before and after to verify a new boot. If the boot reports a different size or cannot confirm it, `resources_pending` stays true and `last_failure` reports `resize`. PATCH the same size without `ttl_seconds`, wait for node confirmation and restart with a new key. Retry with the same Idempotency-Key within two minutes of acceptance to read current state without another reboot, even with an `If-Match` that is now old. Authorization and lifecycle restrictions still apply. A new key or an unkeyed request can reboot again after settlement or timeout. Overlapping actions or an expired lifetime return 409 conflict. A new restart returns 409 conflict if the current node has not confirmed a resize. Check `pending_action` and `last_failure`. If `resources_pending` is true and no action is pending, PATCH the same size to retry delivery after failure or a node change. Resume a paused sandbox first (409 paused). No running instance or deletion in progress returns 409 not_ready. An unavailable node returns 409 node_unavailable.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``idempotency_key``: Optional single nonblank UTF-8 value of up to 255 characters without commas. Scoped to this sandbox for two minutes from acceptance. Replaying does not extend the window.
-
-    ``if_match``: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match: "7"`. When the sandbox has another version, the request returns 412 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it to apply the request whatever the version. Any other form is 400.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Send no body or an empty JSON object. Restart boots from the same disk, including when asleep.
+    Files, sandbox ID, exec URL and unexpired, unrevoked exec tokens survive. Processes end. A fresh
+    202 means accepted. The current status can still be active. Follow `pending_action` on GET
+    /v1/sandboxes/{sandbox_id}. While it is `restart`, even a responding exec endpoint may be the
+    old boot. Check `last_failure` for a refusal and `action_timed_out` for a missed deadline. A
+    timed-out restart may still complete. Compare the Linux boot ID before and after to verify a new
+    boot. If the boot reports a different size or cannot confirm it, `resources_pending` stays true
+    and `last_failure` reports `resize`. PATCH the same size without `ttl_seconds`, wait for node
+    confirmation and restart with a new key. Retry with the same Idempotency-Key within two minutes
+    of acceptance to read current state without another reboot, even with an `If-Match` that is now
+    old. Authorization and lifecycle restrictions still apply. A new key or an unkeyed request can
+    reboot again after settlement or timeout. Overlapping actions or an expired lifetime return 409
+    conflict. A new restart returns 409 conflict if the current node has not confirmed a resize.
+    Check `pending_action` and `last_failure`. If `resources_pending` is true and no action is
+    pending, PATCH the same size to retry delivery after failure or a node change. Resume a paused
+    sandbox first (409 paused). No running instance or deletion in progress returns 409 not_ready.
+    An unavailable node returns 409 node_unavailable.
+    """
     return Operation(
         method="POST",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/restart",
@@ -7271,15 +7969,18 @@ def sandboxes_restart(
 def sandboxes_resume(
     sandbox_id: str, *, if_match: str | None = None, x_tenant_id: str | None = None
 ) -> Operation[Sandbox, Never]:
-    """Resume a sandbox
+    """Resume a sandbox.
 
-    Send no body or an empty JSON object. A 202 response means the start was accepted. It reports status `paused` and `pending_action` set to `resume`. Poll GET /v1/sandboxes/{sandbox_id} until the sandbox is `active`. It keeps its ID and exec URL. A memory restore preserves running processes. If memory was lost, it boots from its files with no old processes. A refused start leaves the sandbox paused. Inspect `last_failure`. An unanswered start can show `action_timed_out` and still complete later. Read the sandbox before retrying. A timed-out resume may be retried while the instance is stopped or waking. An unfinished pause, an outstanding resize delivery, a resume already in progress, a sandbox outside the paused state or a session sandbox returns 409.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``if_match``: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match: "7"`. When the sandbox has another version, the request returns 412 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it to apply the request whatever the version. Any other form is 400.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Send no body or an empty JSON object. A 202 response means the start was accepted. It reports
+    status `paused` and `pending_action` set to `resume`. Poll GET /v1/sandboxes/{sandbox_id} until
+    the sandbox is `active`. It keeps its ID and exec URL. A memory restore preserves running
+    processes. If memory was lost, it boots from its files with no old processes. A refused start
+    leaves the sandbox paused. Inspect `last_failure`. An unanswered start can show
+    `action_timed_out` and still complete later. Read the sandbox before retrying. A timed-out
+    resume may be retried while the instance is stopped or waking. An unfinished pause, an
+    outstanding resize delivery, a resume already in progress, a sandbox outside the paused state or
+    a session sandbox returns 409.
+    """
     return Operation(
         method="POST",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/resume",
@@ -7292,13 +7993,12 @@ def sandboxes_resume(
 def sandboxes_issue_ssh_certificate(
     sandbox_id: str, body: SandboxesIssueSshCertificateBody, *, x_tenant_id: str | None = None
 ) -> Operation[SSHCertificateResult, Never]:
-    """Issue a sandbox SSH certificate
+    """Issue a sandbox SSH certificate.
 
-    Sign a short-lived SSH certificate for your public key. Connect with any OpenSSH client to the tunnel as the returned principal, presenting the certificate with its private key. Needs the permission to shell into the sandbox. Returns 409 while the sandbox is draining or deleting.
-
-    ``sandbox_id``: The sandbox ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Sign a short-lived SSH certificate for your public key. Connect with any OpenSSH client to the
+    tunnel as the returned principal, presenting the certificate with its private key. Needs the
+    permission to shell into the sandbox. Returns 409 while the sandbox is draining or deleting.
+    """
     return Operation(
         method="POST",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/ssh-cert",
@@ -7350,27 +8050,10 @@ def services_list(
     | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[ServicesListResponse, Never]:
-    """List services
+    """List services.
 
     List services. Can be filtered by app_id.
-
-    ``app_id``: Filter by app ID
-
-    ``ref``: Filter by ref (e.g., 'production', 'pr-123')
-
-    ``name``: Filter by service name
-
-    ``status``: Filter by status
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path="/v1/services",
@@ -7393,11 +8076,15 @@ def services_list(
 def services_create(
     body: ServicesCreateBody, *, x_tenant_id: str | None = None
 ) -> Operation[ServiceInfo, Never]:
-    """Create a service
+    """Create a service.
 
-    Create a new service. If app_id is not provided, a new app is created automatically. Returns 202 Accepted as service creation is asynchronous. With oci_image, the service starts in created while the registry image is resolved and its layers are stored. A permanent registry refusal or oversized layer fails immediately. After five unsuccessful resolution attempts, a transient failure also sets status to failed. Read error_message on GET for the reason. Delete a failed service and create a new one to retry.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Create a new service. If app_id is not provided, a new app is created automatically. Returns 202
+    Accepted as service creation is asynchronous. With oci_image, the service starts in created
+    while the registry image is resolved and its layers are stored. A permanent registry refusal or
+    oversized layer fails immediately. After five unsuccessful resolution attempts, a transient
+    failure also sets status to failed. Read error_message on GET for the reason. Delete a failed
+    service and create a new one to retry.
+    """
     return Operation(
         method="POST",
         path="/v1/services",
@@ -7415,17 +8102,10 @@ def services_get(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[ServiceInfo, Never]:
-    """Get a service
+    """Get a service.
 
     Get a service by its ID or name. When using name, defaults to ref='production' unless specified.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/services/{_segment('service_id', service_id)}",
@@ -7443,17 +8123,11 @@ def services_delete(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[None, Never]:
-    """Delete a service
+    """Delete a service.
 
-    Delete a service. Returns 202 Accepted as deletion is asynchronous. When using name, defaults to ref='production' unless specified.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Delete a service. Returns 202 Accepted as deletion is asynchronous. When using name, defaults to
+    ref='production' unless specified.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/services/{_segment('service_id', service_id)}",
@@ -7471,17 +8145,12 @@ def services_get_discovery(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[ServiceDiscoveryResult, Never]:
-    """Get service discovery and workload detection
+    """Get service discovery and workload detection.
 
-    Returns the latest beyond-launch project discovery and guest-agent workload detection for a service. Workloads are detected by the agent running inside the Instance. Both fields are optional — they may be absent if the service has never started or is newly created.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Returns the latest beyond-launch project discovery and guest-agent workload detection for a
+    service. Workloads are detected by the agent running inside the Instance. Both fields are
+    optional — they may be absent if the service has never started or is newly created.
+    """
     return Operation(
         method="GET",
         path=f"/v1/services/{_segment('service_id', service_id)}/discovery",
@@ -7499,17 +8168,10 @@ def services_list_env_vars(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[EnvVarsResult, Never]:
-    """List environment variables
+    """List environment variables.
 
     List a service's environment variables by name. Values are never returned.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/services/{_segment('service_id', service_id)}/env",
@@ -7528,17 +8190,11 @@ def services_bulk_set_env_vars(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[EnvVarsResult, Never]:
-    """Bulk set environment variables
+    """Bulk set environment variables.
 
-    Replace all environment variables atomically. Variables not included in the request are deleted. Takes effect on the next deployment.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Replace all environment variables atomically. Variables not included in the request are deleted.
+    Takes effect on the next deployment.
+    """
     return Operation(
         method="PUT",
         path=f"/v1/services/{_segment('service_id', service_id)}/env",
@@ -7558,17 +8214,11 @@ def services_merge_env_vars(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[EnvVarsResult, Never]:
-    """Merge environment variables
+    """Merge environment variables.
 
-    Upsert environment variables. Existing variables not included are left unchanged. Takes effect on the next deployment.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Upsert environment variables. Existing variables not included are left unchanged. Takes effect
+    on the next deployment.
+    """
     return Operation(
         method="PATCH",
         path=f"/v1/services/{_segment('service_id', service_id)}/env",
@@ -7589,19 +8239,11 @@ def services_set_env_var(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[None, Never]:
-    """Set an environment variable
+    """Set an environment variable.
 
-    Set a single environment variable. Creates or updates the variable. Takes effect on the next deployment.
-
-    ``service_id``: The service ID or name
-
-    ``key``: The environment variable name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Set a single environment variable. Creates or updates the variable. Takes effect on the next
+    deployment.
+    """
     return Operation(
         method="PUT",
         path=f"/v1/services/{_segment('service_id', service_id)}/env/{_segment('key', key)}",
@@ -7621,19 +8263,10 @@ def services_delete_env_var(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[None, Never]:
-    """Delete an environment variable
+    """Delete an environment variable.
 
     Delete a single environment variable. Takes effect on the next deployment.
-
-    ``service_id``: The service ID or name
-
-    ``key``: The environment variable name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/services/{_segment('service_id', service_id)}/env/{_segment('key', key)}",
@@ -7652,19 +8285,11 @@ def services_list_lifecycle_executions(
     limit: int | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[list[LifecycleExecution], Never]:
-    """List lifecycle executions
+    """List lifecycle executions.
 
-    List lifecycle command executions for a service. Returns execution metadata (logs are fetched separately).
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``limit``: Maximum number of executions to return
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List lifecycle command executions for a service. Returns execution metadata (logs are fetched
+    separately).
+    """
     return Operation(
         method="GET",
         path=f"/v1/services/{_segment('service_id', service_id)}/lifecycle",
@@ -7682,17 +8307,11 @@ def services_restart(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[None, Never]:
-    """Restart a service
+    """Restart a service.
 
-    Restart a running service (stop + start). Returns 202 Accepted as the operation is asynchronous. When using name, defaults to ref='production' unless specified.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Restart a running service (stop + start). Returns 202 Accepted as the operation is asynchronous.
+    When using name, defaults to ref='production' unless specified.
+    """
     return Operation(
         method="POST",
         path=f"/v1/services/{_segment('service_id', service_id)}/restart",
@@ -7711,17 +8330,12 @@ def services_update_revision(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[ServiceInfo, Never]:
-    """Update service configuration
+    """Update service configuration.
 
-    An unchanged configuration creates no revision. Otherwise deployment starts immediately unless the image still needs to be resolved. In that case has_pending_revision remains true while resolution runs. Read the service for updated status.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    An unchanged configuration creates no revision. Otherwise deployment starts immediately unless
+    the image still needs to be resolved. In that case has_pending_revision remains true while
+    resolution runs. Read the service for updated status.
+    """
     return Operation(
         method="PATCH",
         path=f"/v1/services/{_segment('service_id', service_id)}/revision",
@@ -7741,19 +8355,10 @@ def services_list_revisions(
     limit: int | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[list[ServiceRevisionResult], Never]:
-    """List service revisions
+    """List service revisions.
 
     List configuration revisions for a service, newest first.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``limit``: Maximum number of revisions to return
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/services/{_segment('service_id', service_id)}/revisions",
@@ -7772,17 +8377,11 @@ def services_issue_ssh_certificate(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[SSHCertificateResult, Never]:
-    """Issue SSH certificate
+    """Issue SSH certificate.
 
-    Issue a short-lived SSH certificate for accessing a service via SSH tunnel. The certificate is signed by the Beyond SSH CA and includes the service namespace as the principal.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Issue a short-lived SSH certificate for accessing a service via SSH tunnel. The certificate is
+    signed by the Beyond SSH CA and includes the service namespace as the principal.
+    """
     return Operation(
         method="POST",
         path=f"/v1/services/{_segment('service_id', service_id)}/ssh-cert",
@@ -7801,17 +8400,11 @@ def services_start(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[None, Never]:
-    """Start a service
+    """Start a service.
 
-    Start a stopped service. Returns 202 Accepted as the operation is asynchronous. When using name, defaults to ref='production' unless specified.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Start a stopped service. Returns 202 Accepted as the operation is asynchronous. When using name,
+    defaults to ref='production' unless specified.
+    """
     return Operation(
         method="POST",
         path=f"/v1/services/{_segment('service_id', service_id)}/start",
@@ -7829,17 +8422,14 @@ def services_stop(
     mode: Literal["dev", "release"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[None, Never]:
-    """Stop a service
+    """Stop a service.
 
-    Stop a running service. The Instance is shut down but its rootfs is preserved. Returns 202 Accepted as the operation is asynchronous: the service reads `stopping` until the Instance has stopped (then `inactive`). If the node refuses the stop, the service reads its status again with `last_failure`; if the node never answers, it stays `stopping` and `last_failure` says the stop has not completed. When using name, defaults to ref='production' unless specified.
-
-    ``service_id``: The service ID or name
-
-    ``ref``: The ref to use when looking up by name (default: 'production')
-
-    ``mode``: Filter by mode (dev or release)
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Stop a running service. The Instance is shut down but its rootfs is preserved. Returns 202
+    Accepted as the operation is asynchronous: the service reads `stopping` until the Instance has
+    stopped (then `inactive`). If the node refuses the stop, the service reads its status again with
+    `last_failure`; if the node never answers, it stays `stopping` and `last_failure` says the stop
+    has not completed. When using name, defaults to ref='production' unless specified.
+    """
     return Operation(
         method="POST",
         path=f"/v1/services/{_segment('service_id', service_id)}/stop",
@@ -7862,25 +8452,15 @@ def snapshots_list(
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[SnapshotsListResponse, Never]:
-    """List snapshots
+    """List snapshots.
 
-    List a tenant's snapshots, newest first. `sandbox_id` keeps only the snapshots captured from that sandbox. Combine filters with AND. For example, `template=web&tag=prod` selects the version carrying prod in each matching app. Repeat `status=creating&status=failed` to include either status. Pass next_page as after with the same filters and sort. Each page reads current data. Unknown, malformed or empty query parameters, repeated scalar filters and a tag without a template return 400 bad_input.
-
-    ``sandbox_id``: Only snapshots captured from this sandbox.
-
-    ``template``: Only versions of this template.
-
-    ``tag``: Case-sensitive tag on the specified template. Requires template. The name latest and all-digit names are reserved.
-
-    ``status``: Only snapshots in these states. Repeat to include multiple states.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List a tenant's snapshots, newest first. `sandbox_id` keeps only the snapshots captured from
+    that sandbox. Combine filters with AND. For example, `template=web&tag=prod` selects the version
+    carrying prod in each matching app. Repeat `status=creating&status=failed` to include either
+    status. Pass next_page as after with the same filters and sort. Each page reads current data.
+    Unknown, malformed or empty query parameters, repeated scalar filters and a tag without a
+    template return 400 bad_input.
+    """
     return Operation(
         method="GET",
         path="/v1/snapshots",
@@ -7902,13 +8482,19 @@ def snapshots_list(
 def snapshots_create(
     body: SnapshotsCreateBody, *, x_tenant_id: str | None = None, idempotency_key: str | None = None
 ) -> Operation[Snapshot, Never]:
-    """Snapshot a sandbox
+    """Snapshot a sandbox.
 
-    Capture a sandbox's disk, whatever state it is running or sleeping in. Runs asynchronously: returns 202 Accepted with the snapshot `creating`; get it to see it `ready`. The guest syncs first (this wakes a sleeping sandbox), so the snapshot holds what the sandbox had written, as a disk does after a sync. Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant. A paused sandbox is 409 `paused`: resume it, snapshot it, pause it again. Repeat a request with the same `Idempotency-Key` and you get the first snapshot back, never a second.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions.
-
-    ``idempotency_key``: Optional client key; replaying a create with the same key returns the original snapshot instead of making another."""
+    Capture a sandbox's disk, whatever state it is running or sleeping in. Runs asynchronously:
+    returns 202 Accepted with the snapshot `creating`; get it to see it `ready`. The guest syncs
+    first (this wakes a sleeping sandbox), so the snapshot holds what the sandbox had written, as a
+    disk does after a sync. Every data volume is copied with the disk, and each sandbox made from
+    the capture gets its own copies at the same mount paths, independent of the source's. With
+    `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With
+    `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within
+    moments of each other but not at one instant. A paused sandbox is 409 `paused`: resume it,
+    snapshot it, pause it again. Repeat a request with the same `Idempotency-Key` and you get the
+    first snapshot back, never a second.
+    """
     return Operation(
         method="POST",
         path="/v1/snapshots",
@@ -7922,15 +8508,14 @@ def snapshots_create(
 def snapshots_get(
     snapshot_id: str, *, wait: Literal["ready"] | None = None, x_tenant_id: str | None = None
 ) -> Operation[Snapshot, Never]:
-    """Get a snapshot
+    """Get a snapshot.
 
-    Get a snapshot by its ID. With `wait=ready`, hold while `creating` for up to 25 seconds. Return 200 with the current snapshot when `ready` or `failed`, or still `creating` at the bound. Repeat if still creating. A separate request deadline can return 504 `timeout`. A tenant at its concurrent wait limit receives 429 `rate`. A full server or unavailable watch returns 503 `unavailable`. Retry later or omit wait.
-
-    ``snapshot_id``: The snapshot ID
-
-    ``wait``: Wait for a terminal capture state. The only value is `ready`.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Get a snapshot by its ID. With `wait=ready`, hold while `creating` for up to 25 seconds. Return
+    200 with the current snapshot when `ready` or `failed`, or still `creating` at the bound. Repeat
+    if still creating. A separate request deadline can return 504 `timeout`. A tenant at its
+    concurrent wait limit receives 429 `rate`. A full server or unavailable watch returns 503
+    `unavailable`. Retry later or omit wait.
+    """
     return Operation(
         method="GET",
         path=f"/v1/snapshots/{_segment('snapshot_id', snapshot_id)}",
@@ -7948,15 +8533,18 @@ def snapshots_update(
     if_match: str | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[Snapshot, Never]:
-    """Name a snapshot and move its tags
+    """Name a snapshot and move its tags.
 
-    Save a ready snapshot as the next build of a template (`template`, once, while it has none) and set its tags. It gets the next number, so it becomes the template's default, whenever it was captured. The tags in the body become the snapshot's whole set, and each is taken from whichever other build of the template holds it, in one transaction: a tag is on one snapshot, always. `[]` removes them all. A tagged snapshot is not deleted until its tags are moved. Send at least one of `template` and `tags`. A snapshot that is not ready is 409 `snapshot_not_ready`; tags on a snapshot with no template are 409 `template_required`; a different template on a snapshot that has one is 409 `template_fixed`. The snapshot a fork makes belongs to the platform and is never named or tagged: 409 `not_supported`.
-
-    ``snapshot_id``: The snapshot ID
-
-    ``if_match``: Optional. The snapshot's tags as in its `ETag`: `If-Match: "prod,v2"`, in any order. When the snapshot has another set, the request returns 412 `version_conflict` and changes nothing: read the snapshot again and decide. Omit it to apply the request whatever the tags. Any other form is 400.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Save a ready snapshot as the next build of a template (`template`, once, while it has none) and
+    set its tags. It gets the next number, so it becomes the template's default, whenever it was
+    captured. The tags in the body become the snapshot's whole set, and each is taken from whichever
+    other build of the template holds it, in one transaction: a tag is on one snapshot, always. `[]`
+    removes them all. A tagged snapshot is not deleted until its tags are moved. Send at least one
+    of `template` and `tags`. A snapshot that is not ready is 409 `snapshot_not_ready`; tags on a
+    snapshot with no template are 409 `template_required`; a different template on a snapshot that
+    has one is 409 `template_fixed`. The snapshot a fork makes belongs to the platform and is never
+    named or tagged: 409 `not_supported`.
+    """
     return Operation(
         method="PATCH",
         path=f"/v1/snapshots/{_segment('snapshot_id', snapshot_id)}",
@@ -7968,13 +8556,15 @@ def snapshots_update(
 
 
 def snapshots_delete(snapshot_id: str, *, x_tenant_id: str | None = None) -> Operation[None, Never]:
-    """Delete a snapshot
+    """Delete a snapshot.
 
-    Delete a snapshot and what it stored. Idempotent: deleting a snapshot that is already gone, an ID that never existed, or an ID that belongs to another tenant returns 204 (all three answer alike). A snapshot that a sandbox was created from is 409 `snapshot_in_use` (`cause`: `{"sandboxes": N}`) until those sandboxes are deleted; one that carries tags is 409 `snapshot_tagged` (`cause`: `{"tags": N}`); one still being captured is 409 `snapshot_not_ready`.
-
-    ``snapshot_id``: The snapshot ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Delete a snapshot and what it stored. Idempotent: deleting a snapshot that is already gone, an
+    ID that never existed, or an ID that belongs to another tenant returns 204 (all three answer
+    alike). A snapshot that a sandbox was created from is 409 `snapshot_in_use` (`cause`:
+    `{"sandboxes": N}`) until those sandboxes are deleted; one that carries tags is 409
+    `snapshot_tagged` (`cause`: `{"tags": N}`); one still being captured is 409
+    `snapshot_not_ready`.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/snapshots/{_segment('snapshot_id', snapshot_id)}",
@@ -7992,19 +8582,13 @@ def templates_list(
     limit: int | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[TemplatesListResponse, Never]:
-    """List templates
+    """List templates.
 
-    List a tenant's templates, newest first. `default_build` is the highest-numbered ready build: the one a create by template name uses. `latest_build` is the highest-numbered build whatever its status. Both are absent when there is none. Names repeat across apps: filter with `app_id`, and link by ID. Pass next_page as after with the same filters.
-
-    ``app_id``: Only this app's templates.
-
-    ``search``: Only templates whose name contains this, ignoring case.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List a tenant's templates, newest first. `default_build` is the highest-numbered ready build:
+    the one a create by template name uses. `latest_build` is the highest-numbered build whatever
+    its status. Both are absent when there is none. Names repeat across apps: filter with `app_id`,
+    and link by ID. Pass next_page as after with the same filters.
+    """
     return Operation(
         method="GET",
         path="/v1/templates",
@@ -8018,13 +8602,11 @@ def templates_list(
 def templates_get(
     template_id: str, *, x_tenant_id: str | None = None
 ) -> Operation[Template, Never]:
-    """Get a template
+    """Get a template.
 
-    Get a template by its ID. A template of another tenant and one that never existed answer alike: 404.
-
-    ``template_id``: The template ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Get a template by its ID. A template of another tenant and one that never existed answer alike:
+    404.
+    """
     return Operation(
         method="GET",
         path=f"/v1/templates/{_segment('template_id', template_id)}",
@@ -8037,13 +8619,19 @@ def templates_get(
 def templates_update(
     template_id: str, body: TemplatesUpdateBody, *, x_tenant_id: str | None = None
 ) -> Operation[Template, Never]:
-    """Update a template
+    """Update a template.
 
-    Turn Auto-rebuild on or off. While on, the followed branch is checked once an hour and a new commit is built once, so whoever can push to the branch changes what new sandboxes start from. Each automatic build runs and is billed like any build. Older automatic builds are deleted as new ones are made: tag a build to keep it. `true` follows the repository, branch, setup and connection of the newest repository build of the template that names a branch; it needs what `POST /v1/builds` needs, and access to the repository. With none it is 409 `no_repository_build`. `true` when already on does not change what is followed (use `POST /v1/builds` with `auto_rebuild` for that); if the last check left an `error_code`, it is cleared and the branch is checked again within a minute. `false` stops the checks and never stops a build already started.
-
-    ``template_id``: The template ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Turn Auto-rebuild on or off. While on, the followed branch is checked once an hour and a new
+    commit is built once, so whoever can push to the branch changes what new sandboxes start from.
+    Each automatic build runs and is billed like any build. Older automatic builds are deleted as
+    new ones are made: tag a build to keep it. `true` follows the repository, branch, setup and
+    connection of the newest repository build of the template that names a branch; it needs what
+    `POST /v1/builds` needs, and access to the repository. With none it is 409
+    `no_repository_build`. `true` when already on does not change what is followed (use `POST
+    /v1/builds` with `auto_rebuild` for that); if the last check left an `error_code`, it is cleared
+    and the branch is checked again within a minute. `false` stops the checks and never stops a
+    build already started.
+    """
     return Operation(
         method="PATCH",
         path=f"/v1/templates/{_segment('template_id', template_id)}",
@@ -8055,13 +8643,14 @@ def templates_update(
 
 
 def templates_delete(template_id: str, *, x_tenant_id: str | None = None) -> Operation[None, Never]:
-    """Delete a template
+    """Delete a template.
 
-    Delete a template with every one of its builds, tags and snapshots, all or nothing. Sandboxes are never deleted. While a build is `building` or `capturing` it is 409 `build_in_progress` (`cause`: `{"builds": N}`); while a sandbox created from any build exists it is 409 `snapshot_in_use` (`cause`: `{"sandboxes": N}`). A template that is already gone is 204. A template made again under the same name is a new one, with a new ID.
-
-    ``template_id``: The template ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Delete a template with every one of its builds, tags and snapshots, all or nothing. Sandboxes
+    are never deleted. While a build is `building` or `capturing` it is 409 `build_in_progress`
+    (`cause`: `{"builds": N}`); while a sandbox created from any build exists it is 409
+    `snapshot_in_use` (`cause`: `{"sandboxes": N}`). A template that is already gone is 204. A
+    template made again under the same name is a new one, with a new ID.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/templates/{_segment('template_id', template_id)}",
@@ -8074,13 +8663,10 @@ def templates_delete(template_id: str, *, x_tenant_id: str | None = None) -> Ope
 def tenants_list(
     *, after: str | None = None, limit: int | None = None
 ) -> Operation[TenantsListResponse, Never]:
-    """List tenants
+    """List tenants.
 
     List all of the tenants the viewer has access to.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return."""
+    """
     return Operation(
         method="GET",
         path="/v1/tenants",
@@ -8091,13 +8677,10 @@ def tenants_list(
 
 
 def tenants_get(tenant_id: str, *, x_tenant_id: str | None = None) -> Operation[Tenant, Never]:
-    """Get a tenant
+    """Get a tenant.
 
     Get a tenant by ID.
-
-    ``tenant_id``: The tenant ID to look up
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/tenants/{_segment('tenant_id', tenant_id)}",
@@ -8110,13 +8693,10 @@ def tenants_get(tenant_id: str, *, x_tenant_id: str | None = None) -> Operation[
 def tenants_update(
     tenant_id: str, body: TenantsUpdateBody, *, x_tenant_id: str | None = None
 ) -> Operation[Tenant, Never]:
-    """Update a tenant
+    """Update a tenant.
 
     Update a tenant.
-
-    ``tenant_id``: The ID of the org to update
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="PUT",
         path=f"/v1/tenants/{_segment('tenant_id', tenant_id)}",
@@ -8137,21 +8717,10 @@ def tenants_list_members_by_tenant(
     sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[TenantsListMembersByTenantResponse, Never]:
-    """List tenant members by tenant ID
+    """List tenant members by tenant ID.
 
     List all of the members of a specific tenant by tenant ID.
-
-    ``tenant_id``: The tenant ID to look up
-
-    ``role``: The role of the members to list
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    """
     return Operation(
         method="GET",
         path=f"/v1/tenants/{_segment('tenant_id', tenant_id)}/members",
@@ -8170,19 +8739,13 @@ def volumes_list(
     limit: int | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[VolumesListResponse, Never]:
-    """List volumes
+    """List volumes.
 
-    List a workspace's volumes, newest first, a fork's unnamed copies among them. Names repeat across apps: filter with `app_id`, and link by ID. To see which sandbox has a volume, list sandboxes with `volume_id`. Pass next_page as after with the same filters. An API key needs `volume.list`.
-
-    ``app_id``: Only this app's volumes.
-
-    ``name``: Only volumes with exactly this name.
-
-    ``after``: A base64 encoded cursor that can be used to paginate results.
-
-    ``limit``: The maximum number of results to return.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    List a workspace's volumes, newest first, a fork's unnamed copies among them. Names repeat
+    across apps: filter with `app_id`, and link by ID. To see which sandbox has a volume, list
+    sandboxes with `volume_id`. Pass next_page as after with the same filters. An API key needs
+    `volume.list`.
+    """
     return Operation(
         method="GET",
         path="/v1/volumes",
@@ -8196,11 +8759,15 @@ def volumes_list(
 def volumes_create(
     body: VolumesCreateBody, *, x_tenant_id: str | None = None
 ) -> Operation[Volume, Never]:
-    """Create a volume
+    """Create a volume.
 
-    Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was already there, so a retry is safe. A name is unique within one app: a volume of the same name in another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name, path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. At `max_volumes` or `max_volume_gib` it is 403 `plan_limit` (`cause`: `{"limit": "max_volumes", "max": 20, "used": 20}`). An API key needs `volume.create`, and `app.get` with `app_id`.
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was
+    already there, so a retry is safe. A name is unique within one app: a volume of the same name in
+    another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name,
+    path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. At
+    `max_volumes` or `max_volume_gib` it is 403 `plan_limit` (`cause`: `{"limit": "max_volumes",
+    "max": 20, "used": 20}`). An API key needs `volume.create`, and `app.get` with `app_id`.
+    """
     return Operation(
         method="POST",
         path="/v1/volumes",
@@ -8212,13 +8779,11 @@ def volumes_create(
 
 
 def volumes_get(volume_id: str, *, x_tenant_id: str | None = None) -> Operation[Volume, Never]:
-    """Get a volume
+    """Get a volume.
 
-    Get a volume by its ID. A volume of another tenant and one that never existed answer alike: 404. An API key needs `volume.list`.
-
-    ``volume_id``: The volume ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Get a volume by its ID. A volume of another tenant and one that never existed answer alike: 404.
+    An API key needs `volume.list`.
+    """
     return Operation(
         method="GET",
         path=f"/v1/volumes/{_segment('volume_id', volume_id)}",
@@ -8231,13 +8796,13 @@ def volumes_get(volume_id: str, *, x_tenant_id: str | None = None) -> Operation[
 def volumes_update(
     volume_id: str, body: VolumesUpdateBody, *, x_tenant_id: str | None = None
 ) -> Operation[Volume, Never]:
-    """Update a volume
+    """Update a volume.
 
-    Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed copy keeps it when its sandbox is deleted. A name another volume in the app has is 409 `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy at `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
-
-    ``volume_id``: The volume ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed
+    copy keeps it when its sandbox is deleted. A name another volume in the app has is 409
+    `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy at
+    `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
+    """
     return Operation(
         method="PATCH",
         path=f"/v1/volumes/{_segment('volume_id', volume_id)}",
@@ -8249,13 +8814,13 @@ def volumes_update(
 
 
 def volumes_delete(volume_id: str, *, x_tenant_id: str | None = None) -> Operation[None, Never]:
-    """Delete a volume
+    """Delete a volume.
 
-    Delete a volume and its files for good. While a sandbox has it, in any state until its delete has finished, it is 409 `volume_in_use` with that sandbox's ID. Copies made by forks are their own volumes and stay. A volume that is already gone is 204. Its name is free at once. An API key needs `volume.delete`.
-
-    ``volume_id``: The volume ID
-
-    ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+    Delete a volume and its files for good. While a sandbox has it, in any state until its delete
+    has finished, it is 409 `volume_in_use` with that sandbox's ID. Copies made by forks are their
+    own volumes and stay. A volume that is already gone is 204. Its name is free at once. An API key
+    needs `volume.delete`.
+    """
     return Operation(
         method="DELETE",
         path=f"/v1/volumes/{_segment('volume_id', volume_id)}",

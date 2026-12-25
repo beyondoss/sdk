@@ -1,13 +1,12 @@
 # Python public shape
 
-A design, not yet an implementation. The capabilities, behaviour, error codes,
-defaults and limits are those of the TypeScript SDK. The signatures are what a
-Python programmer would expect. [examples/](examples) shows the jobs as they are
-meant to read.
+The capabilities, behaviour, error codes, defaults and limits are those of the
+TypeScript SDK. The signatures are what a Python programmer would expect.
 
-The examples and a signature-only draft of this surface were checked with
-pyright (strict), mypy (strict), ty and pyrefly. Nothing here has run against
-Beyond.
+`beyond-sdk` holds everything here except what runs inside a sandbox: commands,
+jobs, files, uploads and live logs are `beyond-execd`'s, which this package does
+not yet depend on. Those calls, `sandbox.engine`, and the examples in
+[examples/](examples), which use them, are a design: they do not type-check.
 
 ## Packages
 
@@ -16,8 +15,8 @@ Beyond.
 | `beyond-sdk`   | `beyond_sdk`   | The SDK. Pure Python.                                             |
 | `beyond-execd` | `beyond_execd` | The client for the exec daemon in a sandbox. Carries native code. |
 
-`beyond-sdk` pins one exact version of `beyond-execd`. The import name is not
-`beyond`: an unrelated package on PyPI already installs a module of that name.
+`beyond-sdk` will pin one exact version of `beyond-execd`. The import name is
+not `beyond`: an unrelated package on PyPI already installs a module of that name.
 
 ## The shape, by job
 
@@ -126,9 +125,6 @@ shared end-to-end tests need an adapter entry for it.
 | `new Beyond(options)`                                | `Beyond(...)`                                                      |
 | `isBeyondError(e, "not_found")`                      | `except NotFoundError` `*`                                         |
 
-`beyond_sdk.api`, `sandbox.engine` and the per-operation methods are only
-sketched: the draft types two of them.
-
 ## Choices that break a habit
 
 - **`exec`, not `run`.** The TypeScript SDK and the API say `exec`. A newcomer
@@ -234,6 +230,37 @@ say only that no overload matches.
 Narrow a job with `isinstance(job, PtyJob)`. `if job.terminal:` does not narrow
 in pyright or pyrefly.
 
+## How it reads
+
+The sources are the Google Python style guide, PEP 8, PEP 257 and the typing
+project's guide for library authors.
+
+- Every public class, method, function and property has a docstring: a summary
+  line, then what a caller cannot guess. `Args:` names every parameter and says
+  what leaving it out does; `Returns:` unless the summary says it; `Raises:` for
+  the errors a caller handles. The main calls have an example.
+- The sync copy never speaks of `await`, tasks or cancelling.
+  `tools/sync_twin.py` leaves out a paragraph that starts "With `asyncio`,".
+- `tools/docstrings.py` fails on a public name with no docstring, a parameter
+  `Args:` lacks or names that is gone, async words in the sync copy, and an
+  example that does not type-check. `beyond.api`'s words come from the API's
+  document; what it says nothing about is listed in `tools/spec_gaps.txt`.
+- The linter holds the docstring convention, naming, argument and performance
+  rules. Each rule left off has its reason in `pyproject.toml`.
+
+Guide rules broken on purpose:
+
+| Rule                                                         | Here, and why                                                                      |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Lines of 80 (Google) or 79, prose 72 (PEP 8)                 | 100: typed signatures at 80 break into one word a line                             |
+| Import modules, not names (Google 2.2)                       | Names are imported, as typed libraries do                                          |
+| A summary is a command (PEP 257)                             | Public ones are. A private helper is often named by what it returns                |
+| `__init__` has its own docstring (PEP 257)                   | The class docstring holds `Args:`, which is what `help()` and a hover show         |
+| No builtin names (PEP 8, Google 2.1)                         | `id`, `list` and `TimeoutError` are what a user expects                            |
+| `classmethod` only to construct (Google 2.17)                | `list` and `delete_by_id` also act on the class, through the client it is bound to |
+| Exception messages are short and built by the class (TRY003) | An error's sentence is written where it is raised                                  |
+| `Raises:` lists every exception raised (DOC501, DOC502)      | It lists what a caller handles: errors raised further down, and not misuse         |
+
 ## Generated types
 
 A generator in this repo reads `specs/*.json` and writes the request and
@@ -257,12 +284,12 @@ operation, a field or an enum value. Python uses the same file.
 
 ## Dependencies
 
-| Package        | Why                                                              |
-| -------------- | ---------------------------------------------------------------- |
-| `beyond-execd` | Commands, jobs, files and logs in the sandbox                    |
-| `httpx2`       | Streaming, sync and async, proxies, system certificates, HTTP/2  |
-| `msgspec`      | Checks each response against its type and ignores unknown fields |
-| `pyhpke`       | Seals secrets (HPKE with associated data) as TypeScript does     |
+| Package   | Why                                                              |
+| --------- | ---------------------------------------------------------------- |
+| `anyio`   | Used by `httpx2`; the floor keeps a release with an advisory out |
+| `httpx2`  | Streaming, sync and async, proxies, system certificates          |
+| `msgspec` | Checks each response against its type and ignores unknown fields |
+| `pyhpke`  | Seals secrets (HPKE with associated data) as TypeScript does     |
 
 Two are open. `httpx2` is a newer continuation of `httpx`. `pyhpke` has had no
 independent audit; `cryptography` has HPKE but no public way to pass associated
@@ -280,10 +307,10 @@ The npm rules, with uv:
 | No Git, URL or local sources   | A check over `pyproject.toml` and `uv.lock`                   |
 | Publish only from CI, approved | Trusted publishing with attestations, a protected environment |
 
-Published packages declare ranges, except the exact pin on `beyond-execd`.
+Published packages declare ranges.
 `uv audit` runs in the check; it is still marked experimental.
 
 ## Deprecation
 
-`typing_extensions.deprecated` on the old name, so checkers and editors show it,
-kept for one minor release before removal. No name has been deprecated yet.
+A deprecated name will carry `deprecated`, so checkers and editors show it, for
+one minor release before removal. No name has been deprecated yet.

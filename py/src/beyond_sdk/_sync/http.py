@@ -35,6 +35,8 @@ _NEVER_CONNECTED = (
 
 
 class Http:
+    """One client's way to the API: its key, its settings and its connections."""
+
     def __init__(
         self,
         settings: Settings,
@@ -54,6 +56,7 @@ class Http:
         self._ahead: float | None = None
 
     def close(self) -> None:
+        """Close the connections."""
         self._pool.close()
 
     def direct(self) -> httpx2.Client:
@@ -61,8 +64,12 @@ class Http:
         return self._pool.client()
 
     def server_time(self, at: float) -> float | None:
-        """What the API's clock said at ``at`` of this machine's, or up to a second and the
-        answer's travel time less. ``None`` until it has answered.
+        """The API's clock at ``at`` of this machine's, or ``None`` until it has answered.
+
+        Up to a second and the answer's travel time less than it said.
+
+        Returns:
+            The API's time in seconds since the epoch, or ``None``.
         """
         return None if self._ahead is None else at + self._ahead
 
@@ -87,6 +94,9 @@ class Http:
         ``once`` marks a write whose repeat would be refused although the first try worked.
         ``single`` makes one attempt, whatever ``max_retries`` says. Nothing is sent, waited for
         or retried past ``deadline``.
+
+        Returns:
+            The body of the answer, as the type the request names.
         """
         try:
             return self._send(operation, once=once, single=single, deadline=deadline)

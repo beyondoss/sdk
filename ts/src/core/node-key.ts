@@ -131,13 +131,16 @@ function pinIn(content: string): Pin | undefined {
  * keeps it from being read or trusted is an error, never "nothing".
  */
 async function remembered(path: string): Promise<Pin | undefined> {
+  let isLink: boolean;
   try {
     // Not `stat`: a link that leads nowhere is there.
-    await lstat(path);
+    isLink = (await lstat(path)).isSymbolicLink();
   } catch (error) {
     if (failedWith(error, "ENOENT")) return undefined;
     throw untrusted(path, "cannot be looked at", error);
   }
+  // Whoever placed a link chose which file is read: none is followed.
+  if (isLink) throw untrusted(path, "cannot be read");
   let facts;
   let content: string;
   try {

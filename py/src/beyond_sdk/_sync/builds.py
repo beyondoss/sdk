@@ -16,7 +16,7 @@ from .._generated import platform as operations
 from .._guards import sentence
 from .._io_sync import sleep
 from .._made import SdkMade
-from .._pages import Page
+from .._pages import Page, following
 from .._stored import (
     BuildOutput,
     BuildRepo,
@@ -61,8 +61,10 @@ def _delete(core: Core, id: str) -> None:
 
 
 class Build(Bound, SdkMade):
-    """One numbered build of a template. Failed builds are removed after 30 days. The fields are
-    as last read.
+    """One numbered build of a template.
+
+    ``Template.build`` makes one and waits for it; ``start`` returns as soon as it exists. Failed
+    builds are removed after 30 days. The properties are as last read.
     """
 
     _core: Core
@@ -71,7 +73,7 @@ class Build(Bound, SdkMade):
     _listed: bool
 
     @classmethod
-    def __from_sdk__(cls, core: Core, found: operations.Build, *, listed: bool = False) -> Self:
+    def _from_sdk(cls, core: Core, found: operations.Build, *, listed: bool = False) -> Self:
         made = cls.__new__(cls)
         made._core = core
         made._wire = found
@@ -80,26 +82,32 @@ class Build(Bound, SdkMade):
 
     @property
     def id(self) -> str:
+        """The build's ID."""
         return self._wire.id
 
     @property
     def app_id(self) -> str:
+        """The project it is in."""
         return self._wire.app_id
 
     @property
     def template_id(self) -> str:
+        """The ID of its template."""
         return self._wire.template_id
 
     @property
     def template(self) -> str:
+        """The name of its template."""
         return self._wire.template
 
     @property
     def number(self) -> int:
+        """Its number in the template, never used again."""
         return self._wire.number
 
     @property
     def source(self) -> Literal["repo", "setup", "sandbox", "unknown"]:
+        """What it was made from: a repository, setup commands or a saved sandbox."""
         match self._wire.source:
             case "repo" | "setup" | "sandbox" as source:
                 return source
@@ -108,47 +116,55 @@ class Build(Bound, SdkMade):
 
     @property
     def automatic(self) -> bool:
-        """Auto-rebuild made it."""
+        """Whether Auto-rebuild made it."""
         return self._wire.automatic
 
     @property
     def note(self) -> str | None:
+        """The note it was given, or ``None``."""
         return self._wire.note
 
     @property
     def tags(self) -> tuple[str, ...]:
+        """The template tags on it, in order of name."""
         return tuple(tag.name for tag in self._wire.tags)
 
     @property
     def repo(self) -> BuiltRepo | None:
+        """The code it checked out, or ``None`` if it has no repository."""
         return built_repo(self._wire.repo)
 
     @property
     def snapshot_id(self) -> str | None:
-        """Its saved disk, from the capture on."""
+        """Its saved disk, from the capture on; ``None`` before that."""
         return self._wire.snapshot_id
 
     @property
     def sandbox_id(self) -> str | None:
-        """The sandbox it was saved from, while that one exists."""
+        """The sandbox it was saved from, while that one exists; else ``None``."""
         return self._wire.sandbox_id
 
     @property
     def created_at(self) -> datetime:
+        """When it was asked for."""
         return moment(self._wire.created_at)
 
     @property
     def completed_at(self) -> datetime | None:
+        """When it finished, or ``None`` while it runs and for a failed capture."""
         return optional_moment(self._wire.completed_at)
 
     @property
     def state(self) -> BuildState:
+        """Whether it is running, ready or failed, with what goes with each."""
         return build_state(self._wire)
 
     @property
     def output(self) -> BuildOutput | None:
-        """``None`` when not shown: it needs the right to create snapshots, a listed build has
-        none until ``refresh()``, and so does a repository build with no setup commands.
+        """The setup commands and the end of their output, or ``None`` when they are not shown.
+
+        They are shown to a key that may create snapshots. A listed build has none until
+        ``refresh()``, and neither has a repository build with no setup commands.
         """
         return build_output(self._wire)
 
@@ -158,13 +174,20 @@ class Build(Bound, SdkMade):
             f"number={self.number}, state={self.state!r})"
         )
 
-    def _read(self, deadline: Deadline, hold: bool = False) -> None:
+    def _read(self, deadline: Deadline, *, hold: bool = False) -> None:
         operation = operations.builds_get(self.id, wait="ready" if hold else None)
         self._wire = self._core.http.send(operation, deadline=deadline)
         self._listed = False
 
     def refresh(self) -> BuildState:
-        """Read the build again."""
+        """Read the build again.
+
+        Returns:
+            Its state as of now.
+
+        Raises:
+            NotFoundError: The build is gone.
+        """
         self._read(FOREVER)
         return self.state
 
@@ -174,11 +197,23 @@ class Build(Bound, SdkMade):
         on_output: Callable[[str], None] | None = None,
         wait_timeout: Duration | None = None,
     ) -> Build:
-        """Wait until ready; ``on_output`` gets the output as ``follow()`` gives it.
+        """Wait until the build is ready.
 
-        A failed build raises ``build_failed`` with the exit code and the end of the output. The
-        commands have at most 30 minutes, but saving the disk can take longer: ``wait_timeout``
-        (default 10 minutes) is your limit, and running out of it leaves the build running.
+        The commands have at most 30 minutes, but saving the disk can take longer. Running out of
+        time leaves the build running.
+
+        Args:
+            on_output: Called with the output as ``follow()`` gives it. Left out, the output is not
+                read.
+            wait_timeout: How long to wait, in seconds or as a ``timedelta``. ``math.inf`` is no
+                limit. Left out, 10 minutes.
+
+        Returns:
+            This build, read again.
+
+        Raises:
+            BuildFailedError: It failed; ``reason``, ``exit_code`` and ``output_tail`` say why.
+            WaitTimeoutError: ``wait_timeout`` ran out.
         """
         known = Known(self._core.spell, build_id=self.id, made=True)
         deadline = Deadline.for_wait(wait_timeout)
@@ -240,16 +275,23 @@ class Build(Bound, SdkMade):
             on_output(text)
 
     def follow(self) -> Iterator[str]:
-        """The output of the build's commands as it is produced, read from the builder sandbox.
-        Once the builder is gone it goes on from the stored copy, which holds the last 64 KiB
-        with secrets masked. Where the two cannot be joined exactly, a line starting
-        ``[beyond:`` says so.
+        """Read the output of the build's commands as it is produced.
+
+        It comes from the sandbox that builds. Once that one is gone, it goes on from the stored
+        copy, which holds the last 64 KiB with secrets masked. Where the two cannot be joined
+        exactly, a line starting ``[beyond:`` says so.
+
+        Returns:
+            An iterator over pieces of text, which ends when the commands do.
+
+        Raises:
+            ForbiddenError: This key may not read the stored output.
         """
         return self._follow(FOREVER)
 
     def _follow(self, deadline: Deadline) -> Iterator[str]:
         # Its own copy: what reads here must not change the handle under a reader.
-        build = type(self).__from_sdk__(self._core, self._wire, listed=self._listed)
+        build = type(self)._from_sdk(self._core, self._wire, listed=self._listed)
         given = Given()
 
         def read() -> None:
@@ -281,17 +323,27 @@ class Build(Bound, SdkMade):
         output = build.output
         if output is None:
             if build.source == "setup" or not given.nothing:
-                raise ForbiddenError(
-                    f"This key may not read the stored output of build {build.id}."
-                )
+                msg = f"This key may not read the stored output of build {build.id}."
+                raise ForbiddenError(msg)
             return
-        rest = given.rest(output.text, output.truncated)
+        rest = given.rest(output.text, truncated=output.truncated)
         if rest:
             yield rest
 
     def retry(self, *, idempotency_key: str | None = None) -> Build:
-        """The same inputs and the same commit, as a new build under a new key. A saved sandbox
-        cannot be retried: take a new snapshot.
+        """Build the same inputs and the same commit again, as a new build.
+
+        A build saved from a sandbox cannot be retried: take a new snapshot instead.
+
+        Args:
+            idempotency_key: The same key returns the first new build. Left out, a new key.
+
+        Returns:
+            The new build, not yet ready.
+
+        Raises:
+            BadInputError: It was saved from a sandbox.
+            ForbiddenError: This key may not read its setup commands.
         """
         self._read(FOREVER)
         setup = self._wire.setup
@@ -303,9 +355,11 @@ class Build(Bound, SdkMade):
             error.hint = "Take a new snapshot() of a sandbox instead."
             raise error
         if self.source == "setup" and setup is None:
-            raise ForbiddenError(
-                f"This key may not read the setup commands of build {self.id}, so it cannot repeat them."
+            msg = (
+                f"This key may not read the setup commands of build {self.id}, "
+                "so it cannot repeat them."
             )
+            raise ForbiddenError(msg)
         code: BuildRepo | None = None
         if repo is not None:
             code = {"url": repo.url}
@@ -316,7 +370,8 @@ class Build(Bound, SdkMade):
             if repo.connection_id is not None:
                 code["connection_id"] = repo.connection_id
         if setup is None and code is None:
-            raise ProtocolError(f"Build {self.id} has neither a repository nor setup commands.")
+            msg = f"Build {self.id} has neither a repository nor setup commands."
+            raise ProtocolError(msg)
         return start_build(
             self._core,
             self._core.spell("build.retry"),
@@ -331,19 +386,23 @@ class Build(Bound, SdkMade):
         )
 
     def delete(self) -> None:
-        """Stops a running build, or deletes a finished one with its snapshot. Refused while it
-        is being saved (``snapshot_not_ready``), used by a sandbox (``snapshot_in_use``) or tagged
-        (``snapshot_tagged``). Sandboxes that are being deleted are waited for, for at most 60
-        seconds. One already gone is fine.
+        """Stop a running build, or delete a finished one with its snapshot.
+
+        One that is gone is not an error. If the sandboxes that use it are being deleted, this waits
+        for them, for at most 60 seconds.
+
+        Raises:
+            SnapshotInUseError: A sandbox made from it stays.
+            SnapshotTaggedError: It is tagged; ``tags`` says with what.
+            SnapshotNotReadyError: It is being saved.
         """
         _delete(self._core, self.id)
 
     @classmethod
     def delete_by_id(cls, id: str) -> None:
-        """Deletes a build without reading it first, as ``build.delete()`` does.
+        """Delete a build by its ID, without reading it first.
 
-        Safe to repeat: one already gone is fine. Sandboxes that are being deleted and still hold it are
-        waited for, for at most 60 seconds.
+        It does what ``build.delete()`` does. One that is gone is not an error.
 
         Args:
             id: The build's ID.
@@ -394,11 +453,27 @@ class Build(Bound, SdkMade):
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
     ) -> Build:
-        """Start a build and return as soon as it exists. What to build: a repository, setup
-        commands or both. No variables, secrets or local folders, and the setup text is stored:
-        put no secret in it. The same ``idempotency_key`` returns the first build, whatever became
-        of it. ``auto_rebuild`` builds each new commit of the branch, billed like any build.
-        ``wait_timeout`` limits the request only.
+        """Start a build and return as soon as it exists.
+
+        Give ``repo``, ``setup`` or both. A build is billed for the time it runs. No variables or
+        secrets reach it, and the setup text is stored: put no secret in it.
+
+        Args:
+            template: The template's name. It is made if it is not there.
+            repo: The code to check out, ``{"url": ...}`` with an optional ``ref``, ``sha`` and
+                ``connection_id``. Left out, none.
+            setup: Shell commands to run, at most 16 KiB, for at most 30 minutes. Left out, none.
+            auto_rebuild: Build each new commit of the branch from now on, which needs ``repo``.
+                Left out, off.
+            app_id: The project. Left out, the workspace's default project.
+            note: A note on the build. Left out, none.
+            idempotency_key: The same key returns the first build, whatever became of it. Left out,
+                a new key.
+            wait_timeout: How long the request may take, in seconds or as a ``timedelta``.
+                ``math.inf`` is no limit. Left out, 10 minutes.
+
+        Returns:
+            The build, not yet ready.
         """
         return start_build(
             core := cls._client(),
@@ -415,13 +490,31 @@ class Build(Bound, SdkMade):
 
     @classmethod
     def get(cls, id: str) -> Self:
+        """Read a build by its ID.
+
+        Args:
+            id: The build's ID.
+
+        Returns:
+            The build.
+
+        Raises:
+            NotFoundError: There is no such build.
+        """
         core = cls._client()
-        return cls.__from_sdk__(core, core.http.send(operations.builds_get(id)))
+        return cls._from_sdk(core, core.http.send(operations.builds_get(id)))
 
     @classmethod
     def list(cls, template_id: str, *, search: str | None = None) -> Pager[Build]:
-        """A template's builds, highest number first. ``search`` matches the number (``31`` or
-        ``#31``), the note, the commit title, the start of the commit and a tag.
+        """List a template's builds, highest number first.
+
+        Args:
+            template_id: The template's ID, not its name.
+            search: Text to match against the number (``31`` or ``#31``), the note, the commit's
+                title, the start of the commit and a tag. Left out, every build.
+
+        Returns:
+            A pager over the builds.
         """
         core = cls._client()
 
@@ -432,8 +525,8 @@ class Build(Bound, SdkMade):
                 )
             )
             return Page(
-                tuple(Build.__from_sdk__(core, item, listed=True) for item in found.data),
-                found.next_page if found.has_more else None,
+                tuple(Build._from_sdk(core, item, listed=True) for item in found.data),
+                following(found),
             )
 
         return paged(load)
@@ -453,7 +546,8 @@ def start_build(
     wait_timeout: Duration | None,
 ) -> Build:
     if repo is None and auto_rebuild:
-        raise BadInputError("auto_rebuild follows a repository's branch: pass repo.")
+        msg = "auto_rebuild follows a repository's branch: pass repo."
+        raise BadInputError(msg)
     key = str(uuid.uuid4()) if idempotency_key is None else idempotency_key
     code = None if repo is None else repo_body(repo)
     known = Known(core.spell)
@@ -471,6 +565,6 @@ def start_build(
         )
         operation = operations.builds_create(body, idempotency_key=key)
         send = partial(core.http.send, operation, deadline=deadline)
-        return Build.__from_sdk__(core, send_keyed(known, keyed, deadline, send))
+        return Build._from_sdk(core, send_keyed(known, keyed, deadline, send))
 
     return with_deadline(f"start of a build of {template}", known, deadline, work)

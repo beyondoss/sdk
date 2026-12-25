@@ -8,6 +8,7 @@ from typing import Final, Literal, TypeAlias, TypeVar, get_args
 LifecycleOperation: TypeAlias = Literal[
     "pause", "resume", "restart", "resize", "delete", "stop", "outbound_push", "unknown"
 ]
+"""A change to a sandbox that takes time."""
 BuildErrorCode: TypeAlias = Literal[
     "builder_failed",
     "sandbox_limit",
@@ -18,6 +19,7 @@ BuildErrorCode: TypeAlias = Literal[
     "capture_failed",
     "unknown",
 ]
+"""What made a build fail."""
 #: Why a check of the followed branch failed.
 CheckErrorCode: TypeAlias = Literal[
     "repo_connection_inactive",
@@ -32,6 +34,7 @@ CheckErrorCode: TypeAlias = Literal[
     "conflict",
     "unknown",
 ]
+"""Why a check of a followed branch failed."""
 #: Which rule a variable broke.
 EnvVarReason: TypeAlias = Literal[
     "no_allowed_hosts",
@@ -44,14 +47,21 @@ EnvVarReason: TypeAlias = Literal[
     "from_with_fields",
     "unknown",
 ]
+"""Which rule a variable broke."""
 BuildStatus: TypeAlias = Literal["building", "capturing", "ready", "failed", "unknown"]
+"""What became of a build."""
 BrokeredSource: TypeAlias = Literal["secret", "connection", "unknown"]
+"""What lets a sandbox use something: a secret or a connection."""
 OutboundMode: TypeAlias = Literal["allow_all", "deny_all", "allow_list", "unknown"]
+"""What a sandbox may connect to."""
 RestoreMode: TypeAlias = Literal["memory", "filesystem"]
+"""What a start from a snapshot brought back."""
 ActivityState: TypeAlias = Literal["active", "idle", "unknown"]
+"""Whether a sandbox is doing anything."""
 MetricUnit: TypeAlias = Literal[
     "count", "bytes", "microseconds", "hours", "gb_hours", "ratio", "seconds", "unknown"
 ]
+"""What the values of a metric are counted in."""
 StatusEventType: TypeAlias = Literal[
     "create",
     "delete",
@@ -63,8 +73,11 @@ StatusEventType: TypeAlias = Literal[
     "state_changed",
     "unknown",
 ]
+"""What happened to a sandbox."""
 LogLevel: TypeAlias = Literal["", "trace", "debug", "info", "warn", "error", "fatal", "unknown"]
+"""The level of a log line, ``""`` for one that has none."""
 LogStream: TypeAlias = Literal["", "stdout", "stderr", "unknown"]
+"""The stream a log line was written to, ``""`` for one that has none."""
 
 W = TypeVar("W", bound=str)
 

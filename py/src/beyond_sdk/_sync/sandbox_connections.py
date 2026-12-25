@@ -14,29 +14,52 @@ from .pager import Pager
 
 
 class SandboxConnections(SdkMade):
-    """The connections one sandbox may use. A deleted sandbox lists none. Linking or unlinking
-    twice is not an error.
+    """The linked accounts one sandbox may use, as ``sandbox.connections``.
+
+    A deleted sandbox lists none. Linking or unlinking twice is not an error.
     """
 
     _core: Core
     _id: str
 
     @classmethod
-    def __from_sdk__(cls, core: Core, sandbox_id: str) -> Self:
+    def _from_sdk(cls, core: Core, sandbox_id: str) -> Self:
         made = cls.__new__(cls)
         made._core = core
         made._id = sandbox_id
         return made
 
     def list(self) -> Pager[Connection]:
-        """The connections linked to this sandbox."""
-        return Connections.__from_sdk__(self._core).list(sandbox_id=self._id)
+        """List the connections linked to this sandbox.
+
+        Returns:
+            A pager over the connections.
+        """
+        return Connections._from_sdk(self._core).list(sandbox_id=self._id)
 
     def link(self, connection_id: str) -> None:
-        """Lets the sandbox use a connection. ``HostConflictError``: another linked connection
-        covers the same host.
+        """Let the sandbox use a connection.
+
+        Args:
+            connection_id: The connection's ID, from ``beyond.connections.list``.
+
+        Raises:
+            HostConflictError: Another linked connection covers the same host.
+            NotFoundError: There is no such connection.
+
+        Example:
+            ```python
+            for connection in Beyond().connections.list():
+                if connection.connector == "github" and connection.status == "active":
+                    sandbox.connections.link(connection.id)
+            ```
         """
         self._core.http.send(operations.connections_link_sandbox(connection_id, self._id))
 
     def unlink(self, connection_id: str) -> None:
+        """Take a connection away from the sandbox.
+
+        Args:
+            connection_id: The connection's ID.
+        """
         self._core.http.send(operations.connections_unlink_sandbox(connection_id, self._id))

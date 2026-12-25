@@ -50,7 +50,9 @@ LiveStatus: TypeAlias = Literal[
     "deleting",
     "deleted",
 ]
+"""The status of a sandbox that has not failed."""
 SandboxStatus: TypeAlias = LiveStatus | Literal["failed", "unknown"]
+"""Any status of a sandbox."""
 
 _LIVE: Final[dict[str, LiveStatus]] = {
     "created": "starting",
@@ -67,7 +69,14 @@ _LIVE: Final[dict[str, LiveStatus]] = {
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Brokered:
-    """A secret or connection the sandbox can use, and where. No values."""
+    """A secret or connection that a sandbox can use, and where. It holds no value.
+
+    Attributes:
+        source: Whether it is a secret or a connection.
+        name: Its name.
+        hosts: The hosts it is used for.
+        connection_id: The connection, when it is one.
+    """
 
     source: BrokeredSource
     name: str
@@ -77,27 +86,48 @@ class Brokered:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OutboundState:
-    """The network rules in force."""
+    """The network rules in force.
+
+    Attributes:
+        mode: What the sandbox may connect to.
+        allow: The addresses of an ``allow_list``.
+        pending: The sandbox has not applied the rules yet.
+        brokered: The secrets and connections that work whatever the rules say.
+    """
 
     mode: OutboundMode
     allow: tuple[str, ...]
-    #: True until the sandbox has applied the rules.
     pending: bool
     brokered: tuple[Brokered, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SandboxVolume:
-    """A volume a sandbox mounts."""
+    """A volume that a sandbox mounts.
+
+    Attributes:
+        volume_id: The volume's ID.
+        name: Its name, or ``None`` for a copy that nobody has named, which is deleted with the
+            sandbox.
+        path: Where it is mounted.
+    """
 
     volume_id: str
-    #: ``None``: a copy that nobody has named. It is deleted with the sandbox.
     name: str | None
     path: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SandboxRepo:
+    """The repository that was cloned into a sandbox.
+
+    Attributes:
+        url: The repository.
+        ref: What was asked for, or ``None`` for the default branch.
+        path: Where it was cloned, or ``None``.
+        connection_id: The connection it was read with.
+    """
+
     url: str
     ref: str | None
     path: str | None
@@ -106,14 +136,27 @@ class SandboxRepo:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SandboxSource:
+    """The snapshot a sandbox was started from.
+
+    Attributes:
+        snapshot_id: The snapshot.
+        restored: ``"memory"``, or ``"filesystem"`` if the memory was not brought back. ``None``
+            until it has booted.
+    """
+
     snapshot_id: str
-    #: ``memory``, or ``filesystem``: memory was not brought back. ``None`` until it has booted.
     restored: RestoreMode | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LastFailure:
-    """A change the API accepted and the sandbox then refused or never did."""
+    """A change that the API accepted and the sandbox then refused or never did.
+
+    Attributes:
+        operation: Which change.
+        message: Why, in words.
+        at: When.
+    """
 
     operation: LifecycleOperation
     message: str
@@ -122,6 +165,8 @@ class LastFailure:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _SandboxFacts:
+    """What every answer about a sandbox says of it."""
+
     app_id: str
     tenant_id: str
     created_at: datetime
@@ -154,8 +199,36 @@ class _SandboxFacts:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LiveState(_SandboxFacts):
-    """``active`` includes a sandbox put to sleep for being idle: the next command wakes it.
-    ``inactive``: none of its virtual machines is up. ``paused`` never wakes until ``resume()``.
+    """A sandbox that has not failed.
+
+    ``active`` includes one that was put to sleep for being idle: the next command wakes it.
+    ``inactive`` means none of its virtual machines is up. A ``paused`` one wakes only with
+    ``resume()``.
+
+    Attributes:
+        status: Where it is in its life.
+        app_id: The project it is in.
+        tenant_id: The workspace it is in.
+        created_at: When it was made.
+        expires_at: When it will be deleted, or ``None`` for no deadline.
+        labels: Your keys and values.
+        vcpus: The most CPUs it may use, or ``None`` if not said.
+        memory_mb: The most memory in MiB, or ``None`` if not said.
+        http_ports: The published ports.
+        idle_ttl: How long it may be idle before it is deleted, or ``None``: never for that.
+        private_networking: Whether your other sandboxes can reach it privately.
+        public_traffic: Whether anyone can reach its ports.
+        outbound: What it may connect to.
+        region: Where it runs, or ``None`` if not said.
+        volumes: What it mounts. ``None`` when this read did not say, as for a sandbox from
+            ``list``.
+        repo: The repository cloned into it, or ``None``.
+        source: The snapshot it started from, or ``None``.
+        version: Rises with every change to the sandbox. Pass it as ``if_version``.
+        needs_restart: A new size waits for ``restart()``.
+        pending_action: A change still going on, or ``None``.
+        action_timed_out: A change got no answer in time. It may still happen.
+        last_failure: The last change that failed, or ``None``.
     """
 
     status: LiveStatus
@@ -163,42 +236,64 @@ class LiveState(_SandboxFacts):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FailedState(_SandboxFacts):
+    """A sandbox that failed. It stays until you delete it.
+
+    Attributes:
+        status: ``"failed"``.
+        error_message: Why, in words.
+    """
+
     status: Literal["failed"]
     error_message: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class UnknownState(_SandboxFacts):
-    """A status newer than this SDK."""
+    """A sandbox in a status that is newer than this SDK.
+
+    Attributes:
+        status: ``"unknown"``.
+        api_status: The API's own word for it.
+    """
 
     status: Literal["unknown"]
     api_status: str
 
 
 SandboxState: TypeAlias = LiveState | FailedState | UnknownState
+"""What is known of a sandbox. ``status`` tells which kind it is."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Activity:
-    """Whether the sandbox has been doing anything."""
+    """Whether a sandbox has been doing anything.
+
+    Attributes:
+        state: Whether it is active or idle.
+        last_active_at: When it last did something, or ``None`` if nothing was recorded.
+        eligible_at: When ``idle_ttl`` could delete it, or ``None`` with none.
+        observed_at: When it was last measured, or ``None`` if never.
+        freshness: The time since ``observed_at``, or ``None``.
+        stale_after: A measurement older than this is too old to go by.
+    """
 
     state: ActivityState
-    #: ``None``: no activity was recorded.
     last_active_at: datetime | None
-    #: When idle deletion could take it. ``None``: idle deletion is off.
     eligible_at: datetime | None
-    #: ``None``: nothing was measured yet.
     observed_at: datetime | None
-    #: Time since ``observed_at``. ``None``: nothing to count from.
     freshness: timedelta | None
-    #: A measurement older than this is too old to go by.
     stale_after: timedelta
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PreviewLink:
-    """A browser link to a private port. Anyone holding it can use the app until ``expires_at``,
-    and it cannot be revoked. A public sandbox answers with its public URL and no expiry.
+    """A browser link to a port.
+
+    Anyone holding it can use the app until ``expires_at``, and it cannot be revoked.
+
+    Attributes:
+        url: The link.
+        expires_at: When it stops working, or ``None`` for the plain URL of a public sandbox.
     """
 
     url: str
@@ -207,9 +302,14 @@ class PreviewLink:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ExecToken:
-    """A command token for one sandbox."""
+    """A token that runs commands in one sandbox.
 
-    #: Runs commands as root.
+    Attributes:
+        token: The token, which runs commands as root.
+        exec_url: The address it works at.
+        expires_at: When it stops working.
+    """
+
     token: Secret
     exec_url: str
     expires_at: datetime
@@ -217,7 +317,13 @@ class ExecToken:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SshCertificate:
-    """A short-lived certificate for your own SSH key."""
+    """A short-lived certificate for your own SSH key.
+
+    Attributes:
+        certificate: The certificate, to save beside your private key.
+        principal: The user name to sign in as.
+        valid_until: When it stops working.
+    """
 
     certificate: str
     principal: str
@@ -243,6 +349,7 @@ MetricName: TypeAlias = Literal[
     "disk_available_bytes",
     "disk_total_bytes",
 ]
+"""A figure that ``sandbox.metrics`` can report."""
 
 
 METRIC_NAMES: Final = tuple[MetricName, ...](get_args(MetricName))
@@ -250,37 +357,54 @@ METRIC_NAMES: Final = tuple[MetricName, ...](get_args(MetricName))
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Metric:
-    """One metric's values, one per timestamp."""
+    """The values of one metric, one for each timestamp.
 
-    #: ``unknown``: a metric newer than this SDK, which ``api_name`` names.
+    Attributes:
+        name: Which metric. ``"unknown"`` is one newer than this SDK.
+        api_name: The API's own name for it.
+        unit: What the values are counted in.
+        values: The values, ``None`` where nothing was measured.
+        total: The total over the whole span, or ``None`` for a metric that has none.
+    """
+
     name: MetricName | Literal["unknown"]
     api_name: str
     unit: MetricUnit
-    #: ``None`` where nothing was measured.
     values: tuple[float | None, ...]
     total: float | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Metrics:
+    """Metrics of a sandbox over a span of time.
+
+    Attributes:
+        timestamps: The start of each bucket.
+        metrics: One entry for each metric.
+        clamped: The start you gave was older than what is kept, and the answer starts later.
+    """
+
     timestamps: tuple[datetime, ...]
     metrics: tuple[Metric, ...]
-    #: The start was older than what is kept, and the answer starts later.
     clamped: bool
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class StatusEvent:
-    """One change in a sandbox's history."""
+    """One change in a sandbox's history.
 
-    #: Unique only together with ``instance_id``.
+    Attributes:
+        id: The event's ID, unique only together with ``instance_id``.
+        instance_id: The machine that reported it.
+        at: When it happened.
+        type: What happened. ``pause()`` is listed as ``sleep`` and ``resume()`` as ``wake``.
+        status: The runtime's own word for the state after it, or ``None``.
+    """
+
     id: str
-    #: The machine that reported it.
     instance_id: str
     at: datetime
-    #: ``pause()`` is listed as ``sleep`` and ``resume()`` as ``wake``.
     type: StatusEventType
-    #: The runtime's own word for the state.
     status: str | None = None
 
 
@@ -394,6 +518,9 @@ def check_exec_url(
 
     The token's address has to be the one the sandbox itself reports (``own``), in the domain its
     preview URL is in.
+
+    Returns:
+        The address, unchanged.
     """
     found = _EXEC_URL.fullmatch(exec_url)
     try:
@@ -408,15 +535,21 @@ def check_exec_url(
         or int(found[2]) in http_ports
         or (preview is not None and preview[preview.find(".") + 1 :] != found[3])
     ):
-        raise ProtocolError(
-            f"The command address for sandbox {sandbox_id} is not its own, so no token is sent there."
+        msg = (
+            f"The command address for sandbox {sandbox_id} is not its own, "
+            "so no token is sent there."
         )
+        raise ProtocolError(msg)
     return exec_url
 
 
 def hide_tokens(wire: SandboxDetail) -> SandboxDetail:
-    """The traffic token shows as ``[redacted]`` wherever the answer is printed, as in the locals
-    of a traceback.
+    """The answer with its traffic token shown as ``[redacted]`` wherever it is printed.
+
+    That includes the locals of a traceback.
+
+    Returns:
+        A copy of the answer.
     """
     token = wire.traffic_access_token
     if token is None:

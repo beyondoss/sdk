@@ -1,5 +1,6 @@
-"""The `env_vars` mapping: what is checked before anything is sealed or sent,
-and what the API shows of stored variables.
+"""The `env_vars` mapping: its checks, and what the API shows of stored variables.
+
+The checks come before anything is sealed or sent.
 
 No message here repeats a value, or anything that could be one by mistake.
 """
@@ -33,11 +34,16 @@ _T = TypeVar("_T")
 
 
 class SecretVar(TypedDict):
-    """A secret: the default. The sandbox sees a placeholder.
+    """A secret, the default kind of variable. The sandbox sees only a placeholder.
 
-    The real value is put into HTTPS request headers to `allowed_hosts` only:
-    1 to 16 of `host`, `host:port`, `*.suffix`, `*.suffix:port`. `in_url` also
-    replaces the placeholder in the URL path and query, never the body.
+    The real value is put into the headers of HTTPS requests to ``allowed_hosts``, and nowhere else.
+
+    Attributes:
+        value: The secret.
+        allowed_hosts: 1 to 16 of ``host``, ``host:port``, ``*.suffix`` or ``*.suffix:port``.
+        secret: ``True``, or left out.
+        in_url: Also replace the placeholder in the URL's path and query, never the body. The
+            receiving host may log it. Left out, off.
     """
 
     value: str
@@ -47,10 +53,16 @@ class SecretVar(TypedDict):
 
 
 class SettingVar(TypedDict):
-    """A plain setting: the program reads the value.
+    """A plain setting: programs in the sandbox read the value.
 
-    It may reference `${{ self.KEY }}`, `${{ services.NAME.KEY }}` or
-    `${{ groups.NAME.KEY }}`; write `$${{` for the text itself.
+    It may reference ``${{ self.KEY }}``, ``${{ services.NAME.KEY }}`` or ``${{ groups.NAME.KEY
+    }}``; write ``$${{`` for that text itself.
+
+    Attributes:
+        value: The setting.
+        secret: ``False``, which is what makes it a setting.
+        allow_key_shaped: Send a value that looks like a key as a setting anyway. Left out, such a
+            value is refused.
     """
 
     value: str
@@ -59,10 +71,12 @@ class SettingVar(TypedDict):
 
 
 SharedVar = TypedDict("SharedVar", {"from": Required[str]})
-"""A shared group's variable, taken whole: `{"from": "groups.NAME.KEY"}`."""
+"""A shared group's variable, taken whole: ``{"from": "groups.NAME.KEY"}``."""
 
 EnvVar: TypeAlias = SecretVar | SettingVar | SharedVar
+"""One variable: a secret, a setting or a shared one. A bare string is not one."""
 EnvVars: TypeAlias = Mapping[str, EnvVar]
+"""Variables by name."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +102,8 @@ Plan: TypeAlias = Mapping[str, PlannedVar]
 
 
 def refuse(name: str, reason: EnvVarReason, why: str) -> Never:
-    raise InvalidEnvVarError(f"{name}: {why}", key=name, reason=reason)
+    msg = f"{name}: {why}"
+    raise InvalidEnvVarError(msg, key=name, reason=reason)
 
 
 def _well_formed(text: str) -> bool:
@@ -160,9 +175,12 @@ def _canonical_name(host: str) -> bool:
 
 
 def _host_problem(entry: str) -> str | None:
-    """`host`, `host:port`, `*.suffix` or `*.suffix:port`, in the one spelling
-    nodes accept. Nothing is rewritten: another spelling would be sealed to
-    something that does not open.
+    """`host`, `host:port`, `*.suffix` or `*.suffix:port`, in the one spelling nodes accept.
+
+    Nothing is rewritten: another spelling would be sealed to something that does not open.
+
+    Returns:
+        What is wrong with the host, or ``None``.
     """
     wildcard = entry.startswith("*.")
     rest = entry[2:] if wildcard else entry
@@ -248,10 +266,13 @@ def refs_of(name: str, value: str) -> tuple[str, ...]:
             end = value.find("}}", i + 3)
             ref = value[i + 3 : end].strip(_WHITE_SPACE) if end >= 0 else ""
             if not _is_reference(ref):
-                raise RefsInvalidError(
+                msg = (
                     f"{name}: the ${{{{ at character {i} is not a closed reference"
                     " to self.KEY, services.NAME.KEY or groups.NAME.KEY. Write"
-                    " $${{ for the text itself.",
+                    " $${{ for the text itself."
+                )
+                raise RefsInvalidError(
+                    msg,
                 )
             refs.add(ref)
             i = end + 2
@@ -303,8 +324,12 @@ def _utf16_length(text: str) -> int:
 
 
 def key_format(value: str) -> str | None:
-    """Which known kind of key a value is, if any. Only recognised formats
-    count: a long random string is as often a commit, a digest or an ID.
+    """Which known kind of key a value is, if any.
+
+    Only recognised formats count: a long random string is as often a commit, a digest or an ID.
+
+    Returns:
+        The kind's name, or ``None``.
     """
     v = value.strip(_TRIMMED)
     for prefix, kind in _PREFIXES:
@@ -430,6 +455,19 @@ def plan_vars(env_vars: object) -> Plan:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SecretEntry:
+    """What is stored for a secret. Never its value.
+
+    Attributes:
+        generation: Its version, which rises with each change.
+        updated_at: When it was last set.
+        revoked: It was deleted and has no value.
+        from_: ``groups.NAME.KEY`` when it is a shared variable taken whole, else ``None``.
+        refs: Empty for a secret.
+        allowed_hosts: The hosts it may be sent to.
+        in_url: Whether it is also replaced in URLs.
+        secret: ``True``.
+    """
+
     generation: int
     updated_at: datetime | None
     revoked: bool
@@ -442,6 +480,17 @@ class SecretEntry:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SettingEntry:
+    """What is stored for a setting. Never its value.
+
+    Attributes:
+        generation: Its version, which rises with each change.
+        updated_at: When it was last set.
+        revoked: It was deleted and has no value.
+        from_: ``groups.NAME.KEY`` when it is a shared variable taken whole, else ``None``.
+        refs: The variables its value references.
+        secret: ``False``.
+    """
+
     generation: int
     updated_at: datetime | None
     revoked: bool
@@ -451,12 +500,20 @@ class SettingEntry:
 
 
 EnvEntry: TypeAlias = SecretEntry | SettingEntry
+"""What is stored for a name. ``secret`` tells the two apart."""
 WarningCode: TypeAlias = Literal["in_url_enabled", "allowed_hosts_widened", "unknown"]
 
 
 @dataclass(frozen=True, slots=True)
 class EnvWarning:
-    """`api_code` keeps the API's spelling when `code` is `unknown`."""
+    """Something a change did that you should know about, though it succeeded.
+
+    Attributes:
+        code: What happened. ``"unknown"`` is a warning newer than this SDK.
+        key: The variable.
+        message: What happened, in words.
+        api_code: The API's own word when ``code`` is ``"unknown"``.
+    """
 
     code: WarningCode
     key: str
@@ -466,24 +523,43 @@ class EnvWarning:
 
 @dataclass(frozen=True, slots=True)
 class EnvList:
+    """What is stored for a sandbox, without values.
+
+    Attributes:
+        vars: The entries by name.
+        warnings: What you should know about them.
+    """
+
     vars: Mapping[str, EnvEntry]
     warnings: tuple[EnvWarning, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class EnvChange:
-    """When a change reaches the program."""
+    """When a change of variables reaches the programs in a sandbox.
 
-    #: Secrets the program already had: it uses the new value on its next request (within 10 s; an
-    #: idle or paused sandbox, after it wakes).
+    Attributes:
+        applies_now: Secrets the programs already had: they use the new value within 10 seconds, or
+            after an idle or paused sandbox wakes.
+        applies_at_restart: Names that wait for ``restart()``: settings, and names that are new.
+        warnings: What you should know about the change.
+    """
+
     applies_now: tuple[str, ...]
-    #: Keys that wait for a restart: settings, and names that are new.
     applies_at_restart: tuple[str, ...]
     warnings: tuple[EnvWarning, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class EnvGroupSummary:
+    """A shared group, without what it holds.
+
+    Attributes:
+        id: The group's ID.
+        app_id: Its project.
+        name: Its name.
+    """
+
     id: str
     app_id: str
     name: str
@@ -491,6 +567,15 @@ class EnvGroupSummary:
 
 @dataclass(frozen=True, slots=True)
 class EnvGroup:
+    """A shared group and what it holds, without values.
+
+    Attributes:
+        id: The group's ID.
+        app_id: Its project.
+        name: Its name.
+        vars: The entries by name.
+    """
+
     id: str
     app_id: str
     name: str
@@ -498,8 +583,9 @@ class EnvGroup:
 
 
 def _wrong(at: str | None, expected: str) -> Never:
+    msg = f"The API's answer is not as expected: {at or 'the body'} should be {expected}."
     raise ProtocolError(
-        f"The API's answer is not as expected: {at or 'the body'} should be {expected}.",
+        msg,
     )
 
 
@@ -560,8 +646,9 @@ def generation(value: object, at: str | None = None) -> int:
         return value
     if isinstance(value, float) and value.is_integer() and abs(value) < 2**53:
         return int(value)
+    msg = f"The API's answer is not as expected: {at or 'a generation'} should be a whole number."
     raise ProtocolError(
-        f"The API's answer is not as expected: {at or 'a generation'} should be a whole number.",
+        msg,
     )
 
 

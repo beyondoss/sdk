@@ -6,7 +6,12 @@ generators, ``async with`` and ``async for`` need nothing more, and of ``asyncio
 table names in full (``asyncio.Lock``). Anything else that differs belongs in a pair of compat
 modules written by hand, one async and one sync, which a project maps to each other with
 ``--names``: a file of ``AsyncName SyncName`` lines. Strings (f-strings whole) and comments get the
-same words replaced. Imports are then sorted and the files formatted by ``ruff``, which must be on
+same words replaced.
+
+Prose that is only true of async code has two spellings. A paragraph that starts "With ``asyncio``,"
+is left out of the sync copy, and "cancelled or interrupted" reads "interrupted" there.
+
+Imports are then sorted and the files formatted by ``ruff``, which must be on
 ``PATH``.
 
 TARGET holds generated files only: a ``.py`` file there that this tool did not write is an error,
@@ -99,10 +104,11 @@ def _modules(found: list[Token], where: str) -> list[str]:
         if token.string == "asyncio" and found[at + 1].string == ".":
             member = found[at + 2].string
             if member not in ASYNCIO:
-                raise SystemExit(
+                msg = (
                     f"{where}:{token.line}: no sync spelling for `asyncio.{member}`: "
                     "put it in a compat module"
                 )
+                raise SystemExit(msg)
             modules.add(ASYNCIO[member])
     return sorted(modules)
 
@@ -116,9 +122,8 @@ def _checked(out: str, where: str) -> str:
     for node in ast.walk(ast.parse(out)):
         line: int = getattr(node, "lineno", 0)
         if isinstance(node, ast.Await | ast.AsyncFor | ast.AsyncWith | ast.AsyncFunctionDef):
-            raise SystemExit(
-                f"{where}:{line}: async code is left: write it plainly, outside a string"
-            )
+            msg = f"{where}:{line}: async code is left: write it plainly, outside a string"
+            raise SystemExit(msg)
         names: list[str] = []
         if isinstance(node, ast.Name):
             names = [node.id]
@@ -151,7 +156,15 @@ def _unwrap(found: list[Token], at: int) -> list[tuple[int, int, str]]:
         return [(token.begin, found[at + 2].begin, "")]
     if found[at - 1].string == ",":
         return [(found[at - 1].begin, token.end, "")]
-    raise SystemExit(f"line {token.line}: `{token.string}` can only be subscripted or imported")
+    msg = f"line {token.line}: `{token.string}` can only be subscripted or imported"
+    raise SystemExit(msg)
+
+
+#: A paragraph that is only about async code, and the word before "interrupted" that is.
+_ASYNC_PARAGRAPH = re.compile(
+    r"\n[ \t]*\n[ \t]*With ``asyncio``,.*?(?=\n[ \t]*\n|\n?[ \t]*\"\"\")", re.DOTALL
+)
+_CANCELLED = re.compile(r"\bcancell?ed(?:,| or)\s+(?=interrupted)")
 
 
 def rewrite(source: str, table: dict[str, str], where: str) -> str:
@@ -182,7 +195,10 @@ def rewrite(source: str, table: dict[str, str], where: str) -> str:
             elif _ASYNC.search(token.string):
                 raise _unknown(token.string, where, token.line)
         elif token.kind in (tokenize.STRING, tokenize.COMMENT):
-            text = re.sub(r"\bawait |\basync (?=with\b|for\b|def\b)", "", token.string)
+            text = _CANCELLED.sub("", _ASYNC_PARAGRAPH.sub("", token.string))
+            # "an ``async with``" is "a ``with``" once the word is gone.
+            text = re.sub(r"\ban (?=``async (?:with|for)\b|async (?:with|for)\b)", "a ", text)
+            text = re.sub(r"\bawait |\basync (?=with\b|for\b|def\b)", "", text)
             text = words.sub(lambda m: table[m[0]], text)
             if text != token.string:
                 edits.append((token.begin, end, text))
@@ -218,7 +234,7 @@ def arguments() -> Arguments:
     parser.add_argument("target", type=Path)
     parser.add_argument("--names", type=Path)
     parser.add_argument("--check", action="store_true")
-    return parser.parse_args(namespace=Arguments(Path(), Path(), None, False))
+    return parser.parse_args(namespace=Arguments(Path(), Path(), None, check=False))
 
 
 def generate(source: Path, target: Path, table: dict[str, str]) -> dict[Path, str]:
@@ -230,7 +246,8 @@ def generate(source: Path, target: Path, table: dict[str, str]) -> dict[Path, st
         header = f"{HEADER} from {source.name}/{relative.as_posix()}. Do not edit.\n"
         wanted[out] = formatted(out, header + text)
     if not wanted:
-        raise SystemExit(f"{source} has no .py file")
+        msg = f"{source} has no .py file"
+        raise SystemExit(msg)
     return wanted
 
 
@@ -247,7 +264,8 @@ def main() -> None:
     # Before anything is written: a mistyped TARGET must lose nothing.
     foreign = [str(p) for p in present if not p.read_text().startswith(HEADER)]
     if foreign:
-        raise SystemExit(f"not written by sync_twin, so left alone: {', '.join(foreign)}")
+        msg = f"not written by sync_twin, so left alone: {', '.join(foreign)}"
+        raise SystemExit(msg)
     stale: list[str] = []
     for path, text in wanted.items():
         have = path.read_text() if path.exists() else ""
@@ -269,7 +287,8 @@ def main() -> None:
                 path.unlink()
     if stale:
         print("\n".join(stale), file=sys.stderr)
-        raise SystemExit(f"{given.target} is not current: generate it again")
+        msg = f"{given.target} is not current: generate it again"
+        raise SystemExit(msg)
 
 
 main()

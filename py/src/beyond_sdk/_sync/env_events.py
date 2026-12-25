@@ -8,7 +8,7 @@ from typing import Self, overload
 from .._account import EnvAction, EnvEvent, env_event
 from .._generated import platform as operations
 from .._made import SdkMade
-from .._pages import Page
+from .._pages import Page, following
 from ..errors import BadInputError
 from .core import Core
 from .http import Http
@@ -16,12 +16,15 @@ from .pager import Pager, paged
 
 
 class EnvEvents(SdkMade):
-    """Changes to and uses of variables, newest first. Never a value. Kept for 13 months."""
+    """The history of changes to and uses of variables, as ``beyond.env_events``.
+
+    It never holds a value. It is kept for 13 months.
+    """
 
     _http: Http
 
     @classmethod
-    def __from_sdk__(cls, core: Core) -> Self:
+    def _from_sdk(cls, core: Core) -> Self:
         made = cls.__new__(cls)
         made._http = core.http
         return made
@@ -40,8 +43,25 @@ class EnvEvents(SdkMade):
         session_id: str | None = None,
         action: EnvAction | None = None,
     ) -> Pager[EnvEvent]:
+        """List what happened to variables, newest first.
+
+        Give exactly one of ``group_id``, ``sandbox_id`` and ``session_id``.
+
+        Args:
+            group_id: The events of this shared group's variables.
+            sandbox_id: The events of this sandbox's variables.
+            session_id: The events of this agent session's variables.
+            action: Only this kind of event. Left out, every kind.
+
+        Returns:
+            A pager over the events.
+
+        Raises:
+            BadInputError: None or more than one of the three was given.
+        """
         if sum(subject is not None for subject in (group_id, sandbox_id, session_id)) != 1:
-            raise BadInputError("Name exactly one of group_id, sandbox_id and session_id.")
+            msg = "Name exactly one of group_id, sandbox_id and session_id."
+            raise BadInputError(msg)
 
         def load(after: str | None, limit: int | None) -> Page[EnvEvent]:
             found = self._http.send(
@@ -56,7 +76,7 @@ class EnvEvents(SdkMade):
             )
             return Page(
                 tuple(env_event(event) for event in found.data),
-                found.next_page if found.has_more else None,
+                following(found),
             )
 
         return paged(load)

@@ -45,9 +45,11 @@ def sources() -> list[str]:
 def ignores() -> list[str]:
     wrong: list[str] = []
     for path in sorted([*(PY / "src").rglob("*.py"), *(PY / "tools").rglob("*.py")]):
-        for token in tokenize.generate_tokens(io.StringIO(path.read_text()).readline):
-            if token.type == tokenize.COMMENT and _IGNORE.search(token.string):
-                wrong.append(f"{path.relative_to(PY)}:{token.start[0]}: {token.string}")
+        wrong += [
+            f"{path.relative_to(PY)}:{token.start[0]}: {token.string}"
+            for token in tokenize.generate_tokens(io.StringIO(path.read_text()).readline)
+            if token.type == tokenize.COMMENT and _IGNORE.search(token.string)
+        ]
     return wrong
 
 

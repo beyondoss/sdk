@@ -23,6 +23,8 @@ _DEFAULT_APP = "default"
 
 
 class AsyncCore:
+    """What one client's handles share."""
+
     def __init__(
         self,
         settings: Settings,
@@ -60,9 +62,12 @@ class AsyncCore:
                 app = await self.http.send(operations.apps_get(_DEFAULT_APP), deadline=deadline)
             except (NotFoundError, UnauthorizedError) as error:
                 # A missing app is answered 403 ``unauthorized``, not 404.
-                raise NotFoundError(
+                msg = (
                     "The default project was not found. A workspace has one once it has made a"
-                    " sandbox without an app_id; or pass app_id.",
+                    " sandbox without an app_id; or pass app_id."
+                )
+                raise NotFoundError(
+                    msg,
                     status=error.status,
                 ) from error
             self._default_app = app.id

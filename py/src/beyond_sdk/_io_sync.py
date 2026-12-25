@@ -25,9 +25,11 @@ T = TypeVar("T")
 
 
 class _Call:
-    """One entry into the HTTP library, marked until it ends cleanly. Ctrl-C can land between one
-    of the library's locks being taken and the block that releases it, so a mark that stays says
-    that its client may be locked for good. An ``Exception`` is a clean end.
+    """One entry into the HTTP library, marked until it ends cleanly.
+
+    Ctrl-C can land between one of the library's locks being taken and the block that releases it,
+    so a mark that stays says that its client may be locked for good. An ``Exception`` is a clean
+    end.
     """
 
     __slots__ = ("_handled", "_marks")
@@ -72,7 +74,7 @@ class _Client(httpx2.Client):
 
 
 def _entry(client: httpx2.Client) -> contextlib.AbstractContextManager[None]:
-    """``with _entry(client):`` around each call into the library. A given client is not watched."""
+    """What each call into the library is made under. A given client is not watched."""
     return _Call(client.marks) if isinstance(client, _Client) else contextlib.nullcontext()
 
 
@@ -82,8 +84,10 @@ class _Network(Protocol):
 
 
 def _close(client: httpx2.Client, response: httpx2.Response) -> None:
-    """Lets go of a response. After an interrupt inside the SDK's own client, without the library,
-    which could block on a lock left taken: the socket is closed under it.
+    """Lets go of a response.
+
+    After an interrupt inside the SDK's own client, without the library, which could block on a lock
+    left taken: the socket is closed under it.
     """
     if not (isinstance(client, _Client) and client.torn()):
         with _entry(client):
@@ -107,8 +111,10 @@ def _close_all(clients: dict[bool, _Client]) -> None:
 
 
 class Pool:
-    """The connections of one client: made on first use, closed with the client or at exit, and
-    never another process's.
+    """The connections of one client.
+
+    They are made on first use, closed with the client or at exit, and never used by another
+    process.
 
     Ctrl-C raises in the main thread only, and may leave a lock of the HTTP library taken. So the
     main thread has a client of its own, all other threads share one, and one that a call was
@@ -159,9 +165,13 @@ class Download:
         self._entry = _entry(client)
         self._chunks = response.iter_bytes()
 
-    def chunk(self, limit: float) -> bytes | None:
-        """The next bytes, None at the end. A blocking read cannot be cut off here: the request's
-        read timeout bounds it.
+    def chunk(self, _: float) -> bytes | None:
+        """The next bytes, None at the end.
+
+        A blocking read cannot be cut off here: the request's read timeout bounds it.
+
+        Returns:
+            The bytes, or ``None``.
         """
         with self._entry:
             return next(self._chunks, None)
@@ -169,8 +179,12 @@ class Download:
 
 @contextlib.contextmanager
 def download(client: httpx2.Client, request: httpx2.Request) -> Generator[Download]:
-    """The answer to ``request``, open for the block. No redirect is followed, and no credential
-    that ``client`` carries of its own is added.
+    """The answer to ``request``, open for the block.
+
+    No redirect is followed, and no credential that ``client`` carries of its own is added.
+
+    Yields:
+        The answer, its body not read yet.
     """
     with _entry(client):
         response = client.send(request, auth=httpx2.Auth(), follow_redirects=False, stream=True)
@@ -187,13 +201,19 @@ def sleep(seconds: float) -> None:
 def exchange(
     client: httpx2.Client, request: httpx2.Request, auth: httpx2.Auth, limit: float
 ) -> tuple[httpx2.Response, bytes | None]:
-    """One request and its whole answer, in ``limit`` seconds. A redirect is the answer. No bytes:
-    the answer is larger than ``MOST_BYTES``, or compressed more than once.
+    """One request and its whole answer, in ``limit`` seconds.
 
-    Ctrl-C closes the connection, and the SDK's own client is not used again. A blocking call cannot be cut off without a thread for it, so
-    ``limit`` bounds each connect, write and read on its own, and the whole is checked only
-    between reads of the body. A body that drips ends within twice the limit. Headers that drip,
-    each piece inside the limit, are bounded only by their size, not by time.
+    A redirect is the answer. No bytes: the answer is larger than ``MOST_BYTES``, or compressed more
+    than once.
+
+    Ctrl-C closes the connection, and the SDK's own client is not used again. A blocking call cannot
+    be cut off without a thread for it, so ``limit`` bounds each connect, write and read on its own,
+    and the whole is checked only between reads of the body. A body that drips ends within twice the
+    limit. Headers that drip, each piece inside the limit, are bounded only by their size, not by
+    time.
+
+    Returns:
+        The answer and its bytes.
     """
     try:
         return _answered(client, request, auth, limit)
@@ -282,7 +302,7 @@ class Flight(Generic[T]):
     def run(self, work: Callable[[], T]) -> T:
         return work()
 
-    def land(self, limit: float) -> tuple[T] | Exception | None:
+    def land(self, _: float) -> tuple[T] | Exception | None:
         return None
 
 
@@ -292,9 +312,14 @@ def unstoppable(work: Callable[[], None]) -> None:
 
 
 def finishing(work: Callable[[], None]) -> BaseException | None:
-    """Runs ``work``, the delete at the end of a block. A Ctrl-C that lands during it runs it again,
-    and is returned for the caller to raise; a second one ends it, as does the first when the block
-    itself ended with Ctrl-C. ``work`` must be safe to run twice.
+    """Runs ``work``, the delete at the end of a block.
+
+    A Ctrl-C that lands during it runs it again, and is returned for the caller to raise; a second
+    one ends it, as does the first when the block itself ended with Ctrl-C. ``work`` must be safe to
+    run twice.
+
+    Returns:
+        The interrupt it held off, or ``None``.
     """
     ending = isinstance(sys.exception(), KeyboardInterrupt)
     try:

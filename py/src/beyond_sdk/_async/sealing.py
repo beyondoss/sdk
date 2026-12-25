@@ -53,9 +53,13 @@ async def seal_once(
     generation_of: GenerationOf,
     deadline: Deadline,
 ) -> dict[str, SealedEnvVar]:
-    """``seal``, with the same bytes each time for one idempotency key and the same variables, so
-    that calling again with the key repeats the request instead of conflicting with it. Lasts as
-    long as the client.
+    """``seal``, with the same bytes each time for one idempotency key and the same variables.
+
+    So calling again with the key repeats the request instead of conflicting with it. Lasts as long
+    as the client.
+
+    Returns:
+        The variables as the API takes them.
     """
     key = await core.keys.get(deadline) if seals_something(plan) else None
     digest = plan_digest(plan, key, generation_of)
@@ -71,8 +75,12 @@ async def seal_once(
 
 
 async def with_current_key(core: AsyncCore, send: AsyncCall[T]) -> T:
-    """Runs ``send``, and once more if the node key was replaced since it was fetched. The new key
-    is checked like the first.
+    """Runs ``send``, and once more if the node key was replaced since it was fetched.
+
+    The new key is checked like the first.
+
+    Returns:
+        What ``send`` returns.
     """
     try:
         return await send()

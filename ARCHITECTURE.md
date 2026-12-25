@@ -526,14 +526,14 @@ code (`_spell.py`).
 An uncaught error prints its hint, code, request ID and, for a failed command or
 build, the exit code and end of output as exception notes (`_error.py`).
 Handles are made only by the SDK: their constructors take a `Never`
-(`_made.py`), and `__from_sdk__` builds them. Words the API may add to are
+(`_made.py`), and `_from_sdk` builds them. Words the API may add to are
 `Literal` unions with `"unknown"` (`_words.py`). `create` and `fork` end with an
 overload that takes `**unknown: Never`, so that pyright names a misspelt
 argument.
 
 A redirect is refused, the API key is added only as a request leaves, and a
 transport error is raised without its frames, as is an interrupt that lands in a
-request or in sealing. A plain `http://` address goes through no proxy, and a
+request, in sealing or in the check of `env_vars`. A plain `http://` address goes through no proxy, and a
 proxy or certificate setting that cannot be used is a `BadInputError` naming it
 (`_environment.py`). An answer is read up to 64 MiB decompressed, and one
 compressed twice is refused. A connection that was never made is not reported as
@@ -550,7 +550,7 @@ connect, write and read, and the whole between reads of a body. A body that drip
 ends within twice the limit; headers that drip are bounded only by their size.
 
 `mise run check:py` checks it: types, public names that can all be imported and
-have a known type, lint, wrong programs that four checkers must refuse,
+have a known type, docstrings and their examples (`tools/docstrings.py`), lint, wrong programs that four checkers must refuse,
 generated code, coverage and dependencies.
 
 | Package   | Why                                                               |

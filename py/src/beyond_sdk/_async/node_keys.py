@@ -25,6 +25,8 @@ from .http import AsyncHttp
 
 
 class AsyncNodeKeys:
+    """The key one client encrypts secrets to, fetched and checked."""
+
     def __init__(self, http: AsyncHttp, *, node_key: str | None, accept_new_node_key: bool) -> None:
         self._http = http
         self._node_key = node_key
@@ -38,7 +40,8 @@ class AsyncNodeKeys:
         """The checked key. Fetched once, then kept until ``forget()``."""
         async with self._gate(deadline.left) as entered:
             if not entered:
-                raise RequestTimeoutError("No time was left for the node key.")
+                msg = "No time was left for the node key."
+                raise RequestTimeoutError(msg)
             if self._key is None:
                 self._key = await self._fetch(deadline)
             return self._key
@@ -66,7 +69,7 @@ class AsyncNodeKeys:
         known: Pin | None = None
         if path is not None:
             known = _pin_file.remembered(path)
-            write = pin_to_write(known, self._seen, offered, self._accept)
+            write = pin_to_write(known, self._seen, offered, accept=self._accept)
             if write is not None:
                 known = _pin_file.remember(path, offered, replace=write == "replace")
-        self._seen = check_pin(known, self._seen, offered, self._accept, tenant_id)
+        self._seen = check_pin(known, self._seen, offered, accept=self._accept, tenant_id=tenant_id)

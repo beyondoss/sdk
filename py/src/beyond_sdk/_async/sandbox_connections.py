@@ -13,29 +13,52 @@ from .pager import AsyncPager
 
 
 class AsyncSandboxConnections(SdkMade):
-    """The connections one sandbox may use. A deleted sandbox lists none. Linking or unlinking
-    twice is not an error.
+    """The linked accounts one sandbox may use, as ``sandbox.connections``.
+
+    A deleted sandbox lists none. Linking or unlinking twice is not an error.
     """
 
     _core: AsyncCore
     _id: str
 
     @classmethod
-    def __from_sdk__(cls, core: AsyncCore, sandbox_id: str) -> Self:
+    def _from_sdk(cls, core: AsyncCore, sandbox_id: str) -> Self:
         made = cls.__new__(cls)
         made._core = core
         made._id = sandbox_id
         return made
 
     def list(self) -> AsyncPager[Connection]:
-        """The connections linked to this sandbox."""
-        return AsyncConnections.__from_sdk__(self._core).list(sandbox_id=self._id)
+        """List the connections linked to this sandbox.
+
+        Returns:
+            A pager over the connections.
+        """
+        return AsyncConnections._from_sdk(self._core).list(sandbox_id=self._id)
 
     async def link(self, connection_id: str) -> None:
-        """Lets the sandbox use a connection. ``HostConflictError``: another linked connection
-        covers the same host.
+        """Let the sandbox use a connection.
+
+        Args:
+            connection_id: The connection's ID, from ``beyond.connections.list``.
+
+        Raises:
+            HostConflictError: Another linked connection covers the same host.
+            NotFoundError: There is no such connection.
+
+        Example:
+            ```python
+            async for connection in AsyncBeyond().connections.list():
+                if connection.connector == "github" and connection.status == "active":
+                    await sandbox.connections.link(connection.id)
+            ```
         """
         await self._core.http.send(operations.connections_link_sandbox(connection_id, self._id))
 
     async def unlink(self, connection_id: str) -> None:
+        """Take a connection away from the sandbox.
+
+        Args:
+            connection_id: The connection's ID.
+        """
         await self._core.http.send(operations.connections_unlink_sandbox(connection_id, self._id))

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+import textwrap
+from dataclasses import dataclass, field
 
 from hidden import hidden
 from names import BUILTINS, camel, safe, snake
@@ -100,23 +101,26 @@ def _segment(name: str, value: str | int) -> str:
     text = str(value)
     # URL parsing would resolve these to another operation.
     if text in ("", ".", ".."):
-        raise BadInputError(f"{name} is missing or not an ID: {text!r}.")
+        msg = f"{name} is missing or not an ID: {text!r}."
+        raise BadInputError(msg)
     try:
         return quote(text, safe="")
     except UnicodeError:
-        raise BadInputError(f"{name} has an unpaired surrogate, so it is not an ID.") from None
+        msg = f"{name} has an unpaired surrogate, so it is not an ID."
+        raise BadInputError(msg) from None
 """,
     "_raw": """
 def _raw(data: bytes) -> bytes:
     return data
 """,
     "_nothing": """
-def _nothing(data: bytes) -> None:
+def _nothing(_: bytes) -> None:
     return None
 """,
     "_no_frames": """
-def _no_frames(data: bytes) -> Never:
-    raise TypeError("this operation does not stream")
+def _no_frames(_: bytes) -> Never:
+    msg = "this operation does not stream"
+    raise TypeError(msg)
 """,
     "_or_empty": """
 def _or_empty(read: Callable[[bytes], A]) -> Callable[[bytes], A | None]:
@@ -126,8 +130,10 @@ def _or_empty(read: Callable[[bytes], A]) -> Callable[[bytes], A | None]:
 
 
 def _api_signature(arguments: list[str], keywords: list[str]) -> str:
-    """The parameters of the ``beyond.api`` method. Two strings side by side in positions swap
-    without a checker seeing it, so from the second of them on each is keyword only.
+    """The parameters of the ``beyond.api`` method.
+
+    Two strings side by side in positions swap without a checker seeing it, so from the second of
+    them on each is keyword only.
     """
     strings = [argument.endswith(": str") for argument in arguments]
     at = next((i for i in range(1, len(arguments)) if strings[i - 1] and strings[i]), None)
@@ -137,14 +143,46 @@ def _api_signature(arguments: list[str], keywords: list[str]) -> str:
     return ", ".join([*arguments[:at], *(["*", *named] if named else [])])
 
 
+#: The longest line of the generated files.
+_WIDTH = 100
+
+
+def _wrap(line: str, indent: int, hanging: int = 0) -> list[str]:
+    """``line`` in lines that fit at ``indent``, what follows the first ``hanging`` further in."""
+    own = len(line) - len(line.lstrip())
+    return textwrap.wrap(
+        line.strip(),
+        width=_WIDTH - indent,
+        initial_indent=" " * own,
+        subsequent_indent=" " * (own + hanging),
+        break_long_words=False,
+        break_on_hyphens=False,
+    ) or [""]
+
+
+def ended(text: str) -> str:
+    """``text`` with the full stop the document may have left out."""
+    text = text.strip()
+    return text if not text or text.endswith((".", "!", "?", ":")) else f"{text}."
+
+
 def docstring(text: str, indent: str) -> str:
     text = text.strip().replace("\\", "\\\\").replace('"""', "'''")
     if not text:
         return ""
-    if text.endswith('"'):
-        text += " "
-    lines = f'"""{text}"""'.split("\n")
-    return "".join(f"{indent}{line}".rstrip() + "\n" for line in lines)
+    # Three of them end the first line.
+    room = len(indent) + 3
+    lines: list[str] = []
+    for index, line in enumerate(text.split("\n")):
+        entry = line.startswith("    ") and ":" in line
+        lines += _wrap(line, len(indent) if index else room, 4 if entry else 0)
+    if lines[-1].endswith('"'):
+        lines[-1] += " "
+    one = f'{indent}"""{lines[0]}"""'
+    if len(lines) == 1 and len(one) <= _WIDTH:
+        return f"{one}\n"
+    body = "".join(f"{indent}{line}".rstrip() + "\n" for line in lines[1:])
+    return f'{indent}"""{lines[0]}\n{body}{indent}"""\n'
 
 
 @dataclass
@@ -158,7 +196,31 @@ class Method:
     signature: str
     call: str
     answer: str
-    doc: str
+    #: The document's summary and description.
+    summary: str
+    description: str
+    #: Each parameter, and what is said of it.
+    args: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+
+
+def method_doc(m: Method) -> str:
+    """The docstring of a method of ``beyond.api``."""
+    title = m.summary or f"Call ``{m.function}``"
+    parts = [ended(title)]
+    if m.description:
+        parts.append(m.description.strip())
+    if m.args:
+        parts.append("Args:\n" + "\n".join(f"    {n}: {t}" for n, t in m.args))
+    if m.answer != "None":
+        parts.append(f"Returns:\n    The answer's body, ``{m.answer.replace(' | None', '')}``.")
+    return "\n\n".join(parts)
+
+
+def _type_words(expr: str) -> str:
+    """What a type says to someone the document says nothing to."""
+    if found := re.fullmatch(r"Literal\[(.*)\]( \| None)?", expr):
+        return f"One of ``{found[1]}``."
+    return f"A ``{expr.removesuffix(' | None')}``."
 
 
 @dataclass
@@ -175,6 +237,9 @@ class Renderer:
         self.functions: list[str] = []
         self.unused: list[str] = []
         self.methods: list[Method] = []
+        #: What the document has no words for: a parameter of an operation, or a class or a field.
+        self.wordless: list[tuple[str, str]] = []
+        self.unsaid: list[str] = []
 
     # ---- references ----------------------------------------------------------------------------
 
@@ -247,10 +312,12 @@ class Renderer:
             empty = empty or not content
             for media_type, media in content.items():
                 if "ndjson" in media_type:
-                    t = self.schemas.type_of(media.schema or Schema(), f"{hint}Frame", False)
+                    t = self.schemas.type_of(media.schema or Schema(), f"{hint}Frame", sent=False)
                     line[t.expr] = t
                 elif media_type.endswith("json"):
-                    t = self.schemas.type_of(media.schema or Schema(), f"{hint}Response", False)
+                    t = self.schemas.type_of(
+                        media.schema or Schema(), f"{hint}Response", sent=False
+                    )
                     whole[t.expr] = t
                 else:
                     other = True
@@ -290,7 +357,7 @@ class Renderer:
         taken = BUILTINS | {"body"}
         arguments: list[str] = []
         keywords: list[str] = []
-        docs: list[str] = [op.summary, op.description]
+        said: list[tuple[str, str]] = []
         pairs: dict[str, list[str]] = {"query": [], "header": []}
         url = path
         sends: list[str] = []
@@ -298,16 +365,22 @@ class Renderer:
             attr = safe(snake(p.name), taken)
             taken = taken | {attr}
             t = self.schemas.type_of(
-                p.schema or Schema(type="string"), f"{hint}{camel(p.name)}", True
+                p.schema or Schema(type="string"), f"{hint}{camel(p.name)}", sent=True
             )
-            if p.description:
-                docs.append(f"``{attr}``: {p.description}")
+            words = ended(" ".join(p.description.split()))
+            if not words:
+                words = _type_words(t.expr)
+                self.wordless.append((wanted, attr))
+            if p.place != "path" and not p.required:
+                words += " Left out, it is not sent."
+            said.append((attr, words))
             if p.place == "path":
                 arguments.append(f"{attr}: {t.expr}")
                 url = url.replace(f"{{{p.name}}}", f"{{_segment('{attr}', {attr})}}")
                 continue
             if p.place not in pairs:
-                raise ValueError(f"{name}: a parameter in {p.place} is not supported")
+                msg = f"{name}: a parameter in {p.place} is not supported"
+                raise ValueError(msg)
             expr, default = t.expr, ""
             if "array" in t.forms:
                 # Not ``Sequence``: a ``str`` is one, of its letters.
@@ -320,10 +393,15 @@ class Renderer:
         if op.request_body is not None:
             body = self.request_body(op.request_body)
             media_type, media = next(iter(body.content.items()))
-            if body.description:
-                docs.append(body.description)
+            words = ended(" ".join(body.description.split()))
             if media_type.endswith("json"):
-                t = self.schemas.type_of(media.schema or Schema(), f"{hint}Body", True)
+                t = self.schemas.type_of(media.schema or Schema(), f"{hint}Body", sent=True)
+                if not words:
+                    words = f"The body of the request, a ``{t.expr}``."
+                    self.wordless.append((wanted, "body"))
+                if not body.required:
+                    words += " Left out, none is sent."
+                said.insert(len(in_path), ("body", words))
                 if body.required:
                     arguments.append(f"body: {t.expr}")
                     sends.append("body=msgspec.json.encode(body)")
@@ -331,6 +409,7 @@ class Renderer:
                     arguments.append(f"body: {t.expr} | None = None")
                     sends.append("body=None if body is None else msgspec.json.encode(body)")
             else:  # not JSON: the caller gives the content itself
+                said.insert(len(in_path), ("body", words or "The content, sent as it is."))
                 arguments.append("body: bytes")
                 sends += ["body=body", f'upload="{media_type}"']
         answer, frame = self.answers(op, hint)
@@ -343,7 +422,8 @@ class Renderer:
         fields = [f'method="{method.upper()}"', f"path={where}", *sends]
         fields += [f"answer={answer.decode}", f"frame={frame.decode}"]
         signature = ", ".join(arguments + (["*", *keywords] if keywords else []))
-        doc = docstring("\n\n".join(d for d in docs if d), "    ")
+        summary = f"{ended(op.summary)}\n\n{op.description}" if op.summary else op.description
+        doc = docstring(summary, "    ")
         group, _, short = wanted.partition("#")
         names = [a.split(":", 1)[0] for a in arguments]
         names += [f"{k}={k}" for k in (k.split(":", 1)[0] for k in keywords)]
@@ -355,7 +435,9 @@ class Renderer:
                 signature=_api_signature(arguments, keywords),
                 call=", ".join(names),
                 answer=answer.annotation,
-                doc="\n\n".join(d for d in docs if d),
+                summary=op.summary,
+                description=op.description,
+                args=said,
             )
         )
         self.functions.append(
@@ -392,13 +474,19 @@ class Renderer:
             if attr != f.key:
                 given = f"default={default}, " if default else ""
                 default = f'_field({given}name="{f.key}")'
+            if not f.doc:
+                self.unsaid.append(f"{c.name}.{attr}")
             lines.append(
                 f"    {attr}: {expr}"
                 + (f" = {default}" if default else "")
                 + "\n"
-                + docstring(f.doc, "    ")
+                + docstring(ended(f.doc), "    ")
             )
-        body = docstring(c.doc, "    ") + "".join(lines)
+        doc = c.doc
+        if not doc:
+            self.unsaid.append(c.name)
+            doc = f"``{c.name}``, as {'you send it' if c.sent else 'the API sends it'}."
+        body = docstring(ended(doc), "    ") + "".join(lines)
         base = "Struct"
         if secret:
             base = "_Hiding"
@@ -422,7 +510,7 @@ class Renderer:
                 elif word in self.schemas.aliases:
                     put(word)
             visiting.discard(name)
-            out[name] = f"{name}: TypeAlias = {expr}\n"
+            out[name] = f'{name}: TypeAlias = {expr}\n"""One of the shapes of ``{name}``."""\n'
 
         for name in self.schemas.aliases:
             put(name)
@@ -436,17 +524,23 @@ class Renderer:
             "class UnknownVariant(_Hiding, frozen=True):\n"
             '    """A member of a tagged union that this version does not know."""\n\n'
             "    tag: str\n"
+            '    """What says which member it is."""\n'
             "    raw: bytes\n"
+            '    """The member as it was sent."""\n'
             '    _hidden: ClassVar[tuple[str, ...]] = ("raw",)\n'
         ]
-        for key in dict.fromkeys(u.tag_field for u in unions):
-            out.append(f'class _TagIn{camel(key)}(Struct):\n    tag: str = _field(name="{key}")\n')
+        out += [
+            f'class _TagIn{camel(key)}(Struct):\n    tag: str = _field(name="{key}")\n'
+            for key in dict.fromkeys(u.tag_field for u in unions)
+        ]
         for u in unions:
             decoder = self.decode(of(u.alias, "object")).decode
             tags = ", ".join(f'"{t}"' for t in u.tags)
             out.append(
                 f"def {u.reader}(data: bytes | Raw) -> {u.alias} | UnknownVariant:\n"
-                f'    """Reads a ``{u.alias}``. One whose ``{u.tag_field}`` is not known is an ``UnknownVariant``."""\n'
+                f'    """Reads a ``{u.alias}``.\n\n'
+                f"    One whose ``{u.tag_field}`` is not known is an ``UnknownVariant``.\n"
+                '    """\n'
                 "    try:\n"
                 f"        return {decoder}(data)\n"
                 "    except msgspec.ValidationError:\n"
@@ -462,13 +556,16 @@ class Renderer:
         for method, path, item, op in self.operations():
             self.operation(method, path, item, op)
         for name in self.unused:
-            self.schemas.named(name, False)
+            self.schemas.named(name, sent=False)
         readers = self.readers()
         for c in self.schemas.classes.values():
             if c.tag is not None:  # a tag is not a member: no alias for its one value
                 self.schemas.known.pop(f"Known{c.name}{camel(c.tag[0])}", None)
         classes = [self.record(c) for c in self.schemas.classes.values()]
-        known = [f"{name}: TypeAlias = {expr}\n" for name, expr in self.schemas.known.items()]
+        known = [
+            f'{name}: TypeAlias = {expr}\n"""The values this version knows of ``{name[5:]}``."""\n'
+            for name, expr in self.schemas.known.items()
+        ]
         decoders = [
             f"{name}: Final = msgspec.json.Decoder({expr})\n"
             for name, expr in self.decoders.items()
@@ -483,7 +580,7 @@ class Renderer:
         if any("(_Hiding, " in x for x in (*classes, *readers)):
             body.insert(body.index(classes[0]), _HIDING)
         text = "\n\n".join(x for x in (*body, *helpers, *readers, written) if x)
-        code = re.sub(r'""".*?"""|#[^\n]*', "", text, flags=re.S)
+        code = re.sub(r'""".*?"""|#[^\n]*', "", text, flags=re.DOTALL)
         used = set(re.findall(r"\w+", code))
         head = [
             f'"""Generated by wiregen from {source}. Do not edit."""\n',
@@ -506,9 +603,20 @@ class Renderer:
         return "\n".join(head) + "\n\n" + text.lstrip("\n")
 
 
-def generate(
-    spec: Spec, source: str, *, functions: bool = True
-) -> tuple[str, list[Method], list[str]]:
+@dataclass
+class Generated:
+    module: str
+    methods: list[Method]
+    #: Unions whose members nothing tells apart.
+    untagged: list[str]
+    #: What the document has no words for.
+    wordless: list[tuple[str, str]]
+    unsaid: list[str]
+
+
+def generate(spec: Spec, source: str, *, functions: bool = True) -> Generated:
     renderer = Renderer(spec)
     module = renderer.render(source, functions=functions)
-    return module, renderer.methods, renderer.schemas.untagged
+    return Generated(
+        module, renderer.methods, renderer.schemas.untagged, renderer.wordless, renderer.unsaid
+    )

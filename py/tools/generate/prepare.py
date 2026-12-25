@@ -55,7 +55,8 @@ def _inline(
         if name not in gone:
             return node
         if name in open_ or name not in schemas:
-            raise ValueError(f"cannot inline {ref}: missing or recursive")
+            msg = f"cannot inline {ref}: missing or recursive"
+            raise ValueError(msg)
         return _inline(schemas[name], schemas, gone, (*open_, name))
     return {k: _inline(v, schemas, gone, open_) for k, v in node.items()}
 

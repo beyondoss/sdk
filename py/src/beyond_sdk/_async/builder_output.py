@@ -1,5 +1,6 @@
-"""The setup output of a running build, read from its builder: a sandbox whose ID is the
-build's. The one request the SDK makes to a sandbox here; the API key never goes there.
+"""The setup output of a running build, read from its builder: a sandbox whose ID is the build's.
+
+The one request the SDK makes to a sandbox here; the API key never goes there.
 """
 
 from __future__ import annotations
@@ -70,7 +71,8 @@ def _bytes(text: str) -> bytes:
     try:
         return base64.b64decode(text, validate=True)
     except binascii.Error:
-        raise ProtocolError("The builder sent output that is not base64.") from None
+        msg = "The builder sent output that is not base64."
+        raise ProtocolError(msg) from None
 
 
 def _too_long() -> ProtocolError:
@@ -96,6 +98,9 @@ async def builder_output(
 
     A cut connection is followed on from the last byte given; after a minute without any answer
     it raises ``transport``.
+
+    Yields:
+        Pairs of text and whether output before it was dropped.
     """
     decoders = {
         stream: codecs.getincrementaldecoder("utf-8")("replace") for stream in ("stdout", "stderr")
@@ -141,9 +146,8 @@ async def builder_output(
                         try:
                             frame = _FRAME.decode(line)
                         except (msgspec.MsgspecError, UnicodeDecodeError, RecursionError):
-                            raise ProtocolError(
-                                "The builder sent a line this SDK cannot read."
-                            ) from None
+                            msg = "The builder sent a line this SDK cannot read."
+                            raise ProtocolError(msg) from None
                         if frame.attached is not None:
                             mark = frame.attached.mark
                             dropped = dropped or frame.attached.from_ > offset
@@ -161,7 +165,8 @@ async def builder_output(
                                 yield text, dropped
                                 dropped = False
                         if frame.error is not None:
-                            raise JobNotFoundError(f"The builder's job: {frame.error}.")
+                            msg = f"The builder's job: {frame.error}."
+                            raise JobNotFoundError(msg)
                         if frame.exit_code is not None or frame.signal is not None:
                             return
         except BeyondError as error:
@@ -173,6 +178,7 @@ async def builder_output(
         now = time.monotonic()
         lost_since = now if lost_since is None else lost_since
         if now - lost_since > OUTAGE:
-            raise TransportError(f"The connection to the builder of build {build_id} failed.")
+            msg = f"The connection to the builder of build {build_id} failed."
+            raise TransportError(msg)
         await sleep(deadline.pause(delay))
         delay = min(delay * 1.5, 2.0)

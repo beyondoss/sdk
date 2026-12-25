@@ -27,60 +27,77 @@ from .volumes import Volume
 
 
 class Beyond:
-    """A configured client.
+    """A client of the Beyond API, with settings of its own.
 
-    ``Beyond(...)`` takes every setting by keyword.
+    The classes ``Sandbox``, ``Snapshot``, ``Volume``, ``Template`` and ``Build`` use a default
+    client made from the environment. Make one yourself to give it settings, or to reach limits,
+    logs, connections and shared variables. A handle stays on the client that made it.
+
+    Close it with ``close()``, or use it in a ``with`` block.
 
     Args:
         api_key: Your key. Left out, ``BEYOND_API_KEY``.
-        base_url: The API's address. Left out, ``BEYOND_BASE_URL``, then Beyond's. Plain
-            ``http://`` is for this machine only, and goes through no proxy.
-        tenant_id: The workspace to act in. Left out, the key's own.
-        node_key: The whole public key you expect secrets to be encrypted to, as
-            ``GET /v1/node-key`` returns it: no other is used. It names no workspace, so pass
-            ``tenant_id`` with it. Left out, ``BEYOND_NODE_KEY``; else the key and workspace seen
-            first are remembered in a file under your home, per API address and ``tenant_id``,
-            and another is refused. Where no file can be kept, nothing checks the first answer.
-        accept_new_node_key: Take a node key that differs from the remembered one.
-        max_retries: How often a request that is safe to repeat is sent again. 2 left out.
-        request_timeout: The limit of one request, ``math.inf`` for none. 60 seconds left out.
-        http_client: A client of your own, used as it is: the SDK never replaces or closes it.
-            Do not share one with a forked process. In the sync client, Ctrl-C during a call can
-            leave a lock inside your client taken, so that later calls on it hang and closing it
-            blocks: after an interrupt, make a new one. The SDK does that with its own.
-        on_request: Called before each request.
-        on_response: Called after each answer.
+        base_url: The API's address. Plain ``http://`` is for this machine only and goes through no
+            proxy. Left out, ``BEYOND_BASE_URL``, then ``https://api.beyond.dev``.
+        tenant_id: The workspace to act in, when your key can use more than one. Left out, the key's
+            own.
+        node_key: The public key you expect secrets to be encrypted to, base64, the whole
+            ``public_key`` of ``GET /v1/node-key``. No other key is used. It names no workspace, so
+            pass ``tenant_id`` with it. Left out, ``BEYOND_NODE_KEY``; without that, the key and
+            workspace seen first are remembered in a file under your home, for each API address and
+            ``tenant_id``, and another is refused. Where no file can be kept, as in a read-only
+            container, nothing checks the first answer.
+        accept_new_node_key: Take a node key that differs from the remembered one. Left out, off.
+        max_retries: How often a request that is safe to repeat is sent again. Left out, 2.
+        request_timeout: The limit of one request, in seconds or as a ``timedelta``; ``math.inf`` is
+            no limit. It does not limit a wait. Left out, 60 seconds.
+        http_client: An HTTP client of your own, used as it is: the SDK never replaces or closes it.
+            Do not share it with a forked process. In the sync client, Ctrl-C during a call can
+            leave a lock inside it taken, so that later calls on it hang: make a new one after an
+            interrupt. The SDK does that with its own.
+        on_request: Called before each request. It sees no credential. Left out, nothing.
+        on_response: Called after each answer. Left out, nothing.
+
+    Attributes:
+        api: Every operation of the API, typed from its specification.
+        sandboxes: ``Sandbox``'s class methods, on this client.
+        snapshots: ``Snapshot``'s class methods, on this client.
+        volumes: ``Volume``'s class methods, on this client.
+        templates: ``Template``'s class methods, on this client.
+        builds: ``Build``'s class methods, on this client.
+        limits: Your plan's limits.
+        logs: The stored logs of a sandbox, an app or a service.
+        env_events: Who changed or used a variable.
+        connections: Linked accounts, such as GitHub.
+        env_groups: Variables shared across a project.
 
     Raises:
         UnauthenticatedError: There is no API key.
+        BadInputError: A setting cannot be used. Proxy and certificate settings of the environment
+            are read at the first call, which raises it for those.
 
-    Certificates and proxies come from the operating system and the usual variables; a setting
-    there that cannot be used is a ``BadInputError`` at the first call. The sync client cannot cut
-    off a call while it blocks: its time limits bound each connect, write and read, and the whole
-    between reads of a body, so a server that drips its headers can pass them.
+    Certificates and proxies come from the operating system and the usual variables. The sync client
+    cannot cut off a call while it blocks: its time limits bound each connect, write and read, and
+    the whole between reads of a body, so a server that drips its headers can pass them.
+
+    Example:
+        ```python
+        with Beyond(tenant_id=tenant_id, request_timeout=30) as beyond:
+            with beyond.sandboxes.create() as sandbox:
+                print(sandbox.id)
+        ```
     """
 
-    #: Every operation, typed from the spec.
     api: Api
-    #: ``Sandbox``'s class methods, on this client. A handle they make stays on it.
     sandboxes: type[Sandbox]
-    #: ``Snapshot``'s, likewise.
     snapshots: type[Snapshot]
-    #: ``Volume``'s.
     volumes: type[Volume]
-    #: ``Template``'s.
     templates: type[Template]
-    #: ``Build``'s.
     builds: type[Build]
-    #: Your plan's limits.
     limits: Limits
-    #: Stored logs of a sandbox, an app or a service.
     logs: StoredLogs
-    #: Who changed or used a variable.
     env_events: EnvEvents
-    #: Linked accounts.
     connections: Connections
-    #: Variables shared across a project.
     env_groups: EnvGroups
 
     def __init__(
@@ -111,19 +128,23 @@ class Beyond:
             on_response=on_response,
         )
         self._http = core.http
-        self.api = Api.__from_sdk__(core.http)
+        self.api = Api._from_sdk(core.http)
         self.sandboxes = bound(Sandbox, core)
         self.snapshots = bound(Snapshot, core)
         self.volumes = bound(Volume, core)
         self.templates = bound(Template, core)
         self.builds = bound(Build, core)
-        self.limits = Limits.__from_sdk__(core)
-        self.logs = StoredLogs.__from_sdk__(core)
-        self.env_events = EnvEvents.__from_sdk__(core)
-        self.connections = Connections.__from_sdk__(core)
-        self.env_groups = EnvGroups.__from_sdk__(core)
+        self.limits = Limits._from_sdk(core)
+        self.logs = StoredLogs._from_sdk(core)
+        self.env_events = EnvEvents._from_sdk(core)
+        self.connections = Connections._from_sdk(core)
+        self.env_groups = EnvGroups._from_sdk(core)
 
     def close(self) -> None:
+        """Close the connections of this client.
+
+        The handles it made stop working.
+        """
         self._http.close()
 
     def __enter__(self) -> Self:

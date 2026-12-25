@@ -8,7 +8,7 @@ from .._connection import Connection, connection_of
 from .._generated import platform as operations
 from .._guards import forget_frames
 from .._made import SdkMade
-from .._pages import Page
+from .._pages import Page, following
 from ..errors import BadInputError, BeyondError
 from .core import AsyncCore
 from .http import AsyncHttp
@@ -16,19 +16,34 @@ from .pager import AsyncPager, paged
 
 
 class AsyncConnections(SdkMade):
+    """Your linked accounts, such as GitHub, as ``beyond.connections``.
+
+    You link an account in the dashboard. Which sandboxes may use one is set with
+    ``sandbox.connections``.
+    """
+
     _http: AsyncHttp
 
     @classmethod
-    def __from_sdk__(cls, core: AsyncCore) -> Self:
+    def _from_sdk(cls, core: AsyncCore) -> Self:
         made = cls.__new__(cls)
         made._http = core.http
         return made
 
     def list(self, *, sandbox_id: str | None = None) -> AsyncPager[Connection]:
-        """Your connections, newest first; with ``sandbox_id``, those linked to it."""
+        """List your connections, newest first.
+
+        Args:
+            sandbox_id: Only those linked to this sandbox. An empty string is refused. Left out,
+                all.
+
+        Returns:
+            A pager over the connections.
+        """
         # The API reads an empty filter as none, and would list every connection.
         if sandbox_id == "":
-            raise BadInputError("sandbox_id is empty.")
+            msg = "sandbox_id is empty."
+            raise BadInputError(msg)
 
         async def load(after: str | None, limit: int | None) -> Page[Connection]:
             found = await self._http.send(
@@ -36,18 +51,38 @@ class AsyncConnections(SdkMade):
             )
             return Page(
                 tuple(connection_of(item) for item in found.data),
-                found.next_page if found.has_more else None,
+                following(found),
             )
 
         return paged(load)
 
     async def get(self, id: str) -> Connection:
+        """Read one connection.
+
+        Args:
+            id: The connection's ID.
+
+        Returns:
+            The connection.
+
+        Raises:
+            NotFoundError: There is no such connection.
+        """
         return connection_of(await self._http.send(operations.connections_get(id)))
 
     async def set_webhook_secret(self, id: str, *, secret: str) -> None:
-        """Save the secret a provider signs its webhooks with, for a connection whose install
-        returned an endpoint URL and no secret. Saving again replaces it (1 to 1024 characters).
-        It is never returned.
+        """Save the secret a provider signs its webhooks with.
+
+        This is for a connection whose install gave you an endpoint URL and no secret. Add that URL
+        as a webhook at the provider, then save the secret the provider shows you. Saving again
+        replaces it. It is never returned.
+
+        Args:
+            id: The connection's ID.
+            secret: The provider's signing secret, 1 to 1024 characters.
+
+        Raises:
+            NotFoundError: There is no such connection.
         """
         failed: BeyondError | None = None
         try:

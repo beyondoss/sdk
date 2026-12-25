@@ -7,12 +7,18 @@ from msgspec import field as _field
 
 
 class Frame(Struct, frozen=True, kw_only=True):
-    """One NDJSON line. A frame with no known member is a heartbeat (`{}`); ignore unknown members. Exactly one final frame (`exit_code`, `signal` or `timed_out` for exec; `exit_code` or `signal` with `ended`, or `error`, for a job), then the body ends. Closing an exec or held-start connection kills the group; closing a follow never does."""
+    """One NDJSON line. A frame with no known member is a heartbeat (`{}`); ignore unknown members.
+    Exactly one final frame (`exit_code`, `signal` or `timed_out` for exec; `exit_code` or
+    `signal` with `ended`, or `error`, for a job), then the body ends. Closing an exec or
+    held-start connection kills the group; closing a follow never does.
+    """
 
     attached: FrameAttached | None = None
     """First frame of a follow."""
     background: list[FrameBackgroundItem] | None = None
-    """On a streamed command's final frame, present only when it left processes outside its group running: they were killed, as a one-shot's are."""
+    """On a streamed command's final frame, present only when it left processes outside its group
+    running: they were killed, as a one-shot's are.
+    """
     ended: int | None = None
     """Final job frame: epoch second the job ended."""
     error: str | None = None
@@ -31,7 +37,9 @@ class Frame(Struct, frozen=True, kw_only=True):
     run: int | None = None
     """First frame of a held start: which start under its name this is. Present with `name`."""
     saved: bool | None = None
-    """First frame of a held start: false when the jobs ledger does not yet hold the job (see `JobStarted.saved`)."""
+    """First frame of a held start: false when the jobs ledger does not yet hold the job (see
+    `JobStarted.saved`).
+    """
     shell_exit: int | None = None
     """The shell exited but its process group still has a live member."""
     signal: int | None = None
@@ -56,6 +64,8 @@ class FrameAttached(Struct, frozen=True, kw_only=True):
 
 
 class FrameBackgroundItem(Struct, frozen=True, kw_only=True):
+    """``FrameBackgroundItem``, as the API sends it."""
+
     argv0: str
     pid: int
 

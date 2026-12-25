@@ -46,9 +46,15 @@ include = [
   "tools/sync_twin.py",
   "tools/policy.py",
   "tools/public_names.py",
+  "tools/docstrings.py",
+  "tools/around.py",
+  "tools/around_sync.py",
 ]
-extraPaths = ["src", "tools/generate"]
+extraPaths = ["src", "tools/generate", "tools"]
 reportUnnecessaryTypeIgnoreComment = "error"
+# The SDK's own modules build its handles through `_from_sdk`. The name is private to the package,
+# as PEP 8 has it, and this rule would keep it private to one module.
+reportPrivateUsage = false
 
 [tool.mypy]
 strict = true
@@ -60,8 +66,11 @@ files = [
   "tools/sync_twin.py",
   "tools/policy.py",
   "tools/public_names.py",
+  "tools/docstrings.py",
+  "tools/around.py",
+  "tools/around_sync.py",
 ]
-mypy_path = ["src", "tools/generate"]
+mypy_path = ["src", "tools/generate", "tools"]
 
 [tool.ruff]
 line-length = 100
@@ -70,6 +79,9 @@ target-version = "py311"
 extend-exclude = ["tools/mistakes/mistakes.py"]
 
 [tool.ruff.lint]
+# DOC is a preview family: its codes are named one by one, and no other preview rule comes with it.
+preview = true
+explicit-preview-rules = true
 select = [
   "E",
   "F",
@@ -86,21 +98,76 @@ select = [
   "TRY",
   "BLE",
   "S",
+  "D",
+  "D417",
+  "DOC102",
+  "DOC201",
+  "DOC202",
+  "DOC402",
+  "DOC403",
+  "N",
+  "FBT",
+  "EM",
+  "RET",
+  "ARG",
+  "PGH",
+  "DTZ",
+  "SLOT",
+  "PERF",
+  "FURB",
+  "PLR09",
 ]
-# The formatter owns line length. TRY003: an error's sentence is written where it is raised.
-ignore = ["E501", "TRY003"]
+ignore = [
+  # A class's docstring says what its ``__init__`` takes.
+  "D107",
+  # A dunder method does what the language says it does.
+  "D105",
+  # An error's sentence is written where it is raised, in a name (EM) and not in a class of its own.
+  "TRY003",
+  # D401 is not selected: the guide takes a summary that says what a call does or what comes back.
+  # What a user sees is written as a command; a private helper is often named by what it returns.
+  # DOC501 and DOC502 are not selected: ``Raises:`` lists what a caller handles, which includes
+  # errors raised further down and leaves out misuse.
+  # Too many arguments: every option of a call is keyword only, and a long list reads by name.
+  "PLR0913",
+  # Branches, returns and statements are a matter of size, which review judges.
+  "PLR0911",
+  "PLR0912",
+  "PLR0915",
+]
+
+[tool.ruff.lint.pydoclint]
+# A summary that is the whole docstring says what comes back.
+ignore-one-line-docstrings = true
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-# Generated from the API: its names (`max`, `list`) and its prose.
-"src/beyond_sdk/_generated/*" = ["A", "E741", "RUF001", "RUF002"]
+# Generated from the API: its names (`max`, `list`) and its prose. ``_generated`` is private.
+"src/beyond_sdk/_generated/*" = [
+  "A",
+  "D",
+  "DOC",
+  "E501",
+  "E741",
+  "N",
+  "FBT",
+  "RUF001",
+  "RUF002",
+]
 "src/beyond_sdk/api.py" = ["A"]
 "src/beyond_sdk/errors.py" = ["A"]
 "src/beyond_sdk/_async/api.py" = ["A", "RUF001", "RUF002"]
 "src/beyond_sdk/_sync/api.py" = ["A", "RUF001", "RUF002"]
 # The sync twin keeps the async shape, where a generator cannot `yield from`.
 "src/beyond_sdk/_sync/*" = ["UP028"]
-# A command line tool runs the formatter it is given, and says what failed.
-"tools/*" = ["S603", "S607", "TRY301"]
+"src/beyond_sdk/_sync/sandbox.py" = ["SLOT001"]
+# ``AsyncForks`` is a tuple that holds its client: a tuple's subclass cannot name a slot for it.
+"src/beyond_sdk/_async/sandbox.py" = ["SLOT001"]
+# A command line tool runs the formatter it is given, and says what failed. Its module docstring is
+# its usage, and its functions are for itself: a name says what most of them do.
+"tools/*" = ["S603", "S607", "TRY301", "D101", "D102", "D103", "DOC201"]
 
 [tool.ruff.lint.flake8-builtins]
 ignorelist = ["TimeoutError", "id"]

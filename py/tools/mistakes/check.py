@@ -1,4 +1,4 @@
-"""``python tools/mistakes/check.py``: every wrong program of ``mistakes.py`` is refused by every checker."""
+"""``python tools/mistakes/check.py``: every checker refuses each program of ``mistakes.py``."""
 
 from __future__ import annotations
 
@@ -67,7 +67,8 @@ def refused(tool: str, command: list[str], folder: Path) -> tuple[set[int], str]
     said = done.stdout + done.stderr
     found = re.findall(ERROR[tool], said)
     if done.returncode and not found:
-        raise SystemExit(f"{command[0]} failed without naming a line:\n{said}")
+        msg = f"{command[0]} failed without naming a line:\n{said}"
+        raise SystemExit(msg)
     return {int(line) for line in found}, said
 
 

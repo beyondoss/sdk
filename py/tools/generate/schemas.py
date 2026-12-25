@@ -1,8 +1,9 @@
 """Schemas as annotations and classes.
 
-A schema is read in a direction. What is sent is as closed as the spec: an enum is a ``Literal``. What is received
-is as open as a newer server needs: an enum is ``str`` (with a ``Known...`` alias), unknown members are ignored, and
-a union told apart by a field is read by a generated function that keeps a variant it does not know.
+A schema is read in a direction. What is sent is as closed as the spec: an enum is a ``Literal``.
+What is received is as open as a newer server needs: an enum is ``str`` (with a ``Known...`` alias),
+unknown members are ignored, and a union told apart by a field is read by a generated function that
+keeps a variant it does not know.
 """
 
 from __future__ import annotations
@@ -45,7 +46,10 @@ RESERVED = frozenset(
 
 @dataclass(frozen=True)
 class Type:
-    """An annotation, and the JSON forms it covers (msgspec reads a union of at most one of some forms)."""
+    """An annotation and the JSON forms it covers.
+
+    msgspec reads a union of at most one of some forms.
+    """
 
     expr: str
     forms: frozenset[str]
@@ -122,7 +126,7 @@ class Schemas:
 
     # ---- which way -----------------------------------------------------------------------------
 
-    def reach(self, node: Schema, sent: bool) -> None:
+    def reach(self, node: Schema, *, sent: bool) -> None:
         if node.ref is not None:
             name = ref_name(node.ref)
             if (name, sent) in self.reached:
@@ -130,7 +134,7 @@ class Schemas:
             self.reached.add((name, sent))
             node = self.schemas[name]
         for part in node.parts():
-            self.reach(part, sent)
+            self.reach(part, sent=sent)
 
     def _differs(self, node: Schema, seen: set[str]) -> bool:
         """Whether the sent and the received reading of ``node`` are not the same classes."""
@@ -150,7 +154,7 @@ class Schemas:
 
     # ---- reading -------------------------------------------------------------------------------
 
-    def named(self, name: str, sent: bool) -> Type:
+    def named(self, name: str, *, sent: bool) -> Type:
         node = self.schemas[name]
         both = (name, True) in self.reached and (name, False) in self.reached
         differs = self._differs(node, {name})
@@ -166,7 +170,7 @@ class Schemas:
         if key in self._building:
             return of(cls, "object") if node.properties is not None or node.all_of else ANY_JSON
         self._building[key] = cls
-        result = self.type_of(node, cls, sent)
+        result = self.type_of(node, cls, sent=sent)
         # A class (perhaps a nullable one) is its own name; anything else needs an alias.
         members = [m for m in split_union(result.expr) if m != "None"]
         if members != [cls] and cls not in self.aliases:
@@ -176,23 +180,23 @@ class Schemas:
         self._done[key] = result
         return result
 
-    def type_of(self, node: Schema, hint: str, sent: bool) -> Type:
-        t = self._bare(node, hint, sent)
+    def type_of(self, node: Schema, hint: str, *, sent: bool) -> Type:
+        t = self._bare(node, hint, sent=sent)
         return or_none(t) if node.nullable or None in node.enum else t
 
-    def _bare(self, node: Schema, hint: str, sent: bool) -> Type:
+    def _bare(self, node: Schema, hint: str, *, sent: bool) -> Type:
         if node.ref is not None:
-            return self.named(ref_name(node.ref), sent)
+            return self.named(ref_name(node.ref), sent=sent)
         if node.one_of or node.any_of:
-            return self._union(node, hint, sent)
+            return self._union(node, hint, sent=sent)
         if node.all_of:
             if len(node.all_of) == 1 and node.properties is None:
-                return self.type_of(node.all_of[0], hint, sent)
-            return self._record(hint, self._merged(node), sent)
+                return self.type_of(node.all_of[0], hint, sent=sent)
+            return self._record(hint, self._merged(node), sent=sent)
         values = [v for v in node.enum if v is not None]
         if node.type == "string":
             if values:
-                return self._enum(values, hint, sent)
+                return self._enum(values, hint, sent=sent)
             return of("bytes" if node.format in ("byte", "binary") else "str", "str")
         if node.type == "boolean":
             return of("bool", "bool")
@@ -202,15 +206,19 @@ class Schemas:
             # ``float`` alone would turn a received 5 into 5.0.
             return of("float", "float") if sent else of("int | float", "int", "float")
         if node.type == "array":
-            item = ANY_JSON if node.items is None else self.type_of(node.items, f"{hint}Item", sent)
+            item = (
+                ANY_JSON
+                if node.items is None
+                else self.type_of(node.items, f"{hint}Item", sent=sent)
+            )
             item = item.stored()
             return Type(f"list[{item.expr}]", frozenset({"array"}), note=item.note)
         if node.properties is not None:
-            return self._record(hint, node, sent)
+            return self._record(hint, node, sent=sent)
         if node.type == "object" or node.additional is not None:
             value = ANY_JSON
             if isinstance(node.additional, Schema):
-                value = self.type_of(node.additional, f"{hint}Value", sent).stored()
+                value = self.type_of(node.additional, f"{hint}Value", sent=sent).stored()
             return Type(f"dict[str, {value.expr}]", frozenset({"object"}), note=value.note)
         return ANY_JSON
 
@@ -228,13 +236,13 @@ class Schemas:
             type="object", properties=properties, required=required, description=node.description
         )
 
-    def _enum(self, values: Sequence[str | int | bool], hint: str, sent: bool) -> Type:
+    def _enum(self, values: Sequence[str | int | bool], hint: str, *, sent: bool) -> Type:
         if sent:
             return of(_literal(values), "str")
         self.known[safe(f"Known{hint}", set(self.known))] = _literal(values)
         return of("str", "str")
 
-    def _record(self, hint: str, node: Schema, sent: bool) -> Type:
+    def _record(self, hint: str, node: Schema, *, sent: bool) -> Type:
         named = hint in self._building.values()
         cls = hint
         number = 2
@@ -248,16 +256,16 @@ class Schemas:
             constant = prop.enum[0] if len(prop.enum) == 1 and prop.type == "string" else None
             if required and isinstance(constant, str):
                 found.constants[key] = constant
-            t = self.type_of(prop, cls + camel(key), sent).stored()
+            t = self.type_of(prop, cls + camel(key), sent=sent).stored()
             doc = "\n\n".join(x for x in (prop.description, t.note) if x)
             found.fields.append(Field(key, t, required, "null" in t.forms, doc))
         return of(cls, "object")
 
     # ---- unions --------------------------------------------------------------------------------
 
-    def _union(self, node: Schema, hint: str, sent: bool) -> Type:
+    def _union(self, node: Schema, hint: str, *, sent: bool) -> Type:
         parts = node.one_of or node.any_of
-        members = [self.type_of(p, f"{hint}{i}", sent) for i, p in enumerate(parts)]
+        members = [self.type_of(p, f"{hint}{i}", sent=sent) for i, p in enumerate(parts)]
         exprs = list(dict.fromkeys(x for m in members for x in split_union(m.expr)))
         forms = frozenset[str]().union(*(m.forms for m in members))
         if len(exprs) == 1:
@@ -274,7 +282,8 @@ class Schemas:
         if tag is not None:
             for c, value in zip(classes, tag[1], strict=True):
                 if c.tag not in (None, (tag[0], value)):
-                    raise ValueError(f"{c.name} would need two tags")
+                    msg = f"{c.name} would need two tags"
+                    raise ValueError(msg)
                 c.tag = (tag[0], value)
         # Encoding needs nothing to tell members apart. Reading needs it of objects and of arrays.
         clash = any(sum(f in m.forms for m in members) > 1 for f in ("object", "array"))

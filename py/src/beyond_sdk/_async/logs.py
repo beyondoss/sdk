@@ -17,6 +17,7 @@ from .._generated import platform as operations
 from .._guards import Strings
 from .._made import SdkMade
 from .._options import check_filter, check_list, whole_seconds
+from .._pages import following
 from .._stored import Order, strings
 from .._time import Duration, moment, rfc3339
 from ..errors import BadInputError, ProtocolError
@@ -31,7 +32,8 @@ def _subject(
     """Exactly one of them, and not empty: the API would read an empty one as none."""
     given = [value for value in (sandbox_id, app_id, service_id) if value is not None]
     if len(given) != 1 or not given[0]:
-        raise BadInputError("Name exactly one of sandbox_id, app_id and service_id.")
+        msg = "Name exactly one of sandbox_id, app_id and service_id."
+        raise BadInputError(msg)
     return sandbox_id, app_id, service_id
 
 
@@ -40,24 +42,36 @@ def is_calculation(value: object) -> bool:
 
 
 class AsyncStoredLogPager(AsyncPager[StoredLogRow]):
-    """A pager whose pages also say how far back the logs are kept."""
+    """A pager over stored lines, whose pages also say how far back the logs are kept."""
 
     _full: AsyncStoredLoad
 
     @classmethod
-    def __from_stored__(cls, load: AsyncStoredLoad) -> Self:
-        made = cls.__from_sdk__(load)
+    def _from_stored(cls, load: AsyncStoredLoad) -> Self:
+        made = cls._from_sdk(load)
         made._full = load
         return made
 
     async def page(self, *, after: str | None = None, limit: int | None = None) -> StoredLogPage:
+        """Read one page of lines.
+
+        Args:
+            after: The ``next`` of the page before this one. Left out, the first page.
+            limit: The most lines in the page. Left out, the API's default.
+
+        Returns:
+            The lines, oldest first, and how far back the logs are kept.
+        """
         return await self._full(after, limit)
 
 
 class AsyncStoredLoad:
+    """The loading of one search's pages."""
+
     def __init__(
         self,
         http: AsyncHttp,
+        *,
         subject: tuple[str | None, str | None, str | None],
         start: str | None,
         end: str | None,
@@ -98,19 +112,19 @@ class AsyncStoredLoad:
             rows.reverse()
         return StoredLogPage(
             tuple(rows),
-            found.next_page if found.has_more else None,
+            following(found),
             retention=moment(found.retention),
             clamped=found.clamped,
         )
 
 
 class AsyncStoredLogs(SdkMade):
-    """Stored logs of a sandbox, an app or a service. They are kept for 90 days."""
+    """The logs that Beyond keeps, as ``beyond.logs``. They are kept for 90 days."""
 
     _http: AsyncHttp
 
     @classmethod
-    def __from_sdk__(cls, core: AsyncCore) -> Self:
+    def _from_sdk(cls, core: AsyncCore) -> Self:
         made = cls.__new__(cls)
         made._http = core.http
         return made
@@ -164,39 +178,54 @@ class AsyncStoredLogs(SdkMade):
         execution_id: str | None = None,
         order: Order = "newest",
     ) -> AsyncStoredLogPager:
-        """The stored lines of one sandbox, app or service, a page at a time.
+        """Search the stored lines of one sandbox, app or service, a page at a time.
 
-        Name exactly one of ``sandbox_id``, ``app_id`` and ``service_id``.
+        Give exactly one of ``sandbox_id``, ``app_id`` and ``service_id``. Output of jobs is stored
+        only on plans with log export; without it the answer is empty.
 
         Args:
-            sandbox_id: The sandbox whose lines these are.
-            app_id: The app.
-            service_id: The service.
-            start: The earliest moment. Left out, as far back as they are kept.
-            end: The moment to stop before. Left out, now.
-            query: What a line must match. Left out, every line.
-            sources: Which streams to read. Left out, all; an empty list is refused.
+            sandbox_id: The sandbox whose lines to read.
+            app_id: The app whose lines to read.
+            service_id: The service whose lines to read.
+            start: The earliest moment, with a time zone. Left out, as far back as logs are kept.
+            end: The moment to stop before, with a time zone. Left out, now.
+            query: What a line must match, such as ``"level:error"``. Left out, every line.
+            sources: Which of ``"app"``, ``"lifecycle"`` and ``"platform"``. An empty list is
+                refused. Left out, all.
             execution_id: Only the lines of one run. Left out, all.
-            order: ``"newest"`` (the default) or ``"oldest"`` first.
+            order: ``"newest"`` or ``"oldest"`` first. Left out, newest.
 
         Returns:
-            A pager whose pages say how far back the logs are kept.
+            A pager over the lines, whose pages say how far back the logs are kept.
+
+        Raises:
+            BadInputError: None or more than one of the three subjects was given.
+            InvalidQueryError: ``query`` cannot be read; ``at`` says where.
+
+        Example:
+            ```python
+            day_ago = datetime.now(UTC) - timedelta(days=1)
+            search = AsyncBeyond().logs.search(app_id=app_id, start=day_ago, query="level:error")
+            async for row in search:
+                print(row.timestamp, row.message)
+            ```
         """
         if order not in ("newest", "oldest"):
-            raise BadInputError("order is newest or oldest.")
+            msg = "order is newest or oldest."
+            raise BadInputError(msg)
         if sources is not None:
             check_filter("sources", sources)
         load = AsyncStoredLoad(
             self._http,
-            _subject(sandbox_id, app_id, service_id),
-            None if start is None else rfc3339("start", start),
-            None if end is None else rfc3339("end", end),
-            query,
-            [] if sources is None else strings("sources", sources),
-            execution_id,
-            order,
+            subject=_subject(sandbox_id, app_id, service_id),
+            start=None if start is None else rfc3339("start", start),
+            end=None if end is None else rfc3339("end", end),
+            query=query,
+            sources=[] if sources is None else strings("sources", sources),
+            execution_id=execution_id,
+            order=order,
         )
-        return AsyncStoredLogPager.__from_stored__(load)
+        return AsyncStoredLogPager._from_stored(load)
 
     @overload
     async def count(
@@ -247,30 +276,37 @@ class AsyncStoredLogs(SdkMade):
         breakdowns: Strings | None = None,
         granularity: Duration | None = None,
     ) -> LogCounts:
-        """Counts over the stored lines of one sandbox, app or service, by time bucket.
+        """Count the stored lines of one sandbox, app or service over time.
 
-        Name exactly one of ``sandbox_id``, ``app_id`` and ``service_id``.
+        Give exactly one of ``sandbox_id``, ``app_id`` and ``service_id``.
 
         Args:
-            sandbox_id: The sandbox whose lines these are.
-            app_id: The app.
-            service_id: The service.
-            start: The earliest moment.
-            end: The moment to stop before.
-            calculations: What to work out, one at least.
+            sandbox_id: The sandbox whose lines to count.
+            app_id: The app whose lines to count.
+            service_id: The service whose lines to count.
+            start: The earliest moment, with a time zone.
+            end: The moment to stop before, with a time zone.
+            calculations: What to work out, at least one, such as ``LogCalculation("count")``.
             query: What a line must match. Left out, every line.
             breakdowns: Fields to count apart. Left out, one series for each calculation.
-            granularity: The length of a bucket. Left out, the API chooses.
+            granularity: The length of a bucket, in whole seconds or as a ``timedelta``. Left out,
+                the API chooses.
 
         Returns:
             The buckets' start times and a series for each calculation and group.
+
+        Raises:
+            BadInputError: None or more than one of the three subjects was given.
+            InvalidQueryError: ``query`` cannot be read; ``at`` says where.
         """
         sandbox_id, app_id, service_id = _subject(sandbox_id, app_id, service_id)
         check_list("calculations", calculations)
         if not calculations:
-            raise BadInputError("calculations is empty. Ask for at least one.")
+            msg = "calculations is empty. Ask for at least one."
+            raise BadInputError(msg)
         if not all(is_calculation(each) for each in calculations):
-            raise BadInputError("calculations takes LogCalculation values.")
+            msg = "calculations takes LogCalculation values."
+            raise BadInputError(msg)
         seconds = None if granularity is None else whole_seconds("granularity", granularity)
         body = operations.LogsAggregateBody(
             sandbox_id=sandbox_id,
@@ -312,4 +348,5 @@ def _asked(
     count: Literal["count"] = "count"
     if op == count:
         return LogCalculation(count)
-    raise ProtocolError(f"The API's answer has a series for {op}, which was not asked for.")
+    msg = f"The API's answer has a series for {op}, which was not asked for."
+    raise ProtocolError(msg)

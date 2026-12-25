@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import weakref
 from collections.abc import (
     AsyncGenerator,
@@ -46,8 +47,9 @@ async def _until_shutdown(
     loop: asyncio.AbstractEventLoop,
     client: _Client,
 ) -> AsyncGenerator[None, None]:
-    """``shutdown_asyncgens()`` closes this generator: the one way to hear, while the loop still
-    runs, that it is ending.
+    """Hear, while the loop still runs, that it is ending.
+
+    ``shutdown_asyncgens()`` closes this generator, which is the one way to hear it.
     """
     try:
         yield
@@ -75,8 +77,10 @@ def _close_on(loop: asyncio.AbstractEventLoop, held: _Held) -> None:
 
 
 class Pool:
-    """The connections of one client: a set for each event loop, made on first use, closed when
-    the loop shuts down, and never another process's.
+    """The connections of one client, a set for each event loop.
+
+    Each set is made on first use, closed when the loop shuts down, and never used by another
+    process.
 
     A connection belongs to the loop that made it. ``asyncio.run`` closes a loop's set as it ends.
     A loop closed by hand without ``shutdown_asyncgens()`` can no longer close its set: it is
@@ -122,6 +126,7 @@ class Pool:
 
     async def close(self) -> None:
         """Closes what this pool made on the running loop, not a client that was given to it.
+
         Another loop's connections are that loop's to close.
         """
         self._drop_closed()
@@ -152,8 +157,12 @@ class Download:
 async def download(
     client: httpx2.AsyncClient, request: httpx2.Request
 ) -> AsyncGenerator[Download, None]:
-    """The answer to ``request``, open for the block. No redirect is followed, and no credential
-    that ``client`` carries of its own is added.
+    """The answer to ``request``, open for the block.
+
+    No redirect is followed, and no credential that ``client`` carries of its own is added.
+
+    Yields:
+        The answer, its body not read yet.
     """
     response = await client.send(request, auth=httpx2.Auth(), follow_redirects=False, stream=True)
     try:
@@ -165,10 +174,15 @@ async def download(
 async def exchange(
     client: httpx2.AsyncClient, request: httpx2.Request, auth: httpx2.Auth, limit: float
 ) -> tuple[httpx2.Response, bytes | None]:
-    """One request and its whole answer, in ``limit`` seconds. A redirect is the answer. No bytes:
-    the answer is larger than ``MOST_BYTES``, or compressed more than once.
+    """One request and its whole answer, in ``limit`` seconds.
+
+    A redirect is the answer. No bytes: the answer is larger than ``MOST_BYTES``, or compressed more
+    than once.
 
     Cancelling the task closes the connection.
+
+    Returns:
+        The answer and its bytes.
     """
     # ``limit`` alone decides: a given client's own timeout would cut a request the API holds.
     request.extensions["timeout"] = httpx2.Timeout(None).as_dict()
@@ -209,7 +223,11 @@ async def _answered(
 
 
 class AsyncPending(Coroutine[object, None, C]):
-    """What ``create`` and ``fork`` return: await it, or use it with ``async with`` as it is."""
+    """What ``create`` and ``fork`` return: something to await, or to use with ``async with``.
+
+    Args:
+        work: The call that is to run.
+    """
 
     def __init__(self, work: Coroutine[object, None, C]) -> None:
         self._work = work
@@ -219,6 +237,14 @@ class AsyncPending(Coroutine[object, None, C]):
         return self._work.__await__()
 
     def send(self, value: None, /) -> object:
+        """Run the call a step on, as part of the coroutine protocol.
+
+        Args:
+            value: ``None``.
+
+        Returns:
+            What the call yields to the event loop.
+        """
         return self._work.send(value)
 
     def throw(
@@ -228,10 +254,22 @@ class AsyncPending(Coroutine[object, None, C]):
         tb: TracebackType | None = None,
         /,
     ) -> object:
+        """Raise inside the call, as part of the coroutine protocol.
+
+        Args:
+            typ: The exception, or its class.
+            val: Not used.
+            tb: The traceback to raise it with. Left out, its own.
+
+        Returns:
+            What the call yields to the event loop.
+        """
+        del val  # The protocol passes it. An exception carries its own.
         error = typ() if isinstance(typ, type) else typ
         return self._work.throw(error if tb is None else error.with_traceback(tb))
 
     def close(self) -> None:
+        """Give up the call without running it further."""
         self._work.close()
 
     async def __aenter__(self) -> C:
@@ -252,6 +290,7 @@ class AsyncPending(Coroutine[object, None, C]):
 def pending(
     work: Callable[P, Coroutine[object, None, C]],
 ) -> Callable[P, AsyncPending[C]]:
+    @functools.wraps(work)  # so that ``help`` and an editor see its signature and docstring
     def call(*args: P.args, **kwargs: P.kwargs) -> AsyncPending[C]:
         return AsyncPending(work(*args, **kwargs))
 
@@ -322,8 +361,12 @@ class Flight(Generic[T]):
         return await asyncio.shield(self._task)
 
     async def land(self, limit: float) -> tuple[T] | Exception | None:
-        """After a cancel: the answer or the error of what was on its way, heard out for ``limit``
-        seconds. None: nothing is known.
+        """After a cancel, the answer or the error of what was on its way.
+
+        It is heard out for ``limit`` seconds. ``None`` means that nothing is known.
+
+        Returns:
+            The answer in a tuple of one, the error, or ``None``.
         """
         task = self._task
         if task is None:
@@ -343,8 +386,12 @@ class Flight(Generic[T]):
 async def unstoppable(
     work: Callable[[], Coroutine[object, None, None]],
 ) -> BaseException | None:
-    """Runs ``work`` to its end, even if the caller is cancelled. It bounds itself. Returns the
-    cancel it held off, for the caller to raise.
+    """Runs ``work`` to its end, even if the caller is cancelled.
+
+    It bounds itself. Returns the cancel it held off, for the caller to raise.
+
+    Returns:
+        The cancel it held off, or ``None``.
     """
     task = asyncio.ensure_future(work())
     held: BaseException | None = None

@@ -120,6 +120,7 @@ run = [
   "uv run --locked pyright",
   "uv run --locked pyright --verifytypes beyond_sdk --ignoreexternal",
   "uv run --locked python tools/public_names.py",
+  "uv run --locked python tools/docstrings.py beyond_sdk --around tools/around.py --gaps tools/spec_gaps.txt --generated beyond_sdk._sync.api",
   "uv run --locked mypy",
   "uv run --locked python tools/mistakes/check.py",
   "uv run --locked python tools/generate --check",

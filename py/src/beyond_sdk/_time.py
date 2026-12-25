@@ -8,6 +8,7 @@ from .errors import ProtocolError
 
 #: Seconds, or a ``timedelta``.
 Duration: TypeAlias = float | timedelta
+"""A length of time: seconds as a number, or a ``timedelta``."""
 
 
 def _seconds(name: str, given: object, *, unlimited: bool) -> float:
@@ -54,7 +55,8 @@ def moment(text: str) -> datetime:
     except ValueError:
         found = None
     if found is None or found.utcoffset() is None:
-        raise ProtocolError("The API's answer is not as expected: a time should be RFC 3339.")
+        msg = "The API's answer is not as expected: a time should be RFC 3339."
+        raise ProtocolError(msg)
     return found
 
 
@@ -67,6 +69,5 @@ def span(seconds: int) -> timedelta:
     try:
         return timedelta(seconds=seconds)
     except OverflowError:
-        raise ProtocolError(
-            "The API's answer is not as expected: a length of time is too large."
-        ) from None
+        msg = "The API's answer is not as expected: a length of time is too large."
+        raise ProtocolError(msg) from None

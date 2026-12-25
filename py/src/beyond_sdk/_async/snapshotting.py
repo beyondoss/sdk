@@ -13,7 +13,7 @@ from .._waiting import Deadline, Keyed, Known
 from ..errors import SnapshotFailedError
 from .core import AsyncCore
 from .snapshots import AsyncSnapshot
-from .waiting import send_keyed, settle, with_deadline
+from .waiting import send_keyed, with_deadline
 
 
 async def take_snapshot(
@@ -33,6 +33,9 @@ async def take_snapshot(
     ``memory`` (the default) keeps running programs; ``filesystem`` keeps files only. Both
     include the sandbox's data volumes. ``tags`` and ``note`` need a ``template``. Running your
     program again with the same ``idempotency_key`` returns the first snapshot.
+
+    Returns:
+        The snapshot, once it is ready.
     """
     key = str(uuid.uuid4()) if idempotency_key is None else idempotency_key
     body = operations.SnapshotsCreateBody(
@@ -54,17 +57,13 @@ async def take_snapshot(
         known.snapshot_id = made.id
         known.made = True
 
-        async def read(hold: bool) -> None:
-            nonlocal made
-            again = operations.snapshots_get(made.id, wait="ready" if hold else None)
-            made = await core.http.send(again, deadline=deadline)
-
-        await settle(deadline, lambda: made.status == "creating", read)
-        snapshot = AsyncSnapshot.__from_sdk__(core, made)
+        snapshot = AsyncSnapshot._from_sdk(core, made)
+        await snapshot._settle_sdk(deadline)
         state = snapshot.state
         if state.status == "ready":
             return snapshot
         why = state.error_message if isinstance(state, SnapshotFailed) else state.status
-        raise SnapshotFailedError(f"Snapshot {snapshot.id} is not ready: {why}")
+        msg = f"Snapshot {snapshot.id} is not ready: {why}"
+        raise SnapshotFailedError(msg)
 
     return await with_deadline(f"snapshot of sandbox {sandbox_id}", known, deadline, work)

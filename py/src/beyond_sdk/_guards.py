@@ -9,6 +9,7 @@ from .errors import BadInputError
 
 #: Several strings. Not one ``str``, which would pass for a sequence of its letters.
 Strings: TypeAlias = list[str] | tuple[str, ...]
+"""A list or tuple of strings. One ``str`` is refused, since it would read as its letters."""
 
 
 def is_list(value: object) -> TypeGuard[list[object] | tuple[object, ...]]:
@@ -46,4 +47,5 @@ def refuse_unknown(call: str, unknown: dict[str, object]) -> None:
         names = ", ".join(unknown)
         # What a misspelt ``env_vars`` held must not be in a traceback's locals.
         unknown.clear()
-        raise TypeError(f"{call}() got an unexpected keyword argument: {names}")
+        msg = f"{call}() got an unexpected keyword argument: {names}"
+        raise TypeError(msg)

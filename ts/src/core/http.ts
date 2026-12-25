@@ -218,9 +218,9 @@ export class Http {
     this.#onResponse = options.onResponse;
   }
 
-  /** The API's address, without a trailing slash. */
+  /** The API's address, without trailing slashes. */
   get address(): string {
-    return this.#base.href.replace(/\/$/, "");
+    return this.#base.href.replace(/\/+$/, "");
   }
 
   /**

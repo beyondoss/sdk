@@ -13,7 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { changed, e2e, gate, type TestContext } from "./kit/index.ts";
+import { changed, e2e, gate, setting, type TestContext } from "./kit/index.ts";
 import { freshHome, recorder, secret } from "./kit/variables.ts";
 
 const alone = { sandboxes: 0, exclusive: true };
@@ -139,6 +139,20 @@ e2e("each tenantId has its own remembered key", alone, async (t) => {
   assert.equal((await readdir(folder)).length, 2);
 });
 
+e2e(
+  "an address with slashes at its end has the same remembered key",
+  alone,
+  async (t) => {
+    const group = t.name("pin");
+    const { folder } = await firstPin(t, group);
+    const baseUrl = `${
+      new URL(setting("BEYOND_BASE_URL")).href.replace(/\/+$/, "")
+    }//`;
+    await sealSomething(t.client({ baseUrl }), group);
+    assert.equal((await readdir(folder)).length, 1);
+  },
+);
+
 const unlookable: readonly (readonly [
   string,
   (folder: string, path: string) => Promise<void>,
@@ -146,6 +160,12 @@ const unlookable: readonly (readonly [
   ["a link that leads nowhere", async (folder, path) => {
     await rm(path);
     await symlink(join(folder, "none", "none"), path);
+  }],
+  ["a link to a good file", async (folder, path) => {
+    const aside = join(folder, "aside");
+    await writeFile(aside, await readFile(path), { mode: 0o600 });
+    await rm(path);
+    await symlink(aside, path);
   }],
   ["a link to itself", async (_, path) => {
     await rm(path);

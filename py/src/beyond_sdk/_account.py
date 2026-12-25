@@ -30,6 +30,7 @@ LimitName: TypeAlias = Literal[
     "log_integrations",
     "chat_support",
 ]
+"""A limit of your plan."""
 _LIMITS: tuple[LimitName, ...] = (
     "max_apps",
     "max_team_members",
@@ -52,18 +53,28 @@ _LIMITS: tuple[LimitName, ...] = (
 
 @dataclass(frozen=True, slots=True)
 class Limit:
-    #: ``unknown`` is a limit newer than this SDK: ``api_name`` has it.
+    """One limit of your plan.
+
+    Attributes:
+        name: Which limit. ``"unknown"`` is one newer than this SDK.
+        api_name: The API's own name for it.
+        value: The limit: a number, whether a feature is on, or a word.
+        used: How much of it is used, or ``None`` where that is not counted.
+        remaining: How much is left, or ``None``.
+        increase_cost: What raising it by one costs, or ``None`` if it cannot be bought.
+    """
+
     name: LimitName | Literal["unknown"]
     api_name: str
     value: int | bool | str
     used: int | None = None
     remaining: int | None = None
-    #: What raising it by one costs, when it can be bought.
     increase_cost: str | None = None
 
 
 def limit(
     api_name: str,
+    *,
     value: int | bool | str,
     used: int | None,
     remaining: int | None = None,
@@ -89,11 +100,17 @@ LogOp: TypeAlias = Literal[
     "p99",
     "p999",
 ]
+"""A calculation over log lines."""
 
 
 @dataclass(frozen=True, slots=True)
 class LogCalculation:
-    """What to compute. Every ``op`` but ``count`` takes a ``field``."""
+    """What to work out over log lines.
+
+    Attributes:
+        op: The calculation.
+        field: The field it is over. Every ``op`` but ``"count"`` needs one.
+    """
 
     op: LogOp
     field: str | None = None
@@ -101,7 +118,14 @@ class LogCalculation:
 
 @dataclass(frozen=True, slots=True)
 class LogSeries:
-    """One line of a chart: a calculation for one group."""
+    """One line of a chart: a calculation for one group.
+
+    Attributes:
+        calculation: The calculation that was asked for.
+        group: The values of the ``breakdowns`` fields that make this group.
+        values: One value for each timestamp.
+        total: The total over the whole span, or ``None``.
+    """
 
     calculation: LogCalculation
     group: Mapping[str, str]
@@ -111,34 +135,56 @@ class LogSeries:
 
 @dataclass(frozen=True, slots=True)
 class LogCounts:
+    """Counts of log lines over time.
+
+    Attributes:
+        timestamps: The start of each bucket.
+        series: One entry for each calculation and group.
+        complete: Always ``True``: stored logs are never cut.
+        cursor: Always ``None``, as nothing is left to read.
+    """
+
     timestamps: tuple[datetime, ...]
     series: tuple[LogSeries, ...]
-    #: Stored logs are never cut, so this is always true here.
     complete: bool = True
     cursor: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class StoredLogRow:
-    """One stored line."""
+    """One stored line.
+
+    Attributes:
+        timestamp: When it was written.
+        message: The line.
+        level: Its level, ``""`` for a line that has none.
+        stream: ``"stdout"``, ``"stderr"`` or ``""``.
+        target: The part of the system it came from, such as ``"service.app"``.
+        service_id: The sandbox or service that wrote it.
+        execution_id: The run it belongs to, or ``None``.
+        fields: The line's JSON fields, as text, or ``None``.
+    """
 
     timestamp: datetime
     message: str
-    #: ``""`` for a line that has none.
     level: LogLevel
     stream: LogStream
     target: str
     service_id: str
     execution_id: str | None = None
-    #: The line's JSON fields, as text.
     fields: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class StoredLogPage(Page[StoredLogRow]):
-    #: Nothing older than this is kept.
+    """One page of stored lines.
+
+    Attributes:
+        retention: Nothing older than this is kept.
+        clamped: The ``start`` you gave was older than ``retention`` and was moved to it.
+    """
+
     retention: datetime = field(kw_only=True)
-    #: The ``start`` you gave was older than ``retention``, and was moved to it.
     clamped: bool = field(kw_only=True)
 
 
@@ -157,11 +203,28 @@ def log_row(row: wire.LogLine) -> StoredLogRow:
 
 
 EnvAction: TypeAlias = Literal["set", "rotate", "delete", "refused", "used"]
+"""What happened to a variable."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class EnvEvent:
-    """One change to, or use of, a variable. Never a value."""
+    """One change to, or use of, a variable. It never holds a value.
+
+    Attributes:
+        id: The event's ID.
+        at: When it happened, or first happened.
+        action: What happened. ``"unknown"`` is an action newer than this SDK.
+        key: The variable's name.
+        actor_id: The account or API key that did it, or ``None``.
+        host: The host a secret was sent to, or was refused for.
+        reason: Why a use was refused, as the API spells it.
+        count: How many times the same refusal or use happened.
+        secret: ``False`` for a setting, which programs could read.
+        allowed_hosts: Where the secret could go after a ``set`` or ``rotate``.
+        generation: The variable's version after the change.
+        first_at: When the first of ``count`` happened.
+        last_at: When the last of ``count`` happened.
+    """
 
     id: str
     at: datetime
@@ -169,16 +232,11 @@ class EnvEvent:
     key: str
     actor_id: str | None = None
     host: str | None = None
-    #: Why a use was refused, as the API spells it.
     reason: str | None = None
     count: int | None = None
-    #: ``False``: a setting, which the program could read.
     secret: bool | None = None
-    #: Where the secret could go after this ``set`` or ``rotate``.
     allowed_hosts: tuple[str, ...] | None = None
-    #: The variable's generation after the change.
     generation: int | None = None
-    #: When the first and last of ``count`` refusals or uses happened.
     first_at: datetime | None = None
     last_at: datetime | None = None
 

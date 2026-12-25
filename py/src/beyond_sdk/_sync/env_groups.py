@@ -25,6 +25,7 @@ from .._env_rules import (
 )
 from .._generated import platform as operations
 from .._generated.platform import SealedEnvVar
+from .._guards import forget_frames
 from .._made import SdkMade
 from .._waiting import FOREVER
 from ..errors import GenerationConflictError, NotFoundError
@@ -40,14 +41,17 @@ class _Send(Protocol[T_co]):
 
 
 class EnvGroups(SdkMade):
-    """Variables shared across a project: ``app_id``, or the workspace's default project.
-    Every value is encrypted on your machine and can never be read back.
+    """Variables shared across a project, as ``beyond.env_groups``.
+
+    A sandbox of the project takes one with ``{"from": "groups.NAME.KEY"}`` in ``env_vars``. Every
+    value is encrypted on this machine and can never be read back. Each method acts in the project
+    ``app_id`` names, or in the workspace's default project.
     """
 
     _core: Core
 
     @classmethod
-    def __from_sdk__(cls, core: Core) -> Self:
+    def _from_sdk(cls, core: Core) -> Self:
         made = cls.__new__(cls)
         made._core = core
         return made
@@ -60,18 +64,56 @@ class EnvGroups(SdkMade):
         return env_group(msgspec.to_builtins(found))
 
     def list(self, *, app_id: str | None = None) -> tuple[EnvGroupSummary, ...]:
+        """List the project's groups.
+
+        Args:
+            app_id: The project. Left out, the workspace's default project.
+
+        Returns:
+            The ID and name of each group.
+        """
         project = self._project(app_id)
         found = self._core.http.send(operations.env_groups_list(project))
         return tuple(EnvGroupSummary(g.id, g.app_id, g.name) for g in found)
 
     def get(self, name: str, *, app_id: str | None = None) -> EnvGroup:
-        """The group and what it holds, without values."""
+        """Read a group and what it holds, without values.
+
+        Args:
+            name: The group's name.
+            app_id: Its project. Left out, the workspace's default project.
+
+        Returns:
+            The group.
+
+        Raises:
+            NotFoundError: The project has no such group.
+        """
         return self._get(self._project(app_id), name)
 
     def replace(self, name: str, variables: EnvVars, *, app_id: str | None = None) -> EnvGroup:
-        """Create, or replace every variable: names you leave out are removed."""
+        """Make a group, or replace all it holds.
+
+        Names that you leave out are removed. A removed secret stays listed in ``vars`` as
+        ``revoked``.
+
+        Args:
+            name: The group's name.
+            variables: Every variable it is to hold, by name, each as for ``sandbox.env.set``.
+            app_id: Its project. Left out, the workspace's default project.
+
+        Returns:
+            The group as it now is.
+
+        Raises:
+            InvalidEnvVarError: A rule for variables is broken; ``key`` and ``reason`` say which.
+            GenerationConflictError: Someone else changed it first.
+        """
         try:
             plan = plan_vars(variables)
+        except BaseException as error:
+            forget_frames(error)  # theirs held the values
+            raise
         finally:
             del variables
         project = self._project(app_id)
@@ -84,9 +126,25 @@ class EnvGroups(SdkMade):
         return env_group(msgspec.to_builtins(self._write(project, name, plan, send)))
 
     def set_all(self, name: str, variables: EnvVars, *, app_id: str | None = None) -> EnvGroup:
-        """Change these variables and keep the rest."""
+        """Change several variables of a group and keep the rest.
+
+        Args:
+            name: The group's name. It is made if it is not there.
+            variables: The variables to set, by name, each as for ``sandbox.env.set``.
+            app_id: Its project. Left out, the workspace's default project.
+
+        Returns:
+            The group as it now is.
+
+        Raises:
+            InvalidEnvVarError: A rule for variables is broken; ``key`` and ``reason`` say which.
+            GenerationConflictError: Someone else changed one of them first.
+        """
         try:
             plan = plan_vars(variables)
+        except BaseException as error:
+            forget_frames(error)  # theirs held the values
+            raise
         finally:
             del variables
         project = self._project(app_id)
@@ -99,10 +157,24 @@ class EnvGroups(SdkMade):
         return env_group(msgspec.to_builtins(self._write(project, name, plan, send)))
 
     def set(self, name: str, *, key: str, variable: EnvVar, app_id: str | None = None) -> None:
-        """Change one variable."""
+        """Change one variable of a group.
+
+        Args:
+            name: The group's name. It is made if it is not there.
+            key: The variable's name.
+            variable: The variable, as for ``sandbox.env.set``.
+            app_id: The group's project. Left out, the workspace's default project.
+
+        Raises:
+            InvalidEnvVarError: A rule for variables is broken; ``reason`` says which.
+            GenerationConflictError: Someone else changed it first.
+        """
         try:
             check_name(key)
             plan = plan_vars({key: variable})
+        except BaseException as error:
+            forget_frames(error)  # theirs held the values
+            raise
         finally:
             del variable
         project = self._project(app_id)
@@ -139,12 +211,26 @@ class EnvGroups(SdkMade):
         return with_current_key(self._core, attempt)
 
     def unset(self, name: str, *, key: str, app_id: str | None = None) -> None:
-        """Remove one variable."""
+        """Remove one variable from a group.
+
+        Args:
+            name: The group's name.
+            key: The variable's name.
+            app_id: The group's project. Left out, the workspace's default project.
+        """
         check_name(key)
         project = self._project(app_id)
         self._core.http.send(operations.env_groups_delete_var(project, name, key))
 
     def delete(self, name: str, *, app_id: str | None = None) -> None:
-        """Delete the group. Refused while a sandbox uses it."""
+        """Delete a group and its variables.
+
+        Args:
+            name: The group's name.
+            app_id: Its project. Left out, the workspace's default project.
+
+        Raises:
+            ConflictError: A sandbox still uses it.
+        """
         project = self._project(app_id)
         self._core.http.send(operations.env_groups_delete(project, name))

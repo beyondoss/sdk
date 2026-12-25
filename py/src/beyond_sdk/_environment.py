@@ -28,8 +28,12 @@ def _usable(proxy: str) -> bool:
 
 
 def unusable(cause: Exception) -> BadInputError:
-    """Which variable stopped a client being made. Its value is never shown: a proxy's can hold
-    a password.
+    """Which variable stopped a client being made.
+
+    Its value is never shown: a proxy's can hold a password.
+
+    Returns:
+        The error to raise, which names the variable.
     """
     if isinstance(cause, OSError):
         names = [name for name in ("SSL_CERT_FILE", "SSL_CERT_DIR") if name in os.environ]

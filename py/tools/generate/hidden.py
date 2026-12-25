@@ -136,10 +136,11 @@ def hidden(name: str, key: str, words: str, description: str) -> bool:
     field = f"{name}.{key}"
     if field not in FIELDS:
         if looks:
-            raise ValueError(
+            msg = (
                 f"{field} looks as if it could hold a secret: say in tools/generate/hidden.py"
                 " whether it does."
             )
+            raise ValueError(msg)
         return False
     _judged.add(field)
     return FIELDS[field]

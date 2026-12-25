@@ -35,6 +35,7 @@ class Deadline:
 
     @classmethod
     def for_wait(cls, wait_timeout: Duration | None) -> Deadline:
+        """The deadline of a wait, ``wait_timeout`` from now, or the default one."""
         if wait_timeout is None:
             return cls(_DEFAULT_WAIT)
         return cls(duration("wait_timeout", wait_timeout))

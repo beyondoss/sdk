@@ -80,7 +80,8 @@ _MISSING = (
     ),
     (
         r"/v1/volumes/[^/]+",
-        "Find the volume with Volume.list(): a deleted one stays gone, as does an unnamed copy whose sandbox was deleted.",
+        "Find the volume with Volume.list(): a deleted one stays gone, as does an unnamed copy "
+        "whose sandbox was deleted.",
     ),
     (r"/v1/templates/[^/]+", "Find its ID with Template.list(search=...)."),
     (r"/v1/builds/[^/]+", "List a template's builds with Build.list(template_id)."),
@@ -234,6 +235,9 @@ def read(
     """A 2xx body as its type, or why it is not one.
 
     The error is returned, not raised, so that no traceback holds the body.
+
+    Returns:
+        The body as ``A``, or the error to raise.
     """
     try:
         return answer(data)

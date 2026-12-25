@@ -1,5 +1,4 @@
-"""The options of ``create``, ``update`` and ``fork``: what is checked, and their spelling on the
-wire. No I/O."""
+"""The options of ``create``, ``update`` and ``fork``: checks and wire spelling. No I/O."""
 
 from __future__ import annotations
 
@@ -17,14 +16,26 @@ from .errors import OutboundEntryInvalidError
 
 
 class VolumeByName(TypedDict):
-    """The app's volume of this name, made if there is none."""
+    """A volume to mount, by name. It is made if the project has none of that name.
+
+    Attributes:
+        name: The volume's name.
+        path: Where to mount it: absolute, not ``/``, and not under ``/proc``, ``/sys``, ``/dev`` or
+            ``/run``.
+    """
 
     name: str
     path: str
 
 
 class VolumeById(TypedDict):
-    """A volume by its ID. Never makes one."""
+    """A volume to mount, by ID. It never makes one.
+
+    Attributes:
+        volume_id: The volume's ID.
+        path: Where to mount it: absolute, not ``/``, and not under ``/proc``, ``/sys``, ``/dev`` or
+            ``/run``.
+    """
 
     volume_id: str
     path: str
@@ -33,33 +44,53 @@ class VolumeById(TypedDict):
 #: A volume to mount. ``path`` is absolute, not ``/`` and not under /proc, /sys, /dev or /run. No
 #: two volumes go at one path, or one inside another.
 VolumeMount: TypeAlias = VolumeByName | VolumeById
+"""A volume to mount. No two go at one path, or one inside another, and at most 8 in a sandbox."""
 
 
 class OutboundAll(TypedDict):
+    """Let a sandbox connect everywhere, or nowhere.
+
+    Attributes:
+        mode: ``"allow_all"`` or ``"deny_all"``.
+    """
+
     mode: Literal["allow_all", "deny_all"]
 
 
 class OutboundList(TypedDict):
+    """Let a sandbox connect to a list of addresses only.
+
+    Attributes:
+        mode: ``"allow_list"``.
+        allow: Up to 100 IP addresses and CIDRs, not host names and not private ranges.
+    """
+
     mode: Literal["allow_list"]
-    #: IP addresses and CIDRs, not host names.
     allow: Strings
 
 
 #: What code in the sandbox may connect to. A secret's ``allowed_hosts`` takes names, and its
 #: requests work whatever this says.
 Outbound: TypeAlias = OutboundAll | OutboundList
+"""What a sandbox may connect to.
+
+A secret's requests to its ``allowed_hosts`` work whatever it says.
+"""
 
 
 class RepoSpec(TypedDict):
-    """A GitHub repository cloned before ``create`` returns."""
+    """A GitHub repository cloned into a new sandbox.
 
-    #: ``https://<host>/<owner>/<name>``.
+    Attributes:
+        url: ``https://<host>/<owner>/<name>``.
+        ref: A branch, tag or full commit sha. Left out, the default branch.
+        path: Where to clone it. Left out, ``/workspace/<name>``.
+        connection_id: Which connection to read it with, needed when two can.
+    """
+
     url: str
-    #: Branch, tag or full commit sha.
     ref: NotRequired[str]
-    #: Default ``/workspace/<name>``.
     path: NotRequired[str]
-    #: Needed when two connections can reach it (``repo_connection_ambiguous``).
     connection_id: NotRequired[str]
 
 
@@ -109,7 +140,7 @@ def port_list(name: str, value: object) -> list[int]:
         found = [item for item in value if isinstance(item, int) and not isinstance(item, bool)]
         if len(found) == len(value):
             return found
-    bad(f"{name} must be a list or tuple of whole numbers.")
+    return bad(f"{name} must be a list or tuple of whole numbers.")
 
 
 def whole_seconds(name: str, value: Duration) -> int:
@@ -147,10 +178,11 @@ def outbound_policy(value: Outbound) -> OutboundPolicy:
     if is_list(allow):
         for entry in allow:
             if not isinstance(entry, str) or _ADDRESS.fullmatch(entry) is None:
-                raise OutboundEntryInvalidError(
+                msg = (
                     f"outbound.allow takes IP addresses and CIDRs, not {entry!r}. For a host name,"
                     " give a secret an allowed_hosts."
                 )
+                raise OutboundEntryInvalidError(msg)
     if value["mode"] == "allow_list":
         if not is_list(allow):
             bad("outbound.allow must be a list or tuple of IP addresses and CIDRs.")

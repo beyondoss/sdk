@@ -27,7 +27,7 @@ from .._generated.platform import (
     SandboxesUpdateBody,
 )
 from .._generated.platform import Sandbox as WireSandbox
-from .._guards import Strings, refuse_unknown, sentence
+from .._guards import Strings, forget_frames, refuse_unknown, sentence
 from .._io_async import AsyncPending, finishing, pending, together
 from .._made import SdkMade
 from .._name import readable_name
@@ -44,7 +44,7 @@ from .._options import (
     volume_inputs,
     whole_seconds,
 )
-from .._pages import Page
+from .._pages import Page, following
 from .._seal import first_generation
 from .._secret import Secret
 from .._settings import Hidden
@@ -120,6 +120,7 @@ ListStatus: TypeAlias = Literal[
     "deleting",
     "deleted",
 ]
+"""A status that ``Sandbox.list`` can filter by."""
 _ApiStatus: TypeAlias = Literal[
     "created",
     "active",
@@ -235,8 +236,17 @@ async def _delete_sandbox(
 
 
 class AsyncSandbox(AsyncBound, SdkMade):
-    """A sandbox. One from ``connect`` or ``list`` is not a context manager, so leaving a block
-    never deletes a sandbox you did not create.
+    """A virtual machine to run code in.
+
+    ``create`` makes one that this program owns and that is deleted at the end of its ``async with``
+    block. ``connect`` and ``list`` give handles on existing ones, which are not context managers,
+    so leaving a block never deletes a sandbox you did not create.
+
+    A sandbox is billed while it exists. It outlives this program until ``delete()``, its ``ttl`` or
+    its ``idle_ttl`` ends it.
+
+    A handle reads the sandbox when it is made and on each call that changes it. It does not follow
+    changes made elsewhere: call ``refresh()`` for that.
     """
 
     _id: str
@@ -251,7 +261,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
     _state: SandboxState
 
     @classmethod
-    def __from_sdk__(cls, core: AsyncCore, wire: _Read, *, listed: bool = False) -> Self:
+    def _from_sdk(cls, core: AsyncCore, wire: _Read, *, listed: bool = False) -> Self:
         made = cls.__new__(cls)
         made._core = core
         made._id = wire.id
@@ -266,24 +276,35 @@ class AsyncSandbox(AsyncBound, SdkMade):
         return made
 
     def __repr__(self) -> str:
-        return f"{type(self).__name__}(id={self.id!r}, name={self.name!r}, status={self._state.status!r})"
+        return (
+            f"{type(self).__name__}(id={self.id!r}, name={self.name!r}, "
+            f"status={self._state.status!r})"
+        )
 
     @property
     def id(self) -> str:
+        """The sandbox's ID, which ``connect`` and ``delete_by_id`` take."""
         return self._id
 
     @property
     def name(self) -> str:
+        """The name it was given, or the one made up for it."""
         return self._name
 
     @property
     def state(self) -> SandboxState:
-        """As of the last call that read it. ``refresh()`` reads again."""
+        """Everything the API says about the sandbox, as of the last call that read it.
+
+        ``refresh()`` reads again.
+        """
         return self._state
 
     @property
     def expires_at(self) -> datetime | None:
-        """``state.expires_at``. Pausing does not stop this clock."""
+        """When it will be deleted, or ``None`` for no deadline.
+
+        Pausing does not stop this clock. It is ``state.expires_at``.
+        """
         return self._state.expires_at
 
     # Create, connect, list.
@@ -406,62 +427,85 @@ class AsyncSandbox(AsyncBound, SdkMade):
         template: str | None = _LEFT_OUT,
         **unknown: object,
     ) -> AsyncOwnedSandbox:
-        """Makes a sandbox and returns once it is ``active``.
+        """Make a sandbox and return once it is ``active``.
 
-        No argument is needed. Leaving its ``async with`` block deletes it. At most one of ``repo``,
-        ``snapshot_id`` and ``template``; with none it starts blank.
+        Every argument is optional. A sandbox costs money until it is deleted: its ``ttl`` deletes
+        it, and so does leaving its ``async with`` block. Give at most one of ``repo``,
+        ``snapshot_id`` and ``template``; with none, it starts blank.
 
         Args:
-            name: What to call it. Left out, one is made up.
+            name: What to call it. Left out, a name is made up.
             app_id: The project it belongs to. Left out, the workspace's default project.
-            labels: Your own keys and values, to find it by in ``list``. Left out, none.
+            labels: Your own keys and values, to find it by with ``list``. Left out, none.
             vcpus: The most CPUs it may use, billed on use. Left out, the API's default.
-            memory_mb: The most memory, a multiple of 512, billed on use. Left out, the API's default.
-            env_vars: Variables, by name: ``{"value": v, "allowed_hosts": [...]}`` is a secret,
-                ``{"value": v, "secret": False}`` a setting the program can read, and
-                ``{"from": "groups.NAME.KEY"}`` a shared one. Left out, none.
-            http_ports: Ports to publish; the first serves ``url()``. Left out, ``[8080]``; ``[]``
-                publishes none.
-            ttl: Seconds or a ``timedelta`` after which it is deleted, even while busy or paused.
-                ``math.inf`` for no deadline. Left out, 20 minutes.
-            idle_ttl: How long it may be idle before it is deleted, an hour at least. ``math.inf`` for no
-                limit. Left out, none.
-            private_networking: Whether your other sandboxes can reach it privately. Left out, off.
-            public_traffic: Whether its ports are open to anyone. Left out, off: they take
+            memory_mb: The most memory in MiB, a multiple of 512, billed on use. Left out, the API's
+                default.
+            env_vars: Variables by name. ``{"value": v, "allowed_hosts": [...]}`` is a secret, which
+                the sandbox only sees as a placeholder. ``{"value": v, "secret": False}`` is a
+                setting, which programs can read. ``{"from": "groups.NAME.KEY"}`` takes a shared
+                variable. They are encrypted on this machine. Left out, none.
+            http_ports: Ports to publish, at most 16; the first is what ``url()`` answers with. Left
+                out, ``[8080]``; ``[]`` publishes none.
+            ttl: Seconds or a ``timedelta`` from now until it is deleted, even while busy or paused.
+                ``math.inf`` is no deadline. Left out, 20 minutes.
+            idle_ttl: How long it may be idle before it is deleted, at least an hour. ``math.inf``
+                is no limit. Left out, none.
+            private_networking: Whether your other sandboxes can reach it over the private network.
+                It cannot be changed later. Left out, off.
+            public_traffic: Whether anyone can reach its ports. Left out, off: requests then need
                 ``traffic_access_token``.
-            outbound: What it may connect to. Left out, everything.
-            volumes: Disks to mount, which outlive it. Left out, none.
-            idempotency_key: The same key and options give the same sandbox, so it is safe to repeat.
-                With ``env_vars`` that holds only on the same client, which encrypts them once.
-            wait_timeout: How long to wait for it to start. Left out, 10 minutes; ``math.inf`` for no
-                limit. Running out keeps the sandbox.
-            repo: A GitHub repository to clone before this returns.
+            outbound: Which addresses it may connect to. Left out, all of them.
+            volumes: Disks to mount, which outlive the sandbox and are billed until deleted. Left
+                out, none.
+            idempotency_key: The same key with the same options gives the same sandbox, so the call
+                is safe to repeat. With ``env_vars`` that holds only on the same client, which
+                encrypts them once. Left out, a new key.
+            wait_timeout: How long to wait for it to start, in seconds or as a ``timedelta``.
+                ``math.inf`` is no limit. Left out, 10 minutes. Running out keeps the sandbox.
+            repo: A GitHub repository to clone before this returns. Left out, none.
             snapshot_id: The snapshot to start from. Left out, none. ``None`` is refused.
-            template: The template to start from: ``name`` for its newest ready build, ``name:tag`` for
-                the tagged one. Left out, none. ``None`` is refused.
+            template: The template to start from: ``name`` for its newest ready build, ``name:tag``
+                for the tagged one. Left out, none. ``None`` is refused.
+            **unknown: Takes no argument. A misspelt name raises ``TypeError``.
 
         Returns:
-            The sandbox, which deletes itself at the end of a block.
+            The new sandbox, which deletes itself at the end of an ``async with`` block.
 
         Raises:
             StartFailedError: It did not start. The sandbox stays until you delete it.
-            WaitTimeoutError: ``wait_timeout`` ran out. It names what exists.
-            NotFoundError: No such template or snapshot.
+            WaitTimeoutError: ``wait_timeout`` ran out. The error names what exists.
+            NotFoundError: There is no such template or snapshot.
+            PlanLimitError: Your plan allows no more sandboxes, or not this size.
+            CreateRateError: Too many were created in the last minute.
 
-        A cancel or Ctrl-C deletes what this call made, within 10 seconds; what could not be
-        deleted is a ``BeyondCleanupWarning``. One that your own ``idempotency_key`` found and an earlier
-        call had made is kept.
+        If the call is cancelled or interrupted, what it made is deleted within 10 seconds, and what
+        could not be deleted is reported as a ``BeyondCleanupWarning``. A sandbox that an earlier
+        call made with your own ``idempotency_key`` is kept.
+
+        Example:
+            ```python
+            async with AsyncSandbox.create(
+                template="web",
+                env_vars={"API_KEY": {"value": api_key, "allowed_hosts": ["api.example.com"]}},
+                http_ports=[3000],
+            ) as sandbox:
+                print(sandbox.url())
+            ```
         """
         try:
             refuse_unknown("create", unknown)
             plan = None if env_vars is None else plan_vars(env_vars)
+        except BaseException as error:
+            forget_frames(error)  # theirs held the values
+            raise
         finally:
             env_vars = None  # not in a traceback's locals from here on
         core = cls._client()
         # Checked before anything is sent. A ``None`` here would make a blank sandbox instead.
         for source, value in (("snapshot_id", snapshot_id), ("template", template)):
             if value is None:
-                raise BadInputError(f"{source} is None. Leave it out for a blank sandbox.")
+                msg = f"{source} is None. Leave it out for a blank sandbox."
+                raise BadInputError(msg)
         key = str(uuid.uuid4()) if idempotency_key is None else idempotency_key
         if labels is not None:
             check_mapping("labels", labels)
@@ -492,13 +536,34 @@ class AsyncSandbox(AsyncBound, SdkMade):
 
     @classmethod
     async def connect(cls, id: str, *, wait_timeout: Duration | None = None) -> AsyncSandbox:
-        """A sandbox by its ID. Waits if it is still starting. Never wakes or resumes it."""
+        """Get a handle on an existing sandbox by its ID.
+
+        If it is still starting, this waits for that. It never wakes or resumes a sandbox.
+
+        Args:
+            id: The sandbox's ID.
+            wait_timeout: How long to wait while it starts, in seconds or as a ``timedelta``.
+                ``math.inf`` is no limit. Left out, 10 minutes.
+
+        Returns:
+            The sandbox, whatever state it is in. It is not a context manager.
+
+        Raises:
+            NotFoundError: There is no such sandbox.
+            WaitTimeoutError: It was still starting after ``wait_timeout``.
+
+        Example:
+            ```python
+            sandbox = await AsyncSandbox.connect(sandbox_id)
+            print(sandbox.state.status)
+            ```
+        """
         core = cls._client()
         deadline = Deadline.for_wait(wait_timeout)
 
         async def work() -> AsyncSandbox:
             found = await _detail(core, operations.sandboxes_get(id), deadline)
-            sandbox = AsyncSandbox.__from_sdk__(core, found)
+            sandbox = AsyncSandbox._from_sdk(core, found)
             await sandbox._started(deadline, or_raise=False)
             return sandbox
 
@@ -518,28 +583,35 @@ class AsyncSandbox(AsyncBound, SdkMade):
         status: builtins.list[ListStatus] | tuple[ListStatus, ...] | None = None,
         order: Literal["newest", "oldest"] = "newest",
     ) -> AsyncPager[AsyncSandbox]:
-        """Your sandboxes, a page at a time.
+        """List your sandboxes, a page at a time.
 
-        A listed sandbox has no URLs, traffic token or volumes until you ``refresh()`` it. Every filter
-        left out matches all.
+        A sandbox from a list has no URLs, traffic token or volumes until you ``refresh()`` it.
+        Nothing is read until the result is iterated or ``page()`` is called.
 
         Args:
-            labels: Only those with all of these labels. Left out, any; an empty dict is refused.
-            app_id: Only those of this project.
-            snapshot_id: Only those started from this snapshot.
-            volume_id: Only the one that has this volume.
-            name: Only those of this name.
-            status: Only those in one of these states. Left out, any; an empty list is refused.
-            order: ``"newest"`` (the default) or ``"oldest"`` first.
+            labels: Only those with all of these labels. An empty dict is refused. Left out, any.
+            app_id: Only those of this project. Left out, any.
+            snapshot_id: Only those started from this snapshot. Left out, any.
+            volume_id: Only the one that has this volume. Left out, any.
+            name: Only those of exactly this name. Left out, any.
+            status: Only those in one of these states. An empty list is refused. Left out, any.
+            order: ``"newest"`` or ``"oldest"`` first, by creation. Left out, newest.
 
         Returns:
-            A pager over the sandboxes.
+            A pager that yields the sandboxes.
+
+        Example:
+            ```python
+            async for sandbox in AsyncSandbox.list(labels={"job": "nightly"}, status=["active"]):
+                print(sandbox.id, sandbox.name)
+            ```
         """
         core = cls._client()
         if labels is not None:
             check_mapping("labels", labels)
             if not labels:
-                raise BadInputError("labels is empty. Leave it out to list every sandbox.")
+                msg = "labels is empty. Leave it out to list every sandbox."
+                raise BadInputError(msg)
         if status is not None:
             check_filter("status", status)
         pairs = tuple(f"{key}:{value}" for key, value in (labels or {}).items())
@@ -562,8 +634,8 @@ class AsyncSandbox(AsyncBound, SdkMade):
                 )
             )
             return Page(
-                tuple(AsyncSandbox.__from_sdk__(core, item, listed=True) for item in found.data),
-                found.next_page if found.has_more else None,
+                tuple(AsyncSandbox._from_sdk(core, item, listed=True) for item in found.data),
+                following(found),
             )
 
         return paged(load)
@@ -582,7 +654,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
         deadline = Deadline.for_wait(wait_timeout)
 
         def made_by(answer: SandboxDetail) -> tuple[Made, ...]:
-            return (AsyncOwnedSandbox.__from_sdk__(core, answer)._as_made(),)
+            return (AsyncOwnedSandbox._from_sdk(core, answer)._as_made(),)
 
         cancel = Cancel(core, keyed, made_by)
 
@@ -618,7 +690,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
                 raise
             known.sandbox_ids = (made.id,)
             known.made = True
-            sandbox = AsyncOwnedSandbox.__from_sdk__(core, made)
+            sandbox = AsyncOwnedSandbox._from_sdk(core, made)
             cancel.answered(made)
             # Only a repeated key can answer with one that is already going away.
             if sandbox.state.status in ("draining", "deleting", "deleted"):
@@ -649,7 +721,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
         if wire.public_traffic is True:
             self._traffic = None
 
-    async def _read(self, deadline: Deadline, hold: bool = False) -> SandboxDetail:
+    async def _read(self, deadline: Deadline, *, hold: bool = False) -> SandboxDetail:
         """Reads the sandbox. ``hold`` waits server-side while it is starting."""
         wire = await _detail(
             self._core,
@@ -663,8 +735,10 @@ class AsyncSandbox(AsyncBound, SdkMade):
     async def _started(
         self, deadline: Deadline, *, or_raise: bool, advice: str | None = None
     ) -> None:
-        """Waits out ``starting``. With ``or_raise``, anything but a running sandbox is
-        ``StartFailedError``, ending in ``advice``.
+        """Waits out ``starting``.
+
+        With ``or_raise``, anything but a running sandbox is ``StartFailedError``, ending in
+        ``advice``.
         """
         await settle(
             deadline,
@@ -682,12 +756,18 @@ class AsyncSandbox(AsyncBound, SdkMade):
             message = f"Sandbox {self.id} failed to start: {failure} {advice}".rstrip()
             raise StartFailedError(message, sandbox_id=self.id)
         if state.status in _LEAVING:
-            raise StartFailedError(
-                f"Sandbox {self.id} was {state.status} before it started.", sandbox_id=self.id
-            )
+            msg = f"Sandbox {self.id} was {state.status} before it started."
+            raise StartFailedError(msg, sandbox_id=self.id)
 
     async def refresh(self) -> SandboxState:
-        """Reads the sandbox again."""
+        """Read the sandbox again.
+
+        Returns:
+            Its state as of now, which ``state`` also holds from here on.
+
+        Raises:
+            NotFoundError: The sandbox is gone.
+        """
         await self._read(FOREVER)
         return self._state
 
@@ -696,16 +776,45 @@ class AsyncSandbox(AsyncBound, SdkMade):
     async def pause(
         self, *, if_version: int | None = None, wait_timeout: Duration | None = None
     ) -> None:
-        """Stops compute, keeps memory and disk. Returns once paused. Only ``resume()`` brings it
-        back. ``if_version``: refused if the sandbox changed since you read it.
+        """Stop its compute, keeping memory and disk.
+
+        Returns once it is paused. A paused sandbox runs nothing and wakes only with ``resume()``.
+        Its ``ttl`` clock runs on.
+
+        Args:
+            if_version: Pause only if ``state.version`` is still this one. Left out, pause it as it
+                is.
+            wait_timeout: How long to wait until it is paused, in seconds or as a ``timedelta``.
+                ``math.inf`` is no limit. Left out, 10 minutes.
+
+        Raises:
+            VersionConflictError: It changed since ``if_version``.
+            ActionRefusedError: The pause was refused.
+            ActionTimedOutError: It got no confirmation in time, and may still happen.
+            WaitTimeoutError: ``wait_timeout`` ran out. The pause goes on.
         """
         await self._transition("pause", if_version, wait_timeout)
 
     async def resume(
         self, *, if_version: int | None = None, wait_timeout: Duration | None = None
     ) -> None:
-        """Returns once ``active``. If memory could not be saved, the sandbox starts from its
-        files and programs are gone. The API does not say which happened.
+        """Wake a paused sandbox and return once it is ``active``.
+
+        If its memory could not be saved, it starts from its files and running programs are gone.
+        The API does not say which of the two happened.
+
+        Args:
+            if_version: Resume only if ``state.version`` is still this one. Left out, resume it as
+                it is.
+            wait_timeout: How long to wait until it is active, in seconds or as a ``timedelta``.
+                ``math.inf`` is no limit. Left out, 10 minutes.
+
+        Raises:
+            VersionConflictError: It changed since ``if_version``.
+            StartFailedError: It failed to start again.
+            ActionRefusedError: The resume was refused.
+            ActionTimedOutError: It got no confirmation in time, and may still happen.
+            WaitTimeoutError: ``wait_timeout`` ran out. The resume goes on.
         """
         await self._transition("resume", if_version, wait_timeout)
 
@@ -716,10 +825,25 @@ class AsyncSandbox(AsyncBound, SdkMade):
         if_version: int | None = None,
         wait_timeout: Duration | None = None,
     ) -> None:
-        """Restarts it: running programs are stopped. The job list stays, with how each job ended
-        and its output. A restart already going on is waited out and then this one is sent, since
-        that one lacks what you changed since it began. The same ``idempotency_key`` does not
-        restart a second time.
+        """Restart the sandbox, stopping the programs that run in it.
+
+        The list of jobs stays, with how each ended and its output. A restart that is already going
+        on is waited out and then this one is sent, since that one lacks what you changed since it
+        began.
+
+        Args:
+            idempotency_key: The same key does not restart a second time. Left out, a new key.
+            if_version: Restart only if ``state.version`` is still this one. Left out, restart it as
+                it is.
+            wait_timeout: How long to wait until it is active again, in seconds or as a
+                ``timedelta``. ``math.inf`` is no limit. Left out, 10 minutes.
+
+        Raises:
+            VersionConflictError: It changed since ``if_version``.
+            StartFailedError: It failed to start again.
+            ActionRefusedError: The restart was refused.
+            ActionTimedOutError: It got no confirmation in time, and may still happen.
+            WaitTimeoutError: ``wait_timeout`` ran out. The restart goes on.
         """
         await self._transition("restart", if_version, wait_timeout, idempotency_key)
 
@@ -778,8 +902,13 @@ class AsyncSandbox(AsyncBound, SdkMade):
         known: Known,
         send: AsyncCall[WireSandbox],
     ) -> _Read | None:
-        """The API's answer to the change, or None when there is nothing to do. A pause or resume
-        already on its way is this call's too: they are states. A restart is an event.
+        """The API's answer to the change, or None when there is nothing to do.
+
+        A pause or resume already on its way is this call's too: they are states. A restart is an
+        event.
+
+        Returns:
+            What the API answered, or ``None``.
         """
         read = partial(self._read, deadline)
         resent = False
@@ -840,9 +969,8 @@ class AsyncSandbox(AsyncBound, SdkMade):
             if _new_failure(now, before, (operation,)) and now.last_failure is not None:
                 raise ActionRefusedError(now.last_failure.message, operation=operation)
             if now.action_timed_out is True:
-                raise ActionTimedOutError(
-                    f"The {what} got no confirmation in time.", operation=operation
-                )
+                msg = f"The {what} got no confirmation in time."
+                raise ActionTimedOutError(msg, operation=operation)
             if operation == "restart":
                 await self._started(deadline, or_raise=True)
                 return True
@@ -850,8 +978,9 @@ class AsyncSandbox(AsyncBound, SdkMade):
                 return True
             if operation == "resume" and now.status == "failed":
                 await self._started(deadline, or_raise=True)
+            msg = f"The {what} did not happen: the sandbox is {self._state.status}."
             raise ActionRefusedError(
-                f"The {what} did not happen: the sandbox is {self._state.status}.",
+                msg,
                 operation=operation,
             )
 
@@ -872,31 +1001,35 @@ class AsyncSandbox(AsyncBound, SdkMade):
         idle_ttl: Duration | None = None,
         if_version: int | None = None,
     ) -> SandboxState:
-        """Changes the sandbox, and returns once the change is in force.
+        """Change a running sandbox, and return once the change is in force.
 
-        What you leave out, or give as ``None``, stays as it is.
+        What you leave out, or give as ``None``, stays as it is. A new ``vcpus`` or ``memory_mb`` is
+        saved now and takes effect at the next ``restart()``.
 
         Args:
-            labels: Labels to set; one whose value is ``None`` is removed. Left out, unchanged.
-            vcpus: The most CPUs; waits for ``restart()`` (``state.needs_restart``). Left out, unchanged.
-            memory_mb: The most memory; likewise.
-            http_ports: The ports to publish, the first for ``url()``. Left out, unchanged.
-            public_traffic: Whether its ports are open to anyone. Left out, unchanged.
-            outbound: What it may connect to. Left out, unchanged.
-            ttl: Seconds or a ``timedelta`` from now until it is deleted. ``math.inf`` takes the limit
-                away. Left out, unchanged.
-            idle_ttl: How long it may be idle before it is deleted. ``math.inf`` takes the limit away.
-                Left out, unchanged.
-            if_version: Change only if ``state.version`` is still this one. Left out, change it as it is.
+            labels: Labels to set. One whose value is ``None`` is removed; the others stay.
+            vcpus: The most CPUs it may use. ``state.needs_restart`` says that a restart is due.
+            memory_mb: The most memory in MiB, a multiple of 512. It also waits for a restart.
+            http_ports: The ports to publish, the first for ``url()``. They replace the published
+                ones.
+            public_traffic: Whether anyone can reach its ports.
+            outbound: Which addresses it may connect to.
+            ttl: Seconds or a ``timedelta`` from now until it is deleted. ``math.inf`` takes the
+                deadline away.
+            idle_ttl: How long it may be idle before it is deleted, at least an hour. ``math.inf``
+                takes the limit away.
+            if_version: Change it only if ``state.version`` is still this one. Left out, change it
+                as it is.
 
         Returns:
             The sandbox's state after the change.
 
         Raises:
-            ChangeNotAppliedError: Saved, and not in force yet.
-            ActionRefusedError: The change was refused.
-            ActionTimedOutError: It got no confirmation in time.
+            ChangeNotAppliedError: The change was saved and is not in force yet; ``saved`` names it.
             VersionConflictError: It changed since ``if_version``.
+            ActionRefusedError: The change was refused.
+            ActionTimedOutError: It got no confirmation in time, and may still happen.
+            WaitTimeoutError: It was not in force after 10 minutes.
         """
         if labels is not None:
             check_mapping("labels", labels)
@@ -974,8 +1107,9 @@ class AsyncSandbox(AsyncBound, SdkMade):
             if failed is not None and now.last_failure is not None:
                 raise ActionRefusedError(now.last_failure.message, operation=failed)
             if now.action_timed_out is True:
+                msg = f"The update of sandbox {self.id} got no confirmation in time."
                 raise ActionTimedOutError(
-                    f"The update of sandbox {self.id} got no confirmation in time.",
+                    msg,
                     operation="outbound_push" if limits else "resize",
                 )
             return not unfinished(now)
@@ -983,13 +1117,14 @@ class AsyncSandbox(AsyncBound, SdkMade):
         await poll(deadline, done)
 
     async def delete(self, *, if_version: int | None = None) -> None:
-        """Deletes the sandbox. Returns once accepted; cleanup follows.
+        """Delete the sandbox and everything on its disk.
 
-        Deleting a gone sandbox is not an error.
+        Returns once the API accepts it; cleanup follows. Named volumes and snapshots stay. Deleting
+        a sandbox that is gone is not an error.
 
         Args:
-            if_version: Delete only if it has not changed since you read this ``state.version``. Left
-                out, delete it as it is.
+            if_version: Delete only if ``state.version`` is still this one. Left out, delete it as
+                it is.
 
         Raises:
             VersionConflictError: It changed since ``if_version``.
@@ -998,9 +1133,9 @@ class AsyncSandbox(AsyncBound, SdkMade):
 
     @classmethod
     async def delete_by_id(cls, id: str, *, if_version: int | None = None) -> None:
-        """Deletes a sandbox without reading it first, as ``sandbox.delete()`` does.
+        """Delete a sandbox by its ID, without reading it first.
 
-        Safe to repeat: deleting a gone sandbox is not an error.
+        It does what ``sandbox.delete()`` does. Deleting a sandbox that is gone is not an error.
 
         Args:
             id: The sandbox's ID.
@@ -1086,41 +1221,58 @@ class AsyncSandbox(AsyncBound, SdkMade):
         wait_timeout: Duration | None = None,
         **unknown: object,
     ) -> AsyncForks:
-        """Starts copies of this sandbox, all ``active`` when it returns.
+        """Start copies of this sandbox and return once all are ``active``.
 
-        Leaving their ``async with`` block deletes them all. Each gets its own copy of the volumes, keeps
-        this one's variables and, of its linked accounts, only the one its repository is read through.
+        Each copy is a sandbox of its own, billed like one. It gets its own copy of the volumes,
+        keeps this sandbox's variables and, of its linked accounts, only the one its repository is
+        read through. Leaving the ``async with`` block of the result deletes all the copies.
 
         Args:
-            mode: ``"memory"``: each carries on where this one is, programs and all, at the same size,
-                while this one pauses a few seconds and its open connections drop. ``"filesystem"``:
-                files only, and the copies boot. Left out, ``"memory"``.
-            vcpus: With ``"filesystem"``, the most CPUs of each copy. Left out, this one's.
-            memory_mb: With ``"filesystem"``, the most memory of each copy. Left out, this one's.
-            count: How many, 1 to 20. Left out, 1.
-            env_vars: Variables as in ``create``; a name replaces this one's. Left out, none change.
-            labels: Labels on the copies; one whose value is ``None`` is not carried over. Left out,
-                unchanged.
-            ttl: Seconds or a ``timedelta`` after which each copy is deleted. ``math.inf`` for no
-                deadline. Left out, each gets its own 20 minutes.
-            idle_ttl: How long a copy may be idle before it is deleted. ``math.inf`` for no limit. Left
-                out, the API's default.
-            idempotency_key: The same key and options give the same copies, so it is safe to repeat.
-            wait_timeout: How long to wait for them. Left out, 10 minutes; ``math.inf`` for no limit.
-                Running out keeps them and names them.
+            mode: ``"memory"``: each copy carries on where this one is, programs and all, at the
+                same size, while this one pauses a few seconds and its open connections drop.
+                ``"filesystem"``: files only, and the copies boot. Left out, ``"memory"``.
+            vcpus: The most CPUs of each copy, with ``"filesystem"`` only. Left out, this sandbox's.
+            memory_mb: The most memory in MiB of each copy, with ``"filesystem"`` only. Left out,
+                this sandbox's.
+            count: How many copies, 1 to 20. Left out, 1.
+            env_vars: Variables as for ``create``; a name replaces this sandbox's. Left out, none
+                change.
+            labels: Labels on the copies. One whose value is ``None`` is not carried over. Left out,
+                this sandbox's.
+            ttl: Seconds or a ``timedelta`` until each copy is deleted. ``math.inf`` is no deadline.
+                Left out, each gets 20 minutes of its own.
+            idle_ttl: How long a copy may be idle before it is deleted. ``math.inf`` is no limit.
+                Left out, the API's default.
+            idempotency_key: The same key with the same options gives the same copies, so the call
+                is safe to repeat. Left out, a new key.
+            wait_timeout: How long to wait for them to start, in seconds or as a ``timedelta``.
+                ``math.inf`` is no limit. Left out, 10 minutes. Running out keeps the copies.
+            **unknown: Takes no argument. A misspelt name raises ``TypeError``.
 
         Returns:
             The copies, as a tuple.
 
         Raises:
-            ForkFailedError: A copy did not start; the others were deleted.
-            WaitTimeoutError: ``wait_timeout`` ran out.
+            ForkFailedError: A copy did not start, and the others were deleted.
+            WaitTimeoutError: ``wait_timeout`` ran out. The error names the copies.
+            PlanLimitError: Your plan allows no more sandboxes.
 
-        A cancel or Ctrl-C deletes the copies as ``create`` does.
+        If the call is cancelled or interrupted, the copies are deleted as ``create`` deletes what
+        it made.
+
+        Example:
+            ```python
+            async with sandbox.fork(count=3) as copies:
+                for each in copies:
+                    print(each.id)
+            ```
         """
         try:
             refuse_unknown("fork", unknown)
             plan = None if env_vars is None else plan_vars(env_vars)
+        except BaseException as error:
+            forget_frames(error)  # theirs held the values
+            raise
         finally:
             env_vars = None
         if labels is not None:
@@ -1155,7 +1307,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
 
         def made_by(answer: ForkResult) -> tuple[Made, ...]:
             return tuple(
-                AsyncOwnedSandbox.__from_sdk__(core, child)._as_made() for child in answer.sandboxes
+                AsyncOwnedSandbox._from_sdk(core, child)._as_made() for child in answer.sandboxes
             )
 
         cancel = Cancel(core, keyed, made_by)
@@ -1192,9 +1344,7 @@ class AsyncSandbox(AsyncBound, SdkMade):
             known.sandbox_ids = tuple(child.id for child in made.sandboxes)
             known.snapshot_id = made.snapshot_id
             known.made = True
-            children = tuple(
-                AsyncOwnedSandbox.__from_sdk__(core, child) for child in made.sandboxes
-            )
+            children = tuple(AsyncOwnedSandbox._from_sdk(core, child) for child in made.sandboxes)
             cancel.answered(made)
             # No advice to keep a child: a failed fork deletes them.
             results = await together(
@@ -1211,7 +1361,8 @@ class AsyncSandbox(AsyncBound, SdkMade):
                 if result is not None:
                     raise result
             if not children:
-                raise ForkFailedError("The fork made no sandbox.", sandbox_id=self.id)
+                msg = "The fork made no sandbox."
+                raise ForkFailedError(msg, sandbox_id=self.id)
             return AsyncForks(children, self._core)
 
         return await with_deadline(f"fork of sandbox {self.id}", known, deadline, work, cancel)
@@ -1281,11 +1432,39 @@ class AsyncSandbox(AsyncBound, SdkMade):
         idempotency_key: str | None = None,
         wait_timeout: Duration | None = None,
     ) -> AsyncSnapshot:
-        """A saved copy of this sandbox, once it is ready, or ``SnapshotFailedError``.
+        """Save a copy of this sandbox and return once it is ready.
 
-        ``memory`` (the default) keeps running programs; ``filesystem`` keeps files only. Both
-        include the sandbox's data volumes. ``tags`` and ``note`` need a ``template``. A paused
-        sandbox raises ``PausedError``. The same ``idempotency_key`` returns the first snapshot.
+        A snapshot outlives the sandbox and is billed until you delete it. ``Sandbox.create`` starts
+        from it with ``snapshot_id``. It includes the sandbox's volumes.
+
+        Args:
+            template: Also save it as the next build of this template. Left out, it has none.
+            tags: Tags for that build, which needs ``template``. A tag another build has moves here.
+                Left out, none.
+            note: A note on that build, which needs ``template``. Left out, none.
+            mode: ``"memory"`` keeps the running programs, ``"filesystem"`` the files only. Left
+                out, ``"memory"``.
+            startup: A program to start, and wait for, before the copy is taken. Left out, none.
+            idempotency_key: The same key returns the first snapshot, so the call is safe to repeat.
+                Left out, a new key.
+            wait_timeout: How long to wait until it is ready, in seconds or as a ``timedelta``.
+                ``math.inf`` is no limit. Left out, 10 minutes. Running out keeps the snapshot.
+
+        Returns:
+            The ready snapshot.
+
+        Raises:
+            SnapshotFailedError: The capture failed.
+            PausedError: The sandbox is paused. ``resume()`` it first.
+            SnapshotLimitError: Your plan allows no more snapshots.
+            WaitTimeoutError: ``wait_timeout`` ran out. The error names the snapshot.
+
+        Example:
+            ```python
+            snapshot = await sandbox.snapshot(template="web", tags=["prod"])
+            async with AsyncSandbox.create(snapshot_id=snapshot.id) as clone:
+                print(clone.id)
+            ```
         """
         return await take_snapshot(
             self._core,
@@ -1308,8 +1487,16 @@ class AsyncSandbox(AsyncBound, SdkMade):
             raise error
 
     def url(self, port: int | None = None) -> str | None:
-        """A published port's URL (the first, unless you say), or ``None``. A private port needs
+        """Give the public address of a published port.
+
+        A request to a port that is not public needs the header ``Beyond-Traffic-Access-Token`` with
         ``traffic_access_token``.
+
+        Args:
+            port: One of ``state.http_ports``. Left out, the first of them.
+
+        Returns:
+            The URL, or ``None`` if that port is not published.
         """
         self._loaded()
         ports = self._state.http_ports
@@ -1322,8 +1509,10 @@ class AsyncSandbox(AsyncBound, SdkMade):
 
     @property
     def traffic_access_token(self) -> Secret | None:
-        """Sent as ``Beyond-Traffic-Access-Token`` to reach a private port from code. It lasts as
-        long as the sandbox and cannot be revoked: if it leaks, delete the sandbox.
+        """The token that reaches a private port from code, or ``None`` for a public sandbox.
+
+        Send it as the ``Beyond-Traffic-Access-Token`` header. It lasts as long as the sandbox and
+        cannot be revoked: if it leaks, delete the sandbox.
         """
         self._loaded()
         return self._traffic
@@ -1331,8 +1520,23 @@ class AsyncSandbox(AsyncBound, SdkMade):
     async def preview_url(
         self, *, port: int | None = None, ttl: Duration | None = None
     ) -> PreviewLink:
-        """A link to open a private port in a browser. ``ttl``: shorter than the sandbox's
-        deadline; extending the sandbox later does not extend the link.
+        """Make a link that opens a private port in a browser.
+
+        Anyone holding the link can use the app until it expires, and it cannot be revoked. A public
+        sandbox answers with its plain URL, which does not expire. The link sets a cookie, so from
+        code send ``traffic_access_token`` instead.
+
+        Args:
+            port: A published port. Left out, the first.
+            ttl: How long the link works, in whole seconds or as a ``timedelta``, no longer than the
+                sandbox's deadline. Extending the sandbox later does not extend the link. Left out,
+                the API's default.
+
+        Returns:
+            The link and when it expires.
+
+        Raises:
+            BadInputError: The port is not published.
         """
         seconds = None if ttl is None else whole_seconds("ttl", ttl)
         operation = operations.sandboxes_preview_token(self.id, port=port, ttl_seconds=seconds)
@@ -1362,8 +1566,14 @@ class AsyncSandbox(AsyncBound, SdkMade):
         return PreviewLink(url=found.url, expires_at=optional_moment(found.expires_at))
 
     async def exec_token(self, *, expires_at: datetime | None = None) -> ExecToken:
-        """A root command token for this sandbox, for another program. At most, and unless you
-        say, 24 hours.
+        """Make a token that lets another program run commands in this sandbox, as root.
+
+        Args:
+            expires_at: When the token stops working, with a time zone, at most 24 hours ahead. Left
+                out, 24 hours from now.
+
+        Returns:
+            The token, the address it works at and its expiry.
         """
         body = SandboxesExecTokenBody(
             expires_at=None if expires_at is None else rfc3339("expires_at", expires_at)
@@ -1383,13 +1593,25 @@ class AsyncSandbox(AsyncBound, SdkMade):
         return ExecToken(token=token, exec_url=url, expires_at=moment(found.expires_at))
 
     async def revoke_exec_tokens(self) -> None:
-        """Cancels every command token. Takes a moment; preview links are not cancelled."""
+        """Revoke every command token of this sandbox.
+
+        It takes a moment to reach the sandbox. Preview links keep working.
+        """
         await self._core.http.send(operations.sandboxes_end_session(self.id))
 
     async def ssh_certificate(
         self, *, public_key: str, ttl: Duration | None = None
     ) -> SshCertificate:
-        """A short-lived certificate for your own SSH key."""
+        """Sign your SSH public key with a short-lived certificate for this sandbox.
+
+        Args:
+            public_key: The public half of your key, in OpenSSH's one-line form.
+            ttl: How long the certificate is valid, in whole seconds or as a ``timedelta``. Left
+                out, the API's default.
+
+        Returns:
+            The certificate, the user name to sign in as and its expiry.
+        """
         body = SandboxesIssueSshCertificateBody(
             public_key=public_key,
             ttl_seconds=None if ttl is None else whole_seconds("ttl", ttl),
@@ -1406,7 +1628,12 @@ class AsyncSandbox(AsyncBound, SdkMade):
     # Look.
 
     async def activity(self) -> Activity:
-        """Whether it has been doing anything."""
+        """Ask whether the sandbox has been doing anything, which ``idle_ttl`` goes by.
+
+        Returns:
+            Whether it is active or idle, when it last did something and how old that measurement
+            is.
+        """
         found = await self._core.http.send(operations.sandboxes_activity(self.id))
         freshness = found.freshness_seconds
         return Activity(
@@ -1426,7 +1653,18 @@ class AsyncSandbox(AsyncBound, SdkMade):
         names: builtins.list[MetricName] | tuple[MetricName, ...] | None = None,
         granularity: Duration | None = None,
     ) -> Metrics:
-        """CPU, memory, disk and running time between two moments. Every one unless ``names`` says."""
+        """Read its CPU, memory, disk and running time between two moments.
+
+        Args:
+            start: The earliest moment, with a time zone.
+            end: The moment to stop before, with a time zone.
+            names: Which metrics. An empty list is refused. Left out, every one.
+            granularity: The length of a bucket, in whole seconds or as a ``timedelta``. Left out,
+                the API chooses.
+
+        Returns:
+            The buckets' start times and the values of each metric.
+        """
         if names is not None:
             check_filter("names", names)
         operation = operations.metrics_get(
@@ -1449,8 +1687,24 @@ class AsyncSandbox(AsyncBound, SdkMade):
         execution_id: str | None = None,
         order: Order = "newest",
     ) -> AsyncStoredLogPager:
-        """What Beyond keeps of this sandbox's logs, newest first: ``logs.search`` for it."""
-        return AsyncStoredLogs.__from_sdk__(self._core).search(
+        """Search what Beyond keeps of this sandbox's logs, for 90 days.
+
+        It is ``logs.search`` for this sandbox. Output of jobs is stored only on plans with log
+        export.
+
+        Args:
+            start: The earliest moment, with a time zone. Left out, as far back as logs are kept.
+            end: The moment to stop before, with a time zone. Left out, now.
+            query: What a line must match. Left out, every line.
+            sources: Which of ``"app"``, ``"lifecycle"`` and ``"platform"``. An empty list is
+                refused. Left out, all.
+            execution_id: Only the lines of one run. Left out, all.
+            order: ``"newest"`` or ``"oldest"`` first. Left out, newest.
+
+        Returns:
+            A pager over the lines, whose pages say how far back the logs are kept.
+        """
+        return AsyncStoredLogs._from_sdk(self._core).search(
             sandbox_id=self.id,
             start=start,
             end=end,
@@ -1463,8 +1717,16 @@ class AsyncSandbox(AsyncBound, SdkMade):
     def events(
         self, *, start: datetime, end: datetime, include_previous: bool = False
     ) -> AsyncPager[StatusEvent]:
-        """Its changes of state between two moments (``end`` not included).
-        ``include_previous`` also lists the last change before ``start``.
+        """List the sandbox's changes of state between two moments.
+
+        Args:
+            start: The earliest moment, with a time zone.
+            end: The moment to stop before, with a time zone.
+            include_previous: Also list the last change before ``start``, which says what state it
+                was in then. Left out, off.
+
+        Returns:
+            A pager over the changes.
         """
         first, last = rfc3339("start", start), rfc3339("end", end)
 
@@ -1490,30 +1752,32 @@ class AsyncSandbox(AsyncBound, SdkMade):
                     )
                     for event in found.data
                 ),
-                found.next_page if found.has_more else None,
+                following(found),
             )
 
         return paged(load)
 
     @property
     def env(self) -> AsyncSandboxEnv:
-        """Its settings and secrets."""
+        """The sandbox's settings and secrets, to read and change."""
         state = self._state
-        return AsyncSandboxEnv.__from_sdk__(
+        return AsyncSandboxEnv._from_sdk(
             self._core, self.id, app_id=state.app_id, tenant_id=state.tenant_id
         )
 
     @property
     def connections(self) -> AsyncSandboxConnections:
-        """The linked accounts it may use."""
-        return AsyncSandboxConnections.__from_sdk__(self._core, self.id)
+        """The linked accounts, such as GitHub, that this sandbox may use."""
+        return AsyncSandboxConnections._from_sdk(self._core, self.id)
 
 
 async def _leave(
     core: AsyncCore, sandboxes: Sequence[AsyncOwnedSandbox], block: BaseException | None
 ) -> None:
-    """The delete at the end of a block, which ``block`` ended. A timeout, a cancel or Ctrl-C does
-    not cut it off: it has ``CANCEL_LIMIT``, and what is left is a ``BeyondCleanupWarning``.
+    """The delete at the end of a block, which ``block`` ended.
+
+    A timeout, a cancel or Ctrl-C does not cut it off: it has ``CANCEL_LIMIT``, and what is left is
+    a ``BeyondCleanupWarning``.
     """
     left = {sandbox.id: sandbox for sandbox in sandboxes}
     failed: builtins.list[Exception] = []
@@ -1540,7 +1804,11 @@ async def _leave(
 
 
 class AsyncOwnedSandbox(AsyncSandbox):
-    """A sandbox this program created: leaving its ``async with`` block deletes it."""
+    """A sandbox this program created.
+
+    Leaving its ``async with`` block deletes it, also when the block raises. What cannot be deleted
+    is reported as a ``BeyondCleanupWarning``. Without a block, delete it with ``delete()``.
+    """
 
     async def __aenter__(self) -> Self:
         return self
@@ -1555,7 +1823,11 @@ class AsyncOwnedSandbox(AsyncSandbox):
 
 
 class AsyncForks(tuple[AsyncOwnedSandbox, ...]):
-    """The copies a fork made. Leaving their ``async with`` block deletes them all."""
+    """The copies a ``fork`` made, as a tuple of sandboxes.
+
+    Leaving its ``async with`` block deletes them all. What cannot be deleted is reported as a
+    ``BeyondCleanupWarning``.
+    """
 
     _core: AsyncCore
 

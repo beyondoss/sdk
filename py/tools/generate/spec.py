@@ -1,5 +1,8 @@
-"""The parts of an OpenAPI 3.0 file that decide the output. Everything else is ignored, except the schema keywords
-that change a shape and are not supported: those stop the generator."""
+"""The parts of an OpenAPI 3.0 file that decide the output.
+
+Everything else is ignored, except the schema keywords that change a shape and are not supported:
+those stop the generator.
+"""
 
 from __future__ import annotations
 
@@ -37,7 +40,8 @@ class Schema(Struct, frozen=True):
 
     def __post_init__(self) -> None:
         if (self.const, self.prefix_items, self.pattern_properties) != (None, None, None):
-            raise ValueError("`const`, `prefixItems` and `patternProperties` are not supported")
+            msg = "`const`, `prefixItems` and `patternProperties` are not supported"
+            raise ValueError(msg)
 
     def parts(self) -> Iterator[Schema]:
         """The schemas directly inside this one."""

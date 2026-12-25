@@ -77,7 +77,7 @@ WireVar = TypedDict(
 GenerationOf: TypeAlias = Callable[[str], int]
 
 
-def first_generation(name: str) -> int:
+def first_generation(_: str) -> int:
     """For where nothing is stored yet."""
     return 1
 
@@ -144,7 +144,7 @@ def _seal_var(
 ) -> WireVar:
     match planned:
         case PlannedSecret(value, hosts, in_url):
-            scope = Scope(name, generation, hosts, True, in_url)
+            scope = Scope(name, generation, hosts, secret=True, in_url=in_url)
             entry: WireVar = {
                 "sealed": seal(key, scope, value),
                 "key_id": key.key_id,
@@ -155,7 +155,7 @@ def _seal_var(
                 entry["in_url"] = True
             return entry
         case PlannedSetting(value, refs):
-            scope = Scope(name, generation, (), False, False)
+            scope = Scope(name, generation, (), secret=False, in_url=False)
             return {
                 "sealed": seal(key, scope, value),
                 "key_id": key.key_id,
@@ -179,6 +179,9 @@ def seal_plan(
     """What the API takes. `key` may be None when nothing is sealed.
 
     `tenant_id` is the workspace the variables are going to, when known.
+
+    Returns:
+        Each variable by name, sealed where it is a secret.
     """
     entries: dict[str, WireVar] = {}
     for name, planned in plan.items():
@@ -186,13 +189,15 @@ def seal_plan(
             entries[name] = {"from": planned.from_}
             continue
         if key is None:
-            raise ValueError("This plan seals something, so it needs the node key.")
+            msg = "This plan seals something, so it needs the node key."
+            raise ValueError(msg)
         # Sealed for another workspace, the value would be stored and never open.
         if tenant_id is not None and key.tenant_id != tenant_id:
-            raise BadInputError(
+            msg = (
                 "That sandbox is in another workspace than the one your key seals"
                 " for. Pass its workspace as tenant_id."
             )
+            raise BadInputError(msg)
         entries[name] = _seal_var(key, name, planned, generation_of(name))
     return entries
 
@@ -202,6 +207,9 @@ def plan_digest(plan: Plan, key: NodeKey | None, generation_of: GenerationOf) ->
 
     One idempotency key then repeats the bytes sealed before, instead of sealing
     again and conflicting with itself.
+
+    Returns:
+        The digest, in hexadecimal.
     """
     try:
         return _digest(plan, key, generation_of)
@@ -220,7 +228,8 @@ def _digest(plan: Plan, key: NodeKey | None, generation_of: GenerationOf) -> str
             case PlannedFrom(source):
                 return [name, source]
             case _:
-                raise TypeError("Not a planned variable.")
+                msg = "Not a planned variable."
+                raise TypeError(msg)
 
     whole = [
         None if key is None else [key.key_id, key.tenant_id],
@@ -247,9 +256,7 @@ def _group_reference(plan: Plan, ref: str) -> str | None:
 
 
 def groups_referenced(plan: Plan) -> frozenset[str]:
-    """The groups whose secret names `refuse_secret_refs` needs, when the
-    project they belong to is known.
-    """
+    """The groups whose secret names `refuse_secret_refs` needs, when their project is known."""
     references = (_group_reference(plan, ref) for _, ref in _setting_refs(plan))
     return frozenset(ref.split(".")[1] for ref in references if ref is not None)
 

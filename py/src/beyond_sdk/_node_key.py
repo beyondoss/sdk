@@ -1,5 +1,6 @@
-"""The key secrets are encrypted to, the workspace they are sealed for, and the
-check that neither has been swapped. Decisions only: the caller asks the API and
+"""The key secrets are encrypted to, and the check that it has not been swapped.
+
+The workspace they are sealed for is checked with it. Decisions only: the caller asks the API and
 reads and writes the file.
 
 With `node_key`, only that key is used, and the workspace is checked only
@@ -62,10 +63,11 @@ def _public_key_bytes(text: str) -> bytes | None:
 def expected_key(node_key: str | None) -> str | None:
     """The key the caller named. Set but unusable is an error, not "none"."""
     if node_key is not None and _public_key_bytes(node_key) is None:
-        raise BadInputError(
+        msg = (
             "node_key (or BEYOND_NODE_KEY) is not a public key: use the whole"
             " public_key of GET /v1/node-key, base64."
         )
+        raise BadInputError(msg)
     return node_key
 
 
@@ -82,13 +84,13 @@ def check_answer(answer: object, tenant_id: str | None) -> tuple[NodeKey, Pin]:
         or not workspace
         or key_id_of(public_key) != fields.get("key_id")
     ):
-        raise ProtocolError(
-            "GET /v1/node-key did not answer with a key, its matching id and a workspace."
-        )
+        msg = "GET /v1/node-key did not answer with a key, its matching id and a workspace."
+        raise ProtocolError(msg)
     if tenant_id is not None and tenant_id != workspace:
-        raise ProtocolError(
+        msg = (
             "GET /v1/node-key answered for another workspace than tenant_id, so nothing was sealed."
         )
+        raise ProtocolError(msg)
     key = NodeKey(key_id_of(public_key), public_key, workspace)
     return key, Pin(offered, workspace)
 
@@ -97,6 +99,7 @@ def _changed(
     expected_public_key: str,
     expected_tenant_id: str | None,
     offered: Pin,
+    *,
     named: bool,
 ) -> Never:
     key = expected_public_key != offered.public_key
@@ -112,11 +115,14 @@ def _changed(
         if workspace and not named
         else ""
     )
-    raise NodeKeyChangedError(
+    msg = (
         f"{first}The API {what} from what was expected, so nothing was sealed or"
         " sent. If you expected this, pass the new key as node_key, or"
         " accept_new_node_key to replace a remembered one. If not, someone may be"
-        " redirecting your secrets.",
+        " redirecting your secrets."
+    )
+    raise NodeKeyChangedError(
+        msg,
         expected_key=expected_public_key,
         offered_key=offered.public_key,
         expected_tenant_id=expected_tenant_id,
@@ -127,12 +133,16 @@ def _changed(
 def check_expected(expected: str, offered: Pin, tenant_id: str | None) -> None:
     """With a named key, that key and no other."""
     if offered.public_key != expected:
-        _changed(expected, tenant_id, offered, tenant_id is not None)
+        _changed(expected, tenant_id, offered, named=tenant_id is not None)
 
 
 def pin_address(address: str) -> str:
-    """``address`` as TypeScript writes it, so that every spelling of one address has one file:
-    a default port is left out, and an IPv6 host is in its short form.
+    """``address`` in the one spelling that TypeScript writes too, so that it has one file.
+
+    A default port is left out, and an IPv6 host is in its short form.
+
+    Returns:
+        The address in that spelling.
     """
     parts = urlsplit(address)
     host = parts.netloc.removesuffix({"https": ":443", "http": ":80"}.get(parts.scheme, ""))
@@ -155,6 +165,9 @@ def pin_path(home: str, address: str, tenant_id: str | None) -> str | None:
 
     A home that exists and is not a directory is no home either: the caller
     looks.
+
+    Returns:
+        The file's path, or ``None``.
     """
     directory = PurePath(home)
     if not directory.is_absolute():
@@ -205,10 +218,16 @@ def pin_content(pin: Pin) -> bytes:
     return f"{text}\n".encode("utf-8", "backslashreplace")
 
 
-def pin_to_write(known: Pin | None, seen: Pin | None, offered: Pin, accept: bool) -> Write | None:
-    """What to do to the file, given what it holds (`known`), what this client
-    accepted before (`seen`) and `accept_new_node_key`. "create" never replaces
-    a file another process made first: its pin is then what is known.
+def pin_to_write(
+    known: Pin | None, seen: Pin | None, offered: Pin, *, accept: bool
+) -> Write | None:
+    """What to do to the file, given what it holds and what this client accepted before.
+
+    ``known`` is what the file holds and ``seen`` what was accepted. "create" never replaces a file
+    another process made first: its pin is then what is known.
+
+    Returns:
+        The write to make, or ``None`` when the file stays as it is.
     """
     if known == offered:
         return None
@@ -221,11 +240,14 @@ def check_pin(
     known: Pin | None,
     seen: Pin | None,
     offered: Pin,
+    *,
     accept: bool,
     tenant_id: str | None,
 ) -> Pin:
-    """Refuses a key or workspace other than the remembered one. Returns what
-    the client now remembers.
+    """Refuses a key or workspace other than the remembered one.
+
+    Returns:
+        What the client remembers from now on.
     """
     remembered = known if known is not None else seen
     if remembered is not None and remembered != offered and not accept:
@@ -233,6 +255,6 @@ def check_pin(
             remembered.public_key,
             remembered.tenant_id,
             offered,
-            tenant_id is not None,
+            named=tenant_id is not None,
         )
     return offered

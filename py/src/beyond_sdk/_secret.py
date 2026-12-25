@@ -7,10 +7,12 @@ _HIDDEN = "[redacted]"
 
 @final
 class Secret:
-    """Holds a secret. Only `reveal()` gives it back.
+    """A value that shows as ``[redacted]`` wherever it is printed, logged or formatted.
 
-    It lives in a closure, not an attribute, so `vars`, `pprint` and debuggers
-    that walk fields find nothing. It cannot be pickled.
+    Only ``reveal()`` gives it back. It cannot be pickled.
+
+    Args:
+        value: The value to hide.
     """
 
     __slots__ = ("_reveal",)
@@ -22,7 +24,7 @@ class Secret:
         self._reveal = reveal
 
     def reveal(self) -> str:
-        """The plain value. Don't log it."""
+        """Return the plain value. Do not log it."""
         return self._reveal()
 
     def __repr__(self) -> str:
@@ -35,7 +37,8 @@ class Secret:
         return format(_HIDDEN, spec)
 
     def __reduce__(self) -> Never:
-        raise TypeError("A Secret cannot be pickled.")
+        msg = "A Secret cannot be pickled."
+        raise TypeError(msg)
 
     def __copy__(self) -> Self:
         return self

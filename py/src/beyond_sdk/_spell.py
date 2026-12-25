@@ -1,5 +1,7 @@
-"""A call as the program that reads a message would write it: on the class for the default client,
-on the client otherwise, and with ``Async`` names in async code. No I/O.
+"""A call as the program that reads a message would write it. No I/O.
+
+It is written on the class for the default client, on the client otherwise, and with ``Async`` names
+in async code.
 """
 
 from __future__ import annotations
@@ -22,8 +24,9 @@ _CLIENT: Final = re.compile(r"(?<![\w.])beyond(?=\.[a-z_]+)")
 
 @dataclass(frozen=True, slots=True)
 class Spell:
-    """Rewrites ``Sandbox.x`` and ``beyond.x`` in the SDK's own words. Never give it the words of
-    the API or of the caller.
+    """Rewrites ``Sandbox.x`` and ``beyond.x`` in the SDK's own words.
+
+    Never give it the words of the API or of the caller.
     """
 
     #: The client is the one the class methods make, not one the program made.

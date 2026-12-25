@@ -23,6 +23,9 @@ def _overlap(given: str, stored: str) -> int:
 
     One pass over each (Knuth, Morris and Pratt): comparing at every place it could start takes
     seconds for output that repeats one line.
+
+    Returns:
+        Its length.
     """
     # At ``i``: the longest start of ``stored`` that also ends at ``i``, but is shorter.
     back = [0] * len(stored)
@@ -50,8 +53,12 @@ def _following(given: str, stored: str) -> str | None:
 
 
 def whole_lines(pending: bytearray, chunk: bytes) -> list[bytes] | None:
-    """The lines that ``chunk`` completes, without their newlines; ``pending`` keeps the rest
-    between calls. None: a line is over ``MOST_LINE``.
+    """The lines that ``chunk`` completes, without their newlines.
+
+    ``pending`` keeps the rest between calls. ``None`` means that a line is over ``MOST_LINE``.
+
+    Returns:
+        The whole lines, or ``None``.
     """
     pending += chunk
     if b"\n" not in chunk:
@@ -86,11 +93,14 @@ class Given:
     def nothing(self) -> bool:
         return self._length == 0
 
-    def rest(self, stored: str, truncated: bool) -> str:
+    def rest(self, stored: str, *, truncated: bool) -> str:
         """What of the stored copy comes after what was given.
 
         Uncut, it is the whole output with secrets masked, so lines are counted: masking
         changes none. Cut, the place is found by matching text, or ``SEAM`` says it cannot.
+
+        Returns:
+            The text not given yet.
         """
         if self.nothing:
             return stored

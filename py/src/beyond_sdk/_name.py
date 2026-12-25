@@ -20,6 +20,9 @@ def readable_name(key: str) -> str:
 
     Running a program again with its key sends the same request. Not with
     `env_vars`: they are encrypted afresh in each process.
+
+    Returns:
+        The name.
     """
     # A lone surrogate hashes as U+FFFD, as it does in TypeScript.
     text = key.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")

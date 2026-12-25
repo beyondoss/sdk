@@ -1,5 +1,7 @@
-"""``python tools/public_names.py``: every type that a public signature names can be imported from
-``beyond_sdk``. ``pyright --verifytypes`` says that a type is known, not that a user can name it.
+"""Check that every type a public signature names can be imported from ``beyond_sdk``.
+
+``python tools/public_names.py``. ``pyright --verifytypes`` says that a type is known, not that a
+user can name it.
 """
 
 from __future__ import annotations

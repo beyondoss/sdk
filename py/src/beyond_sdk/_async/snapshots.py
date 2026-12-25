@@ -11,7 +11,7 @@ from .._generated import platform as operations
 from .._guards import Strings
 from .._made import SdkMade
 from .._options import check_filter
-from .._pages import Page
+from .._pages import Page, following
 from .._stored import (
     Order,
     SnapshotMode,
@@ -46,15 +46,16 @@ async def _delete(core: AsyncCore, id: str) -> None:
 class AsyncSnapshot(AsyncBound, SdkMade):
     """A saved copy of a sandbox, billed until you delete it.
 
-    Start from it with ``Sandbox.create(snapshot_id=...)``: the new sandbox has no ``env_vars``
-    and no connections, so send them again. The fields are as last read.
+    Take one with ``sandbox.snapshot()`` and start from it with
+    ``Sandbox.create(snapshot_id=...)``. The new sandbox has no ``env_vars`` and no connections, so
+    give them again. The properties are as last read.
     """
 
     _core: AsyncCore
     _wire: operations.Snapshot
 
     @classmethod
-    def __from_sdk__(cls, core: AsyncCore, found: operations.Snapshot) -> Self:
+    def _from_sdk(cls, core: AsyncCore, found: operations.Snapshot) -> Self:
         made = cls.__new__(cls)
         made._core = core
         made._wire = found
@@ -62,61 +63,72 @@ class AsyncSnapshot(AsyncBound, SdkMade):
 
     @property
     def id(self) -> str:
+        """The snapshot's ID."""
         return self._wire.id
 
     @property
     def app_id(self) -> str:
+        """The project it is in. A sandbox made from it is made there."""
         return self._wire.app_id
 
     @property
     def sandbox_id(self) -> str | None:
+        """The sandbox it was taken from, or ``None`` once that one is deleted."""
         return self._wire.sandbox_id
 
     @property
     def created_at(self) -> datetime:
+        """When it was asked for."""
         return moment(self._wire.created_at)
 
     @property
     def state(self) -> SnapshotState:
+        """Whether it is being captured, ready or failed, with what goes with each."""
         return snapshot_state(self._wire)
 
     @property
     def mode(self) -> SnapshotMode | Literal["unknown"]:
-        """What was asked for."""
+        """What was asked for: ``memory`` or ``filesystem``."""
         return snapshot_mode(self._wire.mode)
 
     @property
     def restores(self) -> SnapshotMode | Literal["unknown"]:
-        """What a start from it restores; ``filesystem`` if the memory was lost."""
+        """What a start from it brings back: ``filesystem`` if the memory was lost."""
         return snapshot_mode(self._wire.restore)
 
     @property
     def vcpus(self) -> int:
+        """The CPUs a sandbox made from it gets unless ``create`` says otherwise."""
         return self._wire.vcpus
 
     @property
     def memory_mb(self) -> int:
+        """The memory in MiB a sandbox made from it gets unless ``create`` says otherwise."""
         return self._wire.memory_mb
 
     @property
     def template(self) -> str | None:
+        """The name of the template it is a build of, or ``None``."""
         return self._wire.template
 
     @property
     def template_id(self) -> str | None:
+        """The ID of that template, or ``None``."""
         return self._wire.template_id
 
     @property
     def build_id(self) -> str | None:
-        """The build it is, once it is saved as one of a template."""
+        """The ID of the build it is, or ``None`` if it is of no template."""
         return self._wire.build_id
 
     @property
     def build_number(self) -> int | None:
+        """The number of that build in its template, or ``None``."""
         return self._wire.build_number
 
     @property
     def tags(self) -> tuple[str, ...]:
+        """The template tags on it, in order of name."""
         return tuple(tag.name for tag in self._wire.tags or ())
 
     def __repr__(self) -> str:
@@ -125,18 +137,25 @@ class AsyncSnapshot(AsyncBound, SdkMade):
             f"template={self.template!r}, tags={self.tags!r})"
         )
 
-    async def _read(self, deadline: Deadline, hold: bool = False) -> None:
+    async def _read(self, deadline: Deadline, *, hold: bool = False) -> None:
         operation = operations.snapshots_get(self.id, wait="ready" if hold else None)
         self._wire = await self._core.http.send(operation, deadline=deadline)
 
-    async def _settled(self, deadline: Deadline) -> None:
-        """Waits out ``creating``."""
+    async def _settle_sdk(self, deadline: Deadline) -> None:
+        """Waits out ``creating``. The SDK's own, as ``_from_sdk`` is."""
         await settle(
             deadline, lambda: self._wire.status == "creating", partial(self._read, deadline)
         )
 
     async def refresh(self) -> SnapshotState:
-        """Read the snapshot again."""
+        """Read the snapshot again.
+
+        Returns:
+            Its state as of now.
+
+        Raises:
+            NotFoundError: The snapshot is gone.
+        """
         await self._read(FOREVER)
         return self.state
 
@@ -174,37 +193,71 @@ class AsyncSnapshot(AsyncBound, SdkMade):
                 return
 
     async def add_tag(self, tag: str) -> None:
-        """Add or move one tag, keeping this snapshot's others. The write is guarded by the tags
-        it read: after five tries that found them changed it raises ``version_conflict`` with
-        nothing changed.
+        """Add one tag, or move it here from another build, keeping this snapshot's other tags.
+
+        Args:
+            tag: The tag. The snapshot needs a template.
+
+        Raises:
+            TemplateRequiredError: It has no template. Use ``set_template`` first.
+            VersionConflictError: The tags kept changing while it tried; nothing was changed.
         """
         await self._retag(tag, add=True)
 
     async def remove_tag(self, tag: str) -> None:
-        """Take one tag off."""
+        """Take one tag off. A tag it does not have is not an error.
+
+        Args:
+            tag: The tag.
+
+        Raises:
+            VersionConflictError: The tags kept changing while it tried; nothing was changed.
+        """
         await self._retag(tag, add=False)
 
     async def set_tags(self, tags: Strings) -> None:
-        """Replace the whole list."""
+        """Replace all its tags.
+
+        Args:
+            tags: The tags it is to have. An empty list takes all off.
+
+        Raises:
+            TemplateRequiredError: It has no template.
+        """
         await self._patch(tags=strings("tags", tags))
 
     async def set_template(self, template: str, *, tags: Strings | None = None) -> None:
-        """Name it as a version of a template."""
+        """Save it as a build of a template.
+
+        A snapshot keeps the first template it is given.
+
+        Args:
+            template: The template's name. It is made if it is not there.
+            tags: Tags for the build. Left out, they stay as they are.
+
+        Raises:
+            TemplateFixedError: It already has another template.
+        """
         await self._patch(template=template, tags=None if tags is None else strings("tags", tags))
 
     async def delete(self) -> None:
-        """Delete it. Refused while sandboxes use it (``snapshot_in_use``) or it is tagged
-        (``snapshot_tagged``). Sandboxes that are being deleted are waited for, for at most 60
-        seconds, so deleting them and then it works.
+        """Delete the snapshot.
+
+        One that is gone is not an error. If the sandboxes that use it are being deleted, this waits
+        for them, for at most 60 seconds.
+
+        Raises:
+            SnapshotInUseError: A sandbox made from it stays.
+            SnapshotTaggedError: It is tagged; ``tags`` says with what.
+            SnapshotNotReadyError: It is still being captured.
         """
         await _delete(self._core, self.id)
 
     @classmethod
     async def delete_by_id(cls, id: str) -> None:
-        """Deletes a snapshot without reading it first, as ``snapshot.delete()`` does.
+        """Delete a snapshot by its ID, without reading it first.
 
-        Safe to repeat: one already gone is fine. Sandboxes that are being deleted and still hold it are
-        waited for, for at most 60 seconds.
+        It does what ``snapshot.delete()`` does. One that is gone is not an error.
 
         Args:
             id: The snapshot's ID.
@@ -212,19 +265,33 @@ class AsyncSnapshot(AsyncBound, SdkMade):
         Raises:
             SnapshotInUseError: A sandbox made from it stays.
             SnapshotTaggedError: It is tagged; ``tags`` says with what.
+            SnapshotNotReadyError: It is still being captured.
         """
         await _delete(cls._client(), id)
 
     @classmethod
     async def get(cls, id: str, *, wait_timeout: Duration | None = None) -> AsyncSnapshot:
-        """The snapshot, once it is no longer ``creating``."""
+        """Read a snapshot by its ID, waiting while it is being captured.
+
+        Args:
+            id: The snapshot's ID.
+            wait_timeout: How long to wait, in seconds or as a ``timedelta``. ``math.inf`` is no
+                limit. Left out, 10 minutes.
+
+        Returns:
+            The snapshot, ready or failed.
+
+        Raises:
+            NotFoundError: There is no such snapshot.
+            WaitTimeoutError: It was still being captured after ``wait_timeout``.
+        """
         core = cls._client()
         deadline = Deadline.for_wait(wait_timeout)
 
         async def work() -> AsyncSnapshot:
             operation = operations.snapshots_get(id)
-            found = cls.__from_sdk__(core, await core.http.send(operation, deadline=deadline))
-            await found._settled(deadline)
+            found = cls._from_sdk(core, await core.http.send(operation, deadline=deadline))
+            await found._settle_sdk(deadline)
             return found
 
         known = Known(core.spell, snapshot_id=id)
@@ -260,7 +327,18 @@ class AsyncSnapshot(AsyncBound, SdkMade):
         status: builtins.list[SnapshotStatus] | tuple[SnapshotStatus, ...] | None = None,
         order: Order = "newest",
     ) -> AsyncPager[AsyncSnapshot]:
-        """Snapshots, newest first. ``tag`` needs a ``template``."""
+        """List snapshots.
+
+        Args:
+            template: Only builds of this template, by name. Left out, any.
+            tag: Only the one with this tag, which needs ``template``. Left out, any.
+            sandbox_id: Only those taken from this sandbox. Left out, any.
+            status: Only those in one of these states. An empty list is refused. Left out, any.
+            order: ``"newest"`` or ``"oldest"`` first. Left out, newest.
+
+        Returns:
+            A pager over the snapshots.
+        """
         core = cls._client()
         if status is not None:
             check_filter("status", status)
@@ -278,8 +356,8 @@ class AsyncSnapshot(AsyncBound, SdkMade):
                 )
             )
             return Page(
-                tuple(AsyncSnapshot.__from_sdk__(core, item) for item in found.data),
-                found.next_page if found.has_more else None,
+                tuple(AsyncSnapshot._from_sdk(core, item) for item in found.data),
+                following(found),
             )
 
         return paged(load)

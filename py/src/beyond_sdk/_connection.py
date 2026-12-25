@@ -12,14 +12,25 @@ from ._time import moment
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Connection:
-    """A linked account, such as GitHub. A fork keeps only the one its repository is read
-    through, and a start from a snapshot keeps none. Link the others again.
+    """A linked account, such as GitHub.
+
+    A fork keeps only the connection its repository is read through, and a start from a snapshot
+    keeps none. Link the others again.
+
+    Attributes:
+        id: The connection's ID.
+        connector: The service it is an account of, such as ``"github"``.
+        display_name: A name you will recognize the account by.
+        status: Only ``"active"`` works; ``"needs_reauth"`` and ``"revoked"`` need signing in again.
+            ``"unknown"`` is a status newer than this SDK.
+        scopes: What the account allows it to do.
+        sandbox_ids: The live sandboxes it is linked to.
+        created_at: When it was linked.
     """
 
     id: str
     connector: str
     display_name: str
-    #: Only ``active`` works: the others need signing in again.
     status: Literal["active", "needs_reauth", "revoked", "unknown"]
     scopes: tuple[str, ...]
     sandbox_ids: tuple[str, ...]

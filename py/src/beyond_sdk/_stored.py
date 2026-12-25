@@ -1,5 +1,6 @@
-"""The public results of snapshots, volumes, templates and builds, and how the API's answer
-becomes one. No I/O.
+"""The public results of snapshots, volumes, templates and builds. No I/O.
+
+Each is made from the API's answer here.
 """
 
 from __future__ import annotations
@@ -24,37 +25,66 @@ from ._words import (
 from .errors import BadInputError, ProtocolError
 
 Order: TypeAlias = Literal["newest", "oldest"]
+"""Which end of a list comes first."""
 SnapshotMode: TypeAlias = Literal["memory", "filesystem"]
+"""What a snapshot keeps: running programs and files, or files only."""
 SnapshotStatus: TypeAlias = Literal["creating", "ready", "failed"]
+"""Where a snapshot is in its capture."""
 
 
 class BuildRepo(TypedDict):
-    """The code a build checks out, from a code host connected to your workspace."""
+    """The code a build checks out, from a code host connected to your workspace.
+
+    Attributes:
+        url: ``https://<host>/<owner>/<name>``.
+        ref: A branch, tag or commit sha. Left out, the default branch.
+        sha: Build exactly this commit, 40 hex digits.
+        connection_id: Which connection to read it with, when more than one can.
+    """
 
     url: str
     ref: NotRequired[str]
-    #: Build exactly this commit (40 hex digits).
     sha: NotRequired[str]
-    #: Which connection, when more than one can read the repository.
     connection_id: NotRequired[str]
 
 
 class StartupSpec(TypedDict, total=False):
-    """Start a program and wait until ``ready_command`` exits 0, before capturing."""
+    """A program to start, and wait for, before a snapshot is taken.
+
+    Both commands run as root through ``sh -c``, and the sandbox is left as they leave it.
+
+    Attributes:
+        command: Starts the program.
+        ready_command: Exits 0 once the program is ready. Tried about once a second.
+        timeout: How long to wait for that, in whole seconds, at most 180. Left out, 60.
+    """
 
     command: Required[str]
     ready_command: Required[str]
-    #: Default 60 seconds. Whole seconds.
     timeout: Duration
 
 
 @dataclass(frozen=True, slots=True)
 class SnapshotCreating:
+    """A snapshot that is being captured.
+
+    Attributes:
+        status: ``"creating"``.
+    """
+
     status: Literal["creating"] = "creating"
 
 
 @dataclass(frozen=True, slots=True)
 class SnapshotReady:
+    """A snapshot that sandboxes can start from.
+
+    Attributes:
+        size_bytes: What it stores, which it is billed for.
+        stored_at: When billing for its storage began.
+        status: ``"ready"``.
+    """
+
     size_bytes: int
     stored_at: datetime | None
     status: Literal["ready"] = "ready"
@@ -62,34 +92,69 @@ class SnapshotReady:
 
 @dataclass(frozen=True, slots=True)
 class SnapshotFailed:
+    """A snapshot whose capture failed.
+
+    Attributes:
+        error_message: Why, in words.
+        status: ``"failed"``.
+    """
+
     error_message: str
     status: Literal["failed"] = "failed"
 
 
 @dataclass(frozen=True, slots=True)
 class SnapshotUnknown:
-    """A state newer than this SDK, with the API's spelling."""
+    """A snapshot in a state that is newer than this SDK.
+
+    Attributes:
+        api_status: The API's own word for it.
+        status: ``"unknown"``.
+    """
 
     api_status: str
     status: Literal["unknown"] = "unknown"
 
 
 SnapshotState: TypeAlias = SnapshotCreating | SnapshotReady | SnapshotFailed | SnapshotUnknown
+"""The state of a snapshot. ``status`` tells which kind it is."""
 
 
 @dataclass(frozen=True, slots=True)
 class BuildPending:
+    """A build that is still running.
+
+    Attributes:
+        status: ``"building"`` while the commands run, ``"capturing"`` while the disk is saved.
+    """
+
     status: Literal["building", "capturing"]
 
 
 @dataclass(frozen=True, slots=True)
 class BuildReady:
+    """A build that sandboxes can start from.
+
+    Attributes:
+        snapshot_id: Its saved disk.
+        status: ``"ready"``.
+    """
+
     snapshot_id: str
     status: Literal["ready"] = "ready"
 
 
 @dataclass(frozen=True, slots=True)
 class BuildFailed:
+    """A build that failed.
+
+    Attributes:
+        error_code: What kind of failure.
+        error_message: Why, in words.
+        exit_code: What the setup commands exited with, or ``None``.
+        status: ``"failed"``.
+    """
+
     error_code: BuildErrorCode
     error_message: str
     exit_code: int | None
@@ -98,19 +163,29 @@ class BuildFailed:
 
 @dataclass(frozen=True, slots=True)
 class BuildUnknown:
-    """A state newer than this SDK, with the API's spelling."""
+    """A build in a state that is newer than this SDK.
+
+    Attributes:
+        api_status: The API's own word for it.
+        status: ``"unknown"``.
+    """
 
     api_status: str
     status: Literal["unknown"] = "unknown"
 
 
 BuildState: TypeAlias = BuildPending | BuildReady | BuildFailed | BuildUnknown
+"""The state of a build. ``status`` tells which kind it is."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class BuildOutput:
-    """The stored setup text and output. ``text`` is empty until the build's commands end;
-    ``truncated`` says that only the end (the last 64 KiB) was kept.
+    """The stored setup commands and output of a build.
+
+    Attributes:
+        setup: The commands, or ``None`` for a build without any.
+        text: What they printed. Empty until they end.
+        truncated: Only the end of the output, the last 64 KiB, was kept.
     """
 
     setup: str | None
@@ -120,10 +195,18 @@ class BuildOutput:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class BuiltRepo:
+    """The repository a build checked out.
+
+    Attributes:
+        url: The repository.
+        ref: What was asked for, or ``None`` for the default branch.
+        sha: The commit that was checked out, or ``None`` until it is.
+        commit_title: The first line of its message, or ``None``.
+        connection_id: The connection it was read with, or ``None``.
+    """
+
     url: str
-    #: What was asked for.
     ref: str | None
-    #: The commit that was checked out; absent until it is.
     sha: str | None
     commit_title: str | None
     connection_id: str | None
@@ -131,26 +214,46 @@ class BuiltRepo:
 
 @dataclass(frozen=True, slots=True)
 class AutoRebuildError:
+    """Why the last check of a followed branch failed.
+
+    Attributes:
+        code: What kind of failure.
+        message: Why, in words.
+    """
+
     code: CheckErrorCode
     message: str
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AutoRebuild:
-    """What a template with Auto-rebuild on follows, and how its last check went."""
+    """What a template with Auto-rebuild on follows, and how its last check went.
+
+    Attributes:
+        url: The repository.
+        branch: The branch.
+        commit: The last commit a build was started for, or ``None``.
+        checked_at: When it was last checked, or ``None`` while the first check is due.
+        error: Why that check failed, or ``None``. It is tried again in an hour.
+    """
 
     url: str
     branch: str
-    #: The last commit a build was started for.
     commit: str | None
-    #: ``None`` while the first check is due.
     checked_at: datetime | None
-    #: Of the last check. It is tried again in an hour.
     error: AutoRebuildError | None
 
 
 @dataclass(frozen=True, slots=True)
 class DefaultBuild:
+    """The build that a start by the template's name uses.
+
+    Attributes:
+        id: The build's ID.
+        number: Its number in the template.
+        snapshot_id: Its saved disk.
+    """
+
     id: str
     number: int
     snapshot_id: str
@@ -158,6 +261,14 @@ class DefaultBuild:
 
 @dataclass(frozen=True, slots=True)
 class LatestBuild:
+    """The highest-numbered build of a template.
+
+    Attributes:
+        id: The build's ID.
+        number: Its number in the template.
+        status: What became of it.
+    """
+
     id: str
     number: int
     status: BuildStatus
@@ -169,7 +280,8 @@ def strings(name: str, value: object) -> list[str]:
         found = [item for item in value if isinstance(item, str)]
         if len(found) == len(value):
             return found
-    raise BadInputError(f"{name} must be a list or tuple of strings.")
+    msg = f"{name} must be a list or tuple of strings."
+    raise BadInputError(msg)
 
 
 def startup_body(startup: StartupSpec) -> wire.SnapshotStartup:
@@ -220,7 +332,8 @@ def build_state(found: wire.Build) -> BuildState:
             return BuildPending(status)
         case "ready":
             if found.snapshot_id is None:
-                raise ProtocolError(f"Build {found.id} is ready but names no snapshot.")
+                msg = f"Build {found.id} is ready but names no snapshot."
+                raise ProtocolError(msg)
             return BuildReady(found.snapshot_id)
         case "failed":
             return BuildFailed(

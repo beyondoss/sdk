@@ -1,5 +1,7 @@
-"""What a fork must not carry over: a child never uses its parent's connections, and never waits
-for a lock that a thread of its parent held. Whatever holds either registers here.
+"""What a child process made by fork must not carry over.
+
+A child never uses its parent's connections, and never waits for a lock that a thread of its parent
+held. Whatever holds either registers here.
 """
 
 from __future__ import annotations
@@ -39,8 +41,10 @@ def _forget_all() -> None:
 
 
 class Lock:
-    """Holds a thread lock that a forked child finds free. Take it with ``with lock.held:``, the
-    ``threading.Lock`` itself: an interrupt can then not land between taking it and the ``with``.
+    """Holds a thread lock that a forked child finds free.
+
+    Take it with ``with lock.held:``, the ``threading.Lock`` itself: an interrupt can then not land
+    between taking it and the ``with``.
     """
 
     def __init__(self) -> None:
@@ -48,6 +52,7 @@ class Lock:
         register(self)
 
     def forget(self) -> None:
+        """Leave the lock free, as a child process made by fork must."""
         self.held = threading.Lock()
 
 

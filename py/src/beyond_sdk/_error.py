@@ -22,15 +22,33 @@ def _restore(
 
 
 class BeyondError(Exception):
-    """Every failure the SDK raises. Catch a subclass, such as ``NotFoundError``, for one code.
+    """The base of every failure the SDK raises.
 
-    An uncaught one prints what to do next under its message, as exception notes.
+    Catch a subclass for one code, such as ``NotFoundError``. An uncaught error prints what to do
+    next under its message, as exception notes.
+
+    Args:
+        message: What happened.
+        status: The HTTP status, when an answer caused it.
+        request_id: The API's ID of the request.
+
+    Attributes:
+        code: The API's code, the sandbox's, or the SDK's own.
+        default_hint: What to do next for an error of this kind.
+        retryable: The same call can simply be made again.
+        status: The HTTP status, or ``None`` when no answer caused it.
+        request_id: The API's ID of the request, to quote to support, or ``None``.
+        hint: What to do next.
+        idempotency_key: Set on a create, fork, snapshot, build or restart whose answer never came:
+            call again with the same options and this key to get what was made, not a second one.
+        sandbox_name: The name such a ``create`` asked for.
+        sandbox_ids: Sandboxes that were made before the call failed. They still exist.
+        snapshot_id: The snapshot that was made before the call failed, or ``None``.
+        build_id: The build the failure is about, or ``None``.
     """
 
-    #: The API's code, or the sandbox's, or the SDK's own.
     code: ClassVar[str]
     default_hint: ClassVar[str]
-    #: Whether the same call can simply be made again.
     retryable: bool = False
 
     def __init__(

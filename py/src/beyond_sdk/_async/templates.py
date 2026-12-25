@@ -8,7 +8,7 @@ from typing import Self, overload
 
 from .._generated import platform as operations
 from .._made import SdkMade
-from .._pages import Page
+from .._pages import Page, following
 from .._spell import Spell
 from .._stored import (
     AutoRebuild,
@@ -50,18 +50,18 @@ async def _delete(core: AsyncCore, id: str) -> None:
 
 
 class AsyncTemplate(AsyncBound, SdkMade):
-    """A name with numbered builds, unique within an app.
+    """A name with numbered builds, unique within a project.
 
     ``Sandbox.create(template=name)`` starts the default build, the highest-numbered ready one;
-    ``name:tag`` starts the build carrying that tag. A name can mean another build a moment
-    later, so start by ``snapshot_id`` when it matters. The fields are as last read.
+    ``name:tag`` starts the build with that tag. A name can mean another build a moment later, so
+    start by ``snapshot_id`` when it matters. The properties are as last read.
     """
 
     _core: AsyncCore
     _wire: operations.Template
 
     @classmethod
-    def __from_sdk__(cls, core: AsyncCore, found: operations.Template) -> Self:
+    def _from_sdk(cls, core: AsyncCore, found: operations.Template) -> Self:
         made = cls.__new__(cls)
         made._core = core
         made._wire = found
@@ -69,34 +69,38 @@ class AsyncTemplate(AsyncBound, SdkMade):
 
     @property
     def id(self) -> str:
+        """The template's ID."""
         return self._wire.id
 
     @property
     def app_id(self) -> str:
+        """The project it is in."""
         return self._wire.app_id
 
     @property
     def name(self) -> str:
+        """The name a ``create`` starts it by."""
         return self._wire.name
 
     @property
     def build_count(self) -> int:
+        """How many builds it has, whatever became of them."""
         return self._wire.build_count
 
     @property
     def default_build(self) -> DefaultBuild | None:
-        """What a start by name uses."""
+        """The build a start by name uses, or ``None`` if no build is ready."""
         ready = self._wire.default_build
         return None if ready is None else DefaultBuild(ready.id, ready.number, ready.snapshot_id)
 
     @property
     def latest_build(self) -> LatestBuild | None:
-        """The highest-numbered build, whatever became of it."""
+        """The highest-numbered build, whatever became of it, or ``None`` with no build."""
         return latest_build(self._wire.latest_build)
 
     @property
     def auto_rebuild(self) -> AutoRebuild | None:
-        """``None``: Auto-rebuild is off."""
+        """What Auto-rebuild follows, or ``None`` when it is off."""
         return auto_rebuild(self._wire.auto_rebuild)
 
     def __repr__(self) -> str:
@@ -108,11 +112,16 @@ class AsyncTemplate(AsyncBound, SdkMade):
     async def update(self, *, auto_rebuild: bool) -> None:
         """Turn Auto-rebuild on or off.
 
-        On, the followed branch is checked once an hour and a new commit is built once, so
-        whoever can push to the branch changes what new sandboxes start from. Each automatic
-        build is billed like any build, and older automatic ones are deleted: tag one to keep
-        it. ``True`` follows the newest repository build that names a branch, and raises
-        ``no_repository_build`` with none. ``False`` never stops a build already started.
+        When it is on, the followed branch is checked once an hour and a new commit is built once.
+        So whoever can push to the branch changes what new sandboxes start from. Each automatic
+        build is billed like any build, and older automatic ones are deleted: tag one to keep it.
+
+        Args:
+            auto_rebuild: ``True`` follows the newest repository build that names a branch.
+                ``False`` stops following; a build that has started goes on.
+
+        Raises:
+            NoRepositoryBuildError: No build names a branch to follow.
         """
         body = operations.TemplatesUpdateBody(auto_rebuild=auto_rebuild)
         self._wire = await self._core.http.send(operations.templates_update(self.id, body))
@@ -159,8 +168,46 @@ class AsyncTemplate(AsyncBound, SdkMade):
         on_output: Callable[[str], None] | None = None,
         wait_timeout: Duration | None = None,
     ) -> AsyncBuild:
-        """``Build.start`` then ``wait``, under one time limit. A failed build raises
-        ``build_failed``. Cancelling or timing out stops the waiting, not the build.
+        """Build a template and wait until the build is ready.
+
+        It is ``Build.start`` followed by ``wait``, under one time limit. Give ``repo``, ``setup``
+        or both. A build is billed for the time it runs. If the call is cancelled or interrupted, or
+        runs out of time, the build goes on. No variables or secrets reach it, and the setup text is
+        stored: put no secret in it.
+
+        Args:
+            name: The template's name. It is made if it is not there.
+            repo: The code to check out, ``{"url": ...}`` with an optional ``ref``, ``sha`` and
+                ``connection_id``. Left out, none.
+            setup: Shell commands to run, at most 16 KiB, for at most 30 minutes. Left out, none.
+            auto_rebuild: Build each new commit of the branch from now on, which needs ``repo``.
+                Left out, off.
+            app_id: The project. Left out, the workspace's default project.
+            note: A note on the build. Left out, none.
+            idempotency_key: The same key returns the first build, whatever became of it. Left out,
+                a new key.
+            on_output: Called with the output of the commands as it is produced. Left out, the
+                output is not read.
+            wait_timeout: How long the whole call may take, in seconds or as a ``timedelta``.
+                ``math.inf`` is no limit. Left out, 10 minutes. Running out keeps the build.
+
+        Returns:
+            The ready build.
+
+        Raises:
+            BuildFailedError: It failed; ``reason``, ``exit_code`` and ``output_tail`` say why.
+            WaitTimeoutError: ``wait_timeout`` ran out. The error names the build.
+
+        Example:
+            ```python
+            build = await AsyncTemplate.build(
+                "web",
+                setup="apt-get install -y ripgrep",
+                on_output=lambda text: print(text, end=""),
+            )
+            async with AsyncSandbox.create(template="web") as sandbox:
+                print(build.number, sandbox.id)
+            ```
         """
         limit = None if wait_timeout is None else duration("wait_timeout", wait_timeout)
         began = time.monotonic()
@@ -182,26 +229,40 @@ class AsyncTemplate(AsyncBound, SdkMade):
 
     @classmethod
     async def get(cls, id: str) -> Self:
+        """Read a template by its ID.
+
+        Args:
+            id: The template's ID, not its name. ``list(search=name)`` finds the ID.
+
+        Returns:
+            The template.
+
+        Raises:
+            NotFoundError: There is no such template.
+        """
         core = cls._client()
         try:
-            return cls.__from_sdk__(core, await core.http.send(operations.templates_get(id)))
+            return cls._from_sdk(core, await core.http.send(operations.templates_get(id)))
         except BadInputError as error:
             raise _not_an_id(error, core.spell, id) from error
 
     async def delete(self) -> None:
-        """Every build, tag and snapshot of it, all or nothing; no sandbox is ever deleted.
-        Refused while a build is unfinished (``build_in_progress``) or a sandbox made from one
-        exists (``snapshot_in_use``); sandboxes that are being deleted are waited for, for at
-        most 60 seconds. One already gone is fine.
+        """Delete the template with every build, tag and snapshot of it: all, or nothing.
+
+        No sandbox is ever deleted. One that is gone is not an error. If the sandboxes made from it
+        are being deleted, this waits for them, for at most 60 seconds.
+
+        Raises:
+            BuildInProgressError: A build of it is unfinished.
+            SnapshotInUseError: A sandbox made from it stays.
         """
         await _delete(self._core, self.id)
 
     @classmethod
     async def delete_by_id(cls, id: str) -> None:
-        """Deletes a template without reading it first, as ``template.delete()`` does.
+        """Delete a template by its ID, without reading it first.
 
-        Safe to repeat: one already gone is fine. Sandboxes that are being deleted and still hold it are
-        waited for, for at most 60 seconds.
+        It does what ``template.delete()`` does.
 
         Args:
             id: The template's ID.
@@ -216,7 +277,15 @@ class AsyncTemplate(AsyncBound, SdkMade):
     def list(
         cls, *, app_id: str | None = None, search: str | None = None
     ) -> AsyncPager[AsyncTemplate]:
-        """Templates. ``search`` matches the name."""
+        """List templates.
+
+        Args:
+            app_id: Only this project's. Left out, every project's.
+            search: Only those whose name matches. Left out, all.
+
+        Returns:
+            A pager over the templates.
+        """
         core = cls._client()
 
         async def load(after: str | None, limit: int | None) -> Page[AsyncTemplate]:
@@ -224,8 +293,8 @@ class AsyncTemplate(AsyncBound, SdkMade):
                 operations.templates_list(app_id=app_id, search=search, after=after, limit=limit)
             )
             return Page(
-                tuple(AsyncTemplate.__from_sdk__(core, item) for item in found.data),
-                found.next_page if found.has_more else None,
+                tuple(AsyncTemplate._from_sdk(core, item) for item in found.data),
+                following(found),
             )
 
         return paged(load)

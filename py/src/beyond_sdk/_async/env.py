@@ -26,6 +26,7 @@ from .._generated.platform import (
     SandboxesMergeEnvBody,
     SandboxesSetEnvBody,
 )
+from .._guards import forget_frames
 from .._made import SdkMade
 from .._waiting import FOREVER, Deadline
 from ..errors import GenerationConflictError
@@ -44,8 +45,12 @@ def stored_secret(stored: EnvList, name: str) -> bool:
 
 
 def _change(plan: Plan, before: EnvList, answer: EnvVarsResult) -> EnvChange:
-    """Only a secret the program already had keeps its placeholder, so only that applies to a
-    running program: a new name, or a setting, is read at the next start.
+    """Which changes a running program sees: those to a secret it already had.
+
+    Only such a secret keeps its placeholder. A new name, or a setting, is read at the next start.
+
+    Returns:
+        The change, as the caller is told of it.
     """
     after = env_list(msgspec.to_builtins(answer))
     live = tuple(
@@ -61,9 +66,10 @@ def _change(plan: Plan, before: EnvList, answer: EnvVarsResult) -> EnvChange:
 
 
 class AsyncSandboxEnv(SdkMade):
-    """A sandbox's variables. The SDK works out version numbers; if someone else changed a key
-    first you get ``GenerationConflictError``. A secret can't be re-sent as a setting
-    (``WouldExposeError``): delete it first.
+    """A sandbox's settings and secrets, as ``sandbox.env``.
+
+    Values are encrypted on this machine and can never be read back. The SDK works out the version
+    numbers that guard each change.
     """
 
     _core: AsyncCore
@@ -72,7 +78,7 @@ class AsyncSandboxEnv(SdkMade):
     _tenant_id: str
 
     @classmethod
-    def __from_sdk__(cls, core: AsyncCore, sandbox_id: str, *, app_id: str, tenant_id: str) -> Self:
+    def _from_sdk(cls, core: AsyncCore, sandbox_id: str, *, app_id: str, tenant_id: str) -> Self:
         made = cls.__new__(cls)
         made._core = core
         made._id = sandbox_id
@@ -81,28 +87,71 @@ class AsyncSandboxEnv(SdkMade):
         return made
 
     async def list(self) -> EnvList:
-        """What is stored: names, hosts and version numbers, never a value."""
+        """Read what is stored.
+
+        Returns:
+            The names, their hosts and version numbers, never a value.
+        """
         return await list_env(self._core, self._id)
 
     async def set(self, name: str, variable: EnvVar) -> EnvChange:
-        """Sets one variable, encrypted on this machine."""
+        """Set one variable.
+
+        A secret that the program already had applies to the running program within 10 seconds.
+        Anything else applies at the next ``restart()``.
+
+        Args:
+            name: The variable's name.
+            variable: ``{"value": v, "allowed_hosts": [...]}`` for a secret,
+                ``{"value": v, "secret": False}`` for a setting, or ``{"from": "groups.NAME.KEY"}``.
+
+        Returns:
+            Which names apply now and which at a restart, with any warnings.
+
+        Raises:
+            InvalidEnvVarError: A rule for variables is broken; ``reason`` says which.
+            WouldExposeError: A stored secret cannot be set again as a setting. ``delete`` it first.
+            GenerationConflictError: Someone else changed it first. Read it, then set it again.
+        """
         try:
             check_name(name)
             plan = plan_vars({name: variable})
+        except BaseException as error:
+            forget_frames(error)  # theirs held the values
+            raise
         finally:
             del variable
         return await self._write(plan, name)
 
     async def set_all(self, variables: EnvVars) -> EnvChange:
-        """Sets several variables and keeps the rest. All or none."""
+        """Set several variables and keep the rest: all of them, or none.
+
+        Args:
+            variables: Variables by name, each as for ``set``.
+
+        Returns:
+            Which names apply now and which at a restart, with any warnings.
+
+        Raises:
+            InvalidEnvVarError: A rule for variables is broken; ``key`` and ``reason`` say which.
+            WouldExposeError: A stored secret cannot be set again as a setting. ``delete`` it first.
+            GenerationConflictError: Someone else changed one of them first.
+        """
         try:
             plan = plan_vars(variables)
+        except BaseException as error:
+            forget_frames(error)  # theirs held the values
+            raise
         finally:
             del variables
         return await self._write(plan, None)
 
     async def delete(self, name: str) -> None:
-        """Removes a variable. A missing name is not an error."""
+        """Remove a variable. A name that is not there is not an error.
+
+        Args:
+            name: The variable's name.
+        """
         check_name(name)
         await self._core.http.send(operations.sandboxes_delete_env(self._id, name))
 

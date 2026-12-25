@@ -31,7 +31,12 @@ class Hidden(str):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RequestInfo:
-    """What ``on_request`` sees. No credential is in it."""
+    """A request that is about to be sent, as ``on_request`` sees it. It holds no credential.
+
+    Attributes:
+        method: The HTTP method.
+        url: The full address, with its query.
+    """
 
     method: str
     url: str
@@ -39,19 +44,26 @@ class RequestInfo:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ResponseInfo:
-    """What ``on_response`` sees."""
+    """An answer that came back, as ``on_response`` sees it.
+
+    Attributes:
+        method: The HTTP method of the request.
+        url: The address it was sent to.
+        status: The HTTP status.
+        request_id: The API's ID of the request, to quote to support.
+    """
 
     method: str
     url: str
     status: int
-    #: Quote it to support.
     request_id: str | None
 
 
 def _header_value(name: str, value: str, allowed: re.Pattern[str]) -> str:
     # The message never repeats the value.
     if allowed.fullmatch(value) is None:
-        raise BadInputError(f"{name} has spaces, line breaks or other characters it cannot have.")
+        msg = f"{name} has spaces, line breaks or other characters it cannot have."
+        raise BadInputError(msg)
     return value
 
 
@@ -67,34 +79,42 @@ def _base(url: str) -> str:
         parts = urlsplit(url)
         host, _ = parts.hostname, parts.port
     except ValueError:
-        raise BadInputError("base_url is not a URL.") from None
+        msg = "base_url is not a URL."
+        raise BadInputError(msg) from None
     if not parts.scheme or not host:
-        raise BadInputError("base_url is not a URL.")
+        msg = "base_url is not a URL."
+        raise BadInputError(msg)
     trusted = parts.scheme == "https" or (
         parts.scheme == "http" and _LOOPBACK.fullmatch(host) is not None
     )
     if not trusted:
-        raise BadInputError("base_url must use https. Plain http is only for localhost.")
+        msg = "base_url must use https. Plain http is only for localhost."
+        raise BadInputError(msg)
     if "@" in parts.netloc or "?" in url or "#" in url:
-        raise BadInputError("base_url must be a scheme, a host and a path only.")
+        msg = "base_url must be a scheme, a host and a path only."
+        raise BadInputError(msg)
     return url.rstrip("/")
 
 
 def _retries(count: object) -> int:
     if not isinstance(count, int) or isinstance(count, bool) or count < 0:
-        raise BadInputError(f"max_retries must be a whole number from 0, not {count!r}.")
+        msg = f"max_retries must be a whole number from 0, not {count!r}."
+        raise BadInputError(msg)
     return count
 
 
 def _seconds(name: str, value: Duration) -> float:
     seconds = value.total_seconds() if isinstance(value, timedelta) else value
     if not seconds > 0:  # NaN too
-        raise BadInputError(f"{name} must be above 0 seconds, or math.inf, not {seconds}.")
+        msg = f"{name} must be above 0 seconds, or math.inf, not {seconds}."
+        raise BadInputError(msg)
     return seconds
 
 
 @dataclass(frozen=True, slots=True)
 class Settings:
+    """What one client was set up with, checked."""
+
     api_key: Hidden
     #: Without a trailing slash.
     base_url: str
@@ -115,7 +135,8 @@ def settings(
     key = Hidden(os.environ.get("BEYOND_API_KEY", "") if api_key is None else api_key)
     api_key = key  # not in a traceback's locals from here on
     if not key:
-        raise UnauthenticatedError("There is no API key.")
+        msg = "There is no API key."
+        raise UnauthenticatedError(msg)
     _header_value("api_key", key, _TOKEN)
     url = os.environ.get("BEYOND_BASE_URL") if base_url is None else base_url
     return Settings(

@@ -16,8 +16,9 @@ import emit
 import msgspec
 from codes import CODES
 from hidden import stale as stale_secrets
+from names import camel, safe, snake
 from prepare import prepare, record
-from render import generate
+from render import Generated, generate
 from spec import Components, Schema, Spec, load, ref_name
 
 PY = Path(__file__).resolve().parents[2]
@@ -46,7 +47,7 @@ def codes_match_typescript() -> None:
     """The codes are the TypeScript SDK's: it is the reference for behaviour."""
     source = (ROOT / "ts/src/core/hints.ts").read_text()
     table = source.split("export const hints", 1)[1].split("\n};", 1)[0]
-    theirs = set(re.findall(r"^  (\w+):", table, re.M))
+    theirs = set(re.findall(r"^  (\w+):", table, re.MULTILINE))
     retryable = source.split("export const retryableCodes", 1)[1].split("]);", 1)[0]
     ours = {c.code for c in CODES}
     wrong = [
@@ -54,7 +55,7 @@ def codes_match_typescript() -> None:
         f"codes.py has {sorted(ours - theirs)}, which TypeScript lacks" if ours - theirs else "",
     ]
     mine = {c.code for c in CODES if c.retryable}
-    if mine != set(re.findall(r'^  "(\w+)",', retryable, re.M)):
+    if mine != set(re.findall(r'^  "(\w+)",', retryable, re.MULTILINE)):
         wrong.append("codes.py and retryableCodes disagree on what is retryable")
     if any(wrong):
         raise SystemExit("; ".join(w for w in wrong if w))
@@ -75,6 +76,19 @@ def formatted(path: Path, text: str) -> str:
     return out
 
 
+def gaps(found: Generated) -> str:
+    """What the API's document has no words for, as ``tools/docstrings.py`` names it."""
+    names = {f"beyond_sdk.api.{name}" for name in found.unsaid}
+    for operation, parameter in found.wordless:
+        group, _, method = operation.partition("#")
+        for twin in ("", "Async"):
+            names.add(
+                f"beyond_sdk.api.{twin}{camel(group)}Api."
+                f"{safe(snake(method or group))}({parameter})"
+            )
+    return "".join(f"{name}\n" for name in sorted(names))
+
+
 def modules() -> dict[Path, str]:
     coverage = record(msgspec.json.decode((ROOT / "specs/coverage.json").read_bytes()))
     out: dict[Path, str] = {}
@@ -84,17 +98,20 @@ def modules() -> dict[Path, str]:
         # The guest's operations are sent by the sandbox's own client: only types are here.
         if name == "guest":
             spec = only(spec, GUEST)
-        module, methods, untagged = generate(
-            spec, f"specs/{name}.json", functions=name == "platform"
-        )
+        found = generate(spec, f"specs/{name}.json", functions=name == "platform")
+        module, methods, untagged = found.module, found.methods, found.untagged
+        if name == "platform":
+            out[PY / "tools" / "spec_gaps.txt"] = gaps(found)
         if untagged and name == "platform":
-            raise SystemExit(f"nothing tells the members of {untagged} apart")
+            msg = f"nothing tells the members of {untagged} apart"
+            raise SystemExit(msg)
         out[PACKAGE / "_generated" / f"{name}.py"] = module
         if name == "platform":
             out[PACKAGE / "api.py"] = emit.types(module, methods)
             out[PACKAGE / "_async" / "api.py"] = emit.api(methods)
     if gone := stale_secrets():
-        raise SystemExit(f"tools/generate/hidden.py lists fields no spec has: {', '.join(gone)}")
+        msg = f"tools/generate/hidden.py lists fields no spec has: {', '.join(gone)}"
+        raise SystemExit(msg)
     out[PACKAGE / "errors.py"] = emit.errors()
     out[PACKAGE / "_generated" / "__init__.py"] = emit.HEAD
     return out
@@ -105,7 +122,10 @@ def main() -> None:
     parser.add_argument("--check", action="store_true")
     check = msgspec.convert(vars(parser.parse_args()), dict[str, bool])["check"]
     codes_match_typescript()
-    wanted = {path: formatted(path, text) for path, text in modules().items()}
+    wanted = {
+        path: formatted(path, text) if path.suffix == ".py" else text
+        for path, text in modules().items()
+    }
     stale: list[str] = []
     for path, text in wanted.items():
         have = path.read_text() if path.exists() else ""
@@ -127,7 +147,8 @@ def main() -> None:
     ]
     if stale:
         print("\n".join(stale), file=sys.stderr)
-        raise SystemExit("generated code is not current: run `mise run generate:py`")
+        msg = "generated code is not current: run `mise run generate:py`"
+        raise SystemExit(msg)
 
 
 main()

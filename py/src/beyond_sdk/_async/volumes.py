@@ -7,7 +7,7 @@ from typing import Self
 
 from .._generated import platform as operations
 from .._made import SdkMade
-from .._pages import Page
+from .._pages import Page, following
 from .._time import moment
 from .._waiting import Deadline
 from .core import AsyncCore
@@ -26,20 +26,20 @@ async def _delete(core: AsyncCore, id: str) -> None:
 class AsyncVolume(AsyncBound, SdkMade):
     """A disk that outlives the sandboxes that mount it.
 
-    One sandbox has a volume at a time, until that sandbox's delete has finished. Deleting a
-    sandbox keeps its named volumes. A fork, and a sandbox made from a snapshot, get copies of
-    their own that have no name: a copy is deleted with its sandbox unless you name it with
-    ``update()``. A volume is billed for what it stores until you delete it.
+    One sandbox has a volume at a time, until that sandbox's delete has finished. Deleting a sandbox
+    keeps its named volumes. A fork, and a sandbox made from a snapshot, get copies of their own
+    that have no name: a copy is deleted with its sandbox unless you name it with ``update()``. A
+    volume is billed for what it stores until you delete it.
 
-    A new volume belongs to root, as commands do. For a program that runs as another user,
-    ``chown`` its folder once: the volume and its copies keep that. The fields are as last read.
+    A new volume belongs to root, as commands do. For a program that runs as another user, ``chown``
+    its folder once: the volume and its copies keep that. The properties are as last read.
     """
 
     _core: AsyncCore
     _wire: operations.Volume
 
     @classmethod
-    def __from_sdk__(cls, core: AsyncCore, found: operations.Volume) -> Self:
+    def _from_sdk(cls, core: AsyncCore, found: operations.Volume) -> Self:
         made = cls.__new__(cls)
         made._core = core
         made._wire = found
@@ -47,16 +47,20 @@ class AsyncVolume(AsyncBound, SdkMade):
 
     @property
     def id(self) -> str:
+        """The volume's ID."""
         return self._wire.id
 
     @property
     def app_id(self) -> str:
-        """Only this app's sandboxes can mount it."""
+        """The project it is in. Only that project's sandboxes can mount it."""
         return self._wire.app_id
 
     @property
     def name(self) -> str | None:
-        """``None``: a copy that nobody has named. It is deleted with its sandbox."""
+        """Its name, or ``None`` for a copy that nobody has named.
+
+        Such a copy is deleted with its sandbox.
+        """
         return self._wire.name
 
     @property
@@ -66,23 +70,26 @@ class AsyncVolume(AsyncBound, SdkMade):
 
     @property
     def size_bytes(self) -> int:
-        """What it stores, as last measured; 0 before its first mount. New writes count once
-        they are saved outside the sandbox. An empty volume holds about 82 MiB, its own file
-        system. Deleting files does not lower it.
+        """The bytes it stores, which it is billed for, as last measured.
+
+        It is 0 before the first mount. New writes count once they are saved outside the sandbox. An
+        empty volume holds about 82 MiB, its own file system. Deleting files does not lower it.
         """
         return self._wire.size_bytes
 
     @property
     def in_use(self) -> bool:
+        """Whether a sandbox has it."""
         return self._wire.in_use
 
     @property
     def source_volume_id(self) -> str | None:
-        """The volume this is a copy of. ``None``: not a copy, or that one is gone."""
+        """The volume this is a copy of, or ``None`` if it is not a copy or that one is gone."""
         return self._wire.source_volume_id
 
     @property
     def created_at(self) -> datetime:
+        """When it was made."""
         return moment(self._wire.created_at)
 
     def __repr__(self) -> str:
@@ -92,41 +99,83 @@ class AsyncVolume(AsyncBound, SdkMade):
         )
 
     async def update(self, *, name: str) -> None:
-        """Name or rename it, mounted or not: the ID and files stay. Naming a copy keeps it when
-        its sandbox is deleted. A name another volume of the app has raises ``conflict`` with that
-        one's ``volume_id``.
+        """Name or rename the volume, mounted or not. Its ID and files stay.
+
+        Naming a copy keeps it when its sandbox is deleted.
+
+        Args:
+            name: The new name, unique in the project.
+
+        Raises:
+            ConflictError: Another volume of the project has the name; ``volume_id`` names it.
+            PlanLimitError: Naming a copy would pass your plan's volume limits.
         """
         body = operations.VolumesUpdateBody(name=name)
         self._wire = await self._core.http.send(operations.volumes_update(self.id, body))
 
     async def delete(self) -> None:
-        """Delete it and its files for good. Copies of it stay. Deleting a gone volume is not an
-        error. While a sandbox has it, it raises ``volume_in_use``. When that sandbox is being
-        deleted, this waits for it, for at most 60 seconds, so deleting one and then the other
-        works.
+        """Delete the volume and its files for good.
+
+        Copies of it stay. A volume that is gone is not an error. If the sandbox that has it is
+        being deleted, this waits for that, for at most 60 seconds.
+
+        Raises:
+            VolumeInUseError: A sandbox that stays has it.
         """
         await _delete(self._core, self.id)
 
     @classmethod
     async def create(cls, *, name: str, app_id: str | None = None) -> Self:
-        """The app's volume of this name, made if there is none, so it is safe to repeat. A mount
-        by name does the same: call this only to have the volume before a sandbox.
+        """Get the project's volume of this name, making it if there is none.
+
+        It is safe to repeat. ``Sandbox.create`` with ``volumes=[{"name": ..., "path": ...}]`` makes
+        it too: call this only to have the volume before a sandbox. A volume has no size to choose
+        and holds up to 1 TiB.
+
+        Args:
+            name: The volume's name, unique in the project.
+            app_id: The project. Left out, the workspace's default project.
+
+        Returns:
+            The volume.
+
+        Raises:
+            PlanLimitError: Your plan allows no more volumes.
+
+        Example:
+            ```python
+            volume = await AsyncVolume.create(name="cache")
+            mounts: list[VolumeMount] = [{"volume_id": volume.id, "path": "/cache"}]
+            async with AsyncSandbox.create(volumes=mounts) as sandbox:
+                print(sandbox.id)
+            ```
         """
         core = cls._client()
         body = operations.VolumesCreateBody(name=name, app_id=app_id)
-        return cls.__from_sdk__(core, await core.http.send(operations.volumes_create(body)))
+        return cls._from_sdk(core, await core.http.send(operations.volumes_create(body)))
 
     @classmethod
     async def get(cls, id: str) -> Self:
+        """Read a volume by its ID.
+
+        Args:
+            id: The volume's ID.
+
+        Returns:
+            The volume.
+
+        Raises:
+            NotFoundError: There is no such volume.
+        """
         core = cls._client()
-        return cls.__from_sdk__(core, await core.http.send(operations.volumes_get(id)))
+        return cls._from_sdk(core, await core.http.send(operations.volumes_get(id)))
 
     @classmethod
     async def delete_by_id(cls, id: str) -> None:
-        """Deletes a volume without reading it first, as ``volume.delete()`` does.
+        """Delete a volume by its ID, without reading it first.
 
-        Safe to repeat: one already gone is fine. Sandboxes that are being deleted and still hold it are
-        waited for, for at most 60 seconds.
+        It does what ``volume.delete()`` does. A volume that is gone is not an error. If the sandbox
+        that has it is being deleted, this waits for that, for at most 60 seconds.
 
         Args:
             id: The volume's ID.
@@ -138,7 +187,15 @@ class AsyncVolume(AsyncBound, SdkMade):
 
     @classmethod
     def list(cls, *, name: str | None = None, app_id: str | None = None) -> AsyncPager[AsyncVolume]:
-        """Volumes, newest first, copies that nobody named among them. Names repeat across apps."""
+        """List volumes, newest first, copies that nobody has named among them.
+
+        Args:
+            name: Only volumes of exactly this name; projects may repeat names. Left out, any.
+            app_id: Only this project's. Left out, every project's.
+
+        Returns:
+            A pager over the volumes.
+        """
         core = cls._client()
 
         async def load(after: str | None, limit: int | None) -> Page[AsyncVolume]:
@@ -146,8 +203,8 @@ class AsyncVolume(AsyncBound, SdkMade):
                 operations.volumes_list(name=name, app_id=app_id, after=after, limit=limit)
             )
             return Page(
-                tuple(AsyncVolume.__from_sdk__(core, item) for item in found.data),
-                found.next_page if found.has_more else None,
+                tuple(AsyncVolume._from_sdk(core, item) for item in found.data),
+                following(found),
             )
 
         return paged(load)

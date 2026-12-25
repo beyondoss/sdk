@@ -13,16 +13,24 @@ T = TypeVar("T")
 
 
 class Load(Protocol[T]):
+    """A call that reads one page of a list."""
+
     def __call__(self, after: str | None, limit: int | None) -> Page[T]: ...
 
 
 class Pager(SdkMade, Generic[T]):
+    """A list that is read a page at a time.
+
+    Iterate it to get every item: pages are read as they are needed. ``page`` reads one, for code
+    that keeps its own place.
+    """
+
     _load: Load[T]
     _after: str | None
     _limit: int | None
 
     @classmethod
-    def __from_sdk__(
+    def _from_sdk(
         cls, load: Load[T], *, after: str | None = None, limit: int | None = None
     ) -> Self:
         made = cls.__new__(cls)
@@ -32,6 +40,15 @@ class Pager(SdkMade, Generic[T]):
         return made
 
     def page(self, *, after: str | None = None, limit: int | None = None) -> Page[T]:
+        """Read one page.
+
+        Args:
+            after: The ``next`` of the page before this one. Left out, the first page.
+            limit: The most items in the page. Left out, the API's default.
+
+        Returns:
+            The page. Its ``next`` is ``None`` on the last one.
+        """
         return self._load(
             self._after if after is None else after, self._limit if limit is None else limit
         )
@@ -48,6 +65,12 @@ class Pager(SdkMade, Generic[T]):
 
 
 def paged(load: Load[T]) -> Pager[T]:
-    """A pager over ``load``. ``Pager[Item]`` gives no access to ``__from_sdk__`` at run time."""
+    """A pager over ``load``.
+
+    ``Pager[Item]`` gives no access to ``_from_sdk`` at run time.
+
+    Returns:
+        The pager; nothing is loaded yet.
+    """
     pager: type[Pager[T]] = Pager
-    return pager.__from_sdk__(load)
+    return pager._from_sdk(load)

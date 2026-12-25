@@ -42,8 +42,12 @@ def _user() -> int | None:
 
 
 def remembered(path: str) -> Pin | None:
-    """What the file holds, or None when there is no such file. Anything else that keeps it from
-    being read or trusted is an error, never "nothing".
+    """What the file holds, or None when there is no such file.
+
+    Anything else that keeps it from being read or trusted is an error, never "nothing".
+
+    Returns:
+        The pin, or ``None``.
     """
     try:
         descriptor = os.open(path, os.O_RDONLY | _NO_FOLLOW | _NO_WAIT)
@@ -78,8 +82,12 @@ def _folders(folder: Path) -> None:
 
 
 def remember(path: str, pin: Pin, *, replace: bool) -> Pin | None:
-    """Saves a pin, appearing whole or not at all. Returns what the file holds afterwards: another
-    process may have been first. None: not saved.
+    """Saves a pin, appearing whole or not at all.
+
+    Returns what the file holds afterwards: another process may have been first. None: not saved.
+
+    Returns:
+        The pin the file holds, or ``None``.
     """
     draft = f"{path}.{uuid.uuid4()}"
     content = pin_content(pin)

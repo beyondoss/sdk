@@ -155,19 +155,21 @@ from .http import Http
 
 
 class ApiGroup(SdkMade):
-    """The operations of one tag."""
+    """The operations of one part of the API."""
 
     __slots__ = ("_http",)
     _http: Http
 
     @classmethod
-    def __from_sdk__(cls, http: Http) -> Self:
+    def _from_sdk(cls, http: Http) -> Self:
         made = cls.__new__(cls)
         made._http = http
         return made
 
 
 class AgentSessionsApi(ApiGroup):
+    """The ``agent_sessions`` operations, as ``beyond.api.agent_sessions``."""
+
     __slots__ = ()
 
     def list(
@@ -189,23 +191,28 @@ class AgentSessionsApi(ApiGroup):
         | None = None,
         x_tenant_id: str | None = None,
     ) -> AgentSessionsListResponse:
-        """List agent sessions
+        """List agent sessions.
 
-        List the caller's agent sessions, newest activity first by default. Filter by the state of the latest run and by a time range on the sort column.
+        List the caller's agent sessions, newest activity first by default. Filter by the state of
+        the latest run and by a time range on the sort column.
 
-        ``state``: Only sessions whose latest run is in this state.
+        Args:
+            state: Only sessions whose latest run is in this state. Left out, it is not sent.
+            since: Only sessions whose sort column is at or after this time. Left out, it is not
+                sent.
+            until: Only sessions whose sort column is before this time. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``since``: Only sessions whose sort column is at or after this time.
-
-        ``until``: Only sessions whose sort column is before this time.
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AgentSessionsListResponse``.
+        """
         return self._http.send(
             operations.agent_sessions_list(
                 state=state,
@@ -225,13 +232,28 @@ class AgentSessionsApi(ApiGroup):
         idempotency_key: str | None = None,
         x_tenant_id: str | None = None,
     ) -> AgentSessionGrant:
-        """Open an agent session
+        """Open an agent session.
 
-        Start a hosted-agent session and return its first grant. The session id is `<home_shard>.<opaque>`, on the tenant's home shard. Give it an `agent` to run a deployed agent (the session pins its newest deploy for life), a `sandbox` to give it tools in a VM, or both; a session needs at least one. Opening creates no VM: the sandbox is made when a tool first needs it. The grant is the `x-beyond-grant` header value for the agent fleet's front, good for five minutes; resume with `grant`.
+        Start a hosted-agent session and return its first grant. The session id is
+        `<home_shard>.<opaque>`, on the tenant's home shard. Give it an `agent` to run a deployed
+        agent (the session pins its newest deploy for life), a `sandbox` to give it tools in a VM,
+        or both; a session needs at least one. Opening creates no VM: the sandbox is made when a
+        tool first needs it. The grant is the `x-beyond-grant` header value for the agent fleet's
+        front, good for five minutes; resume with `grant`.
 
-        ``idempotency_key``: Optional client key (8-64 of letters, digits, `_` and `-`). Opening again with the same key returns the same session and the same first run and never sends the prompt twice, so a request that failed in transit can simply be repeated.
+        Args:
+            body: The body of the request, a ``AgentSessionsOpenBody``.
+            idempotency_key: Optional client key (8-64 of letters, digits, `_` and `-`). Opening
+                again with the same key returns the same session and the same first run and never
+                sends the prompt twice, so a request that failed in transit can simply be repeated.
+                Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AgentSessionGrant``.
+        """
         return self._http.send(
             operations.agent_sessions_open(
                 body, idempotency_key=idempotency_key, x_tenant_id=x_tenant_id
@@ -241,23 +263,43 @@ class AgentSessionsApi(ApiGroup):
     def connect(
         self, body: AgentSessionsConnectBody, *, x_tenant_id: str | None = None
     ) -> AgentConnectorConsent:
-        """Connect an account to a managed connector
+        """Connect an account to a managed connector.
 
-        Start the consent the signed-in user owes a managed connector before it can act as them: returns the provider's authorization URL to send their browser to, or, for a catalog server that needs no login and with `confirm_open`, makes the connection and returns its id. When they finish, the next `grant` of any of their sessions that uses the connector binds the account. Needs a signed-in user, not an API key.
+        Start the consent the signed-in user owes a managed connector before it can act as them:
+        returns the provider's authorization URL to send their browser to, or, for a catalog server
+        that needs no login and with `confirm_open`, makes the connection and returns its id. When
+        they finish, the next `grant` of any of their sessions that uses the connector binds the
+        account. Needs a signed-in user, not an API key.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``AgentSessionsConnectBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``AgentConnectorConsent``.
+        """
         return self._http.send(operations.agent_sessions_connect(body, x_tenant_id=x_tenant_id))
 
     def connection_tools(
         self, connection_id: str, *, x_tenant_id: str | None = None
     ) -> AgentConnectionTools:
-        """Review a connection's tools
+        """Review a connection's tools.
 
-        The tools a connected account is pinned to, and the list its server offers now when that differs: what the signed-in user is asked to approve. The agent is served only the pinned tools that have not changed. Needs a signed-in user, not an API key.
+        The tools a connected account is pinned to, and the list its server offers now when that
+        differs: what the signed-in user is asked to approve. The agent is served only the pinned
+        tools that have not changed. Needs a signed-in user, not an API key.
 
-        ``connection_id``: The connection ID.
+        Args:
+            connection_id: The connection ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AgentConnectionTools``.
+        """
         return self._http.send(
             operations.agent_sessions_connection_tools(connection_id, x_tenant_id=x_tenant_id)
         )
@@ -269,13 +311,20 @@ class AgentSessionsApi(ApiGroup):
         *,
         x_tenant_id: str | None = None,
     ) -> None:
-        """Approve a connection's changed tools
+        """Approve a connection's changed tools.
 
-        Approve the tools a connected account's server offers now, named by the `offered_hash` of the list the user was shown. Refused (conflict) if the server has offered something else since. Needs the signed-in user who owns the connection: a session's credentials cannot approve, so an agent cannot approve its own tools.
+        Approve the tools a connected account's server offers now, named by the `offered_hash` of
+        the list the user was shown. Refused (conflict) if the server has offered something else
+        since. Needs the signed-in user who owns the connection: a session's credentials cannot
+        approve, so an agent cannot approve its own tools.
 
-        ``connection_id``: The connection ID.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            connection_id: The connection ID.
+            body: The body of the request, a ``AgentSessionsAcceptConnectionToolsBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.agent_sessions_accept_connection_tools(
                 connection_id, body, x_tenant_id=x_tenant_id
@@ -285,15 +334,21 @@ class AgentSessionsApi(ApiGroup):
     def search(
         self, *, q: str, limit: int | None = None, x_tenant_id: str | None = None
     ) -> AgentSessionSearchResult:
-        """Search agent sessions
+        """Search agent sessions.
 
-        Search session titles and run summaries. Returns the best matches, ranked, one per session, with a snippet of the text that matched. Not paginated: refine the query instead.
+        Search session titles and run summaries. Returns the best matches, ranked, one per session,
+        with a snippet of the text that matched. Not paginated: refine the query instead.
 
-        ``q``: Search text. Words are stemmed; quoted phrases, -exclusions and OR are understood.
+        Args:
+            q: Search text. Words are stemmed; quoted phrases, -exclusions and OR are understood.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``limit``: The maximum number of results to return.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AgentSessionSearchResult``.
+        """
         return self._http.send(
             operations.agent_sessions_search(q=q, limit=limit, x_tenant_id=x_tenant_id)
         )
@@ -301,51 +356,90 @@ class AgentSessionsApi(ApiGroup):
     def token(
         self, body: AgentSessionsTokenBody, *, x_tenant_id: str | None = None
     ) -> AgentEndUserToken:
-        """Mint an end-user token
+        """Mint an end-user token.
 
-        Sign a short-lived token that speaks for one of your end users, to hand to their browser or app. With it, `Authorization: Bearer <token>` on the agent-session routes (open, list, get, send, messages, events, abort, end, grant) reaches that end user's sessions and no others: anything else is not found. It is good on no other route and has no other power. Sessions you open with `end_user_id` belong to that end user. Tokens are signed by your tenant's own OIDC issuer with `aud` set to this API, `typ` `at+jwt` and scope `agent_sessions`; a workload-identity token from the same issuer is refused here.
+        Sign a short-lived token that speaks for one of your end users, to hand to their browser or
+        app. With it, `Authorization: Bearer <token>` on the agent-session routes (open, list, get,
+        send, messages, events, abort, end, grant) reaches that end user's sessions and no others:
+        anything else is not found. It is good on no other route and has no other power. Sessions
+        you open with `end_user_id` belong to that end user. Tokens are signed by your tenant's own
+        OIDC issuer with `aud` set to this API, `typ` `at+jwt` and scope `agent_sessions`; a
+        workload-identity token from the same issuer is refused here.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``AgentSessionsTokenBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``AgentEndUserToken``.
+        """
         return self._http.send(operations.agent_sessions_token(body, x_tenant_id=x_tenant_id))
 
     def get(self, session_id: str, *, x_tenant_id: str | None = None) -> AgentSessionDetail:
-        """Get an agent session
+        """Get an agent session.
 
-        Get a session with its newest runs and its sibling sessions (the conversations archived out of the same slot).
+        Get a session with its newest runs and its sibling sessions (the conversations archived out
+        of the same slot).
 
-        ``session_id``: The session ID, '<home_shard>.<opaque>'.
+        Args:
+            session_id: The session ID, '<home_shard>.<opaque>'.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AgentSessionDetail``.
+        """
         return self._http.send(operations.agent_sessions_get(session_id, x_tenant_id=x_tenant_id))
 
     def end(self, session_id: str, *, x_tenant_id: str | None = None) -> None:
-        """End an agent session
+        """End an agent session.
 
-        End a session this tenant opened, for good: its gateway key is revoked, its connector bindings are removed, its sandbox is destroyed and every exec token it held stops working, and its bundle is released. Repeat it after a failure; it is safe to repeat. An id the tenant did not open changes nothing. A grant minted before the end opens nothing once it expires, and the session cannot be granted again.
+        End a session this tenant opened, for good: its gateway key is revoked, its connector
+        bindings are removed, its sandbox is destroyed and every exec token it held stops working,
+        and its bundle is released. Repeat it after a failure; it is safe to repeat. An id the
+        tenant did not open changes nothing. A grant minted before the end opens nothing once it
+        expires, and the session cannot be granted again.
 
-        ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            session_id: The session ID, '<home_shard>.<opaque>'.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.agent_sessions_end(session_id, x_tenant_id=x_tenant_id))
 
     def abort(self, session_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Stop an agent session's run
+        """Stop an agent session's run.
 
-        Stop the turn the session's newest run is in. The run ends `aborted` when the agent reports it. Nothing running is nothing to stop, and not an error.
+        Stop the turn the session's newest run is in. The run ends `aborted` when the agent reports
+        it. Nothing running is nothing to stop, and not an error.
 
-        ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            session_id: The session ID, '<home_shard>.<opaque>'.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.agent_sessions_abort(session_id, x_tenant_id=x_tenant_id))
 
     def list_env(self, session_id: str, *, x_tenant_id: str | None = None) -> EnvVarsResult:
-        """List an agent session's env
+        """List an agent session's env.
 
-        The names and metadata of the session's environment variables: never a value. Use `generation` to seal the next one.
+        The names and metadata of the session's environment variables: never a value. Use
+        `generation` to seal the next one.
 
-        ``session_id``: The session ID, '<home_shard>.<opaque>'.
+        Args:
+            session_id: The session ID, '<home_shard>.<opaque>'.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvVarsResult``.
+        """
         return self._http.send(
             operations.agent_sessions_list_env(session_id, x_tenant_id=x_tenant_id)
         )
@@ -358,67 +452,110 @@ class AgentSessionsApi(ApiGroup):
         body: AgentSessionsSetEnvBody,
         x_tenant_id: str | None = None,
     ) -> EnvVarsResult:
-        """Set an agent session env variable
+        """Set an agent session env variable.
 
-        Set one variable of a session's env, sealed by the client. The generation is the stored one + 1 (1 for a new variable): `409 generation_conflict` otherwise. A stored secret re-sent as a setting is `409 would_expose`. Reaches a running sandbox on its next request; the write is audited. Only a tenant key may call it.
+        Set one variable of a session's env, sealed by the client. The generation is the stored one
+        + 1 (1 for a new variable): `409 generation_conflict` otherwise. A stored secret re-sent as
+        a setting is `409 would_expose`. Reaches a running sandbox on its next request; the write is
+        audited. Only a tenant key may call it.
 
-        ``session_id``: The session ID, '<home_shard>.<opaque>'.
+        Args:
+            session_id: The session ID, '<home_shard>.<opaque>'.
+            key: The variable's name.
+            body: The body of the request, a ``AgentSessionsSetEnvBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``key``: The variable's name.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvVarsResult``.
+        """
         return self._http.send(
             operations.agent_sessions_set_env(session_id, key, body, x_tenant_id=x_tenant_id)
         )
 
     def delete_env(self, session_id: str, *, key: str, x_tenant_id: str | None = None) -> None:
-        """Delete an agent session env variable
+        """Delete an agent session env variable.
 
-        Remove one variable. A name that is not there is not an error. The sandbox stops being able to use it on its next request; the delete is audited.
+        Remove one variable. A name that is not there is not an error. The sandbox stops being able
+        to use it on its next request; the delete is audited.
 
-        ``session_id``: The session ID, '<home_shard>.<opaque>'.
-
-        ``key``: The variable's name.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            session_id: The session ID, '<home_shard>.<opaque>'.
+            key: The variable's name.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.agent_sessions_delete_env(session_id, key, x_tenant_id=x_tenant_id)
         )
 
     def events(self, session_id: str, *, x_tenant_id: str | None = None) -> AgentEventStream:
-        """Where to stream an agent session
+        """Where to stream an agent session.
 
-        Where and how to watch a session as a Server-Sent Events stream: the fleet's URL and a fresh five-minute grant. Stream it with `curl -N -H "x-beyond-grant: $GRANT" "$URL"`; the grant is checked when the stream opens, and an open stream outlives it. The stream starts with a `catchup` event, then the turn in flight replayed, then live frames. Each message commit is a `committed` event whose `id` is the message to resume from: reconnect with `Last-Event-ID` (or `?since=`) and take the replay of the turn in flight in place of any partial turn you hold. A connection that falls behind is closed after `event: reconnect`. Beyond is not on the stream's path.
+        Where and how to watch a session as a Server-Sent Events stream: the fleet's URL and a fresh
+        five-minute grant. Stream it with `curl -N -H "x-beyond-grant: $GRANT" "$URL"`; the grant is
+        checked when the stream opens, and an open stream outlives it. The stream starts with a
+        `catchup` event, then the turn in flight replayed, then live frames. Each message commit is
+        a `committed` event whose `id` is the message to resume from: reconnect with `Last-Event-ID`
+        (or `?since=`) and take the replay of the turn in flight in place of any partial turn you
+        hold. A connection that falls behind is closed after `event: reconnect`. Beyond is not on
+        the stream's path.
 
-        ``session_id``: The session ID, '<home_shard>.<opaque>'.
+        Args:
+            session_id: The session ID, '<home_shard>.<opaque>'.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AgentEventStream``.
+        """
         return self._http.send(
             operations.agent_sessions_events(session_id, x_tenant_id=x_tenant_id)
         )
 
     def grant(self, session_id: str, *, x_tenant_id: str | None = None) -> AgentSessionGrant:
-        """Grant an agent session
+        """Grant an agent session.
 
-        Mint the next grant of a session this tenant opened: a fresh five minutes, the same session, keys and shape. Call it each time the session is resumed. An id the tenant did not open is `not_found`; a session that has ended is a `conflict`.
+        Mint the next grant of a session this tenant opened: a fresh five minutes, the same session,
+        keys and shape. Call it each time the session is resumed. An id the tenant did not open is
+        `not_found`; a session that has ended is a `conflict`.
 
-        ``session_id``: The session ID, '<home_shard>.<opaque>'.
+        Args:
+            session_id: The session ID, '<home_shard>.<opaque>'.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AgentSessionGrant``.
+        """
         return self._http.send(operations.agent_sessions_grant(session_id, x_tenant_id=x_tenant_id))
 
     def messages(
         self, session_id: str, *, since: str | None = None, x_tenant_id: str | None = None
     ) -> AgentMessages:
-        """Read an agent session's messages
+        """Read an agent session's messages.
 
-        The session's committed transcript, read through the fleet: every message, or only those committed after `since`, a message id from an earlier read or from the event stream. A killed replica's session is read from storage by whichever replica takes it over, so this can answer `timeout` for as long as the takeover takes (about a minute and a half after a hard kill); retry. An id the session does not have is a conflict.
+        The session's committed transcript, read through the fleet: every message, or only those
+        committed after `since`, a message id from an earlier read or from the event stream. A
+        killed replica's session is read from storage by whichever replica takes it over, so this
+        can answer `timeout` for as long as the takeover takes (about a minute and a half after a
+        hard kill); retry. An id the session does not have is a conflict.
 
-        ``session_id``: The session ID, '<home_shard>.<opaque>'.
+        Args:
+            session_id: The session ID, '<home_shard>.<opaque>'.
+            since: A message id: return only the messages committed after it. Left out, it is not
+                sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``since``: A message id: return only the messages committed after it.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AgentMessages``.
+        """
         return self._http.send(
             operations.agent_sessions_messages(session_id, since=since, x_tenant_id=x_tenant_id)
         )
@@ -431,15 +568,26 @@ class AgentSessionsApi(ApiGroup):
         idempotency_key: str | None = None,
         x_tenant_id: str | None = None,
     ) -> AgentRunRef:
-        """Send a message to an agent session
+        """Send a message to an agent session.
 
-        Say something to a session without holding a connection to the fleet. If the session's newest run is still going (or is waiting on an answer) the message steers or follows up that run; otherwise it starts a new run. Returns the run the message belongs to. An id the tenant did not open is `not_found`; a session that has ended is a `conflict`.
+        Say something to a session without holding a connection to the fleet. If the session's
+        newest run is still going (or is waiting on an answer) the message steers or follows up that
+        run; otherwise it starts a new run. Returns the run the message belongs to. An id the tenant
+        did not open is `not_found`; a session that has ended is a `conflict`.
 
-        ``session_id``: The session ID, '<home_shard>.<opaque>'.
+        Args:
+            session_id: The session ID, '<home_shard>.<opaque>'.
+            body: The body of the request, a ``AgentSessionsSendBody``.
+            idempotency_key: Optional client key (8-64 of letters, digits, `_` and `-`). Sending
+                again with the same key, session and words returns the same run and queues nothing
+                new; the same key for anything else is a conflict. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``idempotency_key``: Optional client key (8-64 of letters, digits, `_` and `-`). Sending again with the same key, session and words returns the same run and queues nothing new; the same key for anything else is a conflict.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AgentRunRef``.
+        """
         return self._http.send(
             operations.agent_sessions_send(
                 session_id, body, idempotency_key=idempotency_key, x_tenant_id=x_tenant_id
@@ -448,14 +596,23 @@ class AgentSessionsApi(ApiGroup):
 
 
 class AgentsApi(ApiGroup):
+    """The ``agents`` operations, as ``beyond.api.agents``."""
+
     __slots__ = ()
 
     def list(self, *, x_tenant_id: str | None = None) -> AgentsListResponse:
-        """List deployed agents
+        """List deployed agents.
 
         The tenant's deployed agents, each with its newest version.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``AgentsListResponse``.
+        """
         return self._http.send(operations.agents_list(x_tenant_id=x_tenant_id))
 
     def deploy(
@@ -465,15 +622,25 @@ class AgentsApi(ApiGroup):
         x_tenant_id: str | None = None,
         content_type: Literal["application/x-tar"],
     ) -> AgentVersion:
-        """Deploy an agent
+        """Deploy an agent.
 
-        Deploy an agent. The body is the agent's folder as a plain ustar tar (`AGENTS.md`, `.mcp.json`, `.agents/skills`, `.agents/agents`, ...), at most 64 MiB. It is checked against every rule the fleet applies when it opens a session, and refused here with the path and the rule if any fails. The version is named by the SHA-256 of the bytes: deploying the bytes that already are the newest version changes nothing, so a retry is safe. Sessions already open keep the version they opened with.
+        Deploy an agent. The body is the agent's folder as a plain ustar tar (`AGENTS.md`,
+        `.mcp.json`, `.agents/skills`, `.agents/agents`, ...), at most 64 MiB. It is checked against
+        every rule the fleet applies when it opens a session, and refused here with the path and the
+        rule if any fails. The version is named by the SHA-256 of the bytes: deploying the bytes
+        that already are the newest version changes nothing, so a retry is safe. Sessions already
+        open keep the version they opened with.
 
-        ``name``: The agent's name
+        Args:
+            name: The agent's name.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+            content_type: Must be application/x-tar.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions.
-
-        ``content_type``: Must be application/x-tar"""
+        Returns:
+            The answer's body, ``AgentVersion``.
+        """
         return self._http.send(
             operations.agents_deploy(name, x_tenant_id=x_tenant_id, content_type=content_type)
         )
@@ -481,27 +648,46 @@ class AgentsApi(ApiGroup):
     def rollback(
         self, name: str, body: AgentsRollbackBody, *, x_tenant_id: str | None = None
     ) -> AgentVersion:
-        """Roll an agent back
+        """Roll an agent back.
 
-        Make an earlier version of the agent its newest again. It must be a version the agent has had that is still stored: one of its listed versions, or one a live session of this agent holds. Anything else is not found. Rolling back to the newest version changes nothing.
+        Make an earlier version of the agent its newest again. It must be a version the agent has
+        had that is still stored: one of its listed versions, or one a live session of this agent
+        holds. Anything else is not found. Rolling back to the newest version changes nothing.
 
-        ``name``: The agent's name
+        Args:
+            name: The agent's name.
+            body: The body of the request, a ``AgentsRollbackBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AgentVersion``.
+        """
         return self._http.send(operations.agents_rollback(name, body, x_tenant_id=x_tenant_id))
 
     def versions(self, name: str, *, x_tenant_id: str | None = None) -> AgentsVersionsResponse:
-        """List an agent's versions
+        """List an agent's versions.
 
-        The versions of an agent that are still stored, newest first. The newest is what a new session opens with. At most the last 10 deploys are kept; an older version stays stored only while a live session holds it.
+        The versions of an agent that are still stored, newest first. The newest is what a new
+        session opens with. At most the last 10 deploys are kept; an older version stays stored only
+        while a live session holds it.
 
-        ``name``: The agent's name
+        Args:
+            name: The agent's name.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AgentsVersionsResponse``.
+        """
         return self._http.send(operations.agents_versions(name, x_tenant_id=x_tenant_id))
 
 
 class ApiKeysApi(ApiGroup):
+    """The ``api_keys`` operations, as ``beyond.api.api_keys``."""
+
     __slots__ = ()
 
     def list(
@@ -512,17 +698,23 @@ class ApiKeysApi(ApiGroup):
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
         x_tenant_id: str | None = None,
     ) -> APIKeysListResponse:
-        """List APIKeys
+        """List APIKeys.
 
         List tenant API key metadata without secrets. Members can list metadata.
 
-        ``after``: A base64 encoded cursor that can be used to paginate results.
+        Args:
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``APIKeysListResponse``.
+        """
         return self._http.send(
             operations.api_keys_list(
                 after=after, limit=limit, sort_by=sort_by, x_tenant_id=x_tenant_id
@@ -530,49 +722,84 @@ class ApiKeysApi(ApiGroup):
         )
 
     def create(self, body: APIKeysCreateBody, *, x_tenant_id: str | None = None) -> APIKeyWithKey:
-        """Create APIKeys
+        """Create APIKeys.
 
-        Create a key for this tenant: an admin key (the default), a member key, or one holding only the permissions you list. Creating a key takes api_key.create, and a key never gets more than its creator has. Store the secret securely. The response includes it only once.
+        Create a key for this tenant: an admin key (the default), a member key, or one holding only
+        the permissions you list. Creating a key takes api_key.create, and a key never gets more
+        than its creator has. Store the secret securely. The response includes it only once.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``APIKeysCreateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``APIKeyWithKey``.
+        """
         return self._http.send(operations.api_keys_create(body, x_tenant_id=x_tenant_id))
 
     def get_current(self) -> CurrentAPIKey:
-        """GetCurrent APIKeys
+        """GetCurrent APIKeys.
 
-        Return metadata for the API key supplied in X-API-Key or Authorization: Bearer. A user session is not an API key and returns 400. A revoked key may return 404."""
+        Return metadata for the API key supplied in X-API-Key or Authorization: Bearer. A user
+        session is not an API key and returns 400. A revoked key may return 404.
+
+        Returns:
+            The answer's body, ``CurrentAPIKey``.
+        """
         return self._http.send(operations.api_keys_get_current())
 
     def get(self, api_key_id: str, *, x_tenant_id: str | None = None) -> APIKey:
-        """Get APIKeys
+        """Get APIKeys.
 
         Return API key metadata without the secret.
 
-        ``api_key_id``: The API key ID to look up
+        Args:
+            api_key_id: The API key ID to look up.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``APIKey``.
+        """
         return self._http.send(operations.api_keys_get(api_key_id, x_tenant_id=x_tenant_id))
 
     def delete(self, api_key_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Delete APIKeys
+        """Delete APIKeys.
 
         Revoke an API key. An unknown key or a repeated delete normally returns 403.
 
-        ``api_key_id``: The API key ID to look up
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            api_key_id: The API key ID to look up.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.api_keys_delete(api_key_id, x_tenant_id=x_tenant_id))
 
     def list_permissions(self, *, x_tenant_id: str | None = None) -> PermissionList:
-        """List permissions
+        """List permissions.
 
-        The permissions you may give an API key in this tenant: every one a key can hold if you are an owner or admin, the ones it holds if you are a key that can create keys, and none otherwise.
+        The permissions you may give an API key in this tenant: every one a key can hold if you are
+        an owner or admin, the ones it holds if you are a key that can create keys, and none
+        otherwise.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``PermissionList``.
+        """
         return self._http.send(operations.api_keys_list_permissions(x_tenant_id=x_tenant_id))
 
 
 class AppsApi(ApiGroup):
+    """The ``apps`` operations, as ``beyond.api.apps``."""
+
     __slots__ = ()
 
     def list(
@@ -583,57 +810,87 @@ class AppsApi(ApiGroup):
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
         x_tenant_id: str | None = None,
     ) -> AppsListResponse:
-        """List apps
+        """List apps.
 
         List all of the apps for a tenant.
 
-        ``after``: A base64 encoded cursor that can be used to paginate results.
+        Args:
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AppsListResponse``.
+        """
         return self._http.send(
             operations.apps_list(after=after, limit=limit, sort_by=sort_by, x_tenant_id=x_tenant_id)
         )
 
     def create(self, body: AppsCreateBody, *, x_tenant_id: str | None = None) -> App:
-        """Create a app
+        """Create a app.
 
         Create a new app.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``AppsCreateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``App``.
+        """
         return self._http.send(operations.apps_create(body, x_tenant_id=x_tenant_id))
 
     def get(self, app_id: str, *, x_tenant_id: str | None = None) -> App:
-        """Get a app
+        """Get a app.
 
         Get a app by its ID or name.
 
-        ``app_id``: The app ID or name
+        Args:
+            app_id: The app ID or name.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``App``.
+        """
         return self._http.send(operations.apps_get(app_id, x_tenant_id=x_tenant_id))
 
     def update(self, app_id: str, body: AppsUpdateBody, *, x_tenant_id: str | None = None) -> App:
-        """Update a app
+        """Update a app.
 
         Update a app by its ID.
 
-        ``app_id``: The app ID or name
+        Args:
+            app_id: The app ID or name.
+            body: The body of the request, a ``AppsUpdateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``App``.
+        """
         return self._http.send(operations.apps_update(app_id, body, x_tenant_id=x_tenant_id))
 
     def delete(self, app_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Delete a app
+        """Delete a app.
 
         Delete a app by its ID.
 
-        ``app_id``: The app ID or name to delete
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            app_id: The app ID or name to delete.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.apps_delete(app_id, x_tenant_id=x_tenant_id))
 
     def list_members(
@@ -647,21 +904,25 @@ class AppsApi(ApiGroup):
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
         x_tenant_id: str | None = None,
     ) -> AppsListMembersResponse:
-        """List app collaborators
+        """List app collaborators.
 
         List all of the members of an app.
 
-        ``app_id``: The app ID or name
+        Args:
+            app_id: The app ID or name.
+            role: The role of the members to list. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``role``: The role of the members to list
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AppsListMembersResponse``.
+        """
         return self._http.send(
             operations.apps_list_members(
                 app_id,
@@ -676,13 +937,20 @@ class AppsApi(ApiGroup):
     def create_members(
         self, app_id: str, body: AppsCreateMembersBody, *, x_tenant_id: str | None = None
     ) -> builtins.list[AppMember]:
-        """Create an app collaborator
+        """Create an app collaborator.
 
         Add members to an app.
 
-        ``app_id``: The app ID or name
+        Args:
+            app_id: The app ID or name.
+            body: The body of the request, a ``AppsCreateMembersBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``list[AppMember]``.
+        """
         return self._http.send(
             operations.apps_create_members(app_id, body, x_tenant_id=x_tenant_id)
         )
@@ -690,15 +958,20 @@ class AppsApi(ApiGroup):
     def get_member(
         self, app_id: str, *, member_id: str, x_tenant_id: str | None = None
     ) -> AppMember:
-        """Get an app collaborator
+        """Get an app collaborator.
 
         Get a member of an app by ID.
 
-        ``app_id``: The app ID or name
+        Args:
+            app_id: The app ID or name.
+            member_id: The member ID to look up.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``member_id``: The member ID to look up
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AppMember``.
+        """
         return self._http.send(
             operations.apps_get_member(app_id, member_id, x_tenant_id=x_tenant_id)
         )
@@ -711,71 +984,98 @@ class AppsApi(ApiGroup):
         body: AppsUpdateMemberBody,
         x_tenant_id: str | None = None,
     ) -> AppMember:
-        """Update an app collaborator
+        """Update an app collaborator.
 
         Update a member of an app.
 
-        ``app_id``: The app ID or name
+        Args:
+            app_id: The app ID or name.
+            member_id: The member ID to look up.
+            body: The body of the request, a ``AppsUpdateMemberBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``member_id``: The member ID to look up
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AppMember``.
+        """
         return self._http.send(
             operations.apps_update_member(app_id, member_id, body, x_tenant_id=x_tenant_id)
         )
 
     def delete_member(self, app_id: str, *, member_id: str, x_tenant_id: str | None = None) -> None:
-        """Delete an app collaborator
+        """Delete an app collaborator.
 
         Delete a member of an app.
 
-        ``app_id``: The app ID or name
-
-        ``member_id``: The member ID to look up
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            app_id: The app ID or name.
+            member_id: The member ID to look up.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.apps_delete_member(app_id, member_id, x_tenant_id=x_tenant_id)
         )
 
 
 class EnvGroupsApi(ApiGroup):
+    """The ``env_groups`` operations, as ``beyond.api.env_groups``."""
+
     __slots__ = ()
 
     def list(self, app_id: str, *, x_tenant_id: str | None = None) -> builtins.list[EnvGroup]:
-        """List env groups
+        """List env groups.
 
         List all environment-variable groups in an app.
 
-        ``app_id``: The app ID
+        Args:
+            app_id: The app ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``list[EnvGroup]``.
+        """
         return self._http.send(operations.env_groups_list(app_id, x_tenant_id=x_tenant_id))
 
     def get(self, app_id: str, *, name: str, x_tenant_id: str | None = None) -> EnvGroupDetail:
-        """Get an env group
+        """Get an env group.
 
         Get a group and its variables (decrypted).
 
-        ``app_id``: The app ID
+        Args:
+            app_id: The app ID.
+            name: The group name.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``name``: The group name
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvGroupDetail``.
+        """
         return self._http.send(operations.env_groups_get(app_id, name, x_tenant_id=x_tenant_id))
 
     def put(
         self, app_id: str, *, name: str, body: EnvGroupsPutBody, x_tenant_id: str | None = None
     ) -> EnvGroupDetail:
-        """Create or replace an env group
+        """Create or replace an env group.
 
         Create the group if absent and replace its variables wholesale. Idempotent.
 
-        ``app_id``: The app ID
+        Args:
+            app_id: The app ID.
+            name: The group name.
+            body: The body of the request, a ``EnvGroupsPutBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``name``: The group name
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvGroupDetail``.
+        """
         return self._http.send(
             operations.env_groups_put(app_id, name, body, x_tenant_id=x_tenant_id)
         )
@@ -783,29 +1083,38 @@ class EnvGroupsApi(ApiGroup):
     def merge(
         self, app_id: str, *, name: str, body: EnvGroupsMergeBody, x_tenant_id: str | None = None
     ) -> EnvGroupDetail:
-        """Merge env group variables
+        """Merge env group variables.
 
-        Upsert variables into an existing group; variables not listed are left unchanged. Idempotent.
+        Upsert variables into an existing group; variables not listed are left unchanged.
+        Idempotent.
 
-        ``app_id``: The app ID
+        Args:
+            app_id: The app ID.
+            name: The group name.
+            body: The body of the request, a ``EnvGroupsMergeBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``name``: The group name
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvGroupDetail``.
+        """
         return self._http.send(
             operations.env_groups_merge(app_id, name, body, x_tenant_id=x_tenant_id)
         )
 
     def delete(self, app_id: str, *, name: str, x_tenant_id: str | None = None) -> None:
-        """Delete an env group
+        """Delete an env group.
 
         Delete a group and all its variables.
 
-        ``app_id``: The app ID
-
-        ``name``: The group name
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            app_id: The app ID.
+            name: The group name.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.env_groups_delete(app_id, name, x_tenant_id=x_tenant_id))
 
     def set_var(
@@ -817,17 +1126,19 @@ class EnvGroupsApi(ApiGroup):
         body: EnvGroupsSetVarBody,
         x_tenant_id: str | None = None,
     ) -> None:
-        """Set one env group variable
+        """Set one env group variable.
 
         Set a single variable in a group. Idempotent.
 
-        ``app_id``: The app ID
-
-        ``name``: The group name
-
-        ``key``: The variable name
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            app_id: The app ID.
+            name: The group name.
+            key: The variable name.
+            body: The body of the request, a ``EnvGroupsSetVarBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.env_groups_set_var(app_id, name, key, body, x_tenant_id=x_tenant_id)
         )
@@ -835,23 +1146,26 @@ class EnvGroupsApi(ApiGroup):
     def delete_var(
         self, app_id: str, *, name: str, key: str, x_tenant_id: str | None = None
     ) -> None:
-        """Delete one env group variable
+        """Delete one env group variable.
 
         Delete a single variable from a group. Idempotent.
 
-        ``app_id``: The app ID
-
-        ``name``: The group name
-
-        ``key``: The variable name
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            app_id: The app ID.
+            name: The group name.
+            key: The variable name.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.env_groups_delete_var(app_id, name, key, x_tenant_id=x_tenant_id)
         )
 
 
 class AutomationsApi(ApiGroup):
+    """The ``automations`` operations, as ``beyond.api.automations``."""
+
     __slots__ = ()
 
     def list(
@@ -862,15 +1176,21 @@ class AutomationsApi(ApiGroup):
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
         x_tenant_id: str | None = None,
     ) -> AutomationsListResponse:
-        """List automations
+        """List automations.
 
-        ``after``: A base64 encoded cursor that can be used to paginate results.
+        Args:
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AutomationsListResponse``.
+        """
         return self._http.send(
             operations.automations_list(
                 after=after, limit=limit, sort_by=sort_by, x_tenant_id=x_tenant_id
@@ -878,39 +1198,65 @@ class AutomationsApi(ApiGroup):
         )
 
     def create(self, body: AutomationsCreateBody, *, x_tenant_id: str | None = None) -> Automation:
-        """Create an automation
+        """Create an automation.
 
-        Create an automation. Supply a recipe slug to use one of the connector's ready-made presets, or a filter and task of your own. Filters and task templates are validated here, so a broken one is an error on this request rather than a surprise weeks later when it fails to fire.
+        Create an automation. Supply a recipe slug to use one of the connector's ready-made presets,
+        or a filter and task of your own. Filters and task templates are validated here, so a broken
+        one is an error on this request rather than a surprise weeks later when it fails to fire.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``AutomationsCreateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``Automation``.
+        """
         return self._http.send(operations.automations_create(body, x_tenant_id=x_tenant_id))
 
     def get(self, automation_id: str, *, x_tenant_id: str | None = None) -> Automation:
-        """Get an automation
+        """Get an automation.
 
-        ``automation_id``: The automation ID
+        Args:
+            automation_id: The automation ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Automation``.
+        """
         return self._http.send(operations.automations_get(automation_id, x_tenant_id=x_tenant_id))
 
     def update(
         self, automation_id: str, body: AutomationsUpdateBody, *, x_tenant_id: str | None = None
     ) -> Automation:
-        """Update an automation
+        """Update an automation.
 
-        ``automation_id``: The automation ID
+        Args:
+            automation_id: The automation ID.
+            body: The body of the request, a ``AutomationsUpdateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Automation``.
+        """
         return self._http.send(
             operations.automations_update(automation_id, body, x_tenant_id=x_tenant_id)
         )
 
     def delete(self, automation_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Delete an automation
+        """Delete an automation.
 
-        ``automation_id``: The automation ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            automation_id: The automation ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.automations_delete(automation_id, x_tenant_id=x_tenant_id)
         )
@@ -923,17 +1269,23 @@ class AutomationsApi(ApiGroup):
         limit: int | None = None,
         x_tenant_id: str | None = None,
     ) -> AutomationsListRunsResponse:
-        """List an automation's firings
+        """List an automation's firings.
 
-        List what this automation has done: which events fired it, which were declined and why, and how each run ended.
+        List what this automation has done: which events fired it, which were declined and why, and
+        how each run ended.
 
-        ``automation_id``: The automation ID
+        Args:
+            automation_id: The automation ID.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``AutomationsListRunsResponse``.
+        """
         return self._http.send(
             operations.automations_list_runs(
                 automation_id, after=after, limit=limit, x_tenant_id=x_tenant_id
@@ -943,19 +1295,31 @@ class AutomationsApi(ApiGroup):
     def test(
         self, automation_id: str, body: AutomationsTestBody, *, x_tenant_id: str | None = None
     ) -> TestAutomationResult:
-        """Dry-run an automation against recent events
+        """Dry-run an automation against recent events.
 
-        Replay this tenant's recent events for the connection against a filter and task template, and report which would have fired and what each would have told the agent. Nothing is created and no rate budget is spent. This is what makes handing someone an expression language safe.
+        Replay this tenant's recent events for the connection against a filter and task template,
+        and report which would have fired and what each would have told the agent. Nothing is
+        created and no rate budget is spent. This is what makes handing someone an expression
+        language safe.
 
-        ``automation_id``: The automation to test
+        Args:
+            automation_id: The automation to test.
+            body: The body of the request, a ``AutomationsTestBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``TestAutomationResult``.
+        """
         return self._http.send(
             operations.automations_test(automation_id, body, x_tenant_id=x_tenant_id)
         )
 
 
 class BuildsApi(ApiGroup):
+    """The ``builds`` operations, as ``beyond.api.builds``."""
+
     __slots__ = ()
 
     def list(
@@ -967,19 +1331,26 @@ class BuildsApi(ApiGroup):
         limit: int | None = None,
         x_tenant_id: str | None = None,
     ) -> BuildsListResponse:
-        """List builds
+        """List builds.
 
-        List one template's builds, highest number first. A build of a list has no `setup` and no `output`: get the build for them. `search` matches the number (`31` or `#31`), the note, the commit title, the start of the commit and a tag. Pass next_page as after with the same filters.
+        List one template's builds, highest number first. A build of a list has no `setup` and no
+        `output`: get the build for them. `search` matches the number (`31` or `#31`), the note, the
+        commit title, the start of the commit and a tag. Pass next_page as after with the same
+        filters.
 
-        ``template_id``: The template whose builds to list.
+        Args:
+            template_id: The template whose builds to list.
+            search: Only builds that match this. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``search``: Only builds that match this.
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``BuildsListResponse``.
+        """
         return self._http.send(
             operations.builds_list(
                 template_id=template_id,
@@ -997,13 +1368,29 @@ class BuildsApi(ApiGroup):
         x_tenant_id: str | None = None,
         idempotency_key: str | None = None,
     ) -> Build:
-        """Start a build
+        """Start a build.
 
-        Run a repository, setup commands or both in a builder sandbox, and capture what is left on disk as the next build of a template, made if the app has none of this name. Give `repo`, `setup` or both. Returns 202 Accepted with the build `building`; get it to see it `ready` or `failed`. The builder is a private sandbox in the same app whose ID is the build's ID; it is billed like any sandbox and deleted when the build ends. A build has 30 minutes from `created_at` to boot, check out and run the setup commands. The snapshot holds files only, never running processes. The snapshot and sandbox limits are checked before anything is made. Repeat a request with the same `Idempotency-Key` and you get the first build back, whatever became of it; to try a failed build again, send a new key.
+        Run a repository, setup commands or both in a builder sandbox, and capture what is left on
+        disk as the next build of a template, made if the app has none of this name. Give `repo`,
+        `setup` or both. Returns 202 Accepted with the build `building`; get it to see it `ready` or
+        `failed`. The builder is a private sandbox in the same app whose ID is the build's ID; it is
+        billed like any sandbox and deleted when the build ends. A build has 30 minutes from
+        `created_at` to boot, check out and run the setup commands. The snapshot holds files only,
+        never running processes. The snapshot and sandbox limits are checked before anything is
+        made. Repeat a request with the same `Idempotency-Key` and you get the first build back,
+        whatever became of it; to try a failed build again, send a new key.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions.
+        Args:
+            body: The body of the request, a ``BuildsCreateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+            idempotency_key: Optional client key; replaying a request with the same key returns the
+                original build instead of starting another. Left out, it is not sent.
 
-        ``idempotency_key``: Optional client key; replaying a request with the same key returns the original build instead of starting another."""
+        Returns:
+            The answer's body, ``Build``.
+        """
         return self._http.send(
             operations.builds_create(body, x_tenant_id=x_tenant_id, idempotency_key=idempotency_key)
         )
@@ -1011,29 +1398,47 @@ class BuildsApi(ApiGroup):
     def get(
         self, build_id: str, *, wait: Literal["ready"] | None = None, x_tenant_id: str | None = None
     ) -> Build:
-        """Get a build
+        """Get a build.
 
-        Get a build by its ID. `setup` and `output` are present only for a caller who may create snapshots. With `wait=ready`, hold while `building` or `capturing` for up to 25 seconds, then return 200 with the build as it is; repeat if it is not finished. A separate request deadline can return 504 `timeout`. A tenant at its concurrent wait limit receives 429 `rate`. A full server or unavailable watch returns 503 `unavailable`. Retry later or omit wait.
+        Get a build by its ID. `setup` and `output` are present only for a caller who may create
+        snapshots. With `wait=ready`, hold while `building` or `capturing` for up to 25 seconds,
+        then return 200 with the build as it is; repeat if it is not finished. A separate request
+        deadline can return 504 `timeout`. A tenant at its concurrent wait limit receives 429
+        `rate`. A full server or unavailable watch returns 503 `unavailable`. Retry later or omit
+        wait.
 
-        ``build_id``: The build ID
+        Args:
+            build_id: The build ID.
+            wait: Wait for the build to finish. The only value is `ready`. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``wait``: Wait for the build to finish. The only value is `ready`.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Build``.
+        """
         return self._http.send(operations.builds_get(build_id, wait=wait, x_tenant_id=x_tenant_id))
 
     def delete(self, build_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Delete a build
+        """Delete a build.
 
-        Delete a build. A `building` build is stopped and its builder deleted. A `ready` build or a failed capture deletes its snapshot, and is refused as deleting that snapshot is: 409 `snapshot_in_use` or `snapshot_tagged`. A `capturing` build is 409 `snapshot_not_ready`. A build that is already gone is 204.
+        Delete a build. A `building` build is stopped and its builder deleted. A `ready` build or a
+        failed capture deletes its snapshot, and is refused as deleting that snapshot is: 409
+        `snapshot_in_use` or `snapshot_tagged`. A `capturing` build is 409 `snapshot_not_ready`. A
+        build that is already gone is 204.
 
-        ``build_id``: The build ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            build_id: The build ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.builds_delete(build_id, x_tenant_id=x_tenant_id))
 
 
 class ChannelsApi(ApiGroup):
+    """The ``channels`` operations, as ``beyond.api.channels``."""
+
     __slots__ = ()
 
     def list(
@@ -1044,65 +1449,106 @@ class ChannelsApi(ApiGroup):
         limit: int | None = None,
         x_tenant_id: str | None = None,
     ) -> ChannelsListResponse:
-        """List channels
+        """List channels.
 
         List the tenant's channels, oldest first, optionally those of one agent.
 
-        ``agent``: Only the channels of this agent
+        Args:
+            agent: Only the channels of this agent. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``ChannelsListResponse``.
+        """
         return self._http.send(
             operations.channels_list(agent=agent, after=after, limit=limit, x_tenant_id=x_tenant_id)
         )
 
     def create(self, body: ChannelsCreateBody, *, x_tenant_id: str | None = None) -> Channel:
-        """Connect a channel
+        """Connect a channel.
 
-        Connect a deployed agent to a bot. The credentials are checked with the medium first, and nothing is saved if it refuses them (422 credentials_rejected) or does not answer (502 upstream_unavailable). A bot that is already connected is 409 already_connected, whoever connected it; an agent that has never been deployed is 404 agent_not_deployed. The credentials are sealed under your tenant's key and never returned. `setup` says what to do next: open `invite_url`, or paste `webhook_url` into the app. `status` is `connecting` until the bot is connected or its first delivery arrives.
+        Connect a deployed agent to a bot. The credentials are checked with the medium first, and
+        nothing is saved if it refuses them (422 credentials_rejected) or does not answer (502
+        upstream_unavailable). A bot that is already connected is 409 already_connected, whoever
+        connected it; an agent that has never been deployed is 404 agent_not_deployed. The
+        credentials are sealed under your tenant's key and never returned. `setup` says what to do
+        next: open `invite_url`, or paste `webhook_url` into the app. `status` is `connecting` until
+        the bot is connected or its first delivery arrives.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``ChannelsCreateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``Channel``.
+        """
         return self._http.send(operations.channels_create(body, x_tenant_id=x_tenant_id))
 
     def get(self, channel_id: str, *, x_tenant_id: str | None = None) -> Channel:
-        """Get a channel
+        """Get a channel.
 
         One channel, with its status and what to do next.
 
-        ``channel_id``: The channel ID
+        Args:
+            channel_id: The channel ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Channel``.
+        """
         return self._http.send(operations.channels_get(channel_id, x_tenant_id=x_tenant_id))
 
     def update(
         self, channel_id: str, body: ChannelsUpdateBody, *, x_tenant_id: str | None = None
     ) -> Channel:
-        """Update a channel
+        """Update a channel.
 
-        Change where the bot answers, or replace its credentials after a reset. New credentials are checked with the medium first and must be for the same bot; the channel and its conversations stay as they are. Omit a field to leave it.
+        Change where the bot answers, or replace its credentials after a reset. New credentials are
+        checked with the medium first and must be for the same bot; the channel and its
+        conversations stay as they are. Omit a field to leave it.
 
-        ``channel_id``: The channel ID
+        Args:
+            channel_id: The channel ID.
+            body: The body of the request, a ``ChannelsUpdateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Channel``.
+        """
         return self._http.send(
             operations.channels_update(channel_id, body, x_tenant_id=x_tenant_id)
         )
 
     def delete(self, channel_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Disconnect a channel
+        """Disconnect a channel.
 
-        Disconnect the bot: its connection and credentials are deleted and its conversations are forgotten. Sessions it started keep working through the sessions API. Deleting the channel's connection does the same.
+        Disconnect the bot: its connection and credentials are deleted and its conversations are
+        forgotten. Sessions it started keep working through the sessions API. Deleting the channel's
+        connection does the same.
 
-        ``channel_id``: The channel ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            channel_id: The channel ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.channels_delete(channel_id, x_tenant_id=x_tenant_id))
 
 
 class ConnectionsApi(ApiGroup):
+    """The ``connections`` operations, as ``beyond.api.connections``."""
+
     __slots__ = ()
 
     def list(
@@ -1114,19 +1560,28 @@ class ConnectionsApi(ApiGroup):
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
         x_tenant_id: str | None = None,
     ) -> ConnectionsListResponse:
-        """List connections
+        """List connections.
 
-        List tenant installations, newest first. Order by created_at and then ID in the same direction. Use +created_at for oldest first. Pass next_page as after with the same filter and sort. Each page reports current links at the time of its read.
+        List tenant installations, newest first. Order by created_at and then ID in the same
+        direction. Use +created_at for oldest first. Pass next_page as after with the same filter
+        and sort. Each page reports current links at the time of its read.
 
-        ``sandbox_id``: Limit the page to installations linked to this live sandbox. An unknown or foreign sandbox returns an empty page. Each match still lists all linked sandboxes.
+        Args:
+            sandbox_id: Limit the page to installations linked to this live sandbox. An unknown or
+                foreign sandbox returns an empty page. Each match still lists all linked sandboxes.
+                Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``ConnectionsListResponse``.
+        """
         return self._http.send(
             operations.connections_list(
                 sandbox_id=sandbox_id,
@@ -1138,35 +1593,50 @@ class ConnectionsApi(ApiGroup):
         )
 
     def get(self, connection_id: str, *, x_tenant_id: str | None = None) -> ConnectionWithLinks:
-        """Get a connection
+        """Get a connection.
 
-        ``connection_id``: The connection ID
+        Args:
+            connection_id: The connection ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``ConnectionWithLinks``.
+        """
         return self._http.send(operations.connections_get(connection_id, x_tenant_id=x_tenant_id))
 
     def delete(self, connection_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Disconnect an integration
+        """Disconnect an integration.
 
-        Disconnect an integration. Automations that depended on it stop firing; the events and runs it already produced are kept, because disconnecting should not erase the record of what happened.
+        Disconnect an integration. Automations that depended on it stop firing; the events and runs
+        it already produced are kept, because disconnecting should not erase the record of what
+        happened.
 
-        ``connection_id``: The connection ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            connection_id: The connection ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.connections_delete(connection_id, x_tenant_id=x_tenant_id)
         )
 
     def link_app(self, connection_id: str, *, app_id: str, x_tenant_id: str | None = None) -> None:
-        """Allow a project to use a connection
+        """Allow a project to use a connection.
 
-        Link a connection to a project. Automations can only fire in linked projects, and only a linked project's agents can obtain credentials for it — this link is the authorization boundary.
+        Link a connection to a project. Automations can only fire in linked projects, and only a
+        linked project's agents can obtain credentials for it — this link is the authorization
+        boundary.
 
-        ``connection_id``: The connection ID
-
-        ``app_id``: The project ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            connection_id: The connection ID.
+            app_id: The project ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.connections_link_app(connection_id, app_id, x_tenant_id=x_tenant_id)
         )
@@ -1174,13 +1644,15 @@ class ConnectionsApi(ApiGroup):
     def unlink_app(
         self, connection_id: str, *, app_id: str, x_tenant_id: str | None = None
     ) -> None:
-        """Stop a project using a connection
+        """Stop a project using a connection.
 
-        ``connection_id``: The connection ID
-
-        ``app_id``: The project ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            connection_id: The connection ID.
+            app_id: The project ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.connections_unlink_app(connection_id, app_id, x_tenant_id=x_tenant_id)
         )
@@ -1188,15 +1660,18 @@ class ConnectionsApi(ApiGroup):
     def link_sandbox(
         self, connection_id: str, *, sandbox_id: str, x_tenant_id: str | None = None
     ) -> None:
-        """Allow a sandbox to use a connection
+        """Allow a sandbox to use a connection.
 
-        Link a connection to a sandbox, the same link a project has. The link ends when the sandbox is deleted.
+        Link a connection to a sandbox, the same link a project has. The link ends when the sandbox
+        is deleted.
 
-        ``connection_id``: The connection ID
-
-        ``sandbox_id``: The sandbox ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            connection_id: The connection ID.
+            sandbox_id: The sandbox ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.connections_link_sandbox(connection_id, sandbox_id, x_tenant_id=x_tenant_id)
         )
@@ -1204,13 +1679,15 @@ class ConnectionsApi(ApiGroup):
     def unlink_sandbox(
         self, connection_id: str, *, sandbox_id: str, x_tenant_id: str | None = None
     ) -> None:
-        """Stop a sandbox using a connection
+        """Stop a sandbox using a connection.
 
-        ``connection_id``: The connection ID
-
-        ``sandbox_id``: The sandbox ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            connection_id: The connection ID.
+            sandbox_id: The sandbox ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.connections_unlink_sandbox(
                 connection_id, sandbox_id, x_tenant_id=x_tenant_id
@@ -1224,93 +1701,152 @@ class ConnectionsApi(ApiGroup):
         *,
         x_tenant_id: str | None = None,
     ) -> None:
-        """Set a connection's webhook secret
+        """Set a connection's webhook secret.
 
-        Save the secret a provider signs its webhooks with, for a connection whose install returned an endpoint_url and no secret. Add that URL as a webhook at the provider, then save the secret it gives you here. Events start arriving once both are done. Saving again replaces the secret. It is never returned.
+        Save the secret a provider signs its webhooks with, for a connection whose install returned
+        an endpoint_url and no secret. Add that URL as a webhook at the provider, then save the
+        secret it gives you here. Events start arriving once both are done. Saving again replaces
+        the secret. It is never returned.
 
-        ``connection_id``: The connection ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            connection_id: The connection ID.
+            body: The body of the request, a ``ConnectionsSetWebhookSecretBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.connections_set_webhook_secret(connection_id, body, x_tenant_id=x_tenant_id)
         )
 
 
 class ConnectorsApi(ApiGroup):
+    """The ``connectors`` operations, as ``beyond.api.connectors``."""
+
     __slots__ = ()
 
     def list(self, *, x_tenant_id: str | None = None) -> ConnectorsListResponse:
-        """List connectors
+        """List connectors.
 
-        List the current version of every connector you can use: the platform's, which are read-only, and your own.
+        List the current version of every connector you can use: the platform's, which are
+        read-only, and your own.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``ConnectorsListResponse``.
+        """
         return self._http.send(operations.connectors_list(x_tenant_id=x_tenant_id))
 
     def register(self, body: object, *, x_tenant_id: str | None = None) -> ConnectorRecord:
-        """Register a connector
+        """Register a connector.
 
-        Register a connector manifest. It is checked, stored under the hash of its canonical form and made the current version of its slug; registering the same manifest again changes nothing. Connections made before keep the version they were made under.
+        Register a connector manifest. It is checked, stored under the hash of its canonical form
+        and made the current version of its slug; registering the same manifest again changes
+        nothing. Connections made before keep the version they were made under.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions.
+        Args:
+            body: The connector manifest.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        The connector manifest"""
+        Returns:
+            The answer's body, ``ConnectorRecord``.
+        """
         return self._http.send(operations.connectors_register(body, x_tenant_id=x_tenant_id))
 
     def versions(self, slug: str, *, x_tenant_id: str | None = None) -> ConnectorsVersionsResponse:
-        """List a connector's versions
+        """List a connector's versions.
 
-        Every stored version of one of your connectors, newest first, with whether it is current and how many connections pin it.
+        Every stored version of one of your connectors, newest first, with whether it is current and
+        how many connections pin it.
 
-        ``slug``: The connector slug
+        Args:
+            slug: The connector slug.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``ConnectorsVersionsResponse``.
+        """
         return self._http.send(operations.connectors_versions(slug, x_tenant_id=x_tenant_id))
 
     def delete_version(self, slug: str, *, hash_: str, x_tenant_id: str | None = None) -> None:
-        """Delete a connector version
+        """Delete a connector version.
 
-        Delete a version of one of your connectors. A version that is current, or that a connection pins, is not deleted: the answer is a conflict.
+        Delete a version of one of your connectors. A version that is current, or that a connection
+        pins, is not deleted: the answer is a conflict.
 
-        ``slug``: The connector slug
-
-        ``hash_``: The version's hash
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            slug: The connector slug.
+            hash_: The version's hash.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.connectors_delete_version(slug, hash_, x_tenant_id=x_tenant_id)
         )
 
     def rules(self, *, x_tenant_id: str | None = None) -> ConnectorsRulesResponse:
-        """List your catalog rules
+        """List your catalog rules.
 
-        The rules of your policy over the MCP catalog. The catalog is allowed by default; a rule denies a publisher's namespace or one server, or allows an unverified server by its exact name.
+        The rules of your policy over the MCP catalog. The catalog is allowed by default; a rule
+        denies a publisher's namespace or one server, or allows an unverified server by its exact
+        name.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``ConnectorsRulesResponse``.
+        """
         return self._http.send(operations.connectors_rules(x_tenant_id=x_tenant_id))
 
     def set_rule(
         self, body: ConnectorsSetRuleBody, *, x_tenant_id: str | None = None
     ) -> CatalogRuleRecord:
-        """Set a catalog rule
+        """Set a catalog rule.
 
-        Deny a publisher's namespace (`kind: namespace`, `selector: io.github.acme`) or one server (`kind: name`, `selector: io.github.acme/weather`), or allow an unverified server by its exact name. A namespace rule only denies. Deny beats allow. Setting the same rule again changes only its effect. Administrators only. A server that is denied starts no consent, is granted to no session, and is refused on a live session's next call; lifting the rule restores the connections made before it.
+        Deny a publisher's namespace (`kind: namespace`, `selector: io.github.acme`) or one server
+        (`kind: name`, `selector: io.github.acme/weather`), or allow an unverified server by its
+        exact name. A namespace rule only denies. Deny beats allow. Setting the same rule again
+        changes only its effect. Administrators only. A server that is denied starts no consent, is
+        granted to no session, and is refused on a live session's next call; lifting the rule
+        restores the connections made before it.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``ConnectorsSetRuleBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``CatalogRuleRecord``.
+        """
         return self._http.send(operations.connectors_set_rule(body, x_tenant_id=x_tenant_id))
 
     def delete_rule(
         self, *, kind: Literal["namespace", "name"], selector: str, x_tenant_id: str | None = None
     ) -> None:
-        """Delete a catalog rule
+        """Delete a catalog rule.
 
         Remove a rule. Administrators only. Lifting a deny gives back every connection it held.
 
-        ``kind``: namespace or name
-
-        ``selector``: The rule's selector
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            kind: namespace or name.
+            selector: The rule's selector.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.connectors_delete_rule(kind=kind, selector=selector, x_tenant_id=x_tenant_id)
         )
@@ -1324,19 +1860,28 @@ class ConnectorsApi(ApiGroup):
         limit: int | None = None,
         x_tenant_id: str | None = None,
     ) -> ConnectorsServersResponse:
-        """List MCP servers
+        """List MCP servers.
 
-        List the remote MCP servers of the public catalog, by registry name. Each is an ordinary connector manifest (auth mcp_oauth) that a person connects to with their own login. By default only the servers that are listed (mapped and passing their probes); quarantined ones (mapped, failing their probes) and unmapped ones (that cannot be a connector, with the reason) are shown on request and are never installable.
+        List the remote MCP servers of the public catalog, by registry name. Each is an ordinary
+        connector manifest (auth mcp_oauth) that a person connects to with their own login. By
+        default only the servers that are listed (mapped and passing their probes); quarantined ones
+        (mapped, failing their probes) and unmapped ones (that cannot be a connector, with the
+        reason) are shown on request and are never installable.
 
-        ``state``: Which servers: listed (the default), quarantined or unmapped.
+        Args:
+            state: Which servers: listed (the default), quarantined or unmapped. Left out, it is not
+                sent.
+            prefix: Only registry names that start with this, e.g. a publisher's namespace
+                `io.github.acme/`. Left out, it is not sent.
+            cursor: Where the last page ended: its next_cursor. Left out, it is not sent.
+            limit: The most servers to return. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``prefix``: Only registry names that start with this, e.g. a publisher's namespace `io.github.acme/`.
-
-        ``cursor``: Where the last page ended: its next_cursor.
-
-        ``limit``: The most servers to return.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``ConnectorsServersResponse``.
+        """
         return self._http.send(
             operations.connectors_servers(
                 state=state, prefix=prefix, cursor=cursor, limit=limit, x_tenant_id=x_tenant_id
@@ -1345,6 +1890,8 @@ class ConnectorsApi(ApiGroup):
 
 
 class DeploymentsApi(ApiGroup):
+    """The ``deployments`` operations, as ``beyond.api.deployments``."""
+
     __slots__ = ()
 
     def list(
@@ -1390,21 +1937,25 @@ class DeploymentsApi(ApiGroup):
         | None = None,
         x_tenant_id: str | None = None,
     ) -> DeploymentsListResponse:
-        """List deployments
+        """List deployments.
 
         List deployments with optional filters.
 
-        ``app_id``: Filter by app ID
+        Args:
+            app_id: Filter by app ID. Left out, it is not sent.
+            status: Filter by status. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``status``: Filter by status
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``DeploymentsListResponse``.
+        """
         return self._http.send(
             operations.deployments_list(
                 app_id=app_id,
@@ -1417,37 +1968,61 @@ class DeploymentsApi(ApiGroup):
         )
 
     def create(self, body: DeploymentsCreateBody, *, x_tenant_id: str | None = None) -> Deployment:
-        """Create a deployment
+        """Create a deployment.
 
-        Deploy pending config changes for an app's services. Resolves the latest revision for each service, pins deployment intent, and publishes to the orchestrator. Returns 202 Accepted as deployment is asynchronous.
+        Deploy pending config changes for an app's services. Resolves the latest revision for each
+        service, pins deployment intent, and publishes to the orchestrator. Returns 202 Accepted as
+        deployment is asynchronous.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``DeploymentsCreateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``Deployment``.
+        """
         return self._http.send(operations.deployments_create(body, x_tenant_id=x_tenant_id))
 
     def get(self, deployment_id: str, *, x_tenant_id: str | None = None) -> DeploymentWithInstances:
-        """Get a deployment
+        """Get a deployment.
 
         Get deployment details including Instances.
 
-        ``deployment_id``: Deployment ID
+        Args:
+            deployment_id: Deployment ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``DeploymentWithInstances``.
+        """
         return self._http.send(operations.deployments_get(deployment_id, x_tenant_id=x_tenant_id))
 
     def cancel(self, deployment_id: str, *, x_tenant_id: str | None = None) -> Deployment | None:
-        """Cancel a deployment
+        """Cancel a deployment.
 
         Cancel an in-progress deployment. Returns 202 Accepted as cancellation is async.
 
-        ``deployment_id``: Deployment ID
+        Args:
+            deployment_id: Deployment ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Deployment``.
+        """
         return self._http.send(
             operations.deployments_cancel(deployment_id, x_tenant_id=x_tenant_id)
         )
 
 
 class DomainsApi(ApiGroup):
+    """The ``domains`` operations, as ``beyond.api.domains``."""
+
     __slots__ = ()
 
     def list(
@@ -1481,19 +2056,24 @@ class DomainsApi(ApiGroup):
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
         x_tenant_id: str | None = None,
     ) -> DomainsListResponse:
-        """List domains
+        """List domains.
 
         List all custom domains for a tenant.
 
-        ``status``: Filter by status
+        Args:
+            status: Filter by status. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``DomainsListResponse``.
+        """
         return self._http.send(
             operations.domains_list(
                 status=status, after=after, limit=limit, sort_by=sort_by, x_tenant_id=x_tenant_id
@@ -1501,67 +2081,105 @@ class DomainsApi(ApiGroup):
         )
 
     def create(self, body: DomainsCreateBody, *, x_tenant_id: str | None = None) -> Domain:
-        """Add a custom domain
+        """Add a custom domain.
 
         Add a custom domain to a tenant. Returns the TXT record to add for verification.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``DomainsCreateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``Domain``.
+        """
         return self._http.send(operations.domains_create(body, x_tenant_id=x_tenant_id))
 
     def get(self, domain_id: str, *, x_tenant_id: str | None = None) -> Domain:
-        """Get a domain
+        """Get a domain.
 
         Get a domain by its ID.
 
-        ``domain_id``: The ID of the domain to get
+        Args:
+            domain_id: The ID of the domain to get.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Domain``.
+        """
         return self._http.send(operations.domains_get(domain_id, x_tenant_id=x_tenant_id))
 
     def delete(self, domain_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Delete a domain
+        """Delete a domain.
 
         Remove a custom domain from a tenant.
 
-        ``domain_id``: The ID of the domain to delete
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            domain_id: The ID of the domain to delete.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.domains_delete(domain_id, x_tenant_id=x_tenant_id))
 
     def attach(
         self, domain_id: str, body: DomainsAttachBody, *, x_tenant_id: str | None = None
     ) -> Domain:
-        """Attach a domain to a service
+        """Attach a domain to a service.
 
         Route traffic from this domain to a service.
 
-        ``domain_id``: The ID of the domain to attach
+        Args:
+            domain_id: The ID of the domain to attach.
+            body: The body of the request, a ``DomainsAttachBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Domain``.
+        """
         return self._http.send(operations.domains_attach(domain_id, body, x_tenant_id=x_tenant_id))
 
     def detach(self, domain_id: str, *, x_tenant_id: str | None = None) -> Domain | None:
-        """Detach a domain from its service
+        """Detach a domain from its service.
 
         Remove the routing target from this domain.
 
-        ``domain_id``: The ID of the domain to detach
+        Args:
+            domain_id: The ID of the domain to detach.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Domain``.
+        """
         return self._http.send(operations.domains_detach(domain_id, x_tenant_id=x_tenant_id))
 
     def verify(self, domain_id: str, *, x_tenant_id: str | None = None) -> Domain:
-        """Verify a domain
+        """Verify a domain.
 
         Trigger verification of a domain's TXT record.
 
-        ``domain_id``: The ID of the domain to verify
+        Args:
+            domain_id: The ID of the domain to verify.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Domain``.
+        """
         return self._http.send(operations.domains_verify(domain_id, x_tenant_id=x_tenant_id))
 
 
 class EnvEventsApi(ApiGroup):
+    """The ``env_events`` operations, as ``beyond.api.env_events``."""
+
     __slots__ = ()
 
     def list(
@@ -1575,23 +2193,30 @@ class EnvEventsApi(ApiGroup):
         limit: int | None = None,
         x_tenant_id: str | None = None,
     ) -> EnvEventsListResponse:
-        """List env events
+        """List env events.
 
-        Who changed which variable and when, which secrets a sandbox was refused and which it used, for one sandbox, one agent session or one env group, newest first. Names, hosts and actions only; never a value. Events are kept for 13 months.
+        Who changed which variable and when, which secrets a sandbox was refused and which it used,
+        for one sandbox, one agent session or one env group, newest first. Names, hosts and actions
+        only; never a value. Events are kept for 13 months.
 
-        ``service_id``: The sandbox. Exactly one of service_id, session_id and group_id.
+        Args:
+            service_id: The sandbox. Exactly one of service_id, session_id and group_id. Left out,
+                it is not sent.
+            session_id: The agent session. Exactly one of service_id, session_id and group_id. Left
+                out, it is not sent.
+            group_id: The env group. Exactly one of service_id, session_id and group_id. Left out,
+                it is not sent.
+            action: Only events of this kind. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``session_id``: The agent session. Exactly one of service_id, session_id and group_id.
-
-        ``group_id``: The env group. Exactly one of service_id, session_id and group_id.
-
-        ``action``: Only events of this kind.
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvEventsListResponse``.
+        """
         return self._http.send(
             operations.env_events_list(
                 service_id=service_id,
@@ -1606,6 +2231,8 @@ class EnvEventsApi(ApiGroup):
 
 
 class EventsApi(ApiGroup):
+    """The ``events`` operations, as ``beyond.api.events``."""
+
     __slots__ = ()
 
     def list(
@@ -1617,19 +2244,25 @@ class EventsApi(ApiGroup):
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
         x_tenant_id: str | None = None,
     ) -> EventsListResponse:
-        """List events
+        """List events.
 
-        List received events, newest first. Events that matched nothing are kept and listed too — "why didn't my automation fire?" is unanswerable without them.
+        List received events, newest first. Events that matched nothing are kept and listed too —
+        "why didn't my automation fire?" is unanswerable without them.
 
-        ``source``: Only events from this connector
+        Args:
+            source: Only events from this connector. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EventsListResponse``.
+        """
         return self._http.send(
             operations.events_list(
                 source=source, after=after, limit=limit, sort_by=sort_by, x_tenant_id=x_tenant_id
@@ -1637,25 +2270,42 @@ class EventsApi(ApiGroup):
         )
 
     def get(self, event_id: str, *, x_tenant_id: str | None = None) -> Event:
-        """Get an event
+        """Get an event.
 
-        Get one event, including the provider's original payload — which is what you write a filter against.
+        Get one event, including the provider's original payload — which is what you write a filter
+        against.
 
-        ``event_id``: The event ID
+        Args:
+            event_id: The event ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Event``.
+        """
         return self._http.send(operations.events_get(event_id, x_tenant_id=x_tenant_id))
 
 
 class TenantsApi(ApiGroup):
+    """The ``tenants`` operations, as ``beyond.api.tenants``."""
+
     __slots__ = ()
 
     def get_flags(self, *, x_tenant_id: str | None = None) -> TenantFlags:
-        """Get feature flags
+        """Get feature flags.
 
-        Get current tenant entitlements and measured usage. Counts are a read-only snapshot and do not reserve capacity. Each rolling rate uses its own query time.
+        Get current tenant entitlements and measured usage. Counts are a read-only snapshot and do
+        not reserve capacity. Each rolling rate uses its own query time.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``TenantFlags``.
+        """
         return self._http.send(operations.tenants_get_flags(x_tenant_id=x_tenant_id))
 
     def check_flag(
@@ -1681,25 +2331,41 @@ class TenantsApi(ApiGroup):
         *,
         x_tenant_id: str | None = None,
     ) -> CheckFlagResult:
-        """Check feature flag
+        """Check feature flag.
 
         Read the entitlement and any measured usage. A nonzero quota does not guarantee admission.
 
-        ``flag``: The feature flag to check
+        Args:
+            flag: The feature flag to check.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``CheckFlagResult``.
+        """
         return self._http.send(operations.tenants_check_flag(flag, x_tenant_id=x_tenant_id))
 
     def increase_limit(
         self, flag: str, body: TenantsIncreaseLimitBody, *, x_tenant_id: str | None = None
     ) -> CheckFlagResult:
-        """Increase feature limit
+        """Increase feature limit.
 
-        Pay to increase a feature limit by 1. Uses credits first, then charges the payment method for the remainder. Reuse the same key in this tenant after a lost response. A successful replay returns the current allowance. A different flag or an unresolved payment returns 409. If this persists, contact support before starting another purchase.
+        Pay to increase a feature limit by 1. Uses credits first, then charges the payment method
+        for the remainder. Reuse the same key in this tenant after a lost response. A successful
+        replay returns the current allowance. A different flag or an unresolved payment returns 409.
+        If this persists, contact support before starting another purchase.
 
-        ``flag``: The feature flag to increase
+        Args:
+            flag: The feature flag to increase.
+            body: The body of the request, a ``TenantsIncreaseLimitBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``CheckFlagResult``.
+        """
         return self._http.send(
             operations.tenants_increase_limit(flag, body, x_tenant_id=x_tenant_id)
         )
@@ -1717,19 +2383,24 @@ class TenantsApi(ApiGroup):
         | None = None,
         x_tenant_id: str | None = None,
     ) -> TenantsListMemberInvitesResponse:
-        """List member invites
+        """List member invites.
 
         List all of the invites to a tenant.
 
-        ``role``: The role of the invites to list
+        Args:
+            role: The role of the invites to list. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``TenantsListMemberInvitesResponse``.
+        """
         return self._http.send(
             operations.tenants_list_member_invites(
                 role=role, after=after, limit=limit, sort_by=sort_by, x_tenant_id=x_tenant_id
@@ -1739,23 +2410,37 @@ class TenantsApi(ApiGroup):
     def invite_members(
         self, body: TenantsInviteMembersBody, *, x_tenant_id: str | None = None
     ) -> builtins.list[TenantMemberInviteWithLink]:
-        """Invite members
+        """Invite members.
 
         Invite members to a tenant.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``TenantsInviteMembersBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``list[TenantMemberInviteWithLink]``.
+        """
         return self._http.send(operations.tenants_invite_members(body, x_tenant_id=x_tenant_id))
 
     def get_member_invite(
         self, member_invite_id: str, *, x_tenant_id: str | None = None
     ) -> TenantMemberInvite:
-        """Get a member invite
+        """Get a member invite.
 
         Get an invite to a tenant by ID.
 
-        ``member_invite_id``: The invite ID to look up
+        Args:
+            member_invite_id: The invite ID to look up.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``TenantMemberInvite``.
+        """
         return self._http.send(
             operations.tenants_get_member_invite(member_invite_id, x_tenant_id=x_tenant_id)
         )
@@ -1767,13 +2452,20 @@ class TenantsApi(ApiGroup):
         *,
         x_tenant_id: str | None = None,
     ) -> TenantMemberInvite:
-        """Update a member invite
+        """Update a member invite.
 
         Update an invite to a tenant.
 
-        ``member_invite_id``: The invite ID to look up
+        Args:
+            member_invite_id: The invite ID to look up.
+            body: The body of the request, a ``TenantsUpdateMemberInviteBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``TenantMemberInvite``.
+        """
         return self._http.send(
             operations.tenants_update_member_invite(member_invite_id, body, x_tenant_id=x_tenant_id)
         )
@@ -1781,13 +2473,16 @@ class TenantsApi(ApiGroup):
     def delete_member_invite(
         self, member_invite_id: str, *, x_tenant_id: str | None = None
     ) -> None:
-        """Delete a member invite
+        """Delete a member invite.
 
         Delete an invite to a tenant.
 
-        ``member_invite_id``: The invite ID to look up
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            member_invite_id: The invite ID to look up.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.tenants_delete_member_invite(member_invite_id, x_tenant_id=x_tenant_id)
         )
@@ -1795,13 +2490,19 @@ class TenantsApi(ApiGroup):
     def resend_member_invite(
         self, member_invite_id: str, *, x_tenant_id: str | None = None
     ) -> TenantMemberInvite:
-        """Resend a member invite
+        """Resend a member invite.
 
         Resend an invite to a tenant.
 
-        ``member_invite_id``: The invite ID to resend
+        Args:
+            member_invite_id: The invite ID to resend.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``TenantMemberInvite``.
+        """
         return self._http.send(
             operations.tenants_resend_member_invite(member_invite_id, x_tenant_id=x_tenant_id)
         )
@@ -1816,19 +2517,24 @@ class TenantsApi(ApiGroup):
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
         x_tenant_id: str | None = None,
     ) -> TenantsListMembersResponse:
-        """List members
+        """List members.
 
         List all of the members of a tenant.
 
-        ``role``: The role of the members to list
+        Args:
+            role: The role of the members to list. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``TenantsListMembersResponse``.
+        """
         return self._http.send(
             operations.tenants_list_members(
                 role=role, after=after, limit=limit, sort_by=sort_by, x_tenant_id=x_tenant_id
@@ -1836,69 +2542,103 @@ class TenantsApi(ApiGroup):
         )
 
     def get_member(self, member_id: str, *, x_tenant_id: str | None = None) -> TenantMember:
-        """Get a member
+        """Get a member.
 
         Get a member of a tenant by ID.
 
-        ``member_id``: The member ID to look up
+        Args:
+            member_id: The member ID to look up.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``TenantMember``.
+        """
         return self._http.send(operations.tenants_get_member(member_id, x_tenant_id=x_tenant_id))
 
     def update_member(
         self, member_id: str, body: TenantsUpdateMemberBody, *, x_tenant_id: str | None = None
     ) -> TenantMember:
-        """Update a member
+        """Update a member.
 
         Update a member of a tenant.
 
-        ``member_id``: The member ID to look up
+        Args:
+            member_id: The member ID to look up.
+            body: The body of the request, a ``TenantsUpdateMemberBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``TenantMember``.
+        """
         return self._http.send(
             operations.tenants_update_member(member_id, body, x_tenant_id=x_tenant_id)
         )
 
     def delete_member(self, member_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Delete a member
+        """Delete a member.
 
         Delete a member of a tenant.
 
-        ``member_id``: The member ID to look up
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            member_id: The member ID to look up.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.tenants_delete_member(member_id, x_tenant_id=x_tenant_id))
 
     def list(self, *, after: str | None = None, limit: int | None = None) -> TenantsListResponse:
-        """List tenants
+        """List tenants.
 
         List all of the tenants the viewer has access to.
 
-        ``after``: A base64 encoded cursor that can be used to paginate results.
+        Args:
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
 
-        ``limit``: The maximum number of results to return."""
+        Returns:
+            The answer's body, ``TenantsListResponse``.
+        """
         return self._http.send(operations.tenants_list(after=after, limit=limit))
 
     def get(self, tenant_id: str, *, x_tenant_id: str | None = None) -> Tenant:
-        """Get a tenant
+        """Get a tenant.
 
         Get a tenant by ID.
 
-        ``tenant_id``: The tenant ID to look up
+        Args:
+            tenant_id: The tenant ID to look up.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Tenant``.
+        """
         return self._http.send(operations.tenants_get(tenant_id, x_tenant_id=x_tenant_id))
 
     def update(
         self, tenant_id: str, body: TenantsUpdateBody, *, x_tenant_id: str | None = None
     ) -> Tenant:
-        """Update a tenant
+        """Update a tenant.
 
         Update a tenant.
 
-        ``tenant_id``: The ID of the org to update
+        Args:
+            tenant_id: The ID of the org to update.
+            body: The body of the request, a ``TenantsUpdateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Tenant``.
+        """
         return self._http.send(operations.tenants_update(tenant_id, body, x_tenant_id=x_tenant_id))
 
     def list_members_by_tenant(
@@ -1912,21 +2652,25 @@ class TenantsApi(ApiGroup):
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
         x_tenant_id: str | None = None,
     ) -> TenantsListMembersByTenantResponse:
-        """List tenant members by tenant ID
+        """List tenant members by tenant ID.
 
         List all of the members of a specific tenant by tenant ID.
 
-        ``tenant_id``: The tenant ID to look up
+        Args:
+            tenant_id: The tenant ID to look up.
+            role: The role of the members to list. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``role``: The role of the members to list
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``TenantsListMembersByTenantResponse``.
+        """
         return self._http.send(
             operations.tenants_list_members_by_tenant(
                 tenant_id,
@@ -1940,6 +2684,8 @@ class TenantsApi(ApiGroup):
 
 
 class InstanceEventsApi(ApiGroup):
+    """The ``instance_events`` operations, as ``beyond.api.instance_events``."""
+
     __slots__ = ()
 
     def list(
@@ -1954,25 +2700,31 @@ class InstanceEventsApi(ApiGroup):
         limit: int | None = None,
         x_tenant_id: str | None = None,
     ) -> InstanceEventPage:
-        """List instance events
+        """List instance events.
 
-        Give either service_id or sandbox_id. Events are ordered by timestamp, then event ID and instance ID, oldest first. Set include_previous=true to include each instance’s last confirmed status before start at its original timestamp. Without one, its opening state is unknown. While has_more is true, pass next_page as after with the same scope, window and include_previous. Reads do not wake instances.
+        Give either service_id or sandbox_id. Events are ordered by timestamp, then event ID and
+        instance ID, oldest first. Set include_previous=true to include each instance’s last
+        confirmed status before start at its original timestamp. Without one, its opening state is
+        unknown. While has_more is true, pass next_page as after with the same scope, window and
+        include_previous. Reads do not wake instances.
 
-        ``service_id``: Service ID or name. Omit when using sandbox_id.
+        Args:
+            service_id: Service ID or name. Omit when using sandbox_id. Left out, it is not sent.
+            sandbox_id: Sandbox ID. Omit when using service_id. Left out, it is not sent.
+            start: Window start, inclusive.
+            end: Window end, exclusive.
+            include_previous: Also return the last event with a confirmed status before start for
+                each instance. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``sandbox_id``: Sandbox ID. Omit when using service_id.
-
-        ``start``: Window start, inclusive.
-
-        ``end``: Window end, exclusive.
-
-        ``include_previous``: Also return the last event with a confirmed status before start for each instance.
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``InstanceEventPage``.
+        """
         return self._http.send(
             operations.instance_events_list(
                 service_id=service_id,
@@ -1988,38 +2740,59 @@ class InstanceEventsApi(ApiGroup):
 
 
 class IntegrationsApi(ApiGroup):
+    """The ``integrations`` operations, as ``beyond.api.integrations``."""
+
     __slots__ = ()
 
     def list(self, *, x_tenant_id: str | None = None) -> IntegrationsListResponse:
-        """List available integrations
+        """List available integrations.
 
-        List every connector, what it can do, the event types it emits, and its ready-made automation recipes. This is what a client renders as the integrations catalog.
+        List every connector, what it can do, the event types it emits, and its ready-made
+        automation recipes. This is what a client renders as the integrations catalog.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``IntegrationsListResponse``.
+        """
         return self._http.send(operations.integrations_list(x_tenant_id=x_tenant_id))
 
     def list_identities(
         self, *, x_tenant_id: str | None = None
     ) -> IntegrationsListIdentitiesResponse:
-        """List your linked chat identities
+        """List your linked chat identities.
 
-        The handles you have linked, so you can see what your runs are attributed to and unlink any of them.
+        The handles you have linked, so you can see what your runs are attributed to and unlink any
+        of them.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``IntegrationsListIdentitiesResponse``.
+        """
         return self._http.send(operations.integrations_list_identities(x_tenant_id=x_tenant_id))
 
     def unlink_identity(
         self, connection_id: str, *, external_user_id: str, x_tenant_id: str | None = None
     ) -> None:
-        """Unlink a chat identity
+        """Unlink a chat identity.
 
-        Forget that a handle is yours. Past runs keep their attribution — a run is history and does not change because somebody unlinked afterwards.
+        Forget that a handle is yours. Past runs keep their attribution — a run is history and does
+        not change because somebody unlinked afterwards.
 
-        ``connection_id``: The install the handle belongs to
-
-        ``external_user_id``: The provider's id for the handle
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            connection_id: The install the handle belongs to.
+            external_user_id: The provider's id for the handle.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.integrations_unlink_identity(
                 connection_id, external_user_id, x_tenant_id=x_tenant_id
@@ -2034,17 +2807,22 @@ class IntegrationsApi(ApiGroup):
         state: str | None = None,
         x_tenant_id: str | None = None,
     ) -> Connection:
-        """Complete an OAuth install
+        """Complete an OAuth install.
 
-        The redirect target for an OAuth install. Exchanges the authorization code and stores the connection.
+        The redirect target for an OAuth install. Exchanges the authorization code and stores the
+        connection.
 
-        ``connector``: The connector slug
+        Args:
+            connector: The connector slug.
+            code: The authorization code from the provider. Left out, it is not sent.
+            state: The state value issued when the install began. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``code``: The authorization code from the provider
-
-        ``state``: The state value issued when the install began
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Connection``.
+        """
         return self._http.send(
             operations.integrations_callback(
                 connector, code=code, state=state, x_tenant_id=x_tenant_id
@@ -2054,13 +2832,24 @@ class IntegrationsApi(ApiGroup):
     def link_identity(
         self, connector: str, body: IntegrationsLinkIdentityBody, *, x_tenant_id: str | None = None
     ) -> IntegrationsLinkIdentityResponse:
-        """Begin linking your chat identity
+        """Begin linking your chat identity.
 
-        Start the handshake that tells Beyond which provider account is yours, so runs you ask for are attributed to you. Deliberately separate from installing: installing is an admin authorizing Beyond for a workspace, this is one person saying which handle is theirs. It asks for the narrowest scopes the provider offers — enough to read who you are and nothing else.
+        Start the handshake that tells Beyond which provider account is yours, so runs you ask for
+        are attributed to you. Deliberately separate from installing: installing is an admin
+        authorizing Beyond for a workspace, this is one person saying which handle is theirs. It
+        asks for the narrowest scopes the provider offers — enough to read who you are and nothing
+        else.
 
-        ``connector``: The connector slug
+        Args:
+            connector: The connector slug.
+            body: The body of the request, a ``IntegrationsLinkIdentityBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``IntegrationsLinkIdentityResponse``.
+        """
         return self._http.send(
             operations.integrations_link_identity(connector, body, x_tenant_id=x_tenant_id)
         )
@@ -2073,17 +2862,22 @@ class IntegrationsApi(ApiGroup):
         state: str | None = None,
         x_tenant_id: str | None = None,
     ) -> Identity:
-        """Complete an identity link
+        """Complete an identity link.
 
-        The redirect target for an identity link. Exchanges the code, records who the handle belongs to, and discards the provider token — it is used once to read the profile and never stored.
+        The redirect target for an identity link. Exchanges the code, records who the handle belongs
+        to, and discards the provider token — it is used once to read the profile and never stored.
 
-        ``connector``: The connector slug
+        Args:
+            connector: The connector slug.
+            code: The authorization code from the provider. Left out, it is not sent.
+            state: The state value issued when the link began. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``code``: The authorization code from the provider
-
-        ``state``: The state value issued when the link began
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Identity``.
+        """
         return self._http.send(
             operations.integrations_identity_callback(
                 connector, code=code, state=state, x_tenant_id=x_tenant_id
@@ -2093,19 +2887,32 @@ class IntegrationsApi(ApiGroup):
     def install(
         self, connector: str, body: IntegrationsInstallBody, *, x_tenant_id: str | None = None
     ) -> InstallIntegrationResult:
-        """Begin installing an integration
+        """Begin installing an integration.
 
-        Start an install. For connectors that authenticate with OAuth this returns a URL to redirect the user to; for the generic webhook connector it creates the endpoint immediately and returns the URL and secret to paste into the sending service. The secret is shown once and never again. For connectors whose app is installed at the provider, pass installation_id to claim an install that already exists.
+        Start an install. For connectors that authenticate with OAuth this returns a URL to redirect
+        the user to; for the generic webhook connector it creates the endpoint immediately and
+        returns the URL and secret to paste into the sending service. The secret is shown once and
+        never again. For connectors whose app is installed at the provider, pass installation_id to
+        claim an install that already exists.
 
-        ``connector``: The connector slug
+        Args:
+            connector: The connector slug.
+            body: The body of the request, a ``IntegrationsInstallBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``InstallIntegrationResult``.
+        """
         return self._http.send(
             operations.integrations_install(connector, body, x_tenant_id=x_tenant_id)
         )
 
 
 class LogsApi(ApiGroup):
+    """The ``logs`` operations, as ``beyond.api.logs``."""
+
     __slots__ = ()
 
     def search(
@@ -2124,33 +2931,49 @@ class LogsApi(ApiGroup):
         sort_by: Literal["timestamp", "-timestamp", "+timestamp"] | None = None,
         x_tenant_id: str | None = None,
     ) -> LogSearchResult:
-        """Search logs
+        """Search logs.
 
-        Search log events for a sandbox, service or app. The query is the language of execd's logs, with words and phrases found anywhere in the line, and field filters such as level:>=warn or status:>=500; a space means AND. At least one of app_id, service_id or sandbox_id must be supplied. Use RFC3339 timestamps. The optional start is inclusive and must precede the optional exclusive end. The default and maximum page size is 1,000 rows. Pagination uses event ID (write order). A later write may carry an earlier timestamp. Rows within each page appear in ascending ID order. Omit sort_by or use timestamp or -timestamp for the newest page first. Use +timestamp (sort_by=%2Btimestamp in a URL) for the oldest page first and for live tailing. Keep the same filters and sort order. Pass the opaque next_page as after. For a tail, keep polling even when has_more is false and retain the last nonempty page's cursor across empty pages. Logs are kept for 90 days. The retention field gives the earliest available time. An earlier start moves to that time and sets clamped to true. Omitting start reads retained logs with clamped false. An end at or before retention returns 400 outside_retention.
+        Search log events for a sandbox, service or app. The query is the language of execd's logs,
+        with words and phrases found anywhere in the line, and field filters such as level:>=warn or
+        status:>=500; a space means AND. At least one of app_id, service_id or sandbox_id must be
+        supplied. Use RFC3339 timestamps. The optional start is inclusive and must precede the
+        optional exclusive end. The default and maximum page size is 1,000 rows. Pagination uses
+        event ID (write order). A later write may carry an earlier timestamp. Rows within each page
+        appear in ascending ID order. Omit sort_by or use timestamp or -timestamp for the newest
+        page first. Use +timestamp (sort_by=%2Btimestamp in a URL) for the oldest page first and for
+        live tailing. Keep the same filters and sort order. Pass the opaque next_page as after. For
+        a tail, keep polling even when has_more is false and retain the last nonempty page's cursor
+        across empty pages. Logs are kept for 90 days. The retention field gives the earliest
+        available time. An earlier start moves to that time and sets clamped to true. Omitting start
+        reads retained logs with clamped false. An end at or before retention returns 400
+        outside_retention.
 
-        ``app_id``: Scope to one app (ID or name). Optional.
+        Args:
+            app_id: Scope to one app (ID or name). Optional. Left out, it is not sent.
+            service_id: Scope to one service (ID or name). Optional. Left out, it is not sent.
+            sources: Log sources to include. Defaults to ['app','lifecycle','platform']. Accepted
+                values: 'app', 'lifecycle', 'platform' (the platform's record of the instance:
+                started, slept, woken, destroyed). Left out, it is not sent.
+            execution_id: Filter to a single lifecycle execution. Left out, it is not sent.
+            start: Return logs at or after this time (inclusive). RFC3339. Left out, it is not sent.
+            end: Return logs before this time (exclusive). RFC3339. Left out, it is not sent.
+            query: A log query in the language of execd's logs, where words match anywhere in the
+                line, field:value matches a JSON field of the line, or job, run, stream, level,
+                message and timestamp. Left out, it is not sent.
+            sandbox_id: Scope to one sandbox, by ID. Instead of service_id. Left out, it is not
+                sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``service_id``: Scope to one service (ID or name). Optional.
-
-        ``sources``: Log sources to include. Defaults to ['app','lifecycle','platform']. Accepted values: 'app', 'lifecycle', 'platform' (the platform's record of the instance: started, slept, woken, destroyed).
-
-        ``execution_id``: Filter to a single lifecycle execution
-
-        ``start``: Return logs at or after this time (inclusive). RFC3339.
-
-        ``end``: Return logs before this time (exclusive). RFC3339.
-
-        ``query``: A log query in the language of execd's logs, where words match anywhere in the line, field:value matches a JSON field of the line, or job, run, stream, level, message and timestamp.
-
-        ``sandbox_id``: Scope to one sandbox, by ID. Instead of service_id.
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``LogSearchResult``.
+        """
         return self._http.send(
             operations.logs_search(
                 app_id=app_id,
@@ -2169,15 +2992,29 @@ class LogsApi(ApiGroup):
         )
 
     def aggregate(self, body: LogsAggregateBody, *, x_tenant_id: str | None = None) -> LogAggResult:
-        """Aggregate logs
+        """Aggregate logs.
 
-        Time-bucketed log analytics. Returns one series per (calculation × breakdown group) combination, all aligned to a shared timestamp grid. Inspired by Honeycomb's query specification: calculations describe what to compute (count, p99, sum, …), breakdowns describe how to group results, and query filters the lines, as Search does. At least one of app_id, service_id or sandbox_id is required.
+        Time-bucketed log analytics. Returns one series per (calculation × breakdown group)
+        combination, all aligned to a shared timestamp grid. Inspired by Honeycomb's query
+        specification: calculations describe what to compute (count, p99, sum, …), breakdowns
+        describe how to group results, and query filters the lines, as Search does. At least one of
+        app_id, service_id or sandbox_id is required.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``LogsAggregateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``LogAggResult``.
+        """
         return self._http.send(operations.logs_aggregate(body, x_tenant_id=x_tenant_id))
 
 
 class MetricsApi(ApiGroup):
+    """The ``metrics`` operations, as ``beyond.api.metrics``."""
+
     __slots__ = ()
 
     def get(
@@ -2193,27 +3030,51 @@ class MetricsApi(ApiGroup):
         sandbox_id: str | None = None,
         x_tenant_id: str | None = None,
     ) -> MetricsResult:
-        """Get metrics
+        """Get metrics.
 
-        Return time-bucketed metrics. Supply at least one of app_id, service_id or sandbox_id. Omit names for the default metrics compatible with the selected granularity. With sandbox_id, request running_seconds for time awake, or the following 14-day resource observations. cpu_utilization and memory_used_bytes are sample means. Append _max or _p95 for peaks or the 95th percentile. cpu_used_vcpus and cpu_used_vcpus_max return mean and peak fractional vCPU counts using each sample’s effective limit. cpu_utilization is relative to the effective vCPU ceiling. cpu_throttled_ratio is the mean fraction of scheduling periods throttled. memory_pressure is the mean guest PSI some ratio over ten-second samples. oom_kills counts observed out-of-memory kills. vcpus_max and memory_max_bytes are effective limits at observation time. disk_used_bytes, disk_available_bytes and disk_total_bytes describe the guest filesystem. Limits and disk metrics use the last observation per field in each bucket. A missing observation is returned as null. Ratios range from 0 to 1. Reads do not wake a sandbox. Edge requests retain 7 days of minute buckets and 365 days of hourly buckets. Metered compute and network totals retain 14 days of minute buckets and 1 year of hourly buckets. Hourly usage retains 2 years. The retention field gives the first available source bucket common to all requested metrics. An earlier start moves to that time and sets clamped to true. An end at or before retention returns 400 outside_retention. More than 1,048,576 values across aggregate and per-service series returns 400 bad_input. Increase granularity or narrow the query.
+        Return time-bucketed metrics. Supply at least one of app_id, service_id or sandbox_id. Omit
+        names for the default metrics compatible with the selected granularity. With sandbox_id,
+        request running_seconds for time awake, or the following 14-day resource observations.
+        cpu_utilization and memory_used_bytes are sample means. Append _max or _p95 for peaks or the
+        95th percentile. cpu_used_vcpus and cpu_used_vcpus_max return mean and peak fractional vCPU
+        counts using each sample’s effective limit. cpu_utilization is relative to the effective
+        vCPU ceiling. cpu_throttled_ratio is the mean fraction of scheduling periods throttled.
+        memory_pressure is the mean guest PSI some ratio over ten-second samples. oom_kills counts
+        observed out-of-memory kills. vcpus_max and memory_max_bytes are effective limits at
+        observation time. disk_used_bytes, disk_available_bytes and disk_total_bytes describe the
+        guest filesystem. Limits and disk metrics use the last observation per field in each bucket.
+        A missing observation is returned as null. Ratios range from 0 to 1. Reads do not wake a
+        sandbox. Edge requests retain 7 days of minute buckets and 365 days of hourly buckets.
+        Metered compute and network totals retain 14 days of minute buckets and 1 year of hourly
+        buckets. Hourly usage retains 2 years. The retention field gives the first available source
+        bucket common to all requested metrics. An earlier start moves to that time and sets clamped
+        to true. An end at or before retention returns 400 outside_retention. More than 1,048,576
+        values across aggregate and per-service series returns 400 bad_input. Increase granularity
+        or narrow the query.
 
-        ``app_id``: Scope to one app (optional)
+        Args:
+            app_id: Scope to one app (optional). Left out, it is not sent.
+            service_id: Scope to one service (optional; may be combined with app_id). Left out, it
+                is not sent.
+            start: Window start (inclusive).
+            end: Window end (exclusive).
+            granularity: Bucket size in seconds. Auto-computed from the time window when omitted
+                (~250 buckets). Values < 3600 select the minute-resolution table (requires window ≤
+                7 days); values ≥ 3600 select the hourly table (max 365 days). Must be a multiple of
+                60. Left out, it is not sent.
+            names: Comma-separated metric names. Omit to return every metric compatible with the
+                granularity. Left out, it is not sent.
+            group_by: If 'service', each metric includes a per_service breakdown. Left out, it is
+                not sent.
+            sandbox_id: Scope to one sandbox, by ID. Instead of service_id. Left out, it is not
+                sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``service_id``: Scope to one service (optional; may be combined with app_id)
-
-        ``start``: Window start (inclusive)
-
-        ``end``: Window end (exclusive)
-
-        ``granularity``: Bucket size in seconds. Auto-computed from the time window when omitted (~250 buckets). Values < 3600 select the minute-resolution table (requires window ≤ 7 days); values ≥ 3600 select the hourly table (max 365 days). Must be a multiple of 60.
-
-        ``names``: Comma-separated metric names. Omit to return every metric compatible with the granularity.
-
-        ``group_by``: If 'service', each metric includes a per_service breakdown.
-
-        ``sandbox_id``: Scope to one sandbox, by ID. Instead of service_id.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``MetricsResult``.
+        """
         return self._http.send(
             operations.metrics_get(
                 app_id=app_id,
@@ -2230,6 +3091,8 @@ class MetricsApi(ApiGroup):
 
 
 class NodeKeysApi(ApiGroup):
+    """The ``node_keys`` operations, as ``beyond.api.node_keys``."""
+
     __slots__ = ()
 
     def get(
@@ -2239,15 +3102,26 @@ class NodeKeysApi(ApiGroup):
         for_new_session: bool | None = None,
         x_tenant_id: str | None = None,
     ) -> NodeKey:
-        """Get the node key
+        """Get the node key.
 
-        The public key to seal env values to: HPKE (RFC 9180), DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305. A tenant on its own deployment (BYOC) gets its own key and never the hosted one. 503 when no key is registered for this deployment: nothing can be sealed, and nothing falls back to plaintext. Clients pin the key id on first use.
+        The public key to seal env values to: HPKE (RFC 9180), DHKEM(X25519, HKDF-SHA256),
+        HKDF-SHA256, ChaCha20-Poly1305. A tenant on its own deployment (BYOC) gets its own key and
+        never the hosted one. 503 when no key is registered for this deployment: nothing can be
+        sealed, and nothing falls back to plaintext. Clients pin the key id on first use.
 
-        ``session``: A session's id: the key its secrets are sealed to is the one of the provider it was opened with (a Beyond sandbox's env is opened by a node, a Docker or E2B sandbox's by the exec front). Not with for_new_session.
+        Args:
+            session: A session's id: the key its secrets are sealed to is the one of the provider it
+                was opened with (a Beyond sandbox's env is opened by a node, a Docker or E2B
+                sandbox's by the exec front). Not with for_new_session. Left out, it is not sent.
+            for_new_session: The key a session opened now is sealed to: the one of the provider the
+                tenant's policy names first. Not with session. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``for_new_session``: The key a session opened now is sealed to: the one of the provider the tenant's policy names first. Not with session.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``NodeKey``.
+        """
         return self._http.send(
             operations.node_keys_get(
                 session=session, for_new_session=for_new_session, x_tenant_id=x_tenant_id
@@ -2256,6 +3130,8 @@ class NodeKeysApi(ApiGroup):
 
 
 class SandboxesApi(ApiGroup):
+    """The ``sandboxes`` operations, as ``beyond.api.sandboxes``."""
+
     __slots__ = ()
 
     def list(
@@ -2300,29 +3176,44 @@ class SandboxesApi(ApiGroup):
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
         x_tenant_id: str | None = None,
     ) -> SandboxesListResponse:
-        """List sandboxes
+        """List sandboxes.
 
-        List sandboxes in the workspace selected by X-Tenant-ID or the credential's default. Requires permission to list in that workspace. Names are exact and can repeat across apps. Use the returned ID for detail, URLs and actions. Combine filters with AND. Repeat `status=active&status=paused` to accept any listed status and `label=team:red&label=task:Run` to require all pairs. Contradictory label values, a foreign app, a foreign or unknown snapshot, or a deleted sandbox cannot match. The default page size is 24. Results sort by creation time, then ID, newest first. For oldest first use `sort_by=%2Bcreated_at`. When has_more is true, pass the opaque next_page as after with the same filters and sort. Each page reads current data. Refresh from the start for earlier changes. Empty, malformed or unknown parameters, repeated scalar filters and invalid cursors return 400 bad_input. Omit after to restart pagination.
+        List sandboxes in the workspace selected by X-Tenant-ID or the credential's default.
+        Requires permission to list in that workspace. Names are exact and can repeat across apps.
+        Use the returned ID for detail, URLs and actions. Combine filters with AND. Repeat
+        `status=active&status=paused` to accept any listed status and
+        `label=team:red&label=task:Run` to require all pairs. Contradictory label values, a foreign
+        app, a foreign or unknown snapshot, or a deleted sandbox cannot match. The default page size
+        is 24. Results sort by creation time, then ID, newest first. For oldest first use
+        `sort_by=%2Bcreated_at`. When has_more is true, pass the opaque next_page as after with the
+        same filters and sort. Each page reads current data. Refresh from the start for earlier
+        changes. Empty, malformed or unknown parameters, repeated scalar filters and invalid cursors
+        return 400 bad_input. Omit after to restart pagination.
 
-        ``label``: Require every `key:value` pair. Repeat up to 10 times. Use `key:` for an empty value.
+        Args:
+            label: Require every `key:value` pair. Repeat up to 10 times. Use `key:` for an empty
+                value. Left out, it is not sent.
+            app_id: Only sandboxes in this app. Left out, it is not sent.
+            snapshot_id: Only sandboxes created from this snapshot, including fork children and
+                failed restores. Use source.restored to see the reported restore mode after boot.
+                Left out, it is not sent.
+            volume_id: Only the sandbox that has this volume, in any state until its delete has
+                finished. Left out, it is not sent.
+            name: Exact sandbox name. Different apps can have the same name. Use the returned ID for
+                operations. Left out, it is not sent.
+            status: Only sandboxes in one of these lifecycle states. Repeat to include multiple
+                states. Left out, it is not sent.
+            after: Opaque next_page from the preceding sandbox list response. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: created_at or -created_at for newest first. Use +created_at (encode + as %2B)
+                for oldest first. Left out, it is not sent.
+            x_tenant_id: If supplied, must match the tenant of the authenticated request. Left out,
+                it is not sent.
 
-        ``app_id``: Only sandboxes in this app.
-
-        ``snapshot_id``: Only sandboxes created from this snapshot, including fork children and failed restores. Use source.restored to see the reported restore mode after boot.
-
-        ``volume_id``: Only the sandbox that has this volume, in any state until its delete has finished.
-
-        ``name``: Exact sandbox name. Different apps can have the same name. Use the returned ID for operations.
-
-        ``status``: Only sandboxes in one of these lifecycle states. Repeat to include multiple states.
-
-        ``after``: Opaque next_page from the preceding sandbox list response.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: created_at or -created_at for newest first. Use +created_at (encode + as %2B) for oldest first.
-
-        ``x_tenant_id``: If supplied, must match the tenant of the authenticated request."""
+        Returns:
+            The answer's body, ``SandboxesListResponse``.
+        """
         return self._http.send(
             operations.sandboxes_list(
                 label=label,
@@ -2345,13 +3236,41 @@ class SandboxesApi(ApiGroup):
         x_tenant_id: str | None = None,
         idempotency_key: str | None = None,
     ) -> SandboxDetail:
-        """Create a sandbox
+        """Create a sandbox.
 
-        Create a new sandbox. Runs asynchronously; returns 202 Accepted. If app_id is omitted the sandbox is placed in the tenant's default app. When the platform is starting as many sandboxes as it can, the request is refused before it does anything: 503 `overloaded`, or 429 `create_rate` when your tenant already holds its share of what can be started now. The same 503 answers when the platform has accepted more sandboxes than it has started. Both carry `Retry-After` (seconds). The request made no sandbox, so send the same request again after it, with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours did make the sandbox, the retry returns it. A tenant with no live slots gets 403 `plan_limit` with `limit: max_live_sandboxes`, `max` and `used` measured at admission. Delete an unneeded sandbox to free a slot. A size over the plan gets 403 `plan_limit` without those fields. When your tenant reaches `sandbox_creates_per_minute`, 429 `rate` carries `Retry-After: 60` in seconds. A retry competes for the capacity available then. An accepted sandbox ends running or failed: one that has not reached running within its deadline (five minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its start is cancelled. Delete it and create again.
+        Create a new sandbox. Runs asynchronously; returns 202 Accepted. If app_id is omitted the
+        sandbox is placed in the tenant's default app. When the platform is starting as many
+        sandboxes as it can, the request is refused before it does anything: 503 `overloaded`, or
+        429 `create_rate` when your tenant already holds its share of what can be started now. The
+        same 503 answers when the platform has accepted more sandboxes than it has started. Both
+        carry `Retry-After` (seconds). The request made no sandbox, so send the same request again
+        after it, with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours
+        did make the sandbox, the retry returns it. A tenant with no live slots gets 403
+        `plan_limit` with `limit: max_live_sandboxes`, `max` and `used` measured at admission.
+        Delete an unneeded sandbox to free a slot. A size over the plan gets 403 `plan_limit`
+        without those fields. When your tenant reaches `sandbox_creates_per_minute`, 429 `rate`
+        carries `Retry-After: 60` in seconds. A retry competes for the capacity available then. An
+        accepted sandbox ends running or failed: one that has not reached running within its
+        deadline (five minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never
+        under three) reads `failed` with an `error_message`, and its start is cancelled. Delete it
+        and create again.
 
-        ``x_tenant_id``: Select the workspace that owns and pays for the sandbox. Omit for the credential's default. With an API key, the workspace must match the key's scope. Signed-in users may select a workspace where they can create sandboxes. Unauthorized selections return 403 before creation or idempotent replay.
+        Args:
+            body: The body of the request, a ``SandboxesCreateBody``.
+            x_tenant_id: Select the workspace that owns and pays for the sandbox. Omit for the
+                credential's default. With an API key, the workspace must match the key's scope.
+                Signed-in users may select a workspace where they can create sandboxes. Unauthorized
+                selections return 403 before creation or idempotent replay. Left out, it is not
+                sent.
+            idempotency_key: Tenant-scoped key. Replay with identical inputs, including sealed
+                bytes, to recover the original sandbox. A changed request returns 409
+                idempotency_conflict. A pending create returns 409 conflict. Retry it unchanged
+                while startup is in progress. If the original outcome is unavailable or unconfirmed,
+                inspect your sandboxes before using a new key. Left out, it is not sent.
 
-        ``idempotency_key``: Tenant-scoped key. Replay with identical inputs, including sealed bytes, to recover the original sandbox. A changed request returns 409 idempotency_conflict. A pending create returns 409 conflict. Retry it unchanged while startup is in progress. If the original outcome is unavailable or unconfirmed, inspect your sandboxes before using a new key."""
+        Returns:
+            The answer's body, ``SandboxDetail``.
+        """
         return self._http.send(
             operations.sandboxes_create(
                 body, x_tenant_id=x_tenant_id, idempotency_key=idempotency_key
@@ -2365,15 +3284,29 @@ class SandboxesApi(ApiGroup):
         wait: Literal["active"] | None = None,
         x_tenant_id: str | None = None,
     ) -> SandboxDetail:
-        """Get a sandbox
+        """Get a sandbox.
 
-        Get a sandbox by its ID, with the URLs it is reached at. With `wait=active`, a sandbox that is still starting (`created`) is held open until it is no longer starting, for at most 25 seconds, and answered the moment its status changes: `active` when it came up, `failed` (with `error_message`) when it did not, or whatever it became. A sandbox that is already past `created` is answered at once, whatever its status: a failed, paused, deleting or stopped sandbox is never waited on. When the 25 seconds run out the answer is the sandbox as it is (still `created`): send the same request again. One request replaces polling. A server holding as many waiting requests as it allows answers 503 `unavailable`, and a tenant holding its share answers 429 `rate`: retry in a moment, or poll without `wait`.
+        Get a sandbox by its ID, with the URLs it is reached at. With `wait=active`, a sandbox that
+        is still starting (`created`) is held open until it is no longer starting, for at most 25
+        seconds, and answered the moment its status changes: `active` when it came up, `failed`
+        (with `error_message`) when it did not, or whatever it became. A sandbox that is already
+        past `created` is answered at once, whatever its status: a failed, paused, deleting or
+        stopped sandbox is never waited on. When the 25 seconds run out the answer is the sandbox as
+        it is (still `created`): send the same request again. One request replaces polling. A server
+        holding as many waiting requests as it allows answers 503 `unavailable`, and a tenant
+        holding its share answers 429 `rate`: retry in a moment, or poll without `wait`.
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            wait: Hold the request until the sandbox is no longer starting. The only value is
+                `active`; any other is 400. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``wait``: Hold the request until the sandbox is no longer starting. The only value is `active`; any other is 400.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``SandboxDetail``.
+        """
         return self._http.send(
             operations.sandboxes_get(sandbox_id, wait=wait, x_tenant_id=x_tenant_id)
         )
@@ -2386,15 +3319,43 @@ class SandboxesApi(ApiGroup):
         if_match: str | None = None,
         x_tenant_id: str | None = None,
     ) -> SandboxDetail:
-        """Update a sandbox
+        """Update a sandbox.
 
-        Change a sandbox. Send only what changes; what you leave out stays. `labels` is a merge patch: a key with a value is set, a key with null is removed, a key you leave out is kept. On a lifetime update, a 200 response shows the deadline saved by this request. It may already have elapsed or changed when the response arrives. GET returns the current state. A mixed PATCH may save the deadline even if applying other changes later fails. Application stops at the first error, so later routing changes may still be pending. Omit `ttl_seconds` on retry to keep that deadline. Send `vcpus`, `memory_mb` or both as integers. Omit either to keep its configured value. Nulls, duplicate size fields and alternate spellings are invalid. A size change returns 409 while the sandbox is draining or deleting. It requires resize permission and returns 409 for an expired sandbox or a pending pause, resume or restart. A 200 saves the requested size. Follow GET /v1/sandboxes/{sandbox_id}. While `pending_action` is `resize`, wait for the node to confirm its configuration. Check `last_failure` for a resize failure. After confirmation, restart to apply the size. `resources_pending` stays true until a matching boot. With no assigned node the size is saved without a pending action. A 409 `node_unavailable` or a publish error can also follow a successful save. After an uncertain response, read the sandbox and retry the size fields without `ttl_seconds` to preserve the deadline. Repeating the same size retries a failed delivery without creating another revision. It does not duplicate an outstanding or confirmed delivery.
+        Change a sandbox. Send only what changes; what you leave out stays. `labels` is a merge
+        patch: a key with a value is set, a key with null is removed, a key you leave out is kept.
+        On a lifetime update, a 200 response shows the deadline saved by this request. It may
+        already have elapsed or changed when the response arrives. GET returns the current state. A
+        mixed PATCH may save the deadline even if applying other changes later fails. Application
+        stops at the first error, so later routing changes may still be pending. Omit `ttl_seconds`
+        on retry to keep that deadline. Send `vcpus`, `memory_mb` or both as integers. Omit either
+        to keep its configured value. Nulls, duplicate size fields and alternate spellings are
+        invalid. A size change returns 409 while the sandbox is draining or deleting. It requires
+        resize permission and returns 409 for an expired sandbox or a pending pause, resume or
+        restart. A 200 saves the requested size. Follow GET /v1/sandboxes/{sandbox_id}. While
+        `pending_action` is `resize`, wait for the node to confirm its configuration. Check
+        `last_failure` for a resize failure. After confirmation, restart to apply the size.
+        `resources_pending` stays true until a matching boot. With no assigned node the size is
+        saved without a pending action. A 409 `node_unavailable` or a publish error can also follow
+        a successful save. After an uncertain response, read the sandbox and retry the size fields
+        without `ttl_seconds` to preserve the deadline. Repeating the same size retries a failed
+        delivery without creating another revision. It does not duplicate an outstanding or
+        confirmed delivery.
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            body: The body of the request, a ``SandboxesUpdateBody``.
+            if_match: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match:
+                "7"`. When the sandbox has another version, the request returns 412
+                `version_conflict` and changes nothing: read the sandbox again and decide. Omit it
+                to apply the request whatever the version. Any other form is 400. Left out, it is
+                not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``if_match``: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match: "7"`. When the sandbox has another version, the request returns 412 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it to apply the request whatever the version. Any other form is 400.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``SandboxDetail``.
+        """
         return self._http.send(
             operations.sandboxes_update(
                 sandbox_id, body, if_match=if_match, x_tenant_id=x_tenant_id
@@ -2404,49 +3365,90 @@ class SandboxesApi(ApiGroup):
     def delete(
         self, sandbox_id: str, *, if_match: str | None = None, x_tenant_id: str | None = None
     ) -> None:
-        """Delete a sandbox
+        """Delete a sandbox.
 
-        Delete a sandbox by ID in the selected tenant. A 204 with no body means deletion was accepted, is already in progress, or the ID is absent from this tenant. Cleanup is asynchronous. While draining or deleting, the sandbox may still be visible and existing connections or grants may still work until teardown. Its named volumes stay, with their files. A copy a fork made that nobody named is deleted with it. Pausing or restarting deletes no volume. Retry the same DELETE after a lost response or a 409 conflict caused by concurrent status changes. A sandbox already being deleted answers 204 whatever `If-Match` says.
+        Delete a sandbox by ID in the selected tenant. A 204 with no body means deletion was
+        accepted, is already in progress, or the ID is absent from this tenant. Cleanup is
+        asynchronous. While draining or deleting, the sandbox may still be visible and existing
+        connections or grants may still work until teardown. Its named volumes stay, with their
+        files. A copy a fork made that nobody named is deleted with it. Pausing or restarting
+        deletes no volume. Retry the same DELETE after a lost response or a 409 conflict caused by
+        concurrent status changes. A sandbox already being deleted answers 204 whatever `If-Match`
+        says.
 
-        ``sandbox_id``: The sandbox ID
-
-        ``if_match``: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match: "7"`. When the sandbox has another version, the request returns 412 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it to apply the request whatever the version. Any other form is 400.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            sandbox_id: The sandbox ID.
+            if_match: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match:
+                "7"`. When the sandbox has another version, the request returns 412
+                `version_conflict` and changes nothing: read the sandbox again and decide. Omit it
+                to apply the request whatever the version. Any other form is 400. Left out, it is
+                not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.sandboxes_delete(sandbox_id, if_match=if_match, x_tenant_id=x_tenant_id)
         )
 
     def activity(self, sandbox_id: str, *, x_tenant_id: str | None = None) -> SandboxActivity:
-        """Get sandbox activity
+        """Get sandbox activity.
 
-        Read hourly meter evidence without a wake or a probe. The window starts at the beginning of the hour containing now minus idle_ttl_seconds. With idle deletion off, activity uses a seven-day window and eligible_at is null. With a fresh meter, active means run time or network traffic grew, or legacy usage was recorded. Idle means no activity was observed. The state is unknown if the meter is absent, older than stale_after_seconds or ahead of the server clock. This does not count running jobs. The eligible_at field is an age gate only. Cleanup has separate checks including live session ownership.
+        Read hourly meter evidence without a wake or a probe. The window starts at the beginning of
+        the hour containing now minus idle_ttl_seconds. With idle deletion off, activity uses a
+        seven-day window and eligible_at is null. With a fresh meter, active means run time or
+        network traffic grew, or legacy usage was recorded. Idle means no activity was observed. The
+        state is unknown if the meter is absent, older than stale_after_seconds or ahead of the
+        server clock. This does not count running jobs. The eligible_at field is an age gate only.
+        Cleanup has separate checks including live session ownership.
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``SandboxActivity``.
+        """
         return self._http.send(operations.sandboxes_activity(sandbox_id, x_tenant_id=x_tenant_id))
 
     def list_env(self, sandbox_id: str, *, x_tenant_id: str | None = None) -> EnvVarsResult:
-        """List a sandbox's env
+        """List a sandbox's env.
 
-        The names and metadata of the sandbox's environment variables: never a value. Use `generation` to seal the next one. A sandbox that belongs to an agent session is `409 session_sandbox_env`: its env is the session's.
+        The names and metadata of the sandbox's environment variables: never a value. Use
+        `generation` to seal the next one. A sandbox that belongs to an agent session is `409
+        session_sandbox_env`: its env is the session's.
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvVarsResult``.
+        """
         return self._http.send(operations.sandboxes_list_env(sandbox_id, x_tenant_id=x_tenant_id))
 
     def merge_env(
         self, sandbox_id: str, body: SandboxesMergeEnvBody, *, x_tenant_id: str | None = None
     ) -> EnvVarsResult:
-        """Set or rotate several sandbox env variables
+        """Set or rotate several sandbox env variables.
 
-        Upsert several variables in one call, each sealed and at its own next generation; variables not listed are left as they are. All or none is written. Same rules as setting one.
+        Upsert several variables in one call, each sealed and at its own next generation; variables
+        not listed are left as they are. All or none is written. Same rules as setting one.
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            body: The body of the request, a ``SandboxesMergeEnvBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvVarsResult``.
+        """
         return self._http.send(
             operations.sandboxes_merge_env(sandbox_id, body, x_tenant_id=x_tenant_id)
         )
@@ -2459,29 +3461,44 @@ class SandboxesApi(ApiGroup):
         body: SandboxesSetEnvBody,
         x_tenant_id: str | None = None,
     ) -> EnvVarsResult:
-        """Set or rotate a sandbox env variable
+        """Set or rotate a sandbox env variable.
 
-        Set one variable of a running, sleeping or stopped sandbox, sealed by the client to the node key (GET /v1/node-key): the same entry as create's `env_vars`. The generation is the stored one + 1 (1 for a new variable): `409 generation_conflict` otherwise, so a rotation is the next generation and an old one is refused. A stored secret re-sent as a setting is `409 would_expose`. The write is audited and reaches a running sandbox on its next request. A sandbox that belongs to an agent session is `409 session_sandbox_env`: change its env on the session.
+        Set one variable of a running, sleeping or stopped sandbox, sealed by the client to the node
+        key (GET /v1/node-key): the same entry as create's `env_vars`. The generation is the stored
+        one + 1 (1 for a new variable): `409 generation_conflict` otherwise, so a rotation is the
+        next generation and an old one is refused. A stored secret re-sent as a setting is `409
+        would_expose`. The write is audited and reaches a running sandbox on its next request. A
+        sandbox that belongs to an agent session is `409 session_sandbox_env`: change its env on the
+        session.
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            key: The variable's name.
+            body: The body of the request, a ``SandboxesSetEnvBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``key``: The variable's name.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvVarsResult``.
+        """
         return self._http.send(
             operations.sandboxes_set_env(sandbox_id, key, body, x_tenant_id=x_tenant_id)
         )
 
     def delete_env(self, sandbox_id: str, *, key: str, x_tenant_id: str | None = None) -> None:
-        """Delete a sandbox env variable
+        """Delete a sandbox env variable.
 
-        Remove one variable: a revoked secret stops being usable on the sandbox's next request. A name that is not there is not an error. The delete is audited.
+        Remove one variable: a revoked secret stops being usable on the sandbox's next request. A
+        name that is not there is not an error. The delete is audited.
 
-        ``sandbox_id``: The sandbox ID
-
-        ``key``: The variable's name.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            sandbox_id: The sandbox ID.
+            key: The variable's name.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.sandboxes_delete_env(sandbox_id, key, x_tenant_id=x_tenant_id)
         )
@@ -2489,25 +3506,48 @@ class SandboxesApi(ApiGroup):
     def exec_token(
         self, sandbox_id: str, body: SandboxesExecTokenBody, *, x_tenant_id: str | None = None
     ) -> SandboxExecToken:
-        """Mint a sandbox exec token
+        """Mint a sandbox exec token.
 
-        Requires `ssh.connect` on this sandbox. Use the ID from create to mint a token without a separate GET. Minting does not require the sandbox to be ready. Returns 409 while the sandbox is draining or deleting. When ready, send commands directly to the returned `exec_url` with `Authorization: Bearer <token>`. For a private sandbox (the default), also send the `traffic_access_token` from create or get in the `Beyond-Traffic-Access-Token` header. Use the returned `expires_at` as the signed token deadline. Minting again does not revoke earlier tokens. Token lifetime is independent of sandbox lifetime and does not extend it. See [command, streaming and job examples](/sandbox-http.md).
+        Requires `ssh.connect` on this sandbox. Use the ID from create to mint a token without a
+        separate GET. Minting does not require the sandbox to be ready. Returns 409 while the
+        sandbox is draining or deleting. When ready, send commands directly to the returned
+        `exec_url` with `Authorization: Bearer <token>`. For a private sandbox (the default), also
+        send the `traffic_access_token` from create or get in the `Beyond-Traffic-Access-Token`
+        header. Use the returned `expires_at` as the signed token deadline. Minting again does not
+        revoke earlier tokens. Token lifetime is independent of sandbox lifetime and does not extend
+        it. See [command, streaming and job examples](/sandbox-http.md).
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            body: The body of the request, a ``SandboxesExecTokenBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``SandboxExecToken``.
+        """
         return self._http.send(
             operations.sandboxes_exec_token(sandbox_id, body, x_tenant_id=x_tenant_id)
         )
 
     def end_session(self, sandbox_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Revoke a sandbox's exec tokens
+        """Revoke a sandbox's exec tokens.
 
-        Requires `ssh.connect`. Advance this sandbox's token epoch to revoke earlier exec tokens. A 204 confirms the new epoch was recorded. A running sandbox rejects older tokens once it receives the new epoch. The API waits up to five seconds for delivery by default. Delivery may continue in the background or fail, so older tokens may still work until a newer token reaches the sandbox. An error can occur after the epoch was recorded. Retrying advances the epoch again and revokes any tokens minted between attempts. Mint a replacement after the final attempt.
+        Requires `ssh.connect`. Advance this sandbox's token epoch to revoke earlier exec tokens. A
+        204 confirms the new epoch was recorded. A running sandbox rejects older tokens once it
+        receives the new epoch. The API waits up to five seconds for delivery by default. Delivery
+        may continue in the background or fail, so older tokens may still work until a newer token
+        reaches the sandbox. An error can occur after the epoch was recorded. Retrying advances the
+        epoch again and revokes any tokens minted between attempts. Mint a replacement after the
+        final attempt.
 
-        ``sandbox_id``: The sandbox ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            sandbox_id: The sandbox ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.sandboxes_end_session(sandbox_id, x_tenant_id=x_tenant_id)
         )
@@ -2520,15 +3560,53 @@ class SandboxesApi(ApiGroup):
         idempotency_key: str | None = None,
         x_tenant_id: str | None = None,
     ) -> ForkResult:
-        """Fork a sandbox
+        """Fork a sandbox.
 
-        Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the default) each child resumes where the source was: its files and its running processes. With `filesystem` each child boots from the source's files only. The source keeps its ID and keeps running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the first time a node forks from a given base, and its open connections drop. Runs asynchronously: returns 202 Accepted with the children `created` (their IDs are valid at once; get each to see it `active`) and the `snapshot_id` of the copy the fork made. That snapshot is billed and counted like any, is not in the snapshot list, and is deleted when its last child is. Children are in the source's app, with its shape, `http_ports`, `public_traffic`, private networking, labels, `repo` and environment variables, the last copied as the sealed values they are (`labels` is a merge patch over the source's, `env_vars` is merged over its own by key); a child of a sandbox created with `repo` has the same access to that repository while the source has it, and is not cloned again; each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds` are not inherited. One request admits all of its children or none: over a limit is refused and nothing is made. If the copy cannot be made, every child is released and reads as a deleted sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to retrieve the remaining children of that fork. A retry includes each child's reported restore mode in `source.restored` once known. After the last child is deleted a matching retry returns 404 `not_found` while the capture is pending or its snapshot still holds the key. A failed capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing a free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409 `resources_pending` while the sandbox has a changed size that has not booted: restart it first, or use `mode: filesystem`, which never pauses the source. Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant. A child's copy has no name and is deleted with the child. Name it (PATCH /v1/volumes/{volume_id}) to keep it.
+        Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the
+        default) each child resumes where the source was: its files and its running processes. With
+        `filesystem` each child boots from the source's files only. The source keeps its ID and
+        keeps running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the
+        first time a node forks from a given base, and its open connections drop. Runs
+        asynchronously: returns 202 Accepted with the children `created` (their IDs are valid at
+        once; get each to see it `active`) and the `snapshot_id` of the copy the fork made. That
+        snapshot is billed and counted like any, is not in the snapshot list, and is deleted when
+        its last child is. Children are in the source's app, with its shape, `http_ports`,
+        `public_traffic`, private networking, labels, `repo` and environment variables, the last
+        copied as the sealed values they are (`labels` is a merge patch over the source's,
+        `env_vars` is merged over its own by key); a child of a sandbox created with `repo` has the
+        same access to that repository while the source has it, and is not cloned again; each gets
+        its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds` are not inherited.
+        One request admits all of its children or none: over a limit is refused and nothing is made.
+        If the copy cannot be made, every child is released and reads as a deleted sandbox (404);
+        the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status `failed`, its
+        `error_message` and the `released_sandboxes`, kept for 24 hours from the snapshot's
+        `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to retrieve
+        the remaining children of that fork. A retry includes each child's reported restore mode in
+        `source.restored` once known. After the last child is deleted a matching retry returns 404
+        `not_found` while the capture is pending or its snapshot still holds the key. A failed
+        capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing
+        a free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409
+        `resources_pending` while the sandbox has a changed size that has not booted: restart it
+        first, or use `mode: filesystem`, which never pauses the source. Every data volume is copied
+        with the disk, and each sandbox made from the capture gets its own copies at the same mount
+        paths, independent of the source's. With `mode: memory` the disk and every volume are cut at
+        the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so
+        the disk and each volume are copied within moments of each other but not at one instant. A
+        child's copy has no name and is deleted with the child. Name it (PATCH
+        /v1/volumes/{volume_id}) to keep it.
 
-        ``sandbox_id``: The sandbox to fork
+        Args:
+            sandbox_id: The sandbox to fork.
+            body: The body of the request, a ``SandboxesForkBody``.
+            idempotency_key: Optional client key; replaying a fork with the same key returns the
+                first fork instead of making another. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``idempotency_key``: Optional client key; replaying a fork with the same key returns the first fork instead of making another.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``ForkResult``.
+        """
         return self._http.send(
             operations.sandboxes_fork(
                 sandbox_id, body, idempotency_key=idempotency_key, x_tenant_id=x_tenant_id
@@ -2538,15 +3616,36 @@ class SandboxesApi(ApiGroup):
     def pause(
         self, sandbox_id: str, *, if_match: str | None = None, x_tenant_id: str | None = None
     ) -> Sandbox:
-        """Pause a sandbox
+        """Pause a sandbox.
 
-        Send no body or an empty JSON object. A 202 response means the pause was accepted. It reports status `paused` and `pending_action` set to `pause`. Poll GET /v1/sandboxes/{sandbox_id}. A completed pause has status `paused` without a pending action. Check `last_failure` for a refusal. A completed pause holds no node resources and incurs storage charges only. Only resume starts it again. Preview, exec and SSH requests cannot wake it. Private peers cannot reach it until it resumes at the same address. Pause saves memory when possible. If memory is unavailable the sandbox resumes from its files. Idle cleanup does not wake or delete a paused sandbox, but its `expires_at` deadline still applies. An unanswered pause can show `action_timed_out` and still complete later. Read the sandbox before retrying. A timed-out pause may be retried while the instance is still active. An in-flight or completed pause, an outstanding resize delivery, an ineligible state or a session sandbox returns 409. A node that is not reachable returns 409 `node_unavailable`.
+        Send no body or an empty JSON object. A 202 response means the pause was accepted. It
+        reports status `paused` and `pending_action` set to `pause`. Poll GET
+        /v1/sandboxes/{sandbox_id}. A completed pause has status `paused` without a pending action.
+        Check `last_failure` for a refusal. A completed pause holds no node resources and incurs
+        storage charges only. Only resume starts it again. Preview, exec and SSH requests cannot
+        wake it. Private peers cannot reach it until it resumes at the same address. Pause saves
+        memory when possible. If memory is unavailable the sandbox resumes from its files. Idle
+        cleanup does not wake or delete a paused sandbox, but its `expires_at` deadline still
+        applies. An unanswered pause can show `action_timed_out` and still complete later. Read the
+        sandbox before retrying. A timed-out pause may be retried while the instance is still
+        active. An in-flight or completed pause, an outstanding resize delivery, an ineligible state
+        or a session sandbox returns 409. A node that is not reachable returns 409
+        `node_unavailable`.
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            if_match: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match:
+                "7"`. When the sandbox has another version, the request returns 412
+                `version_conflict` and changes nothing: read the sandbox again and decide. Omit it
+                to apply the request whatever the version. Any other form is 400. Left out, it is
+                not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``if_match``: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match: "7"`. When the sandbox has another version, the request returns 412 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it to apply the request whatever the version. Any other form is 400.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Sandbox``.
+        """
         return self._http.send(
             operations.sandboxes_pause(sandbox_id, if_match=if_match, x_tenant_id=x_tenant_id)
         )
@@ -2559,17 +3658,28 @@ class SandboxesApi(ApiGroup):
         port: int | None = None,
         x_tenant_id: str | None = None,
     ) -> SandboxPreviewToken:
-        """Create a private sandbox browser link
+        """Create a private sandbox browser link.
 
-        Mint a bearer link to one published HTTP URL. Defaults to the first port. A link follows its hostname if the first port changes. Anyone with the link can use the app until the current sandbox deadline or deletion. A shorter lifetime is optional. Extending the sandbox does not extend a signed deadline. Opening it sets a host-only cookie and redirects to the clean URL. Execution token revocation does not revoke browser links. Requires `ssh.connect`. Returns 409 `already_public` if the sandbox is public. Use the public preview URL instead. Returns 409 `conflict` while the sandbox is draining or deleting.
+        Mint a bearer link to one published HTTP URL. Defaults to the first port. A link follows its
+        hostname if the first port changes. Anyone with the link can use the app until the current
+        sandbox deadline or deletion. A shorter lifetime is optional. Extending the sandbox does not
+        extend a signed deadline. Opening it sets a host-only cookie and redirects to the clean URL.
+        Execution token revocation does not revoke browser links. Requires `ssh.connect`. Returns
+        409 `already_public` if the sandbox is public. Use the public preview URL instead. Returns
+        409 `conflict` while the sandbox is draining or deleting.
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            ttl_seconds: Optional shorter link lifetime in seconds, capped by the current sandbox
+                deadline. Left out, it is not sent.
+            port: Published HTTP port to preview. Defaults to the first. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``ttl_seconds``: Optional shorter link lifetime in seconds, capped by the current sandbox deadline.
-
-        ``port``: Published HTTP port to preview. Defaults to the first.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``SandboxPreviewToken``.
+        """
         return self._http.send(
             operations.sandboxes_preview_token(
                 sandbox_id, ttl_seconds=ttl_seconds, port=port, x_tenant_id=x_tenant_id
@@ -2584,17 +3694,44 @@ class SandboxesApi(ApiGroup):
         if_match: str | None = None,
         x_tenant_id: str | None = None,
     ) -> Sandbox:
-        """Restart a sandbox
+        """Restart a sandbox.
 
-        Send no body or an empty JSON object. Restart boots from the same disk, including when asleep. Files, sandbox ID, exec URL and unexpired, unrevoked exec tokens survive. Processes end. A fresh 202 means accepted. The current status can still be active. Follow `pending_action` on GET /v1/sandboxes/{sandbox_id}. While it is `restart`, even a responding exec endpoint may be the old boot. Check `last_failure` for a refusal and `action_timed_out` for a missed deadline. A timed-out restart may still complete. Compare the Linux boot ID before and after to verify a new boot. If the boot reports a different size or cannot confirm it, `resources_pending` stays true and `last_failure` reports `resize`. PATCH the same size without `ttl_seconds`, wait for node confirmation and restart with a new key. Retry with the same Idempotency-Key within two minutes of acceptance to read current state without another reboot, even with an `If-Match` that is now old. Authorization and lifecycle restrictions still apply. A new key or an unkeyed request can reboot again after settlement or timeout. Overlapping actions or an expired lifetime return 409 conflict. A new restart returns 409 conflict if the current node has not confirmed a resize. Check `pending_action` and `last_failure`. If `resources_pending` is true and no action is pending, PATCH the same size to retry delivery after failure or a node change. Resume a paused sandbox first (409 paused). No running instance or deletion in progress returns 409 not_ready. An unavailable node returns 409 node_unavailable.
+        Send no body or an empty JSON object. Restart boots from the same disk, including when
+        asleep. Files, sandbox ID, exec URL and unexpired, unrevoked exec tokens survive. Processes
+        end. A fresh 202 means accepted. The current status can still be active. Follow
+        `pending_action` on GET /v1/sandboxes/{sandbox_id}. While it is `restart`, even a responding
+        exec endpoint may be the old boot. Check `last_failure` for a refusal and `action_timed_out`
+        for a missed deadline. A timed-out restart may still complete. Compare the Linux boot ID
+        before and after to verify a new boot. If the boot reports a different size or cannot
+        confirm it, `resources_pending` stays true and `last_failure` reports `resize`. PATCH the
+        same size without `ttl_seconds`, wait for node confirmation and restart with a new key.
+        Retry with the same Idempotency-Key within two minutes of acceptance to read current state
+        without another reboot, even with an `If-Match` that is now old. Authorization and lifecycle
+        restrictions still apply. A new key or an unkeyed request can reboot again after settlement
+        or timeout. Overlapping actions or an expired lifetime return 409 conflict. A new restart
+        returns 409 conflict if the current node has not confirmed a resize. Check `pending_action`
+        and `last_failure`. If `resources_pending` is true and no action is pending, PATCH the same
+        size to retry delivery after failure or a node change. Resume a paused sandbox first (409
+        paused). No running instance or deletion in progress returns 409 not_ready. An unavailable
+        node returns 409 node_unavailable.
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            idempotency_key: Optional single nonblank UTF-8 value of up to 255 characters without
+                commas. Scoped to this sandbox for two minutes from acceptance. Replaying does not
+                extend the window. Left out, it is not sent.
+            if_match: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match:
+                "7"`. When the sandbox has another version, the request returns 412
+                `version_conflict` and changes nothing: read the sandbox again and decide. Omit it
+                to apply the request whatever the version. Any other form is 400. Left out, it is
+                not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``idempotency_key``: Optional single nonblank UTF-8 value of up to 255 characters without commas. Scoped to this sandbox for two minutes from acceptance. Replaying does not extend the window.
-
-        ``if_match``: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match: "7"`. When the sandbox has another version, the request returns 412 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it to apply the request whatever the version. Any other form is 400.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Sandbox``.
+        """
         return self._http.send(
             operations.sandboxes_restart(
                 sandbox_id,
@@ -2607,15 +3744,32 @@ class SandboxesApi(ApiGroup):
     def resume(
         self, sandbox_id: str, *, if_match: str | None = None, x_tenant_id: str | None = None
     ) -> Sandbox:
-        """Resume a sandbox
+        """Resume a sandbox.
 
-        Send no body or an empty JSON object. A 202 response means the start was accepted. It reports status `paused` and `pending_action` set to `resume`. Poll GET /v1/sandboxes/{sandbox_id} until the sandbox is `active`. It keeps its ID and exec URL. A memory restore preserves running processes. If memory was lost, it boots from its files with no old processes. A refused start leaves the sandbox paused. Inspect `last_failure`. An unanswered start can show `action_timed_out` and still complete later. Read the sandbox before retrying. A timed-out resume may be retried while the instance is stopped or waking. An unfinished pause, an outstanding resize delivery, a resume already in progress, a sandbox outside the paused state or a session sandbox returns 409.
+        Send no body or an empty JSON object. A 202 response means the start was accepted. It
+        reports status `paused` and `pending_action` set to `resume`. Poll GET
+        /v1/sandboxes/{sandbox_id} until the sandbox is `active`. It keeps its ID and exec URL. A
+        memory restore preserves running processes. If memory was lost, it boots from its files with
+        no old processes. A refused start leaves the sandbox paused. Inspect `last_failure`. An
+        unanswered start can show `action_timed_out` and still complete later. Read the sandbox
+        before retrying. A timed-out resume may be retried while the instance is stopped or waking.
+        An unfinished pause, an outstanding resize delivery, a resume already in progress, a sandbox
+        outside the paused state or a session sandbox returns 409.
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            if_match: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match:
+                "7"`. When the sandbox has another version, the request returns 412
+                `version_conflict` and changes nothing: read the sandbox again and decide. Omit it
+                to apply the request whatever the version. Any other form is 400. Left out, it is
+                not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``if_match``: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match: "7"`. When the sandbox has another version, the request returns 412 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it to apply the request whatever the version. Any other form is 400.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Sandbox``.
+        """
         return self._http.send(
             operations.sandboxes_resume(sandbox_id, if_match=if_match, x_tenant_id=x_tenant_id)
         )
@@ -2627,19 +3781,31 @@ class SandboxesApi(ApiGroup):
         *,
         x_tenant_id: str | None = None,
     ) -> SSHCertificateResult:
-        """Issue a sandbox SSH certificate
+        """Issue a sandbox SSH certificate.
 
-        Sign a short-lived SSH certificate for your public key. Connect with any OpenSSH client to the tunnel as the returned principal, presenting the certificate with its private key. Needs the permission to shell into the sandbox. Returns 409 while the sandbox is draining or deleting.
+        Sign a short-lived SSH certificate for your public key. Connect with any OpenSSH client to
+        the tunnel as the returned principal, presenting the certificate with its private key. Needs
+        the permission to shell into the sandbox. Returns 409 while the sandbox is draining or
+        deleting.
 
-        ``sandbox_id``: The sandbox ID
+        Args:
+            sandbox_id: The sandbox ID.
+            body: The body of the request, a ``SandboxesIssueSshCertificateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``SSHCertificateResult``.
+        """
         return self._http.send(
             operations.sandboxes_issue_ssh_certificate(sandbox_id, body, x_tenant_id=x_tenant_id)
         )
 
 
 class ServicesApi(ApiGroup):
+    """The ``services`` operations, as ``beyond.api.services``."""
+
     __slots__ = ()
 
     def list(
@@ -2684,27 +3850,28 @@ class ServicesApi(ApiGroup):
         | None = None,
         x_tenant_id: str | None = None,
     ) -> ServicesListResponse:
-        """List services
+        """List services.
 
         List services. Can be filtered by app_id.
 
-        ``app_id``: Filter by app ID
+        Args:
+            app_id: Filter by app ID. Left out, it is not sent.
+            ref: Filter by ref (e.g., 'production', 'pr-123'). Left out, it is not sent.
+            name: Filter by service name. Left out, it is not sent.
+            status: Filter by status. Left out, it is not sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``ref``: Filter by ref (e.g., 'production', 'pr-123')
-
-        ``name``: Filter by service name
-
-        ``status``: Filter by status
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``ServicesListResponse``.
+        """
         return self._http.send(
             operations.services_list(
                 app_id=app_id,
@@ -2720,11 +3887,24 @@ class ServicesApi(ApiGroup):
         )
 
     def create(self, body: ServicesCreateBody, *, x_tenant_id: str | None = None) -> ServiceInfo:
-        """Create a service
+        """Create a service.
 
-        Create a new service. If app_id is not provided, a new app is created automatically. Returns 202 Accepted as service creation is asynchronous. With oci_image, the service starts in created while the registry image is resolved and its layers are stored. A permanent registry refusal or oversized layer fails immediately. After five unsuccessful resolution attempts, a transient failure also sets status to failed. Read error_message on GET for the reason. Delete a failed service and create a new one to retry.
+        Create a new service. If app_id is not provided, a new app is created automatically. Returns
+        202 Accepted as service creation is asynchronous. With oci_image, the service starts in
+        created while the registry image is resolved and its layers are stored. A permanent registry
+        refusal or oversized layer fails immediately. After five unsuccessful resolution attempts, a
+        transient failure also sets status to failed. Read error_message on GET for the reason.
+        Delete a failed service and create a new one to retry.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``ServicesCreateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``ServiceInfo``.
+        """
         return self._http.send(operations.services_create(body, x_tenant_id=x_tenant_id))
 
     def get(
@@ -2735,17 +3915,23 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> ServiceInfo:
-        """Get a service
+        """Get a service.
 
-        Get a service by its ID or name. When using name, defaults to ref='production' unless specified.
+        Get a service by its ID or name. When using name, defaults to ref='production' unless
+        specified.
 
-        ``service_id``: The service ID or name
+        Args:
+            service_id: The service ID or name.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``ServiceInfo``.
+        """
         return self._http.send(
             operations.services_get(service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id)
         )
@@ -2758,17 +3944,20 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> None:
-        """Delete a service
+        """Delete a service.
 
-        Delete a service. Returns 202 Accepted as deletion is asynchronous. When using name, defaults to ref='production' unless specified.
+        Delete a service. Returns 202 Accepted as deletion is asynchronous. When using name,
+        defaults to ref='production' unless specified.
 
-        ``service_id``: The service ID or name
-
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            service_id: The service ID or name.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.services_delete(service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id)
         )
@@ -2781,17 +3970,24 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> ServiceDiscoveryResult:
-        """Get service discovery and workload detection
+        """Get service discovery and workload detection.
 
-        Returns the latest beyond-launch project discovery and guest-agent workload detection for a service. Workloads are detected by the agent running inside the Instance. Both fields are optional — they may be absent if the service has never started or is newly created.
+        Returns the latest beyond-launch project discovery and guest-agent workload detection for a
+        service. Workloads are detected by the agent running inside the Instance. Both fields are
+        optional — they may be absent if the service has never started or is newly created.
 
-        ``service_id``: The service ID or name
+        Args:
+            service_id: The service ID or name.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``ServiceDiscoveryResult``.
+        """
         return self._http.send(
             operations.services_get_discovery(
                 service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id
@@ -2806,17 +4002,22 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> EnvVarsResult:
-        """List environment variables
+        """List environment variables.
 
         List a service's environment variables by name. Values are never returned.
 
-        ``service_id``: The service ID or name
+        Args:
+            service_id: The service ID or name.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvVarsResult``.
+        """
         return self._http.send(
             operations.services_list_env_vars(
                 service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id
@@ -2832,17 +4033,24 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> EnvVarsResult:
-        """Bulk set environment variables
+        """Bulk set environment variables.
 
-        Replace all environment variables atomically. Variables not included in the request are deleted. Takes effect on the next deployment.
+        Replace all environment variables atomically. Variables not included in the request are
+        deleted. Takes effect on the next deployment.
 
-        ``service_id``: The service ID or name
+        Args:
+            service_id: The service ID or name.
+            body: The body of the request, a ``ServicesBulkSetEnvVarsBody``.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvVarsResult``.
+        """
         return self._http.send(
             operations.services_bulk_set_env_vars(
                 service_id, body, ref=ref, mode=mode, x_tenant_id=x_tenant_id
@@ -2858,17 +4066,24 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> EnvVarsResult:
-        """Merge environment variables
+        """Merge environment variables.
 
-        Upsert environment variables. Existing variables not included are left unchanged. Takes effect on the next deployment.
+        Upsert environment variables. Existing variables not included are left unchanged. Takes
+        effect on the next deployment.
 
-        ``service_id``: The service ID or name
+        Args:
+            service_id: The service ID or name.
+            body: The body of the request, a ``ServicesMergeEnvVarsBody``.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``EnvVarsResult``.
+        """
         return self._http.send(
             operations.services_merge_env_vars(
                 service_id, body, ref=ref, mode=mode, x_tenant_id=x_tenant_id
@@ -2885,19 +4100,22 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> None:
-        """Set an environment variable
+        """Set an environment variable.
 
-        Set a single environment variable. Creates or updates the variable. Takes effect on the next deployment.
+        Set a single environment variable. Creates or updates the variable. Takes effect on the next
+        deployment.
 
-        ``service_id``: The service ID or name
-
-        ``key``: The environment variable name
-
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            service_id: The service ID or name.
+            key: The environment variable name.
+            body: The body of the request, a ``ServicesSetEnvVarBody``.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.services_set_env_var(
                 service_id, key, body, ref=ref, mode=mode, x_tenant_id=x_tenant_id
@@ -2913,19 +4131,20 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> None:
-        """Delete an environment variable
+        """Delete an environment variable.
 
         Delete a single environment variable. Takes effect on the next deployment.
 
-        ``service_id``: The service ID or name
-
-        ``key``: The environment variable name
-
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            service_id: The service ID or name.
+            key: The environment variable name.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.services_delete_env_var(
                 service_id, key, ref=ref, mode=mode, x_tenant_id=x_tenant_id
@@ -2941,19 +4160,24 @@ class ServicesApi(ApiGroup):
         limit: int | None = None,
         x_tenant_id: str | None = None,
     ) -> builtins.list[LifecycleExecution]:
-        """List lifecycle executions
+        """List lifecycle executions.
 
-        List lifecycle command executions for a service. Returns execution metadata (logs are fetched separately).
+        List lifecycle command executions for a service. Returns execution metadata (logs are
+        fetched separately).
 
-        ``service_id``: The service ID or name
+        Args:
+            service_id: The service ID or name.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            limit: Maximum number of executions to return. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``limit``: Maximum number of executions to return
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``list[LifecycleExecution]``.
+        """
         return self._http.send(
             operations.services_list_lifecycle_executions(
                 service_id, ref=ref, mode=mode, limit=limit, x_tenant_id=x_tenant_id
@@ -2968,17 +4192,20 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> None:
-        """Restart a service
+        """Restart a service.
 
-        Restart a running service (stop + start). Returns 202 Accepted as the operation is asynchronous. When using name, defaults to ref='production' unless specified.
+        Restart a running service (stop + start). Returns 202 Accepted as the operation is
+        asynchronous. When using name, defaults to ref='production' unless specified.
 
-        ``service_id``: The service ID or name
-
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            service_id: The service ID or name.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.services_restart(service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id)
         )
@@ -2992,17 +4219,25 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> ServiceInfo:
-        """Update service configuration
+        """Update service configuration.
 
-        An unchanged configuration creates no revision. Otherwise deployment starts immediately unless the image still needs to be resolved. In that case has_pending_revision remains true while resolution runs. Read the service for updated status.
+        An unchanged configuration creates no revision. Otherwise deployment starts immediately
+        unless the image still needs to be resolved. In that case has_pending_revision remains true
+        while resolution runs. Read the service for updated status.
 
-        ``service_id``: The service ID or name
+        Args:
+            service_id: The service ID or name.
+            body: The body of the request, a ``ServicesUpdateRevisionBody``.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``ServiceInfo``.
+        """
         return self._http.send(
             operations.services_update_revision(
                 service_id, body, ref=ref, mode=mode, x_tenant_id=x_tenant_id
@@ -3018,19 +4253,23 @@ class ServicesApi(ApiGroup):
         limit: int | None = None,
         x_tenant_id: str | None = None,
     ) -> builtins.list[ServiceRevisionResult]:
-        """List service revisions
+        """List service revisions.
 
         List configuration revisions for a service, newest first.
 
-        ``service_id``: The service ID or name
+        Args:
+            service_id: The service ID or name.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            limit: Maximum number of revisions to return. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``limit``: Maximum number of revisions to return
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``list[ServiceRevisionResult]``.
+        """
         return self._http.send(
             operations.services_list_revisions(
                 service_id, ref=ref, mode=mode, limit=limit, x_tenant_id=x_tenant_id
@@ -3046,17 +4285,24 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> SSHCertificateResult:
-        """Issue SSH certificate
+        """Issue SSH certificate.
 
-        Issue a short-lived SSH certificate for accessing a service via SSH tunnel. The certificate is signed by the Beyond SSH CA and includes the service namespace as the principal.
+        Issue a short-lived SSH certificate for accessing a service via SSH tunnel. The certificate
+        is signed by the Beyond SSH CA and includes the service namespace as the principal.
 
-        ``service_id``: The service ID or name
+        Args:
+            service_id: The service ID or name.
+            body: The body of the request, a ``ServicesIssueSshCertificateBody``.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``SSHCertificateResult``.
+        """
         return self._http.send(
             operations.services_issue_ssh_certificate(
                 service_id, body, ref=ref, mode=mode, x_tenant_id=x_tenant_id
@@ -3071,17 +4317,20 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> None:
-        """Start a service
+        """Start a service.
 
-        Start a stopped service. Returns 202 Accepted as the operation is asynchronous. When using name, defaults to ref='production' unless specified.
+        Start a stopped service. Returns 202 Accepted as the operation is asynchronous. When using
+        name, defaults to ref='production' unless specified.
 
-        ``service_id``: The service ID or name
-
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            service_id: The service ID or name.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.services_start(service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id)
         )
@@ -3094,23 +4343,32 @@ class ServicesApi(ApiGroup):
         mode: Literal["dev", "release"] | None = None,
         x_tenant_id: str | None = None,
     ) -> None:
-        """Stop a service
+        """Stop a service.
 
-        Stop a running service. The Instance is shut down but its rootfs is preserved. Returns 202 Accepted as the operation is asynchronous: the service reads `stopping` until the Instance has stopped (then `inactive`). If the node refuses the stop, the service reads its status again with `last_failure`; if the node never answers, it stays `stopping` and `last_failure` says the stop has not completed. When using name, defaults to ref='production' unless specified.
+        Stop a running service. The Instance is shut down but its rootfs is preserved. Returns 202
+        Accepted as the operation is asynchronous: the service reads `stopping` until the Instance
+        has stopped (then `inactive`). If the node refuses the stop, the service reads its status
+        again with `last_failure`; if the node never answers, it stays `stopping` and `last_failure`
+        says the stop has not completed. When using name, defaults to ref='production' unless
+        specified.
 
-        ``service_id``: The service ID or name
-
-        ``ref``: The ref to use when looking up by name (default: 'production')
-
-        ``mode``: Filter by mode (dev or release)
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            service_id: The service ID or name.
+            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
+                sent.
+            mode: Filter by mode (dev or release). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(
             operations.services_stop(service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id)
         )
 
 
 class SnapshotsApi(ApiGroup):
+    """The ``snapshots`` operations, as ``beyond.api.snapshots``."""
+
     __slots__ = ()
 
     def list(
@@ -3126,25 +4384,34 @@ class SnapshotsApi(ApiGroup):
         sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
         x_tenant_id: str | None = None,
     ) -> SnapshotsListResponse:
-        """List snapshots
+        """List snapshots.
 
-        List a tenant's snapshots, newest first. `sandbox_id` keeps only the snapshots captured from that sandbox. Combine filters with AND. For example, `template=web&tag=prod` selects the version carrying prod in each matching app. Repeat `status=creating&status=failed` to include either status. Pass next_page as after with the same filters and sort. Each page reads current data. Unknown, malformed or empty query parameters, repeated scalar filters and a tag without a template return 400 bad_input.
+        List a tenant's snapshots, newest first. `sandbox_id` keeps only the snapshots captured from
+        that sandbox. Combine filters with AND. For example, `template=web&tag=prod` selects the
+        version carrying prod in each matching app. Repeat `status=creating&status=failed` to
+        include either status. Pass next_page as after with the same filters and sort. Each page
+        reads current data. Unknown, malformed or empty query parameters, repeated scalar filters
+        and a tag without a template return 400 bad_input.
 
-        ``sandbox_id``: Only snapshots captured from this sandbox.
+        Args:
+            sandbox_id: Only snapshots captured from this sandbox. Left out, it is not sent.
+            template: Only versions of this template. Left out, it is not sent.
+            tag: Case-sensitive tag on the specified template. Requires template. The name latest
+                and all-digit names are reserved. Left out, it is not sent.
+            status: Only snapshots in these states. Repeat to include multiple states. Left out, it
+                is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
+                ascending). Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``template``: Only versions of this template.
-
-        ``tag``: Case-sensitive tag on the specified template. Requires template. The name latest and all-digit names are reserved.
-
-        ``status``: Only snapshots in these states. Repeat to include multiple states.
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``sort_by``: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending).
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``SnapshotsListResponse``.
+        """
         return self._http.send(
             operations.snapshots_list(
                 sandbox_id=sandbox_id,
@@ -3165,13 +4432,30 @@ class SnapshotsApi(ApiGroup):
         x_tenant_id: str | None = None,
         idempotency_key: str | None = None,
     ) -> Snapshot:
-        """Snapshot a sandbox
+        """Snapshot a sandbox.
 
-        Capture a sandbox's disk, whatever state it is running or sleeping in. Runs asynchronously: returns 202 Accepted with the snapshot `creating`; get it to see it `ready`. The guest syncs first (this wakes a sleeping sandbox), so the snapshot holds what the sandbox had written, as a disk does after a sync. Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant. A paused sandbox is 409 `paused`: resume it, snapshot it, pause it again. Repeat a request with the same `Idempotency-Key` and you get the first snapshot back, never a second.
+        Capture a sandbox's disk, whatever state it is running or sleeping in. Runs asynchronously:
+        returns 202 Accepted with the snapshot `creating`; get it to see it `ready`. The guest syncs
+        first (this wakes a sleeping sandbox), so the snapshot holds what the sandbox had written,
+        as a disk does after a sync. Every data volume is copied with the disk, and each sandbox
+        made from the capture gets its own copies at the same mount paths, independent of the
+        source's. With `mode: memory` the disk and every volume are cut at the same paused instant
+        as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each
+        volume are copied within moments of each other but not at one instant. A paused sandbox is
+        409 `paused`: resume it, snapshot it, pause it again. Repeat a request with the same
+        `Idempotency-Key` and you get the first snapshot back, never a second.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions.
+        Args:
+            body: The body of the request, a ``SnapshotsCreateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+            idempotency_key: Optional client key; replaying a create with the same key returns the
+                original snapshot instead of making another. Left out, it is not sent.
 
-        ``idempotency_key``: Optional client key; replaying a create with the same key returns the original snapshot instead of making another."""
+        Returns:
+            The answer's body, ``Snapshot``.
+        """
         return self._http.send(
             operations.snapshots_create(
                 body, x_tenant_id=x_tenant_id, idempotency_key=idempotency_key
@@ -3185,15 +4469,25 @@ class SnapshotsApi(ApiGroup):
         wait: Literal["ready"] | None = None,
         x_tenant_id: str | None = None,
     ) -> Snapshot:
-        """Get a snapshot
+        """Get a snapshot.
 
-        Get a snapshot by its ID. With `wait=ready`, hold while `creating` for up to 25 seconds. Return 200 with the current snapshot when `ready` or `failed`, or still `creating` at the bound. Repeat if still creating. A separate request deadline can return 504 `timeout`. A tenant at its concurrent wait limit receives 429 `rate`. A full server or unavailable watch returns 503 `unavailable`. Retry later or omit wait.
+        Get a snapshot by its ID. With `wait=ready`, hold while `creating` for up to 25 seconds.
+        Return 200 with the current snapshot when `ready` or `failed`, or still `creating` at the
+        bound. Repeat if still creating. A separate request deadline can return 504 `timeout`. A
+        tenant at its concurrent wait limit receives 429 `rate`. A full server or unavailable watch
+        returns 503 `unavailable`. Retry later or omit wait.
 
-        ``snapshot_id``: The snapshot ID
+        Args:
+            snapshot_id: The snapshot ID.
+            wait: Wait for a terminal capture state. The only value is `ready`. Left out, it is not
+                sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``wait``: Wait for a terminal capture state. The only value is `ready`.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Snapshot``.
+        """
         return self._http.send(
             operations.snapshots_get(snapshot_id, wait=wait, x_tenant_id=x_tenant_id)
         )
@@ -3206,15 +4500,32 @@ class SnapshotsApi(ApiGroup):
         if_match: str | None = None,
         x_tenant_id: str | None = None,
     ) -> Snapshot:
-        """Name a snapshot and move its tags
+        """Name a snapshot and move its tags.
 
-        Save a ready snapshot as the next build of a template (`template`, once, while it has none) and set its tags. It gets the next number, so it becomes the template's default, whenever it was captured. The tags in the body become the snapshot's whole set, and each is taken from whichever other build of the template holds it, in one transaction: a tag is on one snapshot, always. `[]` removes them all. A tagged snapshot is not deleted until its tags are moved. Send at least one of `template` and `tags`. A snapshot that is not ready is 409 `snapshot_not_ready`; tags on a snapshot with no template are 409 `template_required`; a different template on a snapshot that has one is 409 `template_fixed`. The snapshot a fork makes belongs to the platform and is never named or tagged: 409 `not_supported`.
+        Save a ready snapshot as the next build of a template (`template`, once, while it has none)
+        and set its tags. It gets the next number, so it becomes the template's default, whenever it
+        was captured. The tags in the body become the snapshot's whole set, and each is taken from
+        whichever other build of the template holds it, in one transaction: a tag is on one
+        snapshot, always. `[]` removes them all. A tagged snapshot is not deleted until its tags are
+        moved. Send at least one of `template` and `tags`. A snapshot that is not ready is 409
+        `snapshot_not_ready`; tags on a snapshot with no template are 409 `template_required`; a
+        different template on a snapshot that has one is 409 `template_fixed`. The snapshot a fork
+        makes belongs to the platform and is never named or tagged: 409 `not_supported`.
 
-        ``snapshot_id``: The snapshot ID
+        Args:
+            snapshot_id: The snapshot ID.
+            body: The body of the request, a ``SnapshotsUpdateBody``.
+            if_match: Optional. The snapshot's tags as in its `ETag`: `If-Match: "prod,v2"`, in any
+                order. When the snapshot has another set, the request returns 412 `version_conflict`
+                and changes nothing: read the snapshot again and decide. Omit it to apply the
+                request whatever the tags. Any other form is 400. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``if_match``: Optional. The snapshot's tags as in its `ETag`: `If-Match: "prod,v2"`, in any order. When the snapshot has another set, the request returns 412 `version_conflict` and changes nothing: read the snapshot again and decide. Omit it to apply the request whatever the tags. Any other form is 400.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Snapshot``.
+        """
         return self._http.send(
             operations.snapshots_update(
                 snapshot_id, body, if_match=if_match, x_tenant_id=x_tenant_id
@@ -3222,17 +4533,27 @@ class SnapshotsApi(ApiGroup):
         )
 
     def delete(self, snapshot_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Delete a snapshot
+        """Delete a snapshot.
 
-        Delete a snapshot and what it stored. Idempotent: deleting a snapshot that is already gone, an ID that never existed, or an ID that belongs to another tenant returns 204 (all three answer alike). A snapshot that a sandbox was created from is 409 `snapshot_in_use` (`cause`: `{"sandboxes": N}`) until those sandboxes are deleted; one that carries tags is 409 `snapshot_tagged` (`cause`: `{"tags": N}`); one still being captured is 409 `snapshot_not_ready`.
+        Delete a snapshot and what it stored. Idempotent: deleting a snapshot that is already gone,
+        an ID that never existed, or an ID that belongs to another tenant returns 204 (all three
+        answer alike). A snapshot that a sandbox was created from is 409 `snapshot_in_use` (`cause`:
+        `{"sandboxes": N}`) until those sandboxes are deleted; one that carries tags is 409
+        `snapshot_tagged` (`cause`: `{"tags": N}`); one still being captured is 409
+        `snapshot_not_ready`.
 
-        ``snapshot_id``: The snapshot ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            snapshot_id: The snapshot ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.snapshots_delete(snapshot_id, x_tenant_id=x_tenant_id))
 
 
 class TemplatesApi(ApiGroup):
+    """The ``templates`` operations, as ``beyond.api.templates``."""
+
     __slots__ = ()
 
     def list(
@@ -3244,19 +4565,27 @@ class TemplatesApi(ApiGroup):
         limit: int | None = None,
         x_tenant_id: str | None = None,
     ) -> TemplatesListResponse:
-        """List templates
+        """List templates.
 
-        List a tenant's templates, newest first. `default_build` is the highest-numbered ready build: the one a create by template name uses. `latest_build` is the highest-numbered build whatever its status. Both are absent when there is none. Names repeat across apps: filter with `app_id`, and link by ID. Pass next_page as after with the same filters.
+        List a tenant's templates, newest first. `default_build` is the highest-numbered ready
+        build: the one a create by template name uses. `latest_build` is the highest-numbered build
+        whatever its status. Both are absent when there is none. Names repeat across apps: filter
+        with `app_id`, and link by ID. Pass next_page as after with the same filters.
 
-        ``app_id``: Only this app's templates.
+        Args:
+            app_id: Only this app's templates. Left out, it is not sent.
+            search: Only templates whose name contains this, ignoring case. Left out, it is not
+                sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``search``: Only templates whose name contains this, ignoring case.
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``TemplatesListResponse``.
+        """
         return self._http.send(
             operations.templates_list(
                 app_id=app_id, search=search, after=after, limit=limit, x_tenant_id=x_tenant_id
@@ -3264,41 +4593,73 @@ class TemplatesApi(ApiGroup):
         )
 
     def get(self, template_id: str, *, x_tenant_id: str | None = None) -> Template:
-        """Get a template
+        """Get a template.
 
-        Get a template by its ID. A template of another tenant and one that never existed answer alike: 404.
+        Get a template by its ID. A template of another tenant and one that never existed answer
+        alike: 404.
 
-        ``template_id``: The template ID
+        Args:
+            template_id: The template ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Template``.
+        """
         return self._http.send(operations.templates_get(template_id, x_tenant_id=x_tenant_id))
 
     def update(
         self, template_id: str, body: TemplatesUpdateBody, *, x_tenant_id: str | None = None
     ) -> Template:
-        """Update a template
+        """Update a template.
 
-        Turn Auto-rebuild on or off. While on, the followed branch is checked once an hour and a new commit is built once, so whoever can push to the branch changes what new sandboxes start from. Each automatic build runs and is billed like any build. Older automatic builds are deleted as new ones are made: tag a build to keep it. `true` follows the repository, branch, setup and connection of the newest repository build of the template that names a branch; it needs what `POST /v1/builds` needs, and access to the repository. With none it is 409 `no_repository_build`. `true` when already on does not change what is followed (use `POST /v1/builds` with `auto_rebuild` for that); if the last check left an `error_code`, it is cleared and the branch is checked again within a minute. `false` stops the checks and never stops a build already started.
+        Turn Auto-rebuild on or off. While on, the followed branch is checked once an hour and a new
+        commit is built once, so whoever can push to the branch changes what new sandboxes start
+        from. Each automatic build runs and is billed like any build. Older automatic builds are
+        deleted as new ones are made: tag a build to keep it. `true` follows the repository, branch,
+        setup and connection of the newest repository build of the template that names a branch; it
+        needs what `POST /v1/builds` needs, and access to the repository. With none it is 409
+        `no_repository_build`. `true` when already on does not change what is followed (use `POST
+        /v1/builds` with `auto_rebuild` for that); if the last check left an `error_code`, it is
+        cleared and the branch is checked again within a minute. `false` stops the checks and never
+        stops a build already started.
 
-        ``template_id``: The template ID
+        Args:
+            template_id: The template ID.
+            body: The body of the request, a ``TemplatesUpdateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Template``.
+        """
         return self._http.send(
             operations.templates_update(template_id, body, x_tenant_id=x_tenant_id)
         )
 
     def delete(self, template_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Delete a template
+        """Delete a template.
 
-        Delete a template with every one of its builds, tags and snapshots, all or nothing. Sandboxes are never deleted. While a build is `building` or `capturing` it is 409 `build_in_progress` (`cause`: `{"builds": N}`); while a sandbox created from any build exists it is 409 `snapshot_in_use` (`cause`: `{"sandboxes": N}`). A template that is already gone is 204. A template made again under the same name is a new one, with a new ID.
+        Delete a template with every one of its builds, tags and snapshots, all or nothing.
+        Sandboxes are never deleted. While a build is `building` or `capturing` it is 409
+        `build_in_progress` (`cause`: `{"builds": N}`); while a sandbox created from any build
+        exists it is 409 `snapshot_in_use` (`cause`: `{"sandboxes": N}`). A template that is already
+        gone is 204. A template made again under the same name is a new one, with a new ID.
 
-        ``template_id``: The template ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            template_id: The template ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.templates_delete(template_id, x_tenant_id=x_tenant_id))
 
 
 class VolumesApi(ApiGroup):
+    """The ``volumes`` operations, as ``beyond.api.volumes``."""
+
     __slots__ = ()
 
     def list(
@@ -3310,19 +4671,26 @@ class VolumesApi(ApiGroup):
         limit: int | None = None,
         x_tenant_id: str | None = None,
     ) -> VolumesListResponse:
-        """List volumes
+        """List volumes.
 
-        List a workspace's volumes, newest first, a fork's unnamed copies among them. Names repeat across apps: filter with `app_id`, and link by ID. To see which sandbox has a volume, list sandboxes with `volume_id`. Pass next_page as after with the same filters. An API key needs `volume.list`.
+        List a workspace's volumes, newest first, a fork's unnamed copies among them. Names repeat
+        across apps: filter with `app_id`, and link by ID. To see which sandbox has a volume, list
+        sandboxes with `volume_id`. Pass next_page as after with the same filters. An API key needs
+        `volume.list`.
 
-        ``app_id``: Only this app's volumes.
+        Args:
+            app_id: Only this app's volumes. Left out, it is not sent.
+            name: Only volumes with exactly this name. Left out, it is not sent.
+            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
+                sent.
+            limit: The maximum number of results to return. Left out, it is not sent.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``name``: Only volumes with exactly this name.
-
-        ``after``: A base64 encoded cursor that can be used to paginate results.
-
-        ``limit``: The maximum number of results to return.
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``VolumesListResponse``.
+        """
         return self._http.send(
             operations.volumes_list(
                 app_id=app_id, name=name, after=after, limit=limit, x_tenant_id=x_tenant_id
@@ -3330,50 +4698,115 @@ class VolumesApi(ApiGroup):
         )
 
     def create(self, body: VolumesCreateBody, *, x_tenant_id: str | None = None) -> Volume:
-        """Create a volume
+        """Create a volume.
 
-        Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was already there, so a retry is safe. A name is unique within one app: a volume of the same name in another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name, path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. At `max_volumes` or `max_volume_gib` it is 403 `plan_limit` (`cause`: `{"limit": "max_volumes", "max": 20, "used": 20}`). An API key needs `volume.create`, and `app.get` with `app_id`.
+        Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was
+        already there, so a retry is safe. A name is unique within one app: a volume of the same
+        name in another app is unrelated. You rarely need this call: a sandbox created with
+        `volumes: [{name, path}]` makes the volume too. A volume has no size to choose. It holds up
+        to 1 TiB. At `max_volumes` or `max_volume_gib` it is 403 `plan_limit` (`cause`: `{"limit":
+        "max_volumes", "max": 20, "used": 20}`). An API key needs `volume.create`, and `app.get`
+        with `app_id`.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            body: The body of the request, a ``VolumesCreateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``Volume``.
+        """
         return self._http.send(operations.volumes_create(body, x_tenant_id=x_tenant_id))
 
     def get(self, volume_id: str, *, x_tenant_id: str | None = None) -> Volume:
-        """Get a volume
+        """Get a volume.
 
-        Get a volume by its ID. A volume of another tenant and one that never existed answer alike: 404. An API key needs `volume.list`.
+        Get a volume by its ID. A volume of another tenant and one that never existed answer alike:
+        404. An API key needs `volume.list`.
 
-        ``volume_id``: The volume ID
+        Args:
+            volume_id: The volume ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Volume``.
+        """
         return self._http.send(operations.volumes_get(volume_id, x_tenant_id=x_tenant_id))
 
     def update(
         self, volume_id: str, body: VolumesUpdateBody, *, x_tenant_id: str | None = None
     ) -> Volume:
-        """Update a volume
+        """Update a volume.
 
-        Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed copy keeps it when its sandbox is deleted. A name another volume in the app has is 409 `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy at `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
+        Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed
+        copy keeps it when its sandbox is deleted. A name another volume in the app has is 409
+        `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy at
+        `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
 
-        ``volume_id``: The volume ID
+        Args:
+            volume_id: The volume ID.
+            body: The body of the request, a ``VolumesUpdateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
 
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Returns:
+            The answer's body, ``Volume``.
+        """
         return self._http.send(operations.volumes_update(volume_id, body, x_tenant_id=x_tenant_id))
 
     def delete(self, volume_id: str, *, x_tenant_id: str | None = None) -> None:
-        """Delete a volume
+        """Delete a volume.
 
-        Delete a volume and its files for good. While a sandbox has it, in any state until its delete has finished, it is 409 `volume_in_use` with that sandbox's ID. Copies made by forks are their own volumes and stay. A volume that is already gone is 204. Its name is free at once. An API key needs `volume.delete`.
+        Delete a volume and its files for good. While a sandbox has it, in any state until its
+        delete has finished, it is 409 `volume_in_use` with that sandbox's ID. Copies made by forks
+        are their own volumes and stay. A volume that is already gone is 204. Its name is free at
+        once. An API key needs `volume.delete`.
 
-        ``volume_id``: The volume ID
-
-        ``x_tenant_id``: Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions."""
+        Args:
+            volume_id: The volume ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+        """
         return self._http.send(operations.volumes_delete(volume_id, x_tenant_id=x_tenant_id))
 
 
 class Api(SdkMade):
-    """Every Beyond operation, typed from the spec. Field names are the API's.
+    """Every Beyond operation, typed from the specification, as ``beyond.api``.
 
-    It returns the body and raises ``BeyondError``. It does not encrypt variables.
+    A method returns the body of the answer and raises ``BeyondError``. Names of fields
+    are the API's, and variables are not encrypted for you: use ``env_vars`` elsewhere.
+
+    Attributes:
+        agent_sessions: The ``agent_sessions`` operations.
+        agents: The ``agents`` operations.
+        api_keys: The ``api_keys`` operations.
+        apps: The ``apps`` operations.
+        env_groups: The ``env_groups`` operations.
+        automations: The ``automations`` operations.
+        builds: The ``builds`` operations.
+        channels: The ``channels`` operations.
+        connections: The ``connections`` operations.
+        connectors: The ``connectors`` operations.
+        deployments: The ``deployments`` operations.
+        domains: The ``domains`` operations.
+        env_events: The ``env_events`` operations.
+        events: The ``events`` operations.
+        tenants: The ``tenants`` operations.
+        instance_events: The ``instance_events`` operations.
+        integrations: The ``integrations`` operations.
+        logs: The ``logs`` operations.
+        metrics: The ``metrics`` operations.
+        node_keys: The ``node_keys`` operations.
+        sandboxes: The ``sandboxes`` operations.
+        services: The ``services`` operations.
+        snapshots: The ``snapshots`` operations.
+        templates: The ``templates`` operations.
+        volumes: The ``volumes`` operations.
     """
 
     __slots__ = (
@@ -3430,31 +4863,31 @@ class Api(SdkMade):
     volumes: VolumesApi
 
     @classmethod
-    def __from_sdk__(cls, http: Http) -> Self:
+    def _from_sdk(cls, http: Http) -> Self:
         made = cls.__new__(cls)
-        made.agent_sessions = AgentSessionsApi.__from_sdk__(http)
-        made.agents = AgentsApi.__from_sdk__(http)
-        made.api_keys = ApiKeysApi.__from_sdk__(http)
-        made.apps = AppsApi.__from_sdk__(http)
-        made.env_groups = EnvGroupsApi.__from_sdk__(http)
-        made.automations = AutomationsApi.__from_sdk__(http)
-        made.builds = BuildsApi.__from_sdk__(http)
-        made.channels = ChannelsApi.__from_sdk__(http)
-        made.connections = ConnectionsApi.__from_sdk__(http)
-        made.connectors = ConnectorsApi.__from_sdk__(http)
-        made.deployments = DeploymentsApi.__from_sdk__(http)
-        made.domains = DomainsApi.__from_sdk__(http)
-        made.env_events = EnvEventsApi.__from_sdk__(http)
-        made.events = EventsApi.__from_sdk__(http)
-        made.tenants = TenantsApi.__from_sdk__(http)
-        made.instance_events = InstanceEventsApi.__from_sdk__(http)
-        made.integrations = IntegrationsApi.__from_sdk__(http)
-        made.logs = LogsApi.__from_sdk__(http)
-        made.metrics = MetricsApi.__from_sdk__(http)
-        made.node_keys = NodeKeysApi.__from_sdk__(http)
-        made.sandboxes = SandboxesApi.__from_sdk__(http)
-        made.services = ServicesApi.__from_sdk__(http)
-        made.snapshots = SnapshotsApi.__from_sdk__(http)
-        made.templates = TemplatesApi.__from_sdk__(http)
-        made.volumes = VolumesApi.__from_sdk__(http)
+        made.agent_sessions = AgentSessionsApi._from_sdk(http)
+        made.agents = AgentsApi._from_sdk(http)
+        made.api_keys = ApiKeysApi._from_sdk(http)
+        made.apps = AppsApi._from_sdk(http)
+        made.env_groups = EnvGroupsApi._from_sdk(http)
+        made.automations = AutomationsApi._from_sdk(http)
+        made.builds = BuildsApi._from_sdk(http)
+        made.channels = ChannelsApi._from_sdk(http)
+        made.connections = ConnectionsApi._from_sdk(http)
+        made.connectors = ConnectorsApi._from_sdk(http)
+        made.deployments = DeploymentsApi._from_sdk(http)
+        made.domains = DomainsApi._from_sdk(http)
+        made.env_events = EnvEventsApi._from_sdk(http)
+        made.events = EventsApi._from_sdk(http)
+        made.tenants = TenantsApi._from_sdk(http)
+        made.instance_events = InstanceEventsApi._from_sdk(http)
+        made.integrations = IntegrationsApi._from_sdk(http)
+        made.logs = LogsApi._from_sdk(http)
+        made.metrics = MetricsApi._from_sdk(http)
+        made.node_keys = NodeKeysApi._from_sdk(http)
+        made.sandboxes = SandboxesApi._from_sdk(http)
+        made.services = ServicesApi._from_sdk(http)
+        made.snapshots = SnapshotsApi._from_sdk(http)
+        made.templates = TemplatesApi._from_sdk(http)
+        made.volumes = VolumesApi._from_sdk(http)
         return made

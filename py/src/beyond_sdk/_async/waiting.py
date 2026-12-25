@@ -1,5 +1,6 @@
-"""Waiting for the API to reach a state without hammering it, under one time limit, and what a
-cancel does to a call that makes something: delete it.
+"""Waiting for a state under one time limit, and deleting what a cancelled call made.
+
+The API is not hammered meanwhile.
 """
 
 from __future__ import annotations
@@ -49,7 +50,7 @@ class AsyncTimed(Protocol[T_co]):
 
 
 class AsyncReading(Protocol):
-    async def __call__(self, hold: bool) -> object: ...
+    async def __call__(self, *, hold: bool) -> object: ...
 
 
 async def poll(deadline: Deadline, done: AsyncCall[bool]) -> None:
@@ -61,8 +62,13 @@ async def poll(deadline: Deadline, done: AsyncCall[bool]) -> None:
 
 
 async def outlast(deadline: Deadline, read: AsyncCall[T]) -> T:
-    """Repeats a read until it is answered. No answer says nothing about what is waited for, so
-    it ends a wait only when there is none for ``OUTAGE``.
+    """Repeats a read until it is answered.
+
+    No answer says nothing about what is waited for, so it ends a wait only when there is none for
+    ``OUTAGE``.
+
+    Returns:
+        What the read returns.
     """
     began = time.monotonic()
     delay = 0.2
@@ -82,15 +88,17 @@ async def outlast(deadline: Deadline, read: AsyncCall[T]) -> T:
 
 
 async def settle(deadline: Deadline, waiting: Callable[[], bool], read: AsyncReading) -> None:
-    """Reads until ``waiting`` is false. The server holds each read while it can; once one was
-    not answered, perhaps for too many waits open, they go without that.
+    """Reads until ``waiting`` is false.
+
+    The server holds each read while it can; once one was not answered, perhaps for too many waits
+    open, they go without that.
     """
     hold = True
 
     async def once() -> None:
         nonlocal hold
         try:
-            await read(hold)
+            await read(hold=hold)
         except BeyondError:
             hold = False
             raise
@@ -109,8 +117,12 @@ async def send_keyed(
     deadline: Deadline,
     send: AsyncCall[T],
 ) -> T:
-    """Sends a request that carries an idempotency key. When it fails without saying that nothing
-    was done, ``known`` keeps how to repeat it.
+    """Sends a request that carries an idempotency key.
+
+    When it fails without saying that nothing was done, ``known`` keeps how to repeat it.
+
+    Returns:
+        What the request returns.
     """
     try:
         answer = await send()
@@ -159,8 +171,10 @@ class Cancel(Generic[A]):
         self._made = self._made_by(answer)
 
     async def clean_up(self) -> None:
-        """Deletes what the call made, within ``CANCEL_LIMIT``. It raises nothing, so the cancel
-        stands: what could not be done is a ``BeyondCleanupWarning``.
+        """Deletes what the call made, within ``CANCEL_LIMIT``.
+
+        It raises nothing, so the cancel stands: what could not be done is a
+        ``BeyondCleanupWarning``.
         """
         await unstoppable(partial(self._clean_up, Deadline(CANCEL_LIMIT)))
 
@@ -234,11 +248,16 @@ async def with_deadline(
     work: AsyncCall[T],
     cancel: Cancel[A] | None = None,
 ) -> T:
-    """Runs ``work`` under the deadline. Running out raises ``WaitTimeoutError``; the work on the
-    server carries on. ``work`` adds to ``known`` whatever it learns of.
+    """Runs ``work`` under the deadline.
+
+    Running out raises ``WaitTimeoutError``; the work on the server carries on. ``work`` adds to
+    ``known`` whatever it learns of.
 
     With ``cancel``, for a call that makes something, a cancel of the task or Ctrl-C deletes what
     it made before it goes on.
+
+    Returns:
+        What ``work`` returns.
     """
     try:
         return await work()

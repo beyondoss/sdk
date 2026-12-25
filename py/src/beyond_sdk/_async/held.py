@@ -1,5 +1,7 @@
-"""Deleting what a sandbox holds, just after that sandbox's delete: its delete finishes after the
-call returns, and until then a volume, snapshot or template is in use.
+"""Deleting what a sandbox holds, just after that sandbox's delete.
+
+The sandbox's delete finishes after the call returns, and until then a volume, snapshot or template
+is in use.
 """
 
 from __future__ import annotations
@@ -8,6 +10,7 @@ from typing import Final, Literal, Protocol
 
 from .._generated import platform as operations
 from .._io_async import sleep
+from .._pages import following
 from .._waiting import FOREVER, Deadline, unanswered
 from ..errors import BeyondError, NotFoundError, SnapshotInUseError, VolumeInUseError
 from .core import AsyncCore
@@ -36,7 +39,7 @@ _InUse = VolumeInUseError | SnapshotInUseError
 class AsyncStays(Protocol):
     """Whether a sandbox that is not being deleted holds what was refused."""
 
-    async def __call__(self, refused: _InUse, deadline: Deadline) -> bool: ...
+    async def __call__(self, refused: _InUse, deadline: Deadline, /) -> bool: ...
 
 
 def _moved(before: _InUse, now: _InUse) -> bool:
@@ -47,8 +50,10 @@ def _moved(before: _InUse, now: _InUse) -> bool:
 
 
 async def delete_when_free(delete: AsyncTimed[None], stays: AsyncStays) -> None:
-    """Deletes. Refused only by sandboxes that are being deleted, it waits for them and deletes,
-    for at most a minute. A delete that works the first time makes that one request.
+    """Deletes.
+
+    Refused only by sandboxes that are being deleted, it waits for them and deletes, for at most a
+    minute. A delete that works the first time makes that one request.
     """
     try:
         await delete(FOREVER)
@@ -103,7 +108,7 @@ def volume_stays(core: AsyncCore) -> AsyncStays:
 
 
 def snapshot_stays(core: AsyncCore, snapshot_id: str) -> AsyncStays:
-    async def stays(refused: _InUse, deadline: Deadline) -> bool:
+    async def stays(_: _InUse, deadline: Deadline) -> bool:
         found = await core.http.send(
             operations.sandboxes_list(snapshot_id=snapshot_id, status=_STAYING, limit=1),
             deadline=deadline,
@@ -126,7 +131,7 @@ def build_stays(core: AsyncCore, build_id: str) -> AsyncStays:
 def template_stays(core: AsyncCore, template_id: str) -> AsyncStays:
     """No list is filtered by template: its builds name the snapshots, and each sandbox its own."""
 
-    async def stays(refused: _InUse, deadline: Deadline) -> bool:
+    async def stays(_: _InUse, deadline: Deadline) -> bool:
         snapshots: set[str] = set()
         after: str | None = None
         while True:
@@ -135,7 +140,7 @@ def template_stays(core: AsyncCore, template_id: str) -> AsyncStays:
                 deadline=deadline,
             )
             snapshots.update(one.snapshot_id for one in builds.data if one.snapshot_id)
-            after = builds.next_page if builds.has_more else None
+            after = following(builds)
             if after is None:
                 break
         while True:
@@ -145,7 +150,7 @@ def template_stays(core: AsyncCore, template_id: str) -> AsyncStays:
             )
             if any(one.source and one.source.snapshot_id in snapshots for one in found.data):
                 return True
-            after = found.next_page if found.has_more else None
+            after = following(found)
             if after is None:
                 return False
 
