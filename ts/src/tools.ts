@@ -251,7 +251,10 @@ export type FolderAgentTools = Omit<AgentTools, "exec">;
  * agentTools(sandbox, { folder: "/workspace/app", readOnly: true });
  */
 export interface AgentToolsOptions {
-  /** Only `read_file`, `list_dir` and `search`. */
+  /**
+   * Only `read_file`, `list_dir` and `search`. They read anything in the
+   * sandbox: give a `folder` too to hold them to it.
+   */
   readOnly?: boolean | undefined;
   /**
    * An absolute path. The file tools refuse anything outside it, and any

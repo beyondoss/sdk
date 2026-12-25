@@ -15,6 +15,31 @@ const KEPT = 128 * 1024;
 const PROOF = /^[^\n]*\n+[^\n]+\n/;
 
 /**
+ * How long the longest end of `given` is that `stored` starts with. One pass
+ * over each (Knuth, Morris and Pratt): comparing at every place it could start
+ * takes seconds for output that repeats one line.
+ */
+function overlap(given: string, stored: string): number {
+  // At `i`: the longest start of `stored` that also ends at `i`, but is shorter.
+  const back = new Uint32Array(stored.length);
+  const grow = (from: number, char: string): number => {
+    let length = from;
+    while (length > 0 && stored[length] !== char) {
+      length = back[length - 1] ?? 0;
+    }
+    return stored[length] === char ? length + 1 : 0;
+  };
+  for (let i = 1; i < stored.length; i++) {
+    back[i] = grow(back[i - 1] ?? 0, stored.charAt(i));
+  }
+  let length = 0;
+  for (let i = 0; i < given.length; i++) {
+    length = grow(length, given.charAt(i));
+  }
+  return length;
+}
+
+/**
  * What of a cut stored copy comes after `given`: all that follows the longest
  * end of `given` that the copy starts with. An end that does not hold the
  * copy's `PROOF` proves nothing: `undefined`.
@@ -22,16 +47,8 @@ const PROOF = /^[^\n]*\n+[^\n]+\n/;
 function following(given: string, stored: string): string | undefined {
   const [proof] = PROOF.exec(stored) ?? [];
   if (proof === undefined) return undefined;
-  for (
-    let at = given.indexOf(proof, Math.max(0, given.length - stored.length));
-    at >= 0;
-    at = given.indexOf(proof, at + 1)
-  ) {
-    if (stored.startsWith(given.slice(at))) {
-      return stored.slice(given.length - at);
-    }
-  }
-  return undefined;
+  const length = overlap(given, stored);
+  return length < proof.length ? undefined : stored.slice(length);
 }
 
 /** What was already given, as far as joining needs it. */

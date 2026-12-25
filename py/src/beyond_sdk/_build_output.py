@@ -18,17 +18,35 @@ _KEPT = 128 * 1024
 _PROOF = re.compile(r"[^\n]*\n+[^\n]+\n")
 
 
+def _overlap(given: str, stored: str) -> int:
+    """How long the longest end of ``given`` is that ``stored`` starts with.
+
+    One pass over each (Knuth, Morris and Pratt): comparing at every place it could start takes
+    seconds for output that repeats one line.
+    """
+    # At ``i``: the longest start of ``stored`` that also ends at ``i``, but is shorter.
+    back = [0] * len(stored)
+
+    def grow(length: int, char: str) -> int:
+        while length > 0 and (length == len(stored) or stored[length] != char):
+            length = back[length - 1]
+        return length + 1 if stored[length] == char else 0
+
+    for i in range(1, len(stored)):
+        back[i] = grow(back[i - 1], stored[i])
+    length = 0
+    for char in given:
+        length = grow(length, char)
+    return length
+
+
 def _following(given: str, stored: str) -> str | None:
     """What follows the longest end of ``given`` that the cut copy starts with."""
     proof = _PROOF.match(stored)
     if proof is None:
         return None
-    at = given.find(proof[0], max(0, len(given) - len(stored)))
-    while at >= 0:
-        if stored.startswith(given[at:]):
-            return stored[len(given) - at :]
-        at = given.find(proof[0], at + 1)
-    return None
+    length = _overlap(given, stored)
+    return None if length < len(proof[0]) else stored[length:]
 
 
 def whole_lines(pending: bytearray, chunk: bytes) -> list[bytes] | None:

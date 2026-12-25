@@ -166,6 +166,28 @@ function retryAfter(headers: Headers): number | undefined {
   return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
 }
 
+/**
+ * Far above any answer the API gives, once decompressed: what a broken or
+ * hostile server or proxy can make the program hold.
+ */
+const MOST_BYTES = 64 * 1024 * 1024;
+
+/** The whole body as text, or `undefined` if it is over `MOST_BYTES`. */
+async function wholeText(response: Response): Promise<string | undefined> {
+  const body: ReadableStream<Uint8Array> | null = response.body;
+  if (body === null) return "";
+  const decoder = new TextDecoder();
+  let text = "";
+  let size = 0;
+  for await (const chunk of body) {
+    size += chunk.byteLength;
+    // Leaving the loop cancels the body, and so closes the connection.
+    if (size > MOST_BYTES) return undefined;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 export class Http {
   readonly #apiKey: string;
   readonly #base: URL;
@@ -308,7 +330,7 @@ export class Http {
     const timeout = limit.signal;
     this.#onRequest?.({ method, url: url.href });
     let response: Response;
-    let body: string;
+    let body: string | undefined;
     const cancel = after(
       this.#requestTimeoutMs + (url.searchParams.has("wait") ? HOLD_MS : 0),
       () => limit.abort(),
@@ -324,7 +346,7 @@ export class Http {
           ? timeout
           : AbortSignal.any([signal, timeout]),
       });
-      body = await response.text();
+      body = await wholeText(response);
     } catch (cause) {
       signal?.throwIfAborted();
       const error = timeout.aborted
@@ -356,6 +378,14 @@ export class Http {
       const error = new BeyondError(
         "protocol",
         `${method} ${url.pathname} was answered with a redirect, which is refused.`,
+        { status, requestId },
+      );
+      return { error, retryAfterMs: undefined };
+    }
+    if (body === undefined) {
+      const error = new BeyondError(
+        "protocol",
+        `The answer to ${method} ${url.pathname} is over 64 MiB and was refused.`,
         { status, requestId },
       );
       return { error, retryAfterMs: undefined };
