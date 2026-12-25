@@ -263,9 +263,19 @@ class Calls:
         assert values.is_map(params)
         in_path, query, header = (params.get(k, {}) for k in ("path", "query", "header"))
         assert values.is_map(in_path) and values.is_map(query) and values.is_map(header)
-        placed = list(in_path.values())
+        # By name: an ID or the body is positional in some methods and a keyword in others.
+        named = dict(in_path)
         if "body" in init:
-            placed.insert(0, msgspec.convert(init["body"], get_type_hints(found)["body"]))
+            named["body"] = msgspec.convert(init["body"], get_type_hints(found)["body"])
+        # ``hash_`` is ``hash``, spelled around the builtin.
+        parameters = inspect.signature(found).parameters.values()
+        spelled = {p.name.rstrip("_"): p for p in parameters}
+        placed = [
+            named.pop(name)
+            for name, p in spelled.items()
+            if p.kind == p.POSITIONAL_OR_KEYWORD and name in named
+        ]
+        named = {spelled[name].name: value for name, value in named.items()}
         kwargs = {spelling.snake(k.replace("-", "_")): v for k, v in {**query, **header}.items()}
-        made: object = found(*placed, **kwargs)
+        made: object = found(*placed, **kwargs, **named)
         return made

@@ -4,10 +4,14 @@ The rules of ``py/DESIGN.md`` need no entry per method: ``camelCase`` is ``snake
 object is keyword arguments, and positional parameters are read off the Python signature.
 """
 
+import inspect
 import re
 import signal
 from collections.abc import Callable
 from typing import Final, TypeAlias
+
+from beyond_sdk._async import api
+from beyond_sdk._generated import platform
 
 #: A method of the SDK, found by name: its parameters are read from its signature.
 Method: TypeAlias = Callable[..., object]
@@ -152,22 +156,34 @@ BY_PLACE: Final = {("EnvGroups", "set"): ("key", "variable"), ("EnvGroups", "uns
 #: A class's ``delete(id)`` is ``delete_by_id(id)``: the instance already has ``delete()``.
 ON_CLASS: Final = {"delete": "delete_by_id"}
 
+
+def _operations() -> dict[tuple[str, str], tuple[str, str]]:
+    """The group and method of each operation, read from the generated code."""
+    requests = {
+        name: (verb, re.sub(r"\{_segment\('(\w+?)_?', \w+\)\}", r"{\1}", path))
+        for name, verb, path in re.findall(
+            r'^def (\w+)\((?:(?!^def ).)*?method="(\w+)",\s+path=f?"([^\n]+)",$',
+            inspect.getsource(platform),
+            re.MULTILINE | re.DOTALL,
+        )
+    }
+    client = inspect.getsource(api)
+    groups = {
+        cls: group for group, cls in re.findall(r"^    (\w+): (Async\w+Api)$", client, re.MULTILINE)
+    }
+    found: dict[tuple[str, str], tuple[str, str]] = {}
+    for cls, body in re.findall(
+        r"^class (\w+Api)\b(.*?)(?=^class |\Z)", client, re.MULTILINE | re.DOTALL
+    ):
+        for name, operation in re.findall(
+            r"async def (\w+)\((?:(?!async def ).)*?operations\.(\w+)\(", body, re.DOTALL
+        ):
+            found[requests[operation]] = (groups[cls], name)
+    return found
+
+
 #: ``beyond.api.GET(path)`` is a method per operation on ``beyond.api``.
-OPERATIONS: Final = {
-    ("GET", "/v1/apps"): ("apps", "list"),
-    ("POST", "/v1/apps"): ("apps", "create"),
-    ("DELETE", "/v1/apps/{app_id}"): ("apps", "delete"),
-    ("GET", "/v1/node-key"): ("node_keys", "get"),
-    ("GET", "/v1/sandboxes"): ("sandboxes", "list"),
-    ("GET", "/v1/sandboxes/{sandbox_id}"): ("sandboxes", "get"),
-    ("POST", "/v1/sandboxes"): ("sandboxes", "create"),
-    ("DELETE", "/v1/sandboxes/{sandbox_id}"): ("sandboxes", "delete"),
-    ("GET", "/v1/snapshots/{snapshot_id}"): ("snapshots", "get"),
-    ("POST", "/v1/sandboxes/{sandbox_id}/resume"): ("sandboxes", "resume"),
-    ("POST", "/v1/snapshots"): ("snapshots", "create"),
-    ("POST", "/v1/api-keys"): ("api_keys", "create"),
-    ("DELETE", "/v1/api-keys/{api_key_id}"): ("api_keys", "delete"),
-}
+OPERATIONS: Final = _operations()
 
 
 def owner(value: object) -> str:
