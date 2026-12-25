@@ -300,7 +300,7 @@ e2e("a writer whose input was taken over is told so", async (t) => {
   taking = true;
   await assert.rejects(job.stdin.write("late\n"), (error) => {
     assert.ok(isBeyondError(error, "stdin_taken"), String(error));
-    assert.match(error.hint ?? "", /took it over/);
+    assert.match(error.hint ?? "", /took it over|take the input back/);
     assert.equal(error.retryable, false);
     return true;
   });
@@ -540,7 +540,10 @@ e2e(
       "-c",
       "for i in $(seq 1 12); do echo $i; sleep 1; done",
     ]);
+    // One client renews by itself, another when it is next asked for something.
+    const other = sleep(4000).then(() => sandbox.exec("true"));
     assert.equal(await textOf(job), counted(12));
+    await other;
     assert.equal(sent.filter(isMint).length, 2);
     assert.equal(sent.filter(isOutput).length, 1);
   },

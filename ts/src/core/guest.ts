@@ -109,10 +109,29 @@ export class Guest {
     );
   }
 
-  /** Why the sandbox cannot answer, when waiting will not help. */
+  /**
+   * The edge's page for an address it does not know, as the 503 it amounts to:
+   * nothing ran, and the API knows whether the sandbox is gone.
+   */
+  #notReachable(): Response {
+    return Response.json(
+      {
+        error: {
+          code: "unavailable",
+          message: `Sandbox ${this.id} cannot be reached.`,
+        },
+      },
+      { status: 503 },
+    );
+  }
+
+  /**
+   * Why the sandbox cannot answer, when waiting will not help. `resuming` when
+   * it will: it is still paused, and on its way back.
+   */
   async #blocked(
     signal: AbortSignal | undefined,
-  ): Promise<BeyondError | undefined> {
+  ): Promise<BeyondError | "resuming" | undefined> {
     let state: SandboxState;
     try {
       state = await this.#owner.read(signal);
@@ -121,8 +140,8 @@ export class Guest {
         ? error
         : undefined;
     }
-    if (state.status === "paused" && state.pendingAction !== "resume") {
-      return new BeyondError(
+    if (state.status === "paused") {
+      return state.pendingAction === "resume" ? "resuming" : new BeyondError(
         "paused",
         `Sandbox ${this.id} is paused.`,
       );
@@ -195,7 +214,7 @@ export class Guest {
           const why = error.code === "conflict"
             ? await this.#blocked(signal)
             : undefined;
-          return this.#refuse(why ?? error);
+          return this.#refuse(why instanceof BeyondError ? why : error);
         }
         throw error;
       }
@@ -217,6 +236,10 @@ export class Guest {
         watched.sent = true;
       }
       response = await this.#http.direct(url, { ...init, headers });
+      if (hasNoRoute(response)) {
+        await response.body?.cancel();
+        response = this.#notReachable();
+      }
       const { status } = response;
       // Refused before it could run: it is as sent as it was before.
       if (watched !== undefined && [401, 403, 503].includes(status)) {
@@ -236,13 +259,19 @@ export class Guest {
         if (Date.now() >= askAt) {
           askAt = Date.now() + ASK_EVERY_MS;
           const why = await this.#blocked(signal);
-          if (why !== undefined) return this.#refuse(why);
+          if (why instanceof BeyondError) return this.#refuse(why);
         }
         await sleep(pause, signal);
       } else if (status === 409 && await isConflict(response)) {
         // A paused sandbox answers so; so does a job that has ended.
         const why = await this.#blocked(signal);
-        return why === undefined ? response : this.#refuse(why);
+        if (why instanceof BeyondError) return this.#refuse(why);
+        if (why === undefined || Date.now() - started >= RETRY_FOR_MS) {
+          return response;
+        }
+        // Nothing ran: the resume has not reached it yet.
+        if (watched !== undefined) watched.sent = sentBefore;
+        await sleep(pause, signal);
       } else return response;
       await response.body?.cancel();
     }
@@ -259,6 +288,12 @@ function aborting(
     ...init,
     signal: own ? AbortSignal.any([own, signal]) : signal,
   };
+}
+
+/** A sandbox says why in JSON. A 404 that is a web page never reached one. */
+function hasNoRoute(response: Response): boolean {
+  return response.status === 404
+    && response.headers.get("content-type")?.startsWith("text/html") === true;
 }
 
 async function isConflict(response: Response): Promise<boolean> {

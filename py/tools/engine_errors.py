@@ -42,6 +42,7 @@ BY_CODE = (
     "SearchBusyError",
     "SessionEndedError",
     "SpawnFailedError",
+    "StdinTakenError",
     "StdinTimeoutError",
     "SurvivorsError",
     "TerminalStalledError",

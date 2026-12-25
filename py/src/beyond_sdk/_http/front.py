@@ -94,9 +94,14 @@ def deleted(sandbox_id: str) -> NotFoundError:
     return error
 
 
+def resuming(state: SandboxState) -> bool:
+    """Whether the sandbox is still paused, and on its way back."""
+    return state.status == "paused" and state.pending_action == "resume"
+
+
 def why_blocked(sandbox_id: str, state: SandboxState) -> BeyondError | None:
     """Why the sandbox cannot answer, when waiting will not help."""
-    if state.status == "paused" and state.pending_action != "resume":
+    if state.status == "paused" and not resuming(state):
         return PausedError(f"Sandbox {sandbox_id} is paused.")
     # Only a delete drains a sandbox: it is on its way out.
     if state.status in ("draining", "deleting", "deleted"):

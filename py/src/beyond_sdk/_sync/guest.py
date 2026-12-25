@@ -26,7 +26,22 @@ class Guest:
     def __init__(self, sandbox: Reachable) -> None:
         self.id: str = sandbox.id
         self.front: ApiFront = ApiFront(sandbox)
-        self.engine: execd.Sandbox = execd.Sandbox.behind(self.front, sandbox_id=sandbox.id)
+        self._http = sandbox._core.http
+        self.engine: execd.Sandbox = execd.Sandbox.behind(
+            self.front,
+            sandbox_id=sandbox.id,
+            on_request=self._tell_request,
+            on_response=self._tell_response,
+        )
+
+    def _tell_request(self, attempt: execd.Attempt) -> None:
+        self._http.tell_request(attempt.method, self._url_of(attempt))
+
+    def _tell_response(self, attempt: execd.Attempt, status: int) -> None:
+        self._http.tell_response(attempt.method, self._url_of(attempt), status, None)
+
+    def _url_of(self, attempt: execd.Attempt) -> str:
+        return (self.front.url or "").rstrip("/") + attempt.path
 
     def error_context(self) -> ErrorContext:
         """What an error's message is told about the sandbox."""

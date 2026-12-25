@@ -954,8 +954,8 @@ e2e("a deleted sandbox has no missing files, only an error", async (t) => {
   await sandbox.files.write("/tmp/a", "a");
   const other = await t.beyond.sandboxes.connect(sandbox.id);
   await other.delete();
-  // With the token it still holds. The edge answers for itself at first, then
-  // says to wait, and the API is asked why: that answer has a request ID.
+  // With the token it still holds. The edge no longer knows the address, and
+  // the API is asked why: that answer has a request ID.
   const answers: unknown[] = [];
   await eventually(async () => {
     const answer: unknown = await sandbox.files.stat("/tmp/a").catch(
@@ -965,6 +965,15 @@ e2e("a deleted sandbox has no missing files, only an error", async (t) => {
     assert.ok(isBeyondError(answer, "not_found") && answer.requestId);
   }, { within: 60_000, every: 1000 });
   assert.ok(!answers.includes(null), "a file of a deleted sandbox was missing");
+  // The edge's own answer is a web page, which nobody should be shown.
+  for (const call of [() => sandbox.exec("true"), () => sandbox.jobs.list()]) {
+    await assert.rejects(
+      call(),
+      (error) =>
+        isBeyondError(error, "not_found")
+        && !error.message.includes("<"),
+    );
+  }
   await assert.rejects(sandbox.files.delete("/tmp/a"), is("not_found"));
 });
 

@@ -28,6 +28,7 @@ from beyond_sdk._http.front import (
     due,
     next_step,
     pause_before,
+    resuming,
     usable,
     why_blocked,
 )
@@ -199,7 +200,11 @@ class ApiFront:
             return _shown(self._sandbox._traffic) != _shown(sent.traffic)
         if step == "conflict":
             self._raise_if_blocked(deadline)
-            return False
+            if not resuming(self._sandbox.state) or elapsed >= RETRY_FOR or deadline.passed:
+                return False
+            # Nothing ran: the resume has not reached it yet.
+            sleep(min(pause_before(attempt), deadline.left))
+            return True
         if step == "give_up" or deadline.passed:
             return False
         if attempt == 1 or time.monotonic() - self._asked_why >= ASK_EVERY:
@@ -310,7 +315,9 @@ class ApiFront:
         while True:
             attempt += 1
             client = self._sandbox._core.http.direct()
-            request = client.build_request("GET", sent.grant.url + _PROBE)
+            url = sent.grant.url + _PROBE
+            self._sandbox._core.http.tell_request("GET", url)
+            request = client.build_request("GET", url)
             request.headers["authorization"] = f"Bearer {sent.grant.token.reveal()}"
             if sent.traffic is not None:
                 request.headers["beyond-traffic-access-token"] = sent.traffic.reveal()
@@ -328,4 +335,5 @@ class ApiFront:
                 continue
             finally:
                 del request
+            self._sandbox._core.http.tell_response("GET", url, response.status_code, None)
             return response.status_code, body or b""

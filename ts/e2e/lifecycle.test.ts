@@ -429,7 +429,7 @@ e2e("a change that was saved and not applied says what", async (t) => {
 });
 
 e2e(
-  "a command sent while a sandbox resumes waits out the unavailable reply, and runs once",
+  "a command sent while a sandbox resumes waits for it, and runs once",
   async (t) => {
     const statuses: number[] = [];
     const sandbox = await t.client({
@@ -440,11 +440,8 @@ e2e(
         return response;
       },
     }).sandboxes.create(t.owned);
-    // A resume can be done before the command is sent. Then there was nothing to
-    // wait out, and the next round tries again.
-    let rounds = 0;
-    while (!statuses.includes(503) && rounds < 5) {
-      rounds++;
+    const rounds = 3;
+    for (let round = 0; round < rounds; round++) {
       statuses.length = 0;
       await sandbox.pause();
       // Accepted and not waited for, so the sandbox is still changing state.
@@ -455,9 +452,14 @@ e2e(
         "echo ran >> /tmp/runs; echo done",
       );
       assert.equal(stdout, "done\n");
-      assert.equal(statuses.at(-1), 200, statuses.join(" "));
+      // Until it is back the platform holds the request, or refuses it: 409
+      // while it is still paused, then 503. The SDK waits both out.
+      assert.deepEqual(statuses.filter((s) => s !== 503 && s !== 409), [200]);
+      // The command can be answered before the API has heard of the resume.
+      await eventually(async () =>
+        assert.equal((await sandbox.refresh()).status, "active")
+      );
     }
-    assert.equal(statuses[0], 503, statuses.join(" "));
     assert.equal(
       await output(sandbox, "cat /tmp/runs"),
       Array.from({ length: rounds }, () => "ran").join("\n"),

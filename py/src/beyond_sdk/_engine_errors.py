@@ -16,13 +16,12 @@ from beyond_sdk import errors as ours
 from beyond_sdk._checks import drop_tracebacks
 from beyond_sdk.errors import BeyondError
 
-#: What a sandbox, or the gateway in front of it, answers that the engine does not know.
+#: What the gateway in front of a sandbox answers that the engine does not know.
 _GATEWAY: Final[dict[str, type[BeyondError]]] = {
     "bad_gateway": ours.UnavailableError,
     "bad_request": ours.BadInputError,
     "method_not_allowed": ours.NotOfferedError,
     "internal": ours.InternalError,
-    "stale_writer": ours.StdinTakenError,
     "unavailable": ours.UnavailableError,
 }
 
@@ -98,6 +97,7 @@ CODES: Final[dict[engine.ErrorCode, type[BeyondError]]] = {
     "search_busy": ours.SearchBusyError,
     "session_ended": ours.SessionEndedError,
     "spawn_failed": ours.SpawnFailedError,
+    "stale_writer": ours.StdinTakenError,
     "stdin_closed": ours.StdinClosedError,
     "stdin_timeout": ours.RequestTimeoutError,
     "survivors": ours.ConflictError,

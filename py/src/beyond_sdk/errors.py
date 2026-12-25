@@ -971,9 +971,7 @@ class StdinTakenError(BeyondError):
     """``stdin_taken``: Another writer took over the job's stdin."""
 
     code = "stdin_taken"
-    default_hint = (
-        "Leave the input to the writer that took it over, or kill() the job and start another."
-    )
+    default_hint = "Stop writing, or write again to take the input back."
 
 
 class MarkMismatchError(BeyondError):

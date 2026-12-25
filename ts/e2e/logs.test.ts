@@ -201,7 +201,9 @@ e2e(
       const read = sandbox.logs({ cursor });
       const entries = await all(read);
       assert.deepEqual(lines(entries), ["after"]);
-      assert.ok(entries.some((entry) => entry.type === "exited"));
+      // The first command's end can be logged as late, so not just any end.
+      const said = entries.findIndex((entry) => entry.type === "line");
+      assert.ok(entries.slice(said).some((entry) => entry.type === "exited"));
       return read;
     });
     const sent = traffic.sent.filter(isLogs).at(-1);

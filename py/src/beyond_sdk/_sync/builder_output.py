@@ -7,9 +7,10 @@ The one request the SDK makes to a sandbox here; the API key never goes there.
 from __future__ import annotations
 
 import codecs
+import contextlib
 import math
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -168,7 +169,10 @@ def _reach(
         "GET", endpoint.url + _JOB, params={"scope": "default"}, headers=endpoint.headers
     )
     limit = min(_SILENCE, deadline.left)
+    asked = request.method, str(request.url)
+    core.http.tell_request(*asked)
     response, body = send_and_read(client, request, httpx2.Auth(), limit)
+    core.http.tell_response(*asked, response.status_code, None)
     if response.status_code != 200:
         raise api_error(response.status_code, body or b"", None, "/" + _JOB, core.call_name)
     return client, endpoint
@@ -192,6 +196,20 @@ def _frame(line: bytes) -> guest.Frame:
         raise ProtocolError(msg) from None
 
 
+@contextlib.contextmanager
+def _followed(core: Core, request: httpx2.Request) -> Generator[Download, None]:
+    """The answer to ``request``, told to the client's hooks.
+
+    Yields:
+        The answer, its body not read yet.
+    """
+    asked = request.method, str(request.url)
+    core.http.tell_request(*asked)
+    with download(core.http.direct(), request) as answer:
+        core.http.tell_response(*asked, answer.status, None)
+        yield answer
+
+
 def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tuple[str, bool]]:
     """The output from its start to its end, as ``(text, something was dropped before it)``.
 
@@ -208,7 +226,7 @@ def builder_output(core: Core, build_id: str, deadline: Deadline) -> Iterator[tu
     while True:
         try:
             client, endpoint = _reach(core, build_id, cursor, deadline)
-            with download(client, _request(client, endpoint, cursor, deadline)) as answer:
+            with _followed(core, _request(client, endpoint, cursor, deadline)) as answer:
                 if answer.status != 200:
                     error = _refusal(core, answer, deadline)
                     if answer.status == 401 and not refused:

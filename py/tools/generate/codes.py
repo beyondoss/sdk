@@ -226,7 +226,7 @@ CODES: tuple[Code, ...] = (
     Code("no_stdin", "Start the job with stdin=True."),
     Code(
         "stdin_taken",
-        "Leave the input to the writer that took it over, or kill() the job and start another.",
+        "Stop writing, or write again to take the input back.",
     ),
     Code("mark_mismatch", "Get the job that has this id now with jobs.get(id)."),
     Code("no_terminal", "Start the job with pty to use a terminal."),

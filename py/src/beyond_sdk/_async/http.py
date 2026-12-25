@@ -65,6 +65,18 @@ class AsyncHttp:
         """The connections, for a request to a sandbox. It adds no API key."""
         return self._pool.client()
 
+    def tell_request(self, method: str, url: str) -> None:
+        """Tells ``on_request`` of a request about to be sent, to the API or to a sandbox."""
+        if self._on_request is not None:
+            self._on_request(RequestInfo(method=method, url=url))
+
+    def tell_response(self, method: str, url: str, status: int, request_id: str | None) -> None:
+        """Tells ``on_response`` of an answer."""
+        if self._on_response is not None:
+            self._on_response(
+                ResponseInfo(method=method, url=url, status=status, request_id=request_id)
+            )
+
     def server_time(self, at: float) -> float | None:
         """The API's clock at ``at`` of this machine's, or ``None`` until it has answered.
 
@@ -150,8 +162,7 @@ class AsyncHttp:
         what = f"{method} {path}"
         if deadline.passed:
             return RequestTimeoutError(f"No time was left for {what}."), None
-        if self._on_request is not None:
-            self._on_request(RequestInfo(method=method, url=url))
+        self.tell_request(method, url)
         client = self._pool.client()
         request = client.build_request(method, url, headers=headers, content=operation.body)
         limit = self._settings.request_timeout
@@ -188,10 +199,7 @@ class AsyncHttp:
         status = response.status_code
         request_id = response.headers.get("x-request-id")
         self._set_clock(response.headers.get("date"))
-        if self._on_response is not None:
-            self._on_response(
-                ResponseInfo(method=method, url=url, status=status, request_id=request_id)
-            )
+        self.tell_response(method, url, status, request_id)
         if data is None:
             message = f"The answer to {what} is over 64 MiB, or compressed twice, and was refused."
             return ProtocolError(message, status=status, request_id=request_id), None
