@@ -127,9 +127,10 @@ variable `CI` is `on`.
 | Workflow         | Runs                                         | What                                                                             |
 | ---------------- | -------------------------------------------- | -------------------------------------------------------------------------------- |
 | `check.yml`      | On a pull request, and before a release      | The checks above. No key.                                                        |
-| `e2e.yml`        | When someone starts it, and before a release | Every end-to-end test. Never on a pull request.                                  |
+| `e2e.yml`        | When someone starts it, and before a release | Every end-to-end test, on the SDK you choose. Never on a pull request.           |
 | `sync-api.yml`   | Daily                                        | Opens a pull request when the API's documents changed. No key.                   |
 | `release-ts.yml` | On a tag `ts/vX.Y.Z` that is on `main`       | Both of these, then the package is staged on npm, where a maintainer approves it |
+| `release-py.yml` | On a tag `py/vX.Y.Z` that is on `main`       | Both of these, on both clients, then the package is published to PyPI            |
 
 ## Public methods
 

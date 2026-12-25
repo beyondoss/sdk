@@ -1,13 +1,16 @@
 name: Release Python SDK
-# Publishes beyond-sdk to PyPI when a tag `py/vX.Y.Z` is pushed. The tag is the
-# version. `publish` runs none of our code: it uploads the files `build` made, by
-# trusted publishing, so no PyPI token is stored.
+# Publishes beyond-sdk to PyPI when a tag `py/vX.Y.Z` is pushed, once the checks
+# and every end-to-end test pass on both clients. The tag is the version.
+# `publish` runs none of our code: it uploads the files `build` made, by trusted
+# publishing, so no PyPI token is stored. Skipped until the repository variable
+# CI is `on`.
 on:
   push:
     tags: ["py/v*"]
 permissions: {}
 jobs:
   build:
+    if: vars.CI == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -31,8 +34,29 @@ jobs:
           name: package
           path: dist/
           if-no-files-found: error
-  publish:
+  check:
     needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
+  e2e:
+    needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml
+    with:
+      sdk: python
+  # After the other one: they share an account.
+  e2e-sync:
+    needs: e2e
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml
+    with:
+      sdk: python-sync
+  publish:
+    needs: [build, check, e2e, e2e-sync]
+    if: vars.CI == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pypi

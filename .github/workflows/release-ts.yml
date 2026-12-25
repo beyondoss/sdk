@@ -43,6 +43,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/e2e.yml
+    with:
+      sdk: ts
   publish:
     needs: [build, check, e2e]
     if: vars.CI == 'on'
