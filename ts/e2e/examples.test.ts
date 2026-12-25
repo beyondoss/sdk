@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { text } from "node:stream/consumers";
-import { all, e2e } from "./kit/index.ts";
+import { all, e2e, eventually } from "./kit/index.ts";
 import { PYTHON } from "./kit/mode.ts";
 import { skip } from "./kit/skip.ts";
 
@@ -57,6 +57,10 @@ for (const file of PYTHON ? [] : files) {
         const { id } of await all(t.beyond.templates.list({ search: mine }))
       ) {
         await t.beyond.templates.delete(id);
+      }
+      if (example === "09-secrets") {
+        // Refused until the deleted sandbox has let go of it.
+        await eventually(() => t.beyond.envGroups.delete(mine));
       }
       for (const each of await all(t.beyond.volumes.list())) {
         if (each.name?.startsWith(mine)) await t.beyond.volumes.delete(each.id);
