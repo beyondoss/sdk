@@ -189,7 +189,9 @@ export class Http {
       "requestTimeoutMs",
       options.requestTimeoutMs ?? 60_000,
     );
-    this.#fetch = options.fetch ?? globalThis.fetch;
+    const given = options.fetch ?? globalThis.fetch;
+    // Called on nothing: Workers refuses `fetch` as another object's method.
+    this.#fetch = (input, init) => given(input, init);
     this.#onRequest = options.onRequest;
     this.#onResponse = options.onResponse;
   }

@@ -1,0 +1,17 @@
+{
+  "name": "runtimes",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@edge-runtime/vm": "5.0.0",
+    "@types/node": "22.20.8",
+    "rolldown": "1.5.1",
+    "typescript": "7.1.2"
+  },
+  "optionalDependencies": {
+    "@cloudflare/workerd-darwin-64": "1.20261217.1",
+    "@cloudflare/workerd-darwin-arm64": "1.20261217.1",
+    "@cloudflare/workerd-linux-64": "1.20261217.1",
+    "@cloudflare/workerd-linux-arm64": "1.20261217.1"
+  }
+}
