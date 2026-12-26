@@ -2363,7 +2363,7 @@ export interface paths {
     put?: never;
     /**
      * Create a volume
-     * @description Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was already there, so a retry is safe. A name is unique within one app: a volume of the same name in another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name, path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. Named volumes are counted per person over all their workspaces. Past your number, or at the workspace's `max_volume_gib`, it is 403 `plan_limit` (`cause`: `{"limit": "volumes", "max": 20, "used": 20}`). Without a card it is 403 `card_required`. An API key needs `volume.create`, and `app.get` with `app_id`.
+     * @description Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was already there, so a retry is safe. A name is unique within one app: a volume of the same name in another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name, path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. Named volumes are counted per person over all their workspaces. Past your number, or at the workspace's `max_volume_gib`, it is 403 `plan_limit` (`cause`: `{"limit": "volumes", "max": 20, "used": 20}`; at the size, `limit` is `volume_gib`, in GiB). `POST /v1/support-requests` takes either name. Without a card it is 403 `card_required`. An API key needs `volume.create`, and `app.get` with `app_id`.
      */
     post: operations["Volumes/Create"];
     delete?: never;
@@ -23776,10 +23776,10 @@ export interface operations {
       content: {
         "application/json": {
           /**
-           * @description The limit you want raised, as a refusal names it in `cause.limit`. Leave out if this is not about a limit.
+           * @description The limit you want raised, as a refusal names it in `cause.limit`. `volume_gib` is this workspace's; the others are the paying person's. Leave out if this is not about a limit.
            * @enum {string}
            */
-          limit?: "active_sandboxes" | "active_apps" | "volumes";
+          limit?: "active_sandboxes" | "active_apps" | "volumes" | "volume_gib";
           /** @description What you want to tell us. Plain text. */
           message: string;
           /**

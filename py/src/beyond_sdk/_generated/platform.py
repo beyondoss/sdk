@@ -3552,9 +3552,9 @@ class SnapshotsUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
 class SupportCreateSupportRequestBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """``SupportCreateSupportRequestBody``, as you send it."""
 
-    limit: Literal["active_sandboxes", "active_apps", "volumes"] | None = None
-    """The limit you want raised, as a refusal names it in `cause.limit`. Leave out if this is not
-    about a limit.
+    limit: Literal["active_sandboxes", "active_apps", "volumes", "volume_gib"] | None = None
+    """The limit you want raised, as a refusal names it in `cause.limit`. `volume_gib` is this
+    workspace's; the others are the paying person's. Leave out if this is not about a limit.
     """
     message: str
     """What you want to tell us. Plain text."""
@@ -8814,7 +8814,8 @@ def volumes_create(
     path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. Named
     volumes are counted per person over all their workspaces. Past your number, or at the
     workspace's `max_volume_gib`, it is 403 `plan_limit` (`cause`: `{"limit": "volumes", "max": 20,
-    "used": 20}`). Without a card it is 403 `card_required`. An API key needs `volume.create`, and
+    "used": 20}`; at the size, `limit` is `volume_gib`, in GiB). `POST /v1/support-requests` takes
+    either name. Without a card it is 403 `card_required`. An API key needs `volume.create`, and
     `app.get` with `app_id`.
     """
     return Operation(

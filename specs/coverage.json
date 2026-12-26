@@ -777,7 +777,7 @@
     "GET /v1/ws": "api",
     "POST /v1/support-requests": {
       "name": "CreateSupportRequest",
-      "in": "message limit=active_sandboxes|active_apps|volumes requested",
+      "in": "message limit=active_sandboxes|active_apps|volumes|volume_gib requested",
       "out": [
         "email message"
       ]

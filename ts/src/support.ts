@@ -11,6 +11,7 @@ export type CountedLimit =
   | "active_sandboxes"
   | "active_apps"
   | "volumes"
+  | "volume_gib"
   | (string & {});
 
 /**

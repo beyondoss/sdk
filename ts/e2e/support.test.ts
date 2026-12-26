@@ -11,7 +11,12 @@ e2e(
   "each limit a refusal names is one support takes",
   { sandboxes: 0 },
   async ({ beyond }) => {
-    for (const limit of ["active_sandboxes", "active_apps", "volumes"]) {
+    for (const limit of [
+      "active_sandboxes",
+      "active_apps",
+      "volumes",
+      "volume_gib",
+    ]) {
       await assert.rejects(
         beyond.supportRequests.create(BLANK, { limit, requested: 1 }),
         (e) => isBeyondError(e, "bad_input") && /plain text/.test(e.message),

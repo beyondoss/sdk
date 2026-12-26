@@ -21,6 +21,8 @@ Both packages, `@beyond.dev/sdk` and `beyond-sdk`. Python names are in
   paused workspace.
 - `plan_limit` carries `payCents` and `nextMax` beside `limit`, `max` and `used`.
 - The `card_required` error.
+- At the size limit of a workspace's volumes, `plan_limit` says
+  `limit: "volume_gib"`, and a support request takes it.
 - `state.abuseCase`, `resume({ acknowledgeCase })` and the `mining` pause reason.
 - `state.pauseReason`: why Beyond paused a sandbox.
 - Through `beyond.api`: change an API key's name, role or permissions;
