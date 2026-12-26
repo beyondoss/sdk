@@ -7,7 +7,8 @@
  *
  * The newest output of a job is kept, for a while after it ends. A
  * restart of the sandbox stops running jobs and keeps the list. A job that is
- * running or listening keeps the sandbox awake, and billed. `stdin.write` takes
+ * running keeps the sandbox awake, and billed. A server can sleep while nobody
+ * uses it, and the next request to its port wakes it. `stdin.write` takes
  * input of any size, and waits until the program has room for it, as a pipe
  * does: if the program never reads, stop the job. One `stdin.writeAt` is one
  * request, so its size is limited.

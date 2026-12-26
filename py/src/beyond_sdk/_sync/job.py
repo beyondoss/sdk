@@ -186,8 +186,9 @@ class Job(SDKHandle):
     """A job in a sandbox: a ``PipedJob`` or a ``PtyJob``.
 
     The job belongs to the sandbox. It outlives your program, and no reading stops it; ``kill``
-    does. A job that is running keeps the sandbox awake, and billed. A dropped connection is
-    opened again where it stopped, with no output lost or doubled.
+    does. A job that is running keeps the sandbox awake, and billed. A server can sleep while
+    nobody uses it, and the next request to its port wakes it. A dropped connection is opened
+    again where it stopped, with no output lost or doubled.
     """
 
     _guest: Guest
