@@ -11,6 +11,8 @@ AsyncForks Forks
 AsyncNodeKeys NodeKeys
 AsyncOwnedSandbox OwnedSandbox
 AsyncSandbox Sandbox
+AsyncSupportRequests SupportRequests
+AsyncSupportApi SupportApi
 AsyncSandboxConnections SandboxConnections
 AsyncSandboxEnv SandboxEnv
 AsyncCall Call

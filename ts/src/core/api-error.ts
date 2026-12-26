@@ -84,11 +84,12 @@ export function apiError(
   }
   switch (apiCode) {
     case "plan_limit":
-      // Sandboxes say it beside the code, volumes in `cause`.
       return failWith(apiCode, message, {
-        limit: text(fields["limit"]) ?? text(details["limit"]),
-        max: count(fields["max"]) ?? count(details["max"]),
-        used: count(fields["used"]) ?? count(details["used"]),
+        limit: text(details["limit"]),
+        max: count(details["max"]),
+        used: count(details["used"]),
+        payCents: count(details["pay_cents"]),
+        nextMax: count(details["next_max"]),
       }, options);
     case "volume_in_use":
       return failWith(apiCode, message, {

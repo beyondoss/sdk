@@ -191,7 +191,7 @@ e2e("an answer that is not as expected is protocol", none, async (t) => {
     fetch: answering((response) => changed(response, () => ({ name: 5 }))),
   });
   await assert.rejects(
-    wrong.limits.get("max_snapshots"),
+    wrong.limits.get("max_volumes"),
     (e) => isBeyondError(e, "protocol") && e.message.includes("name"),
   );
   const notJson = t.client({

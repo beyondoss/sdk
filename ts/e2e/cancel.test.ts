@@ -142,7 +142,7 @@ e2e("your own key is deleted though the second turned over", async (t) => {
         init?.method === "GET" && /\/v1\/sandboxes\/[^/]+$/.test(url.pathname)
       ) {
         await intoSecond(50);
-        await beyond.limits.get("max_snapshots");
+        await beyond.limits.get("max_volumes");
         controller.abort(reason);
       }
       return await fetch(input, init);

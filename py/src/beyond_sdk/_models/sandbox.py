@@ -48,7 +48,9 @@ StatusEventType: TypeAlias = Literal[
 """What happened to a sandbox."""
 
 
-PauseCode: TypeAlias = Literal["spending_limit", "workspace_hold", "bad_address", "unknown"]
+PauseCode: TypeAlias = Literal[
+    "spending_limit", "workspace_hold", "bad_address", "mining", "unknown"
+]
 """Why Beyond paused a sandbox, in a word."""
 
 
@@ -215,6 +217,21 @@ class PauseReason:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class AbuseCase:
+    """The abuse case that holds a sandbox. Nothing starts it until the case is closed.
+
+    Attributes:
+        id: The case. Pass it to ``resume(acknowledge_case=...)``.
+        feed: What saw it, such as ``crypto_miner``.
+        resumable: Whether you may resume it yourself. ``False``: only Beyond's staff can.
+    """
+
+    id: str
+    feed: str
+    resumable: bool
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _SandboxFacts:
     """What every answer about a sandbox says of it."""
 
@@ -248,6 +265,8 @@ class _SandboxFacts:
     last_failure: LastFailure | None
     #: ``None`` unless Beyond paused it: a ``pause()`` of yours has no reason.
     pause_reason: PauseReason | None
+    #: ``None`` unless an abuse case holds it.
+    abuse_case: AbuseCase | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -283,6 +302,7 @@ class LiveState(_SandboxFacts):
         action_timed_out: A change got no answer in time. It may still happen.
         last_failure: The last change that failed, or ``None``.
         pause_reason: Why Beyond paused it, or ``None``: a ``pause()`` of yours has no reason.
+        abuse_case: The abuse case that holds it, or ``None``.
     """
 
     status: LiveStatus
@@ -488,6 +508,13 @@ def sandbox_state(wire: WireSandbox | SandboxDetail) -> SandboxState:
         action_timed_out=wire.action_timed_out is True,
         last_failure=_last_failure(wire.last_failure),
         pause_reason=_pause_reason(wire.pause_reason),
+        abuse_case=None
+        if wire.abuse_case is None
+        else AbuseCase(
+            id=wire.abuse_case.id,
+            feed=wire.abuse_case.feed,
+            resumable=wire.abuse_case.resumable,
+        ),
     )
     shared = {name: getattr(facts, name) for name in _SandboxFacts.__slots__}
     if wire.status == "failed":

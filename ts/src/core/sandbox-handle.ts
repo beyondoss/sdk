@@ -27,6 +27,7 @@ import type {
   LifecycleOptions,
   OwnedSandbox,
   RestartOptions,
+  ResumeOptions,
   Sandbox,
   SandboxChanges,
   SandboxState,
@@ -91,6 +92,11 @@ const changeNotApplied = [
 const lifecycleKeys: Keys<LifecycleOptions> = {
   ...waitingKeys,
   ifVersion: true,
+};
+
+const resumeKeys: Keys<ResumeOptions> = {
+  ...lifecycleKeys,
+  acknowledgeCase: true,
 };
 
 const restartKeys: Keys<RestartOptions> = {
@@ -321,9 +327,9 @@ export class SandboxHandle implements Sandbox {
     operation: Transition,
     signal: AbortSignal,
     known: Known,
-    options: RestartOptions,
+    options: RestartOptions & ResumeOptions,
   ): () => Promise<WireSandbox> {
-    const { idempotencyKey, ifVersion } = options;
+    const { idempotencyKey, ifVersion, acknowledgeCase } = options;
     const params = { path: this.#path(), header: ifMatch(ifVersion) };
     if (operation === "pause") {
       return async () =>
@@ -338,7 +344,12 @@ export class SandboxHandle implements Sandbox {
       return async () =>
         answers.sandbox(
           await this.#core.api.POST("/v1/sandboxes/{sandbox_id}/resume", {
-            params,
+            params: {
+              ...params,
+              query: acknowledgeCase === undefined
+                ? {}
+                : { acknowledge_case: acknowledgeCase },
+            },
             signal,
           }),
         );
@@ -420,12 +431,14 @@ export class SandboxHandle implements Sandbox {
 
   async #transition(
     operation: Transition,
-    options: RestartOptions,
+    options: RestartOptions & ResumeOptions,
   ): Promise<void> {
     checkOptions(
       `${operation}()`,
       options,
-      operation === "restart" ? restartKeys : lifecycleKeys,
+      { pause: lifecycleKeys, resume: resumeKeys, restart: restartKeys }[
+        operation
+      ],
     );
     const what = `${operation} of sandbox ${this.id}`;
     const known: Known = { sandboxIds: [this.id] };
@@ -485,7 +498,7 @@ export class SandboxHandle implements Sandbox {
     return this.#transition("pause", options);
   }
 
-  resume(options: LifecycleOptions = {}): Promise<void> {
+  resume(options: ResumeOptions = {}): Promise<void> {
     return this.#transition("resume", options);
   }
 

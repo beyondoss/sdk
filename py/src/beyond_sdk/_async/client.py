@@ -19,6 +19,7 @@ from beyond_sdk._async.limits import AsyncLimits
 from beyond_sdk._async.logs import AsyncStoredLogs
 from beyond_sdk._async.sandbox import AsyncSandbox
 from beyond_sdk._async.snapshots import AsyncSnapshot
+from beyond_sdk._async.support_requests import AsyncSupportRequests
 from beyond_sdk._async.templates import AsyncTemplate
 from beyond_sdk._async.volumes import AsyncVolume
 from beyond_sdk._models.hooks import RequestInfo, ResponseInfo
@@ -66,6 +67,7 @@ class AsyncBeyond:
         templates: ``Template``'s class methods, on this client.
         builds: ``Build``'s class methods, on this client.
         limits: Your plan's limits.
+        support_requests: Messages to Beyond's staff, such as to ask for more.
         logs: The stored logs of a sandbox, an app or a service.
         env_events: Who changed or used a variable.
         connections: Linked accounts, such as GitHub.
@@ -95,6 +97,7 @@ class AsyncBeyond:
     templates: type[AsyncTemplate]
     builds: type[AsyncBuild]
     limits: AsyncLimits
+    support_requests: AsyncSupportRequests
     logs: AsyncStoredLogs
     env_events: AsyncEnvEvents
     connections: AsyncConnections
@@ -135,6 +138,7 @@ class AsyncBeyond:
         self.templates = bind(AsyncTemplate, core)
         self.builds = bind(AsyncBuild, core)
         self.limits = AsyncLimits._from_sdk(core)
+        self.support_requests = AsyncSupportRequests._from_sdk(core)
         self.logs = AsyncStoredLogs._from_sdk(core)
         self.env_events = AsyncEnvEvents._from_sdk(core)
         self.connections = AsyncConnections._from_sdk(core)

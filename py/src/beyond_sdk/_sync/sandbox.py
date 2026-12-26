@@ -858,7 +858,11 @@ class Sandbox(ClientBound, SDKHandle):
         change_status(self, "pause", if_version, wait_timeout)
 
     def resume(
-        self, *, if_version: int | None = None, wait_timeout: Duration | None = None
+        self,
+        *,
+        acknowledge_case: str | None = None,
+        if_version: int | None = None,
+        wait_timeout: Duration | None = None,
     ) -> None:
         """Wake a paused sandbox and return once it is ``active``.
 
@@ -866,6 +870,9 @@ class Sandbox(ClientBound, SDKHandle):
         The API does not say which of the two happened.
 
         Args:
+            acknowledge_case: ``state.abuse_case.id``, to close the case that holds the sandbox and
+                resume it. Look at what ran in it first: the same behaviour pauses it again. Left
+                out, a sandbox that a case holds stays paused.
             if_version: Resume only if ``state.version`` is still this one. Left out, resume it as
                 it is.
             wait_timeout: How long to wait until it is active, in seconds or as a ``timedelta``.
@@ -878,7 +885,7 @@ class Sandbox(ClientBound, SDKHandle):
             ActionTimedOutError: It got no confirmation in time, and may still happen.
             WaitTimeoutError: ``wait_timeout`` ran out. The resume goes on.
         """
-        change_status(self, "resume", if_version, wait_timeout)
+        change_status(self, "resume", if_version, wait_timeout, acknowledge_case=acknowledge_case)
 
     def restart(
         self,
@@ -908,7 +915,7 @@ class Sandbox(ClientBound, SDKHandle):
             ActionTimedOutError: It got no confirmation in time, and may still happen.
             WaitTimeoutError: ``wait_timeout`` ran out. The restart goes on.
         """
-        change_status(self, "restart", if_version, wait_timeout, idempotency_key)
+        change_status(self, "restart", if_version, wait_timeout, idempotency_key=idempotency_key)
 
     # Change and delete.
 

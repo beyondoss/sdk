@@ -1,7 +1,4 @@
-// The one thing a run shares: how many sandboxes are held at once, and how
-// fast new ones and snapshots are made.
-
-import { setTimeout as sleep } from "node:timers/promises";
+// The one thing a run shares: how many sandboxes are held at once.
 
 interface Waiter {
   readonly sandboxes: number;
@@ -76,28 +73,5 @@ export class Admission {
       this.#alone = next.exclusive;
       next.start();
     }
-  }
-}
-
-/** At most `limit` of something in any minute, as the API counts it. */
-export class PerMinute {
-  readonly #limit: number;
-  #taken: number[] = [];
-
-  constructor(limit: number) {
-    this.#limit = limit;
-  }
-
-  async take(count: number, signal: AbortSignal | undefined): Promise<void> {
-    if (count > this.#limit) return; // The API's refusal is the answer.
-    for (;;) {
-      const now = Date.now();
-      this.#taken = this.#taken.filter((at) => now - at < 60_000);
-      if (this.#taken.length + count <= this.#limit) break;
-      await sleep(60_000 - (now - (this.#taken[0] ?? now)), undefined, {
-        signal,
-      });
-    }
-    for (let i = 0; i < count; i++) this.#taken.push(Date.now());
   }
 }

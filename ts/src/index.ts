@@ -22,6 +22,7 @@ export type * from "./logs.js";
 export type * from "./network.js";
 export * from "./sandbox.js";
 export * from "./snapshots.js";
+export type * from "./support.js";
 export * from "./templates.js";
 export type * from "./terminal.js";
 export type * from "./usage.js";

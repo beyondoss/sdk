@@ -18,18 +18,18 @@ _LONGEST_BACKOFF = 30.0
 _LONGEST_RETRY_WAIT = 60.0
 
 #: The API refused these before doing anything, so any request can be resent.
-_REFUSALS = frozenset({"rate", "create_rate", "snapshot_rate", "overloaded", "node_unavailable"})
+_REFUSALS = frozenset({"rate", "create_rate", "overloaded", "node_unavailable"})
 
 _REPEATABLE_WITH_KEY = re.compile(
     r"/v1/(sandboxes|snapshots|builds|sandboxes/[^/]+/(fork|restart))"
 )
-# Linking what is already linked changes nothing, and a volume's name gives back the volume
-# that has it.
+# Linking what is already linked changes nothing, a volume's name gives back the volume that
+# has it, and one support request a day is sent once.
 _REPEATABLE_WITHOUT_KEY = re.compile(
     r"/v1/volumes"
+    r"|/v1/support-requests"
     r"|.*/(exec-token|preview-token|ssh-cert)"
     r"|/v1/connections/[^/]+/sandboxes/[^/]+"
-    r"|/v1/flags/[^/]+/increase"
 )
 
 _reached: WeakSet[BeyondError] = WeakSet()

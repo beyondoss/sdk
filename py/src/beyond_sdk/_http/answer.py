@@ -107,10 +107,6 @@ def _count(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def _count_or(value: int | None, other: object) -> int | None:
-    return _count(other) if value is None else value
-
-
 def _class_for_status(status: int) -> type[BeyondError]:
     return _BY_STATUS.get(status, InternalError if status >= 500 else ProtocolError)
 
@@ -158,13 +154,13 @@ class _Refusal:
 
 
 def _plan_limit(refusal: _Refusal) -> PlanLimitError:
-    # Sandboxes say it beside the code, volumes in ``cause``.
-    limit = _text(refusal.fields.get("limit"))
     return PlanLimitError(
         refusal.message,
-        limit=_text(refusal.details.get("limit")) if limit is None else limit,
-        max=_count_or(_count(refusal.fields.get("max")), refusal.details.get("max")),
-        used=_count_or(_count(refusal.fields.get("used")), refusal.details.get("used")),
+        limit=_text(refusal.details.get("limit")),
+        max=_count(refusal.details.get("max")),
+        used=_count(refusal.details.get("used")),
+        pay_cents=_count(refusal.details.get("pay_cents")),
+        next_max=_count(refusal.details.get("next_max")),
         status=refusal.status,
         request_id=refusal.request_id,
     )

@@ -115,12 +115,6 @@ export type ListLimitsResponse = Json<
 export type GetLimitResponse = Json<
   paths["/v1/flags/{flag}"]["get"]["responses"][200]
 >;
-export type RaiseLimitRequest = Json<
-  NonNullable<paths["/v1/flags/{flag}/increase"]["post"]["requestBody"]>
->;
-export type RaiseLimitResponse = Json<
-  paths["/v1/flags/{flag}/increase"]["post"]["responses"][200]
->;
 export type ListInstanceEventsQuery = NonNullable<
   paths["/v1/instance-events"]["get"]["parameters"]["query"]
 >;
@@ -223,6 +217,9 @@ export type CreatePreviewTokenResponse = Json<
 export type RestartSandboxResponse = Json<
   paths["/v1/sandboxes/{sandbox_id}/restart"]["post"]["responses"][202]
 >;
+export type ResumeSandboxQuery = NonNullable<
+  paths["/v1/sandboxes/{sandbox_id}/resume"]["post"]["parameters"]["query"]
+>;
 export type ResumeSandboxResponse = Json<
   paths["/v1/sandboxes/{sandbox_id}/resume"]["post"]["responses"][202]
 >;
@@ -257,4 +254,10 @@ export type UpdateSnapshotRequest = Json<
 >;
 export type UpdateSnapshotResponse = Json<
   paths["/v1/snapshots/{snapshot_id}"]["patch"]["responses"][200]
+>;
+export type CreateSupportRequestRequest = Json<
+  NonNullable<paths["/v1/support-requests"]["post"]["requestBody"]>
+>;
+export type CreateSupportRequestResponse = Json<
+  paths["/v1/support-requests"]["post"]["responses"][201]
 >;

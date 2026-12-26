@@ -250,10 +250,42 @@ async function apiKeys(t: TestContext): Promise<void> {
   });
   assert.ok(listed.data.some((each) => each.id === made.id));
   await editedKey(t);
+  await spending(t);
   await remove();
   // A revoked key is told it is not found, as the spec says it may be.
   await notFound(theirs.api.GET("/v1/api-keys/current"));
   await unauthorized(api.GET("/v1/api-keys/{api_key_id}", { params }));
+}
+
+/** Spending is not in a role: a key has it only when it is named. */
+async function spending(t: TestContext): Promise<void> {
+  const { api } = t.beyond;
+  const made = await api.POST("/v1/api-keys", {
+    body: {
+      name: t.name("no-spend"),
+      permissions: ["api_key.create"],
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+    },
+  });
+  const params = { path: { api_key_id: made.id } };
+  const remove = removal(
+    t,
+    () => api.DELETE("/v1/api-keys/{api_key_id}", { params }),
+  );
+  const theirs = t.client({ apiKey: made.key, maxRetries: 0 }).api;
+  await refused(
+    "unauthorized",
+    403,
+    theirs.POST("/v1/api-keys", {
+      body: {
+        name: t.name("spender"),
+        permissions: ["billing.spend"],
+        expires_at: new Date(Date.now() + 600_000).toISOString(),
+      },
+    }),
+    /billing\.spend/,
+  );
+  await remove();
 }
 
 /** A key's new name and permissions hold for the next call made with it. */

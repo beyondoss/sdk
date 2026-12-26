@@ -226,9 +226,26 @@ export interface PauseReason {
     | "spending_limit"
     | "workspace_hold"
     | "bad_address"
+    | "mining"
     | "unknown";
   /** What happened and what to do. */
   readonly message: string;
+}
+
+/**
+ * The abuse case that holds a sandbox. Nothing starts it until the case is
+ * closed.
+ *
+ * @example
+ * const held = sandbox.state.abuseCase;
+ * if (held?.resumable) await sandbox.resume({ acknowledgeCase: held.id });
+ */
+export interface AbuseCase {
+  readonly id: string;
+  /** What saw it, such as `crypto_miner`. */
+  readonly feed: string;
+  /** Whether you may resume it yourself. `false`: only Beyond's staff can. */
+  readonly resumable: boolean;
 }
 
 interface SandboxFacts {
@@ -270,6 +287,8 @@ interface SandboxFacts {
   readonly lastFailure: LastFailure | undefined;
   /** `undefined` unless Beyond paused it: a `pause()` of yours has no reason. */
   readonly pauseReason: PauseReason | undefined;
+  /** `undefined` unless an abuse case holds it. */
+  readonly abuseCase: AbuseCase | undefined;
 }
 
 /**
@@ -333,6 +352,20 @@ export interface UpdateOptions extends CallOptions {
 export interface LifecycleOptions extends WaitingOptions {
   /** Refuse with `version_conflict` if the sandbox changed since you read it. */
   ifVersion?: number | undefined;
+}
+
+/**
+ * Options of `resume`.
+ *
+ * @example
+ * await sandbox.resume({ acknowledgeCase: sandbox.state.abuseCase?.id });
+ */
+export interface ResumeOptions extends LifecycleOptions {
+  /**
+   * `state.abuseCase.id`, to close the case that holds the sandbox and resume
+   * it. Look at what ran in it first: the same behaviour pauses it again.
+   */
+  acknowledgeCase?: string | undefined;
 }
 
 /**
@@ -575,7 +608,7 @@ export interface Sandbox {
    * Returns once `active`. If memory could not be saved, the sandbox starts
    * from its files and programs are gone. The API does not say which happened.
    */
-  resume(options?: LifecycleOptions): Promise<void>;
+  resume(options?: ResumeOptions): Promise<void>;
   /**
    * Running programs are stopped. The job list stays, with how each job ended
    * and its output.

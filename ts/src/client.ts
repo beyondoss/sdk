@@ -14,6 +14,7 @@ import { checkOptions, type Keys } from "./core/options.js";
 import { sandboxes } from "./core/sandboxes.js";
 import { snapshots } from "./core/snapshot-handle.js";
 import { storedLogs } from "./core/stored-logs.js";
+import { supportRequests } from "./core/support.js";
 import { templates } from "./core/templates.js";
 import { volumes } from "./core/volume-handle.js";
 import type { EnvEvents, EnvGroups } from "./env.js";
@@ -22,6 +23,7 @@ import type { StoredLogs } from "./logs.js";
 import type { Connections } from "./network.js";
 import type { Sandboxes } from "./sandbox.js";
 import type { Snapshots } from "./snapshots.js";
+import type { SupportRequests } from "./support.js";
 import type { Templates } from "./templates.js";
 import type { Limits } from "./usage.js";
 import type { Volumes } from "./volumes.js";
@@ -108,6 +110,7 @@ export class Beyond {
   readonly connections: Connections;
   readonly logs: StoredLogs;
   readonly limits: Limits;
+  readonly supportRequests: SupportRequests;
   readonly api: ApiClient;
 
   constructor(options: ClientOptions = {}) {
@@ -140,6 +143,7 @@ export class Beyond {
     this.builds = builds(core);
     this.templates = templates(core);
     this.limits = limits(core);
+    this.supportRequests = supportRequests(core);
     this.logs = storedLogs(core);
   }
 }
@@ -197,6 +201,9 @@ export const beyond: Beyond = Object.freeze({
   },
   get limits() {
     return client().limits;
+  },
+  get supportRequests() {
+    return client().supportRequests;
   },
   get api() {
     return client().api;

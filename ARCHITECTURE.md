@@ -64,8 +64,8 @@ upload, download, engine        (the protocol)       (one door)
 
 Built: the client, errors, retries, paging, `beyond.api`, sandbox create,
 connect, list, lifecycle, update, URLs, tokens and SSH certificates, fork,
-snapshots, volumes, builds and templates, limits, metrics and events, variables and
-secrets, connections, commands, jobs, terminals and logs, files, upload and
+snapshots, volumes, builds and templates, limits, support requests, metrics and events,
+variables and secrets, connections, commands, jobs, terminals and logs, files, upload and
 download.
 
 **One door** (`core/http.ts`). Every API request passes it. The key goes to the
@@ -100,7 +100,8 @@ connection for a host the sandbox already has is `host_conflict`.
 | --------------------------------------------------------------------------- | ----------------------------------------- |
 | GET, PUT, DELETE                                                            | when the reply was lost or was 429 or 5xx |
 | POST create, fork, restart, snapshot, build (with an `Idempotency-Key`)     | the same, with the same bytes             |
-| POST exec-token, preview-token, ssh-cert, limit increase                    | the same                                  |
+| POST exec-token, preview-token, ssh-cert                                    | the same                                  |
+| POST support request (the same one twice in a day is sent once)             | the same                                  |
 | POST link a connection to a sandbox (linking twice links once)              | the same                                  |
 | POST volume (its name gives back the volume that has it)                    | the same                                  |
 | any other POST, and PATCH                                                   | no                                        |
@@ -113,6 +114,11 @@ A generated sandbox name is derived from the idempotency key, so running a
 program again with its own key sends the same request. Not with `envVars`: each
 client seals them afresh, and the API hashes the sealed bytes
 (`idempotency_conflict`). Within one client the sealed bytes are kept.
+
+**Limits.** A `plan_limit` carries what `cause` says and nothing else. Its
+`limit` is an open string, so that a name newer than the SDK can still be read and
+passed to `supportRequests.create`, which sends it as it is. No limit, default or
+price is written here.
 
 **Waiting.** Create, connect, snapshot and fork use the API's `wait=`; pause,
 resume, restart and update poll, from 200 ms up to 2 s. A pause or resume that
@@ -496,7 +502,7 @@ publish date of each locked version.
 
 `py/` holds `beyond-sdk`: `Beyond` and `AsyncBeyond`; `Sandbox` with commands,
 files, copies, jobs, terminals and logs; snapshots, volumes,
-templates and builds; limits, stored logs, variable events, connections and env
+templates and builds; limits, support requests, stored logs, variable events, connections and env
 groups; `beyond.api`, `Pager`, the errors and sealing. The public shape is in
 [py/DESIGN.md](py/DESIGN.md).
 

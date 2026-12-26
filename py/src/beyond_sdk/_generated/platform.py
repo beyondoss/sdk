@@ -1659,26 +1659,23 @@ class TenantFlags(Struct, frozen=True, kw_only=True):
 
 
 class TenantFlagMap(Struct, frozen=True, kw_only=True):
-    """Sandbox, snapshot and volume limits are entitlements. Admission checks current usage
-    separately.
-    """
+    """Sandbox and volume limits are entitlements. Admission checks current usage separately."""
 
     chat_support: bool
     log_integrations: bool
     max_apps: int
+    """Apps the person who pays may have over all their workspaces. A deleted app counts until its
+    network is gone.
+    """
     max_live_sandboxes: int
     max_sandbox_memory_mb: int
     max_sandbox_vcpus: int
-    max_snapshot_gib: int
-    max_snapshots: int
     max_team_member_invites: int
-    max_team_members: int
+    """Invite emails the workspace may send in a UTC day."""
     max_volume_gib: int
     max_volumes: int
     notification_integrations: str
     notification_webhooks: str
-    sandbox_creates_per_minute: int
-    snapshot_creates_per_minute: int
 
 
 class TenantQuotaUsage(Struct, frozen=True, kw_only=True):
@@ -1688,29 +1685,15 @@ class TenantQuotaUsage(Struct, frozen=True, kw_only=True):
 
     max_live_sandboxes: int
     """Live sandboxes including claimed external provider homes."""
-    max_snapshot_gib: int
-    """Snapshot storage rounded down to whole GiB after summing bytes. Admission uses the exact
-    total bytes.
-    """
-    max_snapshots: int
-    """Snapshots counted by admission, including creating, deleting and fork-owned snapshots."""
     max_volume_gib: int
     """What all volumes store, unnamed copies included, rounded down to whole GiB."""
     max_volumes: int
     """Named volumes. A fork's unnamed copy is not counted: it is deleted with its sandbox."""
-    sandbox_creates_per_minute: int
-    """Sandbox creates counted by admission in the preceding minute, including failed and deleted
-    services.
-    """
-    snapshot_creates_per_minute: int
-    """Snapshot creates counted in the preceding minute, including failures."""
 
 
 class CheckFlagResult(Struct, frozen=True, kw_only=True):
     """``CheckFlagResult``, as the API sends it."""
 
-    bypass_cost: str | None = None
-    """Cost in US dollars to increase limit by 1 (absent if not increasable)."""
     default: int | bool | str
     """Plan value before tenant overrides."""
     name: str
@@ -1728,13 +1711,6 @@ class CheckFlagResult(Struct, frozen=True, kw_only=True):
     """
     value: int | bool | str
     """Effective value for this tenant."""
-
-
-class TenantsIncreaseLimitBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``TenantsIncreaseLimitBody``, as you send it."""
-
-    idempotency_key: str
-    """A nonblank identifier for one purchase within the tenant. Reuse on retries."""
 
 
 class InstanceEventPage(Struct, frozen=True, kw_only=True):
@@ -2408,6 +2384,10 @@ class Permission(Struct, frozen=True, kw_only=True):
     """The permissions a key with this one also holds."""
     name: str
     """The permission's name, as POST /v1/api-keys takes it."""
+    opt_in: bool
+    """No role holds it: a key has it only when it is named, so choosing everything or a whole group
+    must leave it out.
+    """
 
 
 class SandboxesListResponse(Struct, frozen=True, kw_only=True):
@@ -2424,6 +2404,7 @@ class SandboxesListResponse(Struct, frozen=True, kw_only=True):
 class Sandbox(Struct, frozen=True, kw_only=True):
     """An ephemeral sandbox VM."""
 
+    abuse_case: SandboxAbuseCase | None = None
     action_timed_out: bool | None = None
     """Present and true when a pause, resume or restart missed its confirmation deadline. The action
     can still complete. Resize delivery failures appear in `last_failure`.
@@ -2499,6 +2480,21 @@ class Sandbox(Struct, frozen=True, kw_only=True):
     """
 
 
+class SandboxAbuseCase(Struct, frozen=True, kw_only=True):
+    """The abuse case that holds a sandbox. Nothing starts the sandbox until the case is closed."""
+
+    feed: str
+    """What saw it: `crypto_miner` (it looked like it was mining cryptocurrency), `spamhaus` or
+    `feodo` (it tried to reach an address on that list).
+    """
+    id: str
+    """The case. Send it as `acknowledge_case` when you resume the sandbox."""
+    resumable: bool
+    """True when you may resume it yourself. False after you resumed it from the same kind of case
+    within the last 30 days: only our staff can close it.
+    """
+
+
 class LastFailure(Struct, frozen=True, kw_only=True):
     """A refused policy push on wake or an operation the API accepted (202) that the sandbox then
     refused or never carried out, or whose refused attempt is still being retried: its message
@@ -2571,7 +2567,8 @@ class PauseReason(Struct, frozen=True, kw_only=True):
     code: str
     """`spending_limit`: the workspace reached the spending limit you set. `workspace_hold`: the
     workspace is on hold. `bad_address`: the sandbox tried to connect to an address on a public
-    list of addresses used by criminals.
+    list of addresses used by criminals. `mining`: the sandbox looked like it was mining
+    cryptocurrency.
     """
     message: str
     """What happened and what to do, in sentences. For `bad_address` it names the address."""
@@ -2643,11 +2640,10 @@ class SandboxesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     letters, digits, `.`, `_` or `-`, up to 63 characters. List with `label=key:value`.
     """
     memory_mb: int | None = None
-    """Memory limit in MiB. Use a positive multiple of 512 up to your plan's maximum. Defaults to
-    the captured size for snapshots and templates, otherwise to 8192, or the largest supported
-    size within your plan if that is lower. Ask for more here: a bigger sandbox is only made on
-    request. You pay for what you use. Changes via PATCH apply at the next restart. The disk is
-    not configurable.
+    """Memory limit in MiB. Use a positive multiple of 512 up to 32768. Defaults to the captured
+    size for snapshots and templates, otherwise to 8192. Ask for more here: a bigger sandbox is
+    only made on request. You pay for what you use. Changes via PATCH apply at the next restart.
+    The disk is not configurable.
     """
     name: str
     """A human-readable name for the sandbox."""
@@ -2686,10 +2682,10 @@ class SandboxesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     deadline. Change it later with PATCH. Read the deadline in `expires_at`.
     """
     vcpus: int | None = None
-    """Virtual CPUs, from 1 to your plan's maximum. Defaults to the captured size for snapshots and
-    templates, otherwise to 4, or your plan's maximum if that is lower. Ask for more here: a
-    bigger sandbox is only made on request. Change it later with PATCH; it applies at the next
-    restart (a resume keeps the shape the sandbox was paused at).
+    """Virtual CPUs, from 1 to 16. Defaults to the captured size for snapshots and templates,
+    otherwise to 4. Ask for more here: a bigger sandbox is only made on request. Change it later
+    with PATCH; it applies at the next restart (a resume keeps the shape the sandbox was paused
+    at).
     """
     volumes: list[SandboxVolumeInput] | None = None
     """Volumes to mount, up to 8. A volume outlives the sandbox. One sandbox has a volume at a time:
@@ -2697,8 +2693,9 @@ class SandboxesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     made. If that sandbox is being deleted, the create is accepted and starts once it is gone.
     With `snapshot_id` or `template`, a volume you mount takes the place of the snapshot's at the
     same path, and the sandbox starts from the snapshot's files, not its memory
-    (`source.restored` is `filesystem`). Making a volume at the workspace's `max_volumes` or
-    `max_volume_gib` is 403 `plan_limit`. An API key also needs `volume.create`.
+    (`source.restored` is `filesystem`). Making a volume past your number of named volumes or the
+    workspace's `max_volume_gib` is 403 `plan_limit`, and without a card it is 403
+    `card_required`. An API key also needs `volume.create`.
     """
 
 
@@ -2739,6 +2736,7 @@ class SandboxVolumeInput(Struct, frozen=True, kw_only=True, omit_defaults=True):
 class SandboxDetail(_Hiding, frozen=True, kw_only=True):
     """A sandbox with the URLs it is reached at."""
 
+    abuse_case: SandboxAbuseCase | None = None
     action_timed_out: bool | None = None
     """Present and true when a pause, resume or restart missed its confirmation deadline. The action
     can still complete. Resize delivery failures appear in `last_failure`.
@@ -2872,9 +2870,9 @@ class SandboxesUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     labels: dict[str, object] | None = None
     """Labels to set (a string) or remove (null), by key. Up to 10 labels in all."""
     memory_mb: int | None = None
-    """Memory in MiB: a positive multiple of 512, up to your plan's maximum. Stored at once, applied
-    at the next restart (a resume keeps the shape the sandbox was paused at): `resources_pending`
-    is true until then. The disk is not configurable.
+    """Memory in MiB: a positive multiple of 512, up to 32768. Stored at once, applied at the next
+    restart (a resume keeps the shape the sandbox was paused at): `resources_pending` is true
+    until then. The disk is not configurable.
     """
     outbound: OutboundPolicy | None = None
     public_traffic: bool | None = None
@@ -2891,8 +2889,8 @@ class SandboxesUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     draining or deleting.
     """
     vcpus: int | None = None
-    """Virtual CPUs, from 1 to your plan's maximum. Stored at once, applied at the next restart (a
-    resume keeps the shape the sandbox was paused at): `resources_pending` is true until then.
+    """Virtual CPUs, from 1 to 16. Stored at once, applied at the next restart (a resume keeps the
+    shape the sandbox was paused at): `resources_pending` is true until then.
     """
 
 
@@ -2996,7 +2994,7 @@ class SandboxesForkBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """
     memory_mb: int | None = None
     """Memory in MiB for the children, with `mode` `filesystem` only: a positive multiple of 512, up
-    to your plan's maximum.
+    to 32768.
     """
     mode: Literal["filesystem", "memory"] | None = None
     """What the children keep. `memory` (the default): the files and the running processes.
@@ -3551,6 +3549,28 @@ class SnapshotsUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     """
 
 
+class SupportCreateSupportRequestBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``SupportCreateSupportRequestBody``, as you send it."""
+
+    limit: Literal["active_sandboxes", "active_apps", "volumes"] | None = None
+    """The limit you want raised, as a refusal names it in `cause.limit`. Leave out if this is not
+    about a limit.
+    """
+    message: str
+    """What you want to tell us. Plain text."""
+    requested: int | None = None
+    """How many you want of `limit`. Only with `limit`."""
+
+
+class SupportRequest(Struct, frozen=True, kw_only=True):
+    """``SupportRequest``, as the API sends it."""
+
+    email: str
+    """Where our answer goes."""
+    message: str
+    """What happens next."""
+
+
 class TemplatesListResponse(Struct, frozen=True, kw_only=True):
     """``TemplatesListResponse``, as the API sends it."""
 
@@ -3745,72 +3765,6 @@ class VolumesUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """
 
 
-class AbuseReviewCase(Struct, frozen=True, kw_only=True):
-    """Full details of an abuse review case."""
-
-    category: str
-    """Case category."""
-    closed_at: str | None = None
-    """When the case was closed (null for open cases)."""
-    closed_by: str | None = None
-    """Admin who closed the case (null for open cases)."""
-    evidence: str | None = None
-    """Free-form evidence (JSON string for auto cases, plain text for manual)."""
-    feed: str | None = None
-    """Matching reputation feed (for auto-opened cases)."""
-    hit_count: int | None = None
-    """Cumulative datapath hits folded into this case."""
-    id: str
-    """The case ID."""
-    last_hit_at: str | None = None
-    """When the case was last extended."""
-    opened_at: str
-    """When the case was opened."""
-    reason: str | None = None
-    """The suspend/clear reason, if any action was taken."""
-    reporter: str | None = None
-    """Who reported this case."""
-    source: str
-    """How the case was opened."""
-    status: str
-    """Case status."""
-    tenant_display_name: str | None = None
-    """Tenant display name snapshot at case-time."""
-    tenant_id: str
-    """The tenant the case is about."""
-    tenant_name: str | None = None
-    """Tenant name snapshot at case-time."""
-
-
-class AbuseReviewCaseSummary(Struct, frozen=True, kw_only=True):
-    """Compact summary of an abuse review case for list views."""
-
-    category: str
-    """Case category."""
-    closed_at: str | None = None
-    """When the case was closed (null for open cases)."""
-    feed: str | None = None
-    """Matching reputation feed (for auto-opened cases)."""
-    hit_count: int | None = None
-    """Cumulative datapath hits folded into this case (auto cases only)."""
-    id: str
-    """The case ID."""
-    last_hit_at: str | None = None
-    """When the case was last extended (most recent hit for auto cases)."""
-    opened_at: str
-    """When the case was opened."""
-    source: str
-    """How the case was opened."""
-    status: str
-    """Case status."""
-    tenant_display_name: str | None = None
-    """Tenant display name snapshot at case-time."""
-    tenant_id: str
-    """The tenant the case is about."""
-    tenant_name: str | None = None
-    """Tenant name snapshot at case-time."""
-
-
 class Account(Struct, frozen=True, kw_only=True):
     """Describes an account."""
 
@@ -3894,22 +3848,49 @@ class BillingPortalSession(_Hiding, frozen=True, kw_only=True):
 
 
 class BillingUsageGroup(Struct, frozen=True, kw_only=True):
-    """One priced breakdown group (a service, a volume, a hosted-agent session or an app) within a
-    usage summary.
+    """One priced breakdown group within a usage summary: a service, a volume, the snapshots, a
+    hosted-agent session, an app or a label value. What else is known of it depends on
+    scope_type, and is absent for a row that is gone.
     """
 
+    app_id: str | None = None
+    """The app of the service or volume."""
+    count: int | None = None
+    """For snapshots, how many are stored now. Only when the period reaches the present."""
+    created_at: str | None = None
+    """When the service was created."""
     currency: str
     """ISO currency code (e.g. 'usd')."""
+    ended: str | None = None
+    """How a service that is over ended: `expired` when deleted at or after its expiry, else
+    `deleted`.
+    """
+    ended_at: str | None = None
+    """When the service was deleted."""
+    idle_deletion_off: bool | None = None
+    """Whether a live service is never deleted for inactivity (idle_ttl_seconds is null). It still
+    sleeps when idle.
+    """
+    in_use: bool | None = None
+    """Whether a live sandbox has the volume."""
     line_items: list[BillingUsageLineItem]
     """Per-SKU line items for this scope."""
-    scope_id: str
-    """The service, volume, session or app ID this group represents. A session's ID is its AI
-    gateway credential's key id.
+    name: str | None = None
+    """The name of the service, volume or app."""
+    sandboxes: int | None = None
+    """For an app or label group, how many sandboxes cost something in the period."""
+    scope_id: str | None = None
+    """The ID of the service, volume, session or app; the workspace's for snapshots; the label's
+    value for a label group, absent in the group of what has no such label. A session's ID is its
+    AI gateway credential's key id.
     """
     scope_type: str
-    """Dimension of this group: `service` and `volume` under `group_by=service`, `session` (a
-    hosted-agent session's AI model usage) under `group_by=session`, `app` under `group_by=app`.
+    """Dimension of this group: `service`, `volume` and `snapshot` (all snapshots as one group, its
+    ID the workspace's) under `group_by=service`, `session` (a hosted-agent session's AI model
+    usage) under `group_by=session`, `app` under `group_by=app`, `label` under `group_by=label`.
     """
+    status: str | None = None
+    """A live service's status."""
     subtotal: str
     """Sum of line totals for this scope (decimal string)."""
 
@@ -3935,6 +3916,19 @@ class BillingUsageLineItem(Struct, frozen=True, kw_only=True):
     """Price per unit (decimal string in currency)."""
 
 
+class BillingUsageRest(Struct, frozen=True, kw_only=True):
+    """The groups after the ones returned. Every group returned so far plus these are all the
+    groups, to the last digit.
+    """
+
+    count: int
+    """How many groups."""
+    sandboxes: int
+    """How many of them are sandboxes."""
+    subtotal: str
+    """Their cost, not rounded (decimal string)."""
+
+
 class BillingUsageSummary(Struct, frozen=True, kw_only=True):
     """Priced usage summary for a billing period."""
 
@@ -3943,13 +3937,20 @@ class BillingUsageSummary(Struct, frozen=True, kw_only=True):
     currency: str
     """ISO currency code (e.g. 'usd')."""
     groups: list[BillingUsageGroup] | None = None
-    """Per-scope breakdown when `group_by` was set. Omitted otherwise."""
+    """Per-scope breakdown when `group_by` was set, the biggest first. Omitted otherwise."""
+    label_keys: list[str] | None = None
+    """The label keys on sandboxes that cost something in the period, most used first, at most 20.
+    Only on a first page of group_by=service with no filter, and absent when there are none.
+    """
     line_items: list[BillingUsageLineItem]
     """Per-SKU line items for this tenant or the selected sandbox."""
+    next_page: str | None = None
+    """Pass as after to read the groups in rest."""
     period_end: str
     """Window end (exclusive)."""
     period_start: str
     """Window start (inclusive)."""
+    rest: BillingUsageRest | None = None
     sandbox_id: str | None = None
     """The requested sandbox for metered estimates. Omitted for committed charges."""
     subtotal: str
@@ -4239,84 +4240,6 @@ class Failure(Struct, frozen=True, kw_only=True):
     """
 
 
-class FraudReviewCase(Struct, frozen=True, kw_only=True):
-    """Full details of a fraud review case."""
-
-    auto_approve_at: str | None = None
-    """When the case will be auto-approved (if applicable)."""
-    created_at: str
-    """When the case was created."""
-    fraud_score: str
-    """The fraud score (0-100)."""
-    fraud_signals: FraudSignals
-    id: str
-    """The case ID."""
-    payment_method_id: str | None = None
-    """The associated payment method ID."""
-    review_note: str | None = None
-    """The reviewer's note."""
-    reviewed_at: str | None = None
-    """When the case was reviewed."""
-    reviewed_by: str | None = None
-    """The account ID of the reviewer."""
-    status: str
-    """The current status."""
-    tenant_display_name: str | None = None
-    """The tenant display name."""
-    tenant_id: str
-    """The tenant ID."""
-    tenant_name: str
-    """The tenant name."""
-    updated_at: str
-    """When the case was last updated."""
-
-
-class FraudSignals(Struct, frozen=True, kw_only=True):
-    """Fraud signals used to compute the fraud score."""
-
-    card_country: str | None = None
-    """The country of the payment card."""
-    country_mismatch: bool | None = None
-    """Whether there's a mismatch between card and IP country."""
-    email_domain_reputation: str | None = None
-    """The reputation of the email domain."""
-    email_verified: bool | None = None
-    """Whether the email has been verified."""
-    fraud_score: str
-    """The computed fraud score (0-100)."""
-    github_account_age_days: int | None = None
-    """Age of the GitHub account in days."""
-    github_user_id: str | None = None
-    """The GitHub user ID."""
-    ip_country: str | None = None
-    """The country of the IP address at signup."""
-    stripe_radar_score: str | None = None
-    """The Stripe Radar fraud score."""
-
-
-class FraudReviewCaseSummary(Struct, frozen=True, kw_only=True):
-    """Summary of a fraud review case for list views."""
-
-    auto_approve_at: str | None = None
-    """When the case will be auto-approved (if applicable)."""
-    created_at: str
-    """When the case was created."""
-    fraud_score: str
-    """The fraud score (0-100)."""
-    id: str
-    """The case ID."""
-    status: str
-    """The current status."""
-    tenant_display_name: str | None = None
-    """The tenant display name."""
-    tenant_id: str
-    """The tenant ID."""
-    tenant_name: str
-    """The tenant name."""
-    updated_at: str
-    """When the case was last updated."""
-
-
 class Invoice(Struct, frozen=True, kw_only=True):
     """Describes an invoice."""
 
@@ -4457,6 +4380,8 @@ class PaymentMethod(Struct, frozen=True, kw_only=True):
     """Whether this is the default payment method."""
     id: str
     """The payment method ID."""
+    problem: str | None = None
+    """Why this card cannot be used and what to fix. Absent when it can be."""
 
 
 class ProviderToken(_Hiding, frozen=True, kw_only=True):
@@ -4573,27 +4498,6 @@ class RealtimeUnsubscribePayload(Struct, frozen=True, kw_only=True):
     """Topics to unsubscribe from."""
 
 
-class SandboxCreateForbidden(Struct, frozen=True, kw_only=True):
-    """Failure describes an API error."""
-
-    cause: object = None
-    """The cause of the error."""
-    code: str
-    """The code of the error."""
-    limit: str | None = None
-    """Present with max and used only for a live sandbox plan_limit refusal."""
-    max: int | None = None
-    """Live sandbox cap at admission."""
-    message: str
-    """The message of the error."""
-    url: str | None = None
-    """Where a person clears the refusal, for proof_required, two_factor_required and
-    company_sign_in_required.
-    """
-    used: int | None = None
-    """Live sandbox count at admission."""
-
-
 class SandboxFailure(Struct, frozen=True, kw_only=True):
     """Failure describes an API error."""
 
@@ -4607,6 +4511,36 @@ class SandboxFailure(Struct, frozen=True, kw_only=True):
     """Where a person clears the refusal, for proof_required, two_factor_required and
     company_sign_in_required.
     """
+
+
+class SandboxForbidden(Struct, frozen=True, kw_only=True):
+    """Failure describes an API error."""
+
+    cause: SandboxForbiddenCause | None = None
+    """Only on a `plan_limit` that counts something. A size over the plan has none."""
+    code: str
+    """The code of the error."""
+    message: str
+    """The message of the error."""
+    url: str | None = None
+    """Where a person clears the refusal, for proof_required, two_factor_required and
+    company_sign_in_required.
+    """
+
+
+class SandboxForbiddenCause(Struct, frozen=True, kw_only=True):
+    """Only on a `plan_limit` that counts something. A size over the plan has none."""
+
+    limit: str
+    """The number they are at, as POST /v1/support-requests takes it in `limit`."""
+    max: int
+    """How many the person may have."""
+    next_max: int | None = None
+    """The number paying pay_cents reaches."""
+    pay_cents: int | None = None
+    """This much more paid, in cents, reaches next_max. Absent when paying cannot help."""
+    used: int
+    """How many they have, without this request."""
 
 
 class Session(_Hiding, frozen=True, kw_only=True):
@@ -4952,7 +4886,9 @@ KnownOutboundBrokeredSource: TypeAlias = Literal["secret", "connection"]
 """The values this version knows of ``OutboundBrokeredSource``."""
 KnownOutboundStateMode: TypeAlias = Literal["allow_all", "deny_all", "allow_list"]
 """The values this version knows of ``OutboundStateMode``."""
-KnownPauseReasonCode: TypeAlias = Literal["spending_limit", "workspace_hold", "bad_address"]
+KnownPauseReasonCode: TypeAlias = Literal[
+    "spending_limit", "workspace_hold", "bad_address", "mining"
+]
 """The values this version knows of ``PauseReasonCode``."""
 KnownSandboxPendingAction: TypeAlias = Literal["pause", "resume", "restart", "resize"]
 """The values this version knows of ``SandboxPendingAction``."""
@@ -5037,37 +4973,22 @@ KnownTemplateAutoRebuildErrorCode: TypeAlias = Literal[
     "repo_not_found",
     "branch_not_found",
     "repo_unreadable",
-    "snapshot_limit",
-    "snapshot_rate",
     "sandbox_limit",
-    "rate",
     "forbidden",
     "conflict",
 ]
 """The values this version knows of ``TemplateAutoRebuildErrorCode``."""
 KnownTemplateLatestBuildStatus: TypeAlias = Literal["building", "capturing", "ready", "failed"]
 """The values this version knows of ``TemplateLatestBuildStatus``."""
-KnownAbuseReviewCaseCategory: TypeAlias = Literal[
-    "egress_abuse", "crypto_mining", "content_abuse", "complaint"
-]
-"""The values this version knows of ``AbuseReviewCaseCategory``."""
-KnownAbuseReviewCaseSource: TypeAlias = Literal["manual", "mail", "auto", "auto_workload"]
-"""The values this version knows of ``AbuseReviewCaseSource``."""
-KnownAbuseReviewCaseStatus: TypeAlias = Literal["open", "closed"]
-"""The values this version knows of ``AbuseReviewCaseStatus``."""
-KnownAbuseReviewCaseSummaryCategory: TypeAlias = Literal[
-    "egress_abuse", "crypto_mining", "content_abuse", "complaint"
-]
-"""The values this version knows of ``AbuseReviewCaseSummaryCategory``."""
-KnownAbuseReviewCaseSummarySource: TypeAlias = Literal["manual", "mail", "auto", "auto_workload"]
-"""The values this version knows of ``AbuseReviewCaseSummarySource``."""
-KnownAbuseReviewCaseSummaryStatus: TypeAlias = Literal["open", "closed"]
-"""The values this version knows of ``AbuseReviewCaseSummaryStatus``."""
 KnownAuthMethodProvider: TypeAlias = Literal[
     "one_time_password", "passkey", "authenticator", "mfa", "google", "github", "apple", "other"
 ]
 """The values this version knows of ``AuthMethodProvider``."""
-KnownBillingUsageGroupScopeType: TypeAlias = Literal["service", "volume", "session", "app"]
+KnownBillingUsageGroupEnded: TypeAlias = Literal["expired", "deleted"]
+"""The values this version knows of ``BillingUsageGroupEnded``."""
+KnownBillingUsageGroupScopeType: TypeAlias = Literal[
+    "service", "volume", "snapshot", "session", "app", "label"
+]
 """The values this version knows of ``BillingUsageGroupScopeType``."""
 KnownBillingUsageSummaryBasis: TypeAlias = Literal["metered"]
 """The values this version knows of ``BillingUsageSummaryBasis``."""
@@ -5108,18 +5029,6 @@ KnownFailureCode: TypeAlias = Literal[
     "company_sign_in_required",
 ]
 """The values this version knows of ``FailureCode``."""
-KnownFraudSignalsEmailDomainReputation: TypeAlias = Literal[
-    "disposable", "free", "corporate", "unknown"
-]
-"""The values this version knows of ``FraudSignalsEmailDomainReputation``."""
-KnownFraudReviewCaseStatus: TypeAlias = Literal[
-    "pending_auto_approve", "pending_manual_review", "approved", "rejected", "auto_approved"
-]
-"""The values this version knows of ``FraudReviewCaseStatus``."""
-KnownFraudReviewCaseSummaryStatus: TypeAlias = Literal[
-    "pending_auto_approve", "pending_manual_review", "approved", "rejected", "auto_approved"
-]
-"""The values this version knows of ``FraudReviewCaseSummaryStatus``."""
 KnownTenantMembershipRole: TypeAlias = Literal["owner", "admin", "member"]
 """The values this version knows of ``TenantMembershipRole``."""
 KnownOAuthRegistrationErrorErrorCode: TypeAlias = Literal[
@@ -5158,8 +5067,6 @@ KnownRealtimeServerMessageType: TypeAlias = Literal["sub_result", "event", "pong
 """The values this version knows of ``RealtimeServerMessageType``."""
 KnownRealtimeSubResultPayloadAction: TypeAlias = Literal["subscribe", "unsubscribe", "revoked"]
 """The values this version knows of ``RealtimeSubResultPayloadAction``."""
-KnownSandboxCreateForbiddenLimit: TypeAlias = Literal["max_live_sandboxes"]
-"""The values this version knows of ``SandboxCreateForbiddenLimit``."""
 KnownUpdateAppMemberPayloadRole: TypeAlias = Literal["owner", "contributor", "viewer"]
 """The values this version knows of ``UpdateAppMemberPayloadRole``."""
 KnownUpdateTenantMemberPayloadRole: TypeAlias = Literal["owner", "admin", "member"]
@@ -5253,6 +5160,7 @@ _LIST_LIFECYCLE_EXECUTION: Final = msgspec.json.Decoder(list[LifecycleExecution]
 _LIST_SERVICE_REVISION_RESULT: Final = msgspec.json.Decoder(list[ServiceRevisionResult])
 _SNAPSHOTS_LIST_RESPONSE: Final = msgspec.json.Decoder(SnapshotsListResponse)
 _SNAPSHOT: Final = msgspec.json.Decoder(Snapshot)
+_SUPPORT_REQUEST: Final = msgspec.json.Decoder(SupportRequest)
 _TEMPLATES_LIST_RESPONSE: Final = msgspec.json.Decoder(TemplatesListResponse)
 _TEMPLATE: Final = msgspec.json.Decoder(Template)
 _TENANTS_LIST_RESPONSE: Final = msgspec.json.Decoder(TenantsListResponse)
@@ -5763,8 +5671,9 @@ def api_keys_create(
     """Create APIKeys.
 
     Create a key for this tenant: an admin key (the default), a member key, or one holding only the
-    permissions you list. Creating a key takes api_key.create, and a key never gets more than its
-    creator has. Store the secret securely. The response includes it only once.
+    permissions you list. No admin or member key can spend money: that takes billing.spend, named in
+    the list. Creating a key takes api_key.create, and a key never gets more than its creator has.
+    Store the secret securely. The response includes it only once.
     """
     return Operation(
         method="POST",
@@ -5863,7 +5772,9 @@ def apps_list(
 def apps_create(body: AppsCreateBody, *, x_tenant_id: str | None = None) -> Operation[App, Never]:
     """Create a app.
 
-    Create a new app.
+    Create a new app. A person has a number of apps over all their workspaces; a deleted app counts
+    until its network is gone. Past it, the create is 403 `plan_limit` with `limit: active_apps`,
+    `max` and `used`, and `pay_cents` with `next_max` when paying that much more raises the number.
     """
     return Operation(
         method="POST",
@@ -6967,19 +6878,14 @@ def tenants_get_flags(*, x_tenant_id: str | None = None) -> Operation[TenantFlag
 def tenants_check_flag(
     flag: Literal[
         "max_apps",
-        "max_team_members",
         "max_team_member_invites",
         "notification_integrations",
         "notification_webhooks",
         "log_integrations",
         "chat_support",
         "max_live_sandboxes",
-        "sandbox_creates_per_minute",
         "max_sandbox_vcpus",
         "max_sandbox_memory_mb",
-        "max_snapshots",
-        "max_snapshot_gib",
-        "snapshot_creates_per_minute",
         "max_volumes",
         "max_volume_gib",
     ],
@@ -6994,29 +6900,6 @@ def tenants_check_flag(
         method="GET",
         path=f"/v1/flags/{_segment('flag', flag)}",
         headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_CHECK_FLAG_RESULT.decode,
-        frame=_no_frames,
-    )
-
-
-def tenants_increase_limit(
-    flag: Literal["max_apps", "max_team_members", "max_team_member_invites"],
-    body: TenantsIncreaseLimitBody,
-    *,
-    x_tenant_id: str | None = None,
-) -> Operation[CheckFlagResult, Never]:
-    """Increase feature limit.
-
-    Pay to increase a feature limit by 1. Charges the payment method on file. Credits do not pay for
-    it. Reuse the same key in this tenant after a lost response. A successful replay returns the
-    current allowance. A different flag or an unresolved payment returns 409. If this persists,
-    contact support before starting another purchase.
-    """
-    return Operation(
-        method="POST",
-        path=f"/v1/flags/{_segment('flag', flag)}/increase",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
         answer=_CHECK_FLAG_RESULT.decode,
         frame=_no_frames,
     )
@@ -7382,7 +7265,8 @@ def tenants_invite_members(
 ) -> Operation[list[TenantMemberInviteWithLink], Never]:
     """Invite members.
 
-    Invite members to a tenant.
+    Invite members to a tenant. Every invite email counts against the workspace's number for the
+    day, and an address gets at most three a day; an invite link sends none.
     """
     return Operation(
         method="POST",
@@ -7448,7 +7332,7 @@ def tenants_resend_member_invite(
 ) -> Operation[TenantMemberInvite, Never]:
     """Resend a member invite.
 
-    Resend an invite to a tenant.
+    Resend an invite to a tenant. The email counts like any invite email.
     """
     return Operation(
         method="POST",
@@ -7612,7 +7496,8 @@ def api_keys_list_permissions(
     """List permissions.
 
     The permissions you may give an API key in this tenant: every one a key can hold if you are an
-    owner or admin, the ones it holds if you are a key that can create keys, and none otherwise.
+    owner, all but the opt-in ones if you are an admin, the ones it holds if you are a key that can
+    create keys, and none otherwise.
     """
     return Operation(
         method="GET",
@@ -7709,12 +7594,14 @@ def sandboxes_create(
     answers when the platform has accepted more sandboxes than it has started. Both carry
     `Retry-After` (seconds). The request made no sandbox, so send the same request again after it,
     with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours did make the
-    sandbox, the retry returns it. A tenant with no live slots gets 403 `plan_limit` with `limit:
-    max_live_sandboxes`, `max` and `used` measured at admission. Delete an unneeded sandbox to free
-    a slot. A size over the plan gets 403 `plan_limit` without those fields. When your tenant
-    reaches `sandbox_creates_per_minute`, 429 `rate` carries `Retry-After: 60` in seconds. A retry
-    competes for the capacity available then. An accepted sandbox ends running or failed: one that
-    has not reached running within its deadline (five minutes by default, set by the operator with
+    sandbox, the retry returns it. A workspace with no card gets 403 `card_required`. A person has a
+    number of active sandboxes over all their workspaces: asleep counts, paused does not. Past it,
+    create, fork and resume get 403 `plan_limit` with `cause`: `limit` is `active_sandboxes`, `max`
+    and `used` are measured at admission, and `pay_cents` with `next_max` come when paying that much
+    more raises the number. Pause or delete a sandbox to free a place. A size over the plan gets 403
+    `plan_limit` without `cause`. Starting a sandbox (create, fork, resume) does not count against
+    the API's calls a minute. An accepted sandbox ends running or failed: one that has not reached
+    running within its deadline (five minutes by default, set by the operator with
     `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its
     start is cancelled. Delete it and create again.
     """
@@ -8099,7 +7986,11 @@ def sandboxes_restart(
 
 
 def sandboxes_resume(
-    sandbox_id: str, *, if_match: str | None = None, x_tenant_id: str | None = None
+    sandbox_id: str,
+    *,
+    acknowledge_case: str | None = None,
+    if_match: str | None = None,
+    x_tenant_id: str | None = None,
 ) -> Operation[Sandbox, Never]:
     """Resume a sandbox.
 
@@ -8111,11 +8002,13 @@ def sandboxes_resume(
     `action_timed_out` and still complete later. Read the sandbox before retrying. A timed-out
     resume may be retried while the instance is stopped or waking. An unfinished pause, an
     outstanding resize delivery, a resume already in progress, a sandbox outside the paused state or
-    a session sandbox returns 409.
+    a session sandbox returns 409. A sandbox held by an abuse case returns 409 naming the case. Send
+    the query parameter `acknowledge_case` with its ID to resume it, once in 30 days.
     """
     return Operation(
         method="POST",
         path=f"/v1/sandboxes/{_segment('sandbox_id', sandbox_id)}/resume",
+        query=_pairs(("acknowledge_case", acknowledge_case)),
         headers=_pairs(("If-Match", if_match), ("x-tenant-id", x_tenant_id)),
         answer=_SANDBOX.decode,
         frame=_no_frames,
@@ -8530,17 +8423,19 @@ def services_start(
     *,
     ref: str | None = None,
     mode: Literal["dev", "release"] | None = None,
+    acknowledge_case: str | None = None,
     x_tenant_id: str | None = None,
 ) -> Operation[None, Never]:
     """Start a service.
 
     Start a stopped service. Returns 202 Accepted as the operation is asynchronous. When using name,
-    defaults to ref='production' unless specified.
+    defaults to ref='production' unless specified. A service held by an abuse case returns 409
+    naming the case.
     """
     return Operation(
         method="POST",
         path=f"/v1/services/{_segment('service_id', service_id)}/start",
-        query=_pairs(("ref", ref), ("mode", mode)),
+        query=_pairs(("ref", ref), ("mode", mode), ("acknowledge_case", acknowledge_case)),
         headers=_pairs(("x-tenant-id", x_tenant_id)),
         answer=_nothing,
         frame=_no_frames,
@@ -8702,6 +8597,26 @@ def snapshots_delete(snapshot_id: str, *, x_tenant_id: str | None = None) -> Ope
         path=f"/v1/snapshots/{_segment('snapshot_id', snapshot_id)}",
         headers=_pairs(("x-tenant-id", x_tenant_id)),
         answer=_nothing,
+        frame=_no_frames,
+    )
+
+
+def support_create_support_request(
+    body: SupportCreateSupportRequestBody, *, x_tenant_id: str | None = None
+) -> Operation[SupportRequest, Never]:
+    """Send a support request.
+
+    Send our staff a message. We answer by email. Use it to ask for more than a limit allows, or to
+    answer us about a paused workspace: it works while a workspace is paused or has no card. The
+    same request sent twice on one day (UTC) is sent to us once. A person who pays can send a few a
+    day. An API key needs `billing.usage`.
+    """
+    return Operation(
+        method="POST",
+        path="/v1/support-requests",
+        headers=_pairs(("x-tenant-id", x_tenant_id)),
+        body=msgspec.json.encode(body),
+        answer=_SUPPORT_REQUEST.decode,
         frame=_no_frames,
     )
 
@@ -8896,9 +8811,11 @@ def volumes_create(
     Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was
     already there, so a retry is safe. A name is unique within one app: a volume of the same name in
     another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name,
-    path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. At
-    `max_volumes` or `max_volume_gib` it is 403 `plan_limit` (`cause`: `{"limit": "max_volumes",
-    "max": 20, "used": 20}`). An API key needs `volume.create`, and `app.get` with `app_id`.
+    path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. Named
+    volumes are counted per person over all their workspaces. Past your number, or at the
+    workspace's `max_volume_gib`, it is 403 `plan_limit` (`cause`: `{"limit": "volumes", "max": 20,
+    "used": 20}`). Without a card it is 403 `card_required`. An API key needs `volume.create`, and
+    `app.get` with `app_id`.
     """
     return Operation(
         method="POST",
@@ -8932,8 +8849,8 @@ def volumes_update(
 
     Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed
     copy keeps it when its sandbox is deleted. A name another volume in the app has is 409
-    `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy at
-    `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
+    `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy past your
+    number of volumes or at `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
     """
     return Operation(
         method="PATCH",

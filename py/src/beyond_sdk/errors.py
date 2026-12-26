@@ -5,7 +5,12 @@ from __future__ import annotations
 from typing import Final, Literal, TypeAlias
 
 from beyond_sdk._base_error import BeyondError
-from beyond_sdk._literals import BuildErrorCode, EnvVarReason, LifecycleOperation
+from beyond_sdk._literals import (
+    BuildErrorCode,
+    CountedLimit,
+    EnvVarReason,
+    LifecycleOperation,
+)
 from beyond_sdk._models.commands import ExecResult
 
 __all__ = [
@@ -21,6 +26,7 @@ __all__ = [
     "BeyondError",
     "BuildFailedError",
     "BuildInProgressError",
+    "CardRequiredError",
     "ChangeNotAppliedError",
     "CommandFailedError",
     "CommandTimeoutError",
@@ -122,9 +128,7 @@ __all__ = [
     "ShapeFixedBySnapshotError",
     "SnapshotFailedError",
     "SnapshotInUseError",
-    "SnapshotLimitError",
     "SnapshotNotReadyError",
-    "SnapshotRateError",
     "SnapshotTaggedError",
     "SpawnFailedError",
     "StartFailedError",
@@ -169,6 +173,7 @@ ErrorCode: TypeAlias = Literal[
     "node_unavailable",
     "version_conflict",
     "create_rate",
+    "card_required",
     "already_public",
     "agent_not_deployed",
     "repo_connection_ambiguous",
@@ -191,8 +196,6 @@ ErrorCode: TypeAlias = Literal[
     "resources_pending",
     "snapshot_not_ready",
     "snapshot_failed",
-    "snapshot_limit",
-    "snapshot_rate",
     "template_required",
     "template_fixed",
     "repo_not_found",
@@ -428,6 +431,13 @@ class CreateRateError(BeyondError):
     retryable = True
 
 
+class CardRequiredError(BeyondError):
+    """``card_required``: The workspace has no card, so nothing new can start in it."""
+
+    code = "card_required"
+    default_hint = "Add a card in the dashboard, then send it again."
+
+
 class AlreadyPublicError(BeyondError):
     """``already_public``: The sandbox is public, so it needs no preview link."""
 
@@ -590,21 +600,6 @@ class SnapshotFailedError(BeyondError):
 
     code = "snapshot_failed"
     default_hint = "Take a new one with sandbox.snapshot()."
-
-
-class SnapshotLimitError(BeyondError):
-    """``snapshot_limit``: Your plan allows no more snapshots."""
-
-    code = "snapshot_limit"
-    default_hint = "Delete snapshots you no longer need, or raise max_snapshots."
-
-
-class SnapshotRateError(BeyondError):
-    """``snapshot_rate``: Snapshots are being taken faster than your plan allows."""
-
-    code = "snapshot_rate"
-    default_hint = "Wait a moment before taking more snapshots."
-    retryable = True
 
 
 class TemplateRequiredError(BeyondError):
@@ -1097,28 +1092,37 @@ class PlanLimitError(BeyondError):
     """``plan_limit``: Your plan's limit is reached.
 
     Attributes:
-        limit: Which limit was reached, or ``None``.
-        max: What the limit allows, or ``None``.
-        used: How much of it is used, or ``None``.
+        limit: Which of your numbers it is, or ``None``. ``support_requests.create`` takes it.
+        max: How many you may have, or ``None``.
+        used: How many you have, without this request, or ``None``.
+        pay_cents: This much more paid, in US cents, raises ``max`` to ``next_max``. Else ``None``.
+        next_max: The ``max`` that paying ``pay_cents`` reaches, or ``None``.
     """
 
     code = "plan_limit"
-    default_hint = "Delete what you no longer need, or move to a plan with a higher limit."
+    default_hint = (
+        "Delete or pause what you no longer need, or ask for more with "
+        "beyond.support_requests.create()."
+    )
 
     def __init__(
         self,
         message: str,
         *,
-        limit: str | None = None,
+        limit: CountedLimit | None = None,
         max: int | None = None,
         used: int | None = None,
+        pay_cents: int | None = None,
+        next_max: int | None = None,
         status: int | None = None,
         request_id: str | None = None,
     ) -> None:
         super().__init__(message, status=status, request_id=request_id)
-        self.limit: str | None = limit
+        self.limit: CountedLimit | None = limit
         self.max: int | None = max
         self.used: int | None = used
+        self.pay_cents: int | None = pay_cents
+        self.next_max: int | None = next_max
 
 
 class StartFailedError(BeyondError):
@@ -1824,6 +1828,7 @@ ERRORS: Final[dict[str, type[BeyondError]]] = {
     "node_unavailable": NodeUnavailableError,
     "version_conflict": VersionConflictError,
     "create_rate": CreateRateError,
+    "card_required": CardRequiredError,
     "already_public": AlreadyPublicError,
     "agent_not_deployed": AgentNotDeployedError,
     "repo_connection_ambiguous": RepoConnectionAmbiguousError,
@@ -1846,8 +1851,6 @@ ERRORS: Final[dict[str, type[BeyondError]]] = {
     "resources_pending": ResourcesPendingError,
     "snapshot_not_ready": SnapshotNotReadyError,
     "snapshot_failed": SnapshotFailedError,
-    "snapshot_limit": SnapshotLimitError,
-    "snapshot_rate": SnapshotRateError,
     "template_required": TemplateRequiredError,
     "template_fixed": TemplateFixedError,
     "repo_not_found": RepoNotFoundError,

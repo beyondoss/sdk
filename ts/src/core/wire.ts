@@ -35,6 +35,7 @@ export const sandbox: Check<WireSandbox> = object<Detail>({
   tenant_id: str,
   status: str,
   version: num,
+  abuse_case: optional(object({ id: str, feed: str, resumable: bool })),
   created_at: time,
   expires_at: optional(time),
   labels: map(str),
@@ -355,8 +356,13 @@ export const limit: Check<Limit> = object<Limit>({
   value: scalar,
   used: optional(num),
   remaining: optional(num),
-  bypass_cost: optional(str),
 });
+
+export const supportRequest: Check<Loose<api.CreateSupportRequestResponse>> =
+  object<Loose<api.CreateSupportRequestResponse>>({
+    email: str,
+    message: str,
+  });
 
 type Activity = Loose<
   Pick<

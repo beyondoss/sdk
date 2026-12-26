@@ -372,7 +372,7 @@ export interface paths {
     put?: never;
     /**
      * Create APIKeys
-     * @description Create a key for this tenant: an admin key (the default), a member key, or one holding only the permissions you list. Creating a key takes api_key.create, and a key never gets more than its creator has. Store the secret securely. The response includes it only once.
+     * @description Create a key for this tenant: an admin key (the default), a member key, or one holding only the permissions you list. No admin or member key can spend money: that takes billing.spend, named in the list. Creating a key takes api_key.create, and a key never gets more than its creator has. Store the secret securely. The response includes it only once.
      */
     post: operations["APIKeys/Create"];
     delete?: never;
@@ -444,7 +444,7 @@ export interface paths {
     put?: never;
     /**
      * Create a app
-     * @description Create a new app.
+     * @description Create a new app. A person has a number of apps over all their workspaces; a deleted app counts until its network is gone. Past it, the create is 403 `plan_limit` with `limit: active_apps`, `max` and `used`, and `pay_cents` with `next_max` when paying that much more raises the number.
      */
     post: operations["Apps/Create"];
     delete?: never;
@@ -1196,26 +1196,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/v1/flags/{flag}/increase": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Increase feature limit
-     * @description Pay to increase a feature limit by 1. Charges the payment method on file. Credits do not pay for it. Reuse the same key in this tenant after a lost response. A successful replay returns the current allowance. A different flag or an unresolved payment returns 409. If this persists, contact support before starting another purchase.
-     */
-    post: operations["Tenants/IncreaseLimit"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/v1/instance-events": {
     parameters: {
       query?: never;
@@ -1479,7 +1459,7 @@ export interface paths {
     put?: never;
     /**
      * Invite members
-     * @description Invite members to a tenant.
+     * @description Invite members to a tenant. Every invite email counts against the workspace's number for the day, and an address gets at most three a day; an invite link sends none.
      */
     post: operations["Tenants/InviteMembers"];
     delete?: never;
@@ -1527,7 +1507,7 @@ export interface paths {
     put?: never;
     /**
      * Resend a member invite
-     * @description Resend an invite to a tenant.
+     * @description Resend an invite to a tenant. The email counts like any invite email.
      */
     post: operations["Tenants/ResendMemberInvite"];
     delete?: never;
@@ -1633,7 +1613,7 @@ export interface paths {
     };
     /**
      * List permissions
-     * @description The permissions you may give an API key in this tenant: every one a key can hold if you are an owner or admin, the ones it holds if you are a key that can create keys, and none otherwise.
+     * @description The permissions you may give an API key in this tenant: every one a key can hold if you are an owner, all but the opt-in ones if you are an admin, the ones it holds if you are a key that can create keys, and none otherwise.
      */
     get: operations["APIKeys/ListPermissions"];
     put?: never;
@@ -1659,7 +1639,7 @@ export interface paths {
     put?: never;
     /**
      * Create a sandbox
-     * @description Create a new sandbox. Runs asynchronously; returns 202 Accepted. If app_id is omitted the sandbox is placed in the tenant's default app. When the platform is starting as many sandboxes as it can, the request is refused before it does anything: 503 `overloaded`, or 429 `create_rate` when your tenant already holds its share of what can be started now. The same 503 answers when the platform has accepted more sandboxes than it has started. Both carry `Retry-After` (seconds). The request made no sandbox, so send the same request again after it, with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours did make the sandbox, the retry returns it. A tenant with no live slots gets 403 `plan_limit` with `limit: max_live_sandboxes`, `max` and `used` measured at admission. Delete an unneeded sandbox to free a slot. A size over the plan gets 403 `plan_limit` without those fields. When your tenant reaches `sandbox_creates_per_minute`, 429 `rate` carries `Retry-After: 60` in seconds. A retry competes for the capacity available then. An accepted sandbox ends running or failed: one that has not reached running within its deadline (five minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its start is cancelled. Delete it and create again.
+     * @description Create a new sandbox. Runs asynchronously; returns 202 Accepted. If app_id is omitted the sandbox is placed in the tenant's default app. When the platform is starting as many sandboxes as it can, the request is refused before it does anything: 503 `overloaded`, or 429 `create_rate` when your tenant already holds its share of what can be started now. The same 503 answers when the platform has accepted more sandboxes than it has started. Both carry `Retry-After` (seconds). The request made no sandbox, so send the same request again after it, with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours did make the sandbox, the retry returns it. A workspace with no card gets 403 `card_required`. A person has a number of active sandboxes over all their workspaces: asleep counts, paused does not. Past it, create, fork and resume get 403 `plan_limit` with `cause`: `limit` is `active_sandboxes`, `max` and `used` are measured at admission, and `pay_cents` with `next_max` come when paying that much more raises the number. Pause or delete a sandbox to free a place. A size over the plan gets 403 `plan_limit` without `cause`. Starting a sandbox (create, fork, resume) does not count against the API's calls a minute. An accepted sandbox ends running or failed: one that has not reached running within its deadline (five minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its start is cancelled. Delete it and create again.
      */
     post: operations["Sandboxes/Create"];
     delete?: never;
@@ -1895,7 +1875,7 @@ export interface paths {
     put?: never;
     /**
      * Resume a sandbox
-     * @description Send no body or an empty JSON object. A 202 response means the start was accepted. It reports status `paused` and `pending_action` set to `resume`. Poll GET /v1/sandboxes/{sandbox_id} until the sandbox is `active`. It keeps its ID and exec URL. A memory restore preserves running processes. If memory was lost, it boots from its files with no old processes. A refused start leaves the sandbox paused. Inspect `last_failure`. An unanswered start can show `action_timed_out` and still complete later. Read the sandbox before retrying. A timed-out resume may be retried while the instance is stopped or waking. An unfinished pause, an outstanding resize delivery, a resume already in progress, a sandbox outside the paused state or a session sandbox returns 409.
+     * @description Send no body or an empty JSON object. A 202 response means the start was accepted. It reports status `paused` and `pending_action` set to `resume`. Poll GET /v1/sandboxes/{sandbox_id} until the sandbox is `active`. It keeps its ID and exec URL. A memory restore preserves running processes. If memory was lost, it boots from its files with no old processes. A refused start leaves the sandbox paused. Inspect `last_failure`. An unanswered start can show `action_timed_out` and still complete later. Read the sandbox before retrying. A timed-out resume may be retried while the instance is stopped or waking. An unfinished pause, an outstanding resize delivery, a resume already in progress, a sandbox outside the paused state or a session sandbox returns 409. A sandbox held by an abuse case returns 409 naming the case. Send the query parameter `acknowledge_case` with its ID to resume it, once in 30 days.
      */
     post: operations["Sandboxes/Resume"];
     delete?: never;
@@ -2155,7 +2135,7 @@ export interface paths {
     put?: never;
     /**
      * Start a service
-     * @description Start a stopped service. Returns 202 Accepted as the operation is asynchronous. When using name, defaults to ref='production' unless specified.
+     * @description Start a stopped service. Returns 202 Accepted as the operation is asynchronous. When using name, defaults to ref='production' unless specified. A service held by an abuse case returns 409 naming the case.
      */
     post: operations["Services/Start"];
     delete?: never;
@@ -2234,6 +2214,26 @@ export interface paths {
      * @description Save a ready snapshot as the next build of a template (`template`, once, while it has none) and set its tags. It gets the next number, so it becomes the template's default, whenever it was captured. The tags in the body become the snapshot's whole set, and each is taken from whichever other build of the template holds it, in one transaction: a tag is on one snapshot, always. `[]` removes them all. A tagged snapshot is not deleted until its tags are moved. Send at least one of `template` and `tags`. A snapshot that is not ready is 409 `snapshot_not_ready`; tags on a snapshot with no template are 409 `template_required`; a different template on a snapshot that has one is 409 `template_fixed`. The snapshot a fork makes belongs to the platform and is never named or tagged: 409 `not_supported`.
      */
     patch: operations["Snapshots/Update"];
+    trace?: never;
+  };
+  "/v1/support-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Send a support request
+     * @description Send our staff a message. We answer by email. Use it to ask for more than a limit allows, or to answer us about a paused workspace: it works while a workspace is paused or has no card. The same request sent twice on one day (UTC) is sent to us once. A person who pays can send a few a day. An API key needs `billing.usage`.
+     */
+    post: operations["Support/CreateSupportRequest"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/v1/templates": {
@@ -2363,7 +2363,7 @@ export interface paths {
     put?: never;
     /**
      * Create a volume
-     * @description Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was already there, so a retry is safe. A name is unique within one app: a volume of the same name in another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name, path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. At `max_volumes` or `max_volume_gib` it is 403 `plan_limit` (`cause`: `{"limit": "max_volumes", "max": 20, "used": 20}`). An API key needs `volume.create`, and `app.get` with `app_id`.
+     * @description Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was already there, so a retry is safe. A name is unique within one app: a volume of the same name in another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name, path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. Named volumes are counted per person over all their workspaces. Past your number, or at the workspace's `max_volume_gib`, it is 403 `plan_limit` (`cause`: `{"limit": "volumes", "max": 20, "used": 20}`). Without a card it is 403 `card_required`. An API key needs `volume.create`, and `app.get` with `app_id`.
      */
     post: operations["Volumes/Create"];
     delete?: never;
@@ -2395,7 +2395,7 @@ export interface paths {
     head?: never;
     /**
      * Update a volume
-     * @description Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed copy keeps it when its sandbox is deleted. A name another volume in the app has is 409 `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy at `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
+     * @description Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed copy keeps it when its sandbox is deleted. A name another volume in the app has is 409 `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy past your number of volumes or at `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
      */
     patch: operations["Volumes/Update"];
     trace?: never;
@@ -2479,118 +2479,6 @@ export interface components {
       role?: "admin" | "member";
       /** @description The tenant ID that owns the API key */
       tenant_id: string;
-    };
-    /** @description Full details of an abuse review case. */
-    AbuseReviewCase: {
-      /**
-       * @description Case category.
-       * @enum {string}
-       */
-      category:
-        | "egress_abuse"
-        | "crypto_mining"
-        | "content_abuse"
-        | "complaint";
-      /**
-       * Format: date-time
-       * @description When the case was closed (null for open cases).
-       */
-      closed_at?: string;
-      /** @description Admin who closed the case (null for open cases). */
-      closed_by?: string;
-      /** @description Free-form evidence (JSON string for auto cases, plain text for manual). */
-      evidence?: string;
-      /** @description Matching reputation feed (for auto-opened cases). */
-      feed?: string;
-      /**
-       * Format: int64
-       * @description Cumulative datapath hits folded into this case.
-       */
-      hit_count?: number;
-      /** @description The case ID. */
-      id: string;
-      /**
-       * Format: date-time
-       * @description When the case was last extended.
-       */
-      last_hit_at?: string;
-      /**
-       * Format: date-time
-       * @description When the case was opened.
-       */
-      opened_at: string;
-      /** @description The suspend/clear reason, if any action was taken. */
-      reason?: string;
-      /** @description Who reported this case. */
-      reporter?: string;
-      /**
-       * @description How the case was opened.
-       * @enum {string}
-       */
-      source: "manual" | "mail" | "auto" | "auto_workload";
-      /**
-       * @description Case status.
-       * @enum {string}
-       */
-      status: "open" | "closed";
-      /** @description Tenant display name snapshot at case-time. */
-      tenant_display_name?: string;
-      /** @description The tenant the case is about. */
-      tenant_id: string;
-      /** @description Tenant name snapshot at case-time. */
-      tenant_name?: string;
-    };
-    /** @description Compact summary of an abuse review case for list views. */
-    AbuseReviewCaseSummary: {
-      /**
-       * @description Case category.
-       * @enum {string}
-       */
-      category:
-        | "egress_abuse"
-        | "crypto_mining"
-        | "content_abuse"
-        | "complaint";
-      /**
-       * Format: date-time
-       * @description When the case was closed (null for open cases).
-       */
-      closed_at?: string;
-      /** @description Matching reputation feed (for auto-opened cases). */
-      feed?: string;
-      /**
-       * Format: int64
-       * @description Cumulative datapath hits folded into this case (auto cases only).
-       */
-      hit_count?: number;
-      /** @description The case ID. */
-      id: string;
-      /**
-       * Format: date-time
-       * @description When the case was last extended (most recent hit for auto cases).
-       */
-      last_hit_at?: string;
-      /**
-       * Format: date-time
-       * @description When the case was opened.
-       */
-      opened_at: string;
-      /**
-       * @description How the case was opened.
-       * @enum {string}
-       */
-      source: "manual" | "mail" | "auto" | "auto_workload";
-      /**
-       * @description Case status.
-       * @enum {string}
-       */
-      status: "open" | "closed";
-      /** @description Tenant display name snapshot at case-time. */
-      tenant_display_name?: string;
-      /** @description The tenant the case is about. */
-      tenant_id: string;
-      /** @description Tenant name snapshot at case-time. */
-      tenant_name?: string;
     };
     /** @description Describes an account. */
     Account: {
@@ -3076,19 +2964,60 @@ export interface components {
       /** @description One-time URL to open in a browser */
       url: string;
     };
-    /** @description One priced breakdown group (a service, a volume, a hosted-agent session or an app) within a usage summary. */
+    /** @description One priced breakdown group within a usage summary: a service, a volume, the snapshots, a hosted-agent session, an app or a label value. What else is known of it depends on scope_type, and is absent for a row that is gone. */
     BillingUsageGroup: {
+      /** @description The app of the service or volume. */
+      app_id?: string;
+      /**
+       * Format: int64
+       * @description For snapshots, how many are stored now. Only when the period reaches the present.
+       */
+      count?: number;
+      /**
+       * Format: date-time
+       * @description When the service was created.
+       */
+      created_at?: string;
       /** @description ISO currency code (e.g. 'usd') */
       currency: string;
-      /** @description Per-SKU line items for this scope */
-      line_items: components["schemas"]["BillingUsageLineItem"][];
-      /** @description The service, volume, session or app ID this group represents. A session's ID is its AI gateway credential's key id. */
-      scope_id: string;
       /**
-       * @description Dimension of this group: `service` and `volume` under `group_by=service`, `session` (a hosted-agent session's AI model usage) under `group_by=session`, `app` under `group_by=app`
+       * @description How a service that is over ended: `expired` when deleted at or after its expiry, else `deleted`.
        * @enum {string}
        */
-      scope_type: "service" | "volume" | "session" | "app";
+      ended?: "expired" | "deleted";
+      /**
+       * Format: date-time
+       * @description When the service was deleted.
+       */
+      ended_at?: string;
+      /** @description Whether a live service is never deleted for inactivity (idle_ttl_seconds is null). It still sleeps when idle. */
+      idle_deletion_off?: boolean;
+      /** @description Whether a live sandbox has the volume. */
+      in_use?: boolean;
+      /** @description Per-SKU line items for this scope */
+      line_items: components["schemas"]["BillingUsageLineItem"][];
+      /** @description The name of the service, volume or app. */
+      name?: string;
+      /**
+       * Format: int64
+       * @description For an app or label group, how many sandboxes cost something in the period.
+       */
+      sandboxes?: number;
+      /** @description The ID of the service, volume, session or app; the workspace's for snapshots; the label's value for a label group, absent in the group of what has no such label. A session's ID is its AI gateway credential's key id. */
+      scope_id?: string;
+      /**
+       * @description Dimension of this group: `service`, `volume` and `snapshot` (all snapshots as one group, its ID the workspace's) under `group_by=service`, `session` (a hosted-agent session's AI model usage) under `group_by=session`, `app` under `group_by=app`, `label` under `group_by=label`
+       * @enum {string}
+       */
+      scope_type:
+        | "service"
+        | "volume"
+        | "snapshot"
+        | "session"
+        | "app"
+        | "label";
+      /** @description A live service's status. */
+      status?: string;
       /** @description Sum of line totals for this scope (decimal string) */
       subtotal: string;
     };
@@ -3109,6 +3038,21 @@ export interface components {
       /** @description Price per unit (decimal string in currency) */
       unit_price: string;
     };
+    /** @description The groups after the ones returned. Every group returned so far plus these are all the groups, to the last digit. */
+    BillingUsageRest: {
+      /**
+       * Format: int64
+       * @description How many groups.
+       */
+      count: number;
+      /**
+       * Format: int64
+       * @description How many of them are sandboxes.
+       */
+      sandboxes: number;
+      /** @description Their cost, not rounded (decimal string). */
+      subtotal: string;
+    };
     /** @description Priced usage summary for a billing period. */
     BillingUsageSummary: {
       /**
@@ -3118,10 +3062,14 @@ export interface components {
       basis?: "metered";
       /** @description ISO currency code (e.g. 'usd') */
       currency: string;
-      /** @description Per-scope breakdown when `group_by` was set. Omitted otherwise. */
+      /** @description Per-scope breakdown when `group_by` was set, the biggest first. Omitted otherwise. */
       groups?: components["schemas"]["BillingUsageGroup"][];
+      /** @description The label keys on sandboxes that cost something in the period, most used first, at most 20. Only on a first page of group_by=service with no filter, and absent when there are none. */
+      label_keys?: string[];
       /** @description Per-SKU line items for this tenant or the selected sandbox */
       line_items: components["schemas"]["BillingUsageLineItem"][];
+      /** @description Pass as after to read the groups in rest. */
+      next_page?: string;
       /**
        * Format: date-time
        * @description Window end (exclusive)
@@ -3132,6 +3080,7 @@ export interface components {
        * @description Window start (inclusive)
        */
       period_start: string;
+      rest?: components["schemas"]["BillingUsageRest"];
       /** @description The requested sandbox for metered estimates. Omitted for committed charges. */
       sandbox_id?: string;
       /** @description Sum of line totals (decimal string) */
@@ -3338,8 +3287,6 @@ export interface components {
       ok: boolean;
     };
     CheckFlagResult: {
-      /** @description Cost in US dollars to increase limit by 1 (absent if not increasable) */
-      bypass_cost?: string;
       /** @description Plan value before tenant overrides */
       default: number | boolean | string;
       /** @description The registered feature flag */
@@ -4137,121 +4084,6 @@ export interface components {
       /** @description The copy of the source the children start from. A snapshot like any other (billed, counted, read at GET /v1/snapshots/{id}), but not in the list; it is deleted when its last child is. */
       snapshot_id: string;
     };
-    /** @description Full details of a fraud review case. */
-    FraudReviewCase: {
-      /**
-       * Format: date-time
-       * @description When the case will be auto-approved (if applicable).
-       */
-      auto_approve_at?: string;
-      /**
-       * Format: date-time
-       * @description When the case was created.
-       */
-      created_at: string;
-      /** @description The fraud score (0-100). */
-      fraud_score: string;
-      fraud_signals: components["schemas"]["FraudSignals"];
-      /** @description The case ID. */
-      id: string;
-      /** @description The associated payment method ID. */
-      payment_method_id?: string;
-      /** @description The reviewer's note. */
-      review_note?: string;
-      /**
-       * Format: date-time
-       * @description When the case was reviewed.
-       */
-      reviewed_at?: string;
-      /** @description The account ID of the reviewer. */
-      reviewed_by?: string;
-      /**
-       * @description The current status.
-       * @enum {string}
-       */
-      status:
-        | "pending_auto_approve"
-        | "pending_manual_review"
-        | "approved"
-        | "rejected"
-        | "auto_approved";
-      /** @description The tenant display name. */
-      tenant_display_name?: string;
-      /** @description The tenant ID. */
-      tenant_id: string;
-      /** @description The tenant name. */
-      tenant_name: string;
-      /**
-       * Format: date-time
-       * @description When the case was last updated.
-       */
-      updated_at: string;
-    };
-    /** @description Summary of a fraud review case for list views. */
-    FraudReviewCaseSummary: {
-      /**
-       * Format: date-time
-       * @description When the case will be auto-approved (if applicable).
-       */
-      auto_approve_at?: string;
-      /**
-       * Format: date-time
-       * @description When the case was created.
-       */
-      created_at: string;
-      /** @description The fraud score (0-100). */
-      fraud_score: string;
-      /** @description The case ID. */
-      id: string;
-      /**
-       * @description The current status.
-       * @enum {string}
-       */
-      status:
-        | "pending_auto_approve"
-        | "pending_manual_review"
-        | "approved"
-        | "rejected"
-        | "auto_approved";
-      /** @description The tenant display name. */
-      tenant_display_name?: string;
-      /** @description The tenant ID. */
-      tenant_id: string;
-      /** @description The tenant name. */
-      tenant_name: string;
-      /**
-       * Format: date-time
-       * @description When the case was last updated.
-       */
-      updated_at: string;
-    };
-    /** @description Fraud signals used to compute the fraud score. */
-    FraudSignals: {
-      /** @description The country of the payment card. */
-      card_country?: string;
-      /** @description Whether there's a mismatch between card and IP country. */
-      country_mismatch?: boolean;
-      /**
-       * @description The reputation of the email domain.
-       * @enum {string}
-       */
-      email_domain_reputation?: "disposable" | "free" | "corporate" | "unknown";
-      /** @description Whether the email has been verified. */
-      email_verified?: boolean;
-      /** @description The computed fraud score (0-100). */
-      fraud_score: string;
-      /**
-       * Format: int64
-       * @description Age of the GitHub account in days.
-       */
-      github_account_age_days?: number;
-      /** @description The GitHub user ID. */
-      github_user_id?: string;
-      /** @description The country of the IP address at signup. */
-      ip_country?: string;
-      /** @description The Stripe Radar fraud score. */
-      stripe_radar_score?: string;
-    };
     Identity: {
       /** @description The Beyond account behind the handle */
       account_id: string;
@@ -4884,10 +4716,10 @@ export interface components {
     /** @description Why Beyond paused the sandbox. */
     PauseReason: {
       /**
-       * @description `spending_limit`: the workspace reached the spending limit you set. `workspace_hold`: the workspace is on hold. `bad_address`: the sandbox tried to connect to an address on a public list of addresses used by criminals.
+       * @description `spending_limit`: the workspace reached the spending limit you set. `workspace_hold`: the workspace is on hold. `bad_address`: the sandbox tried to connect to an address on a public list of addresses used by criminals. `mining`: the sandbox looked like it was mining cryptocurrency.
        * @enum {string}
        */
-      code: "spending_limit" | "workspace_hold" | "bad_address";
+      code: "spending_limit" | "workspace_hold" | "bad_address" | "mining";
       /** @description What happened and what to do, in sentences. For `bad_address` it names the address. */
       message: string;
     };
@@ -4899,6 +4731,8 @@ export interface components {
       default: boolean;
       /** @description The payment method ID */
       id: string;
+      /** @description Why this card cannot be used and what to fix. Absent when it can be. */
+      problem?: string;
     };
     Permission: {
       /** @description What holding it allows */
@@ -4907,6 +4741,8 @@ export interface components {
       implies: string[];
       /** @description The permission's name, as POST /v1/api-keys takes it */
       name: string;
+      /** @description No role holds it: a key has it only when it is named, so choosing everything or a whole group must leave it out */
+      opt_in: boolean;
     };
     PermissionList: {
       /** @description The permissions, in the list's order */
@@ -5034,6 +4870,7 @@ export interface components {
     };
     /** @description An ephemeral sandbox VM. */
     Sandbox: {
+      abuse_case?: components["schemas"]["SandboxAbuseCase"];
       /** @description Present and true when a pause, resume or restart missed its confirmation deadline. The action can still complete. Resize delivery failures appear in `last_failure`. */
       action_timed_out?: boolean;
       /** @description The ID of the app the sandbox belongs to */
@@ -5116,6 +4953,15 @@ export interface components {
        */
       version: number;
     };
+    /** @description The abuse case that holds a sandbox. Nothing starts the sandbox until the case is closed. */
+    SandboxAbuseCase: {
+      /** @description What saw it: `crypto_miner` (it looked like it was mining cryptocurrency), `spamhaus` or `feodo` (it tried to reach an address on that list). */
+      feed: string;
+      /** @description The case. Send it as `acknowledge_case` when you resume the sandbox. */
+      id: string;
+      /** @description True when you may resume it yourself. False after you resumed it from the same kind of case within the last 30 days: only our staff can close it. */
+      resumable: boolean;
+    };
     SandboxActivity: {
       /**
        * Format: date-time
@@ -5153,34 +4999,9 @@ export interface components {
        */
       state: "active" | "idle" | "unknown";
     };
-    /** @description Failure describes an API error. */
-    SandboxCreateForbidden: {
-      /** @description The cause of the error */
-      cause?: unknown;
-      /** @description The code of the error */
-      code: string;
-      /**
-       * @description Present with max and used only for a live sandbox plan_limit refusal.
-       * @enum {string}
-       */
-      limit?: "max_live_sandboxes";
-      /**
-       * Format: int64
-       * @description Live sandbox cap at admission
-       */
-      max?: number;
-      /** @description The message of the error */
-      message: string;
-      /** @description Where a person clears the refusal, for proof_required, two_factor_required and company_sign_in_required */
-      url?: string;
-      /**
-       * Format: int64
-       * @description Live sandbox count at admission
-       */
-      used?: number;
-    };
     /** @description A sandbox with the URLs it is reached at. */
     SandboxDetail: {
+      abuse_case?: components["schemas"]["SandboxAbuseCase"];
       /** @description Present and true when a pause, resume or restart missed its confirmation deadline. The action can still complete. Resize delivery failures appear in `last_failure`. */
       action_timed_out?: boolean;
       /** @description The ID of the app the sandbox belongs to */
@@ -5291,6 +5112,40 @@ export interface components {
     SandboxFailure: {
       /** @description The cause of the error */
       cause?: unknown;
+      /** @description The code of the error */
+      code: string;
+      /** @description The message of the error */
+      message: string;
+      /** @description Where a person clears the refusal, for proof_required, two_factor_required and company_sign_in_required */
+      url?: string;
+    };
+    /** @description Failure describes an API error. */
+    SandboxForbidden: {
+      /** @description Only on a `plan_limit` that counts something. A size over the plan has none. */
+      cause?: {
+        /** @description The number they are at, as POST /v1/support-requests takes it in `limit`. */
+        limit: string;
+        /**
+         * Format: int64
+         * @description How many the person may have
+         */
+        max: number;
+        /**
+         * Format: int64
+         * @description The number paying pay_cents reaches
+         */
+        next_max?: number;
+        /**
+         * Format: int64
+         * @description This much more paid, in cents, reaches next_max. Absent when paying cannot help.
+         */
+        pay_cents?: number;
+        /**
+         * Format: int64
+         * @description How many they have, without this request
+         */
+        used: number;
+      };
       /** @description The code of the error */
       code: string;
       /** @description The message of the error */
@@ -5803,6 +5658,12 @@ export interface components {
       id: string;
       payment_method?: components["schemas"]["PaymentMethod"];
     };
+    SupportRequest: {
+      /** @description Where our answer goes. */
+      email: string;
+      /** @description What happens next. */
+      message: string;
+    };
     /** @description A named, versioned starting point for sandboxes, in one app. */
     Template: {
       /** @description The app the template belongs to */
@@ -5840,10 +5701,7 @@ export interface components {
         | "repo_not_found"
         | "branch_not_found"
         | "repo_unreadable"
-        | "snapshot_limit"
-        | "snapshot_rate"
         | "sandbox_limit"
-        | "rate"
         | "forbidden"
         | "conflict";
       /** @description `error_code` in words. */
@@ -5902,11 +5760,14 @@ export interface components {
        */
       updated_at: string;
     };
-    /** @description Sandbox, snapshot and volume limits are entitlements. Admission checks current usage separately. */
+    /** @description Sandbox and volume limits are entitlements. Admission checks current usage separately. */
     TenantFlagMap: {
       chat_support: boolean;
       log_integrations: boolean;
-      /** Format: int64 */
+      /**
+       * Format: int64
+       * @description Apps the person who pays may have over all their workspaces. A deleted app counts until its network is gone.
+       */
       max_apps: number;
       /** Format: int64 */
       max_live_sandboxes: number;
@@ -5914,24 +5775,17 @@ export interface components {
       max_sandbox_memory_mb: number;
       /** Format: int64 */
       max_sandbox_vcpus: number;
-      /** Format: int64 */
-      max_snapshot_gib: number;
-      /** Format: int64 */
-      max_snapshots: number;
-      /** Format: int64 */
+      /**
+       * Format: int64
+       * @description Invite emails the workspace may send in a UTC day
+       */
       max_team_member_invites: number;
-      /** Format: int64 */
-      max_team_members: number;
       /** Format: int64 */
       max_volume_gib: number;
       /** Format: int64 */
       max_volumes: number;
       notification_integrations: string;
       notification_webhooks: string;
-      /** Format: int64 */
-      sandbox_creates_per_minute: number;
-      /** Format: int64 */
-      snapshot_creates_per_minute: number;
     };
     /** @description Registered flags for the caller's organization. */
     TenantFlags: {
@@ -6077,16 +5931,6 @@ export interface components {
       max_live_sandboxes: number;
       /**
        * Format: int64
-       * @description Snapshot storage rounded down to whole GiB after summing bytes. Admission uses the exact total bytes.
-       */
-      max_snapshot_gib: number;
-      /**
-       * Format: int64
-       * @description Snapshots counted by admission, including creating, deleting and fork-owned snapshots
-       */
-      max_snapshots: number;
-      /**
-       * Format: int64
        * @description What all volumes store, unnamed copies included, rounded down to whole GiB.
        */
       max_volume_gib: number;
@@ -6095,16 +5939,6 @@ export interface components {
        * @description Named volumes. A fork's unnamed copy is not counted: it is deleted with its sandbox.
        */
       max_volumes: number;
-      /**
-       * Format: int64
-       * @description Sandbox creates counted by admission in the preceding minute, including failed and deleted services
-       */
-      sandbox_creates_per_minute: number;
-      /**
-       * Format: int64
-       * @description Snapshot creates counted in the preceding minute, including failures
-       */
-      snapshot_creates_per_minute: number;
     };
     TestAutomationCase: {
       /** @description Why the filter or template failed on this event, if it did */
@@ -12274,7 +12108,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description snapshot_limit: The tenant is at its snapshot count or storage limit */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -12301,11 +12135,9 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description snapshot_rate: The tenant is over its snapshots per minute */
+      /** @description rate: Too Many Requests response. */
       429: {
         headers: {
-          /** @description Seconds to wait before the next snapshot request. Also sent as the Retry-After header. */
-          "Retry-After"?: number;
           [name: string]: unknown;
         };
         content: {
@@ -12491,7 +12323,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description snapshot_limit: The tenant is at its snapshot count or storage limit */
+      /** @description company_sign_in_required: Forbidden response. */
       403: {
         headers: {
           [name: string]: unknown;
@@ -12518,11 +12350,9 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description snapshot_rate: The tenant is over its snapshots per minute */
+      /** @description rate: Too Many Requests response. */
       429: {
         headers: {
-          /** @description Seconds to wait before the next snapshot request. Also sent as the Retry-After header. */
-          "Retry-After"?: number;
           [name: string]: unknown;
         };
         content: {
@@ -16176,19 +16006,14 @@ export interface operations {
         /** @description The feature flag to check */
         flag:
           | "max_apps"
-          | "max_team_members"
           | "max_team_member_invites"
           | "notification_integrations"
           | "notification_webhooks"
           | "log_integrations"
           | "chat_support"
           | "max_live_sandboxes"
-          | "sandbox_creates_per_minute"
           | "max_sandbox_vcpus"
           | "max_sandbox_memory_mb"
-          | "max_snapshots"
-          | "max_snapshot_gib"
-          | "snapshot_creates_per_minute"
           | "max_volumes"
           | "max_volume_gib";
       };
@@ -16239,114 +16064,6 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: The request deadline elapsed. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Tenants/IncreaseLimit": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The feature flag to increase */
-        flag: "max_apps" | "max_team_members" | "max_team_member_invites";
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description A nonblank identifier for one purchase within the tenant. Reuse on retries. */
-          idempotency_key: string;
-        };
-      };
-    };
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CheckFlagResult"];
-        };
-      };
-      /** @description bad_input */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description forbidden, unauthorized */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description Unsupported media type. Send application/json. */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            message: string;
-            name: string;
-          };
         };
       };
       /** @description internal */
@@ -19259,7 +18976,7 @@ export interface operations {
           };
           /**
            * Format: int32
-           * @description Memory limit in MiB. Use a positive multiple of 512 up to your plan's maximum. Defaults to the captured size for snapshots and templates, otherwise to 8192, or the largest supported size within your plan if that is lower. Ask for more here: a bigger sandbox is only made on request. You pay for what you use. Changes via PATCH apply at the next restart. The disk is not configurable.
+           * @description Memory limit in MiB. Use a positive multiple of 512 up to 32768. Defaults to the captured size for snapshots and templates, otherwise to 8192. Ask for more here: a bigger sandbox is only made on request. You pay for what you use. Changes via PATCH apply at the next restart. The disk is not configurable.
            */
           memory_mb?: number;
           /** @description A human-readable name for the sandbox. */
@@ -19289,10 +19006,10 @@ export interface operations {
           ttl_seconds?: number | null;
           /**
            * Format: int32
-           * @description Virtual CPUs, from 1 to your plan's maximum. Defaults to the captured size for snapshots and templates, otherwise to 4, or your plan's maximum if that is lower. Ask for more here: a bigger sandbox is only made on request. Change it later with PATCH; it applies at the next restart (a resume keeps the shape the sandbox was paused at).
+           * @description Virtual CPUs, from 1 to 16. Defaults to the captured size for snapshots and templates, otherwise to 4. Ask for more here: a bigger sandbox is only made on request. Change it later with PATCH; it applies at the next restart (a resume keeps the shape the sandbox was paused at).
            */
           vcpus?: number;
-          /** @description Volumes to mount, up to 8. A volume outlives the sandbox. One sandbox has a volume at a time: one that another sandbox has is 409 `volume_in_use`, with that sandbox's ID, and nothing is made. If that sandbox is being deleted, the create is accepted and starts once it is gone. With `snapshot_id` or `template`, a volume you mount takes the place of the snapshot's at the same path, and the sandbox starts from the snapshot's files, not its memory (`source.restored` is `filesystem`). Making a volume at the workspace's `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key also needs `volume.create`. */
+          /** @description Volumes to mount, up to 8. A volume outlives the sandbox. One sandbox has a volume at a time: one that another sandbox has is 409 `volume_in_use`, with that sandbox's ID, and nothing is made. If that sandbox is being deleted, the create is accepted and starts once it is gone. With `snapshot_id` or `template`, a volume you mount takes the place of the snapshot's at the same path, and the sandbox starts from the snapshot's files, not its memory (`source.restored` is `filesystem`). Making a volume past your number of named volumes or the workspace's `max_volume_gib` is 403 `plan_limit`, and without a card it is 403 `card_required`. An API key also needs `volume.create`. */
           volumes?: components["schemas"]["SandboxVolumeInput"][];
         };
       };
@@ -19331,7 +19048,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["SandboxCreateForbidden"];
+          "application/json": components["schemas"]["SandboxForbidden"];
         };
       };
       /** @description not_found: Not Found response. */
@@ -19376,7 +19093,7 @@ export interface operations {
       /** @description create_rate, rate */
       429: {
         headers: {
-          /** @description Seconds before retrying create_rate or a tenant creation rate refusal (rate). */
+          /** @description Seconds before retrying create_rate, or the caller's own request rate (rate). */
           "Retry-After"?: number;
           [name: string]: unknown;
         };
@@ -19702,7 +19419,7 @@ export interface operations {
           };
           /**
            * Format: int32
-           * @description Memory in MiB: a positive multiple of 512, up to your plan's maximum. Stored at once, applied at the next restart (a resume keeps the shape the sandbox was paused at): `resources_pending` is true until then. The disk is not configurable.
+           * @description Memory in MiB: a positive multiple of 512, up to 32768. Stored at once, applied at the next restart (a resume keeps the shape the sandbox was paused at): `resources_pending` is true until then. The disk is not configurable.
            */
           memory_mb?: number;
           outbound?: components["schemas"]["OutboundPolicy"];
@@ -19715,7 +19432,7 @@ export interface operations {
           ttl_seconds?: number | null;
           /**
            * Format: int32
-           * @description Virtual CPUs, from 1 to your plan's maximum. Stored at once, applied at the next restart (a resume keeps the shape the sandbox was paused at): `resources_pending` is true until then.
+           * @description Virtual CPUs, from 1 to 16. Stored at once, applied at the next restart (a resume keeps the shape the sandbox was paused at): `resources_pending` is true until then.
            */
           vcpus?: number;
         };
@@ -19755,7 +19472,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["SandboxFailure"];
+          "application/json": components["schemas"]["SandboxForbidden"];
         };
       };
       /** @description not_found: Not Found response. */
@@ -20618,7 +20335,7 @@ export interface operations {
           };
           /**
            * Format: int32
-           * @description Memory in MiB for the children, with `mode` `filesystem` only: a positive multiple of 512, up to your plan's maximum.
+           * @description Memory in MiB for the children, with `mode` `filesystem` only: a positive multiple of 512, up to 32768.
            */
           memory_mb?: number;
           /**
@@ -20668,13 +20385,13 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description forbidden, unauthorized, plan_limit, snapshot_limit */
+      /** @description forbidden, unauthorized, plan_limit */
       403: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["SandboxFailure"];
+          "application/json": components["schemas"]["SandboxForbidden"];
         };
       };
       /** @description not_found: Not Found response. */
@@ -20707,10 +20424,10 @@ export interface operations {
           };
         };
       };
-      /** @description rate, snapshot_rate */
+      /** @description rate */
       429: {
         headers: {
-          /** @description Seconds before retrying snapshot_rate. */
+          /** @description Seconds before retrying the caller's own request rate (rate). */
           "Retry-After"?: number;
           [name: string]: unknown;
         };
@@ -21144,7 +20861,10 @@ export interface operations {
   };
   "Sandboxes/Resume": {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description The ID of the abuse case holding the sandbox, named by the 409. Closes it and resumes. */
+        acknowledge_case?: string;
+      };
       header?: {
         /** @description Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match: "7"`. When the sandbox has another version, the request returns 412 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it to apply the request whatever the version. Any other form is 400. */
         "If-Match"?: string;
@@ -21186,13 +20906,13 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description forbidden, unauthorized */
+      /** @description forbidden, unauthorized, plan_limit */
       403: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["SandboxFailure"];
+          "application/json": components["schemas"]["SandboxForbidden"];
         };
       };
       /** @description not_found: Not Found response. */
@@ -23251,6 +22971,8 @@ export interface operations {
         ref?: string;
         /** @description Filter by mode (dev or release) */
         mode?: "dev" | "release";
+        /** @description The ID of the abuse case holding the service, named by the 409. Closes it and starts. */
+        acknowledge_case?: string;
       };
       header?: {
         /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
@@ -23651,7 +23373,7 @@ export interface operations {
           "application/json": components["schemas"]["SnapshotFailure"];
         };
       };
-      /** @description unauthorized, snapshot_limit */
+      /** @description unauthorized */
       403: {
         headers: {
           [name: string]: unknown;
@@ -23688,17 +23410,6 @@ export interface operations {
             message: string;
             name: string;
           };
-        };
-      };
-      /** @description snapshot_rate */
-      429: {
-        headers: {
-          /** @description Seconds before retrying snapshot_rate. */
-          "Retry-After"?: number;
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SnapshotFailure"];
         };
       };
       /** @description internal */
@@ -24047,6 +23758,136 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SnapshotFailure"];
+        };
+      };
+    };
+  };
+  "Support/CreateSupportRequest": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /**
+           * @description The limit you want raised, as a refusal names it in `cause.limit`. Leave out if this is not about a limit.
+           * @enum {string}
+           */
+          limit?: "active_sandboxes" | "active_apps" | "volumes";
+          /** @description What you want to tell us. Plain text. */
+          message: string;
+          /**
+           * Format: int64
+           * @description How many you want of `limit`. Only with `limit`.
+           */
+          requested?: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Created response. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SupportRequest"];
+        };
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description company_sign_in_required: Forbidden response. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description conflict: Conflict response. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
     };
@@ -24880,7 +24721,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description plan_limit: The workspace is at one of its volume limits (`cause`: `limit`, `max`, `used`) */
+      /** @description plan_limit: At a volume limit (`cause`: `limit`, `max`, `used`) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -25016,7 +24857,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description plan_limit: The workspace is at one of its volume limits (`cause`: `limit`, `max`, `used`) */
+      /** @description plan_limit: At a volume limit (`cause`: `limit`, `max`, `used`) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -25132,7 +24973,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description plan_limit: The workspace is at one of its volume limits (`cause`: `limit`, `max`, `used`) */
+      /** @description plan_limit: At a volume limit (`cause`: `limit`, `max`, `used`) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -25246,7 +25087,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description plan_limit: The workspace is at one of its volume limits (`cause`: `limit`, `max`, `used`) */
+      /** @description plan_limit: At a volume limit (`cause`: `limit`, `max`, `used`) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -25369,7 +25210,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description plan_limit: The workspace is at one of its volume limits (`cause`: `limit`, `max`, `used`) */
+      /** @description plan_limit: At a volume limit (`cause`: `limit`, `max`, `used`) */
       403: {
         headers: {
           [name: string]: unknown;

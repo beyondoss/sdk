@@ -17,7 +17,8 @@ const generations: Hint =
 /** What to do next, for every code. It is also the list of codes we know. */
 export const hints: Readonly<Record<ErrorCode, Hint>> = {
   plan_limit:
-    "Delete what you no longer need, or move to a plan with a higher limit.",
+    "Delete or pause what you no longer need, or ask for more with beyond.supportRequests.create().",
+  card_required: "Add a card in the dashboard, then send it again.",
   start_failed:
     "Delete that sandbox with delete(), fix the cause, then create another.",
   fork_failed:
@@ -115,9 +116,6 @@ export const hints: Readonly<Record<ErrorCode, Hint>> = {
     "Call restart() to apply the new size, or use mode: \"filesystem\".",
   snapshot_not_ready: "Wait until refresh() says the snapshot is ready.",
   snapshot_failed: "Take a new one with sandbox.snapshot().",
-  snapshot_limit:
-    "Delete snapshots you no longer need, or raise max_snapshots.",
-  snapshot_rate: "Wait a moment before taking more snapshots.",
   template_required: "Give the snapshot a template with setTemplate() first.",
   template_fixed:
     "Take a new snapshot(): one keeps the first template it was given.",
@@ -254,7 +252,6 @@ export function missingHint(path: string): Hint | undefined {
 export const retryableCodes: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
   "rate",
   "create_rate",
-  "snapshot_rate",
   "overloaded",
   "unavailable",
   "timeout",

@@ -128,6 +128,8 @@ from beyond_sdk._generated.platform import (
     SnapshotsListResponse,
     SnapshotsUpdateBody,
     SSHCertificateResult,
+    SupportCreateSupportRequestBody,
+    SupportRequest,
     Template,
     TemplatesListResponse,
     TemplatesUpdateBody,
@@ -136,7 +138,6 @@ from beyond_sdk._generated.platform import (
     TenantMember,
     TenantMemberInvite,
     TenantMemberInviteWithLink,
-    TenantsIncreaseLimitBody,
     TenantsInviteMembersBody,
     TenantsListMemberInvitesResponse,
     TenantsListMembersByTenantResponse,
@@ -744,8 +745,9 @@ class AsyncApiKeysApi(ApiGroup):
         """Create APIKeys.
 
         Create a key for this tenant: an admin key (the default), a member key, or one holding only
-        the permissions you list. Creating a key takes api_key.create, and a key never gets more
-        than its creator has. Store the secret securely. The response includes it only once.
+        the permissions you list. No admin or member key can spend money: that takes billing.spend,
+        named in the list. Creating a key takes api_key.create, and a key never gets more than its
+        creator has. Store the secret securely. The response includes it only once.
 
         Args:
             body: The body of the request, a ``APIKeysCreateBody``.
@@ -830,8 +832,8 @@ class AsyncApiKeysApi(ApiGroup):
         """List permissions.
 
         The permissions you may give an API key in this tenant: every one a key can hold if you are
-        an owner or admin, the ones it holds if you are a key that can create keys, and none
-        otherwise.
+        an owner, all but the opt-in ones if you are an admin, the ones it holds if you are a key
+        that can create keys, and none otherwise.
 
         Args:
             x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
@@ -881,7 +883,10 @@ class AsyncAppsApi(ApiGroup):
     async def create(self, body: AppsCreateBody, *, x_tenant_id: str | None = None) -> App:
         """Create a app.
 
-        Create a new app.
+        Create a new app. A person has a number of apps over all their workspaces; a deleted app
+        counts until its network is gone. Past it, the create is 403 `plan_limit` with `limit:
+        active_apps`, `max` and `used`, and `pay_cents` with `next_max` when paying that much more
+        raises the number.
 
         Args:
             body: The body of the request, a ``AppsCreateBody``.
@@ -2397,19 +2402,14 @@ class AsyncTenantsApi(ApiGroup):
         self,
         flag: Literal[
             "max_apps",
-            "max_team_members",
             "max_team_member_invites",
             "notification_integrations",
             "notification_webhooks",
             "log_integrations",
             "chat_support",
             "max_live_sandboxes",
-            "sandbox_creates_per_minute",
             "max_sandbox_vcpus",
             "max_sandbox_memory_mb",
-            "max_snapshots",
-            "max_snapshot_gib",
-            "snapshot_creates_per_minute",
             "max_volumes",
             "max_volume_gib",
         ],
@@ -2430,34 +2430,6 @@ class AsyncTenantsApi(ApiGroup):
             The answer's body, ``CheckFlagResult``.
         """
         return await self._http.send(operations.tenants_check_flag(flag, x_tenant_id=x_tenant_id))
-
-    async def increase_limit(
-        self,
-        flag: Literal["max_apps", "max_team_members", "max_team_member_invites"],
-        body: TenantsIncreaseLimitBody,
-        *,
-        x_tenant_id: str | None = None,
-    ) -> CheckFlagResult:
-        """Increase feature limit.
-
-        Pay to increase a feature limit by 1. Charges the payment method on file. Credits do not pay
-        for it. Reuse the same key in this tenant after a lost response. A successful replay returns
-        the current allowance. A different flag or an unresolved payment returns 409. If this
-        persists, contact support before starting another purchase.
-
-        Args:
-            flag: The feature flag to increase.
-            body: The body of the request, a ``TenantsIncreaseLimitBody``.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``CheckFlagResult``.
-        """
-        return await self._http.send(
-            operations.tenants_increase_limit(flag, body, x_tenant_id=x_tenant_id)
-        )
 
     async def list_member_invites(
         self,
@@ -2501,7 +2473,8 @@ class AsyncTenantsApi(ApiGroup):
     ) -> builtins.list[TenantMemberInviteWithLink]:
         """Invite members.
 
-        Invite members to a tenant.
+        Invite members to a tenant. Every invite email counts against the workspace's number for the
+        day, and an address gets at most three a day; an invite link sends none.
 
         Args:
             body: The body of the request, a ``TenantsInviteMembersBody``.
@@ -2583,7 +2556,7 @@ class AsyncTenantsApi(ApiGroup):
     ) -> TenantMemberInvite:
         """Resend a member invite.
 
-        Resend an invite to a tenant.
+        Resend an invite to a tenant. The email counts like any invite email.
 
         Args:
             member_invite_id: The invite ID to resend.
@@ -3348,15 +3321,17 @@ class AsyncSandboxesApi(ApiGroup):
         same 503 answers when the platform has accepted more sandboxes than it has started. Both
         carry `Retry-After` (seconds). The request made no sandbox, so send the same request again
         after it, with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours
-        did make the sandbox, the retry returns it. A tenant with no live slots gets 403
-        `plan_limit` with `limit: max_live_sandboxes`, `max` and `used` measured at admission.
-        Delete an unneeded sandbox to free a slot. A size over the plan gets 403 `plan_limit`
-        without those fields. When your tenant reaches `sandbox_creates_per_minute`, 429 `rate`
-        carries `Retry-After: 60` in seconds. A retry competes for the capacity available then. An
-        accepted sandbox ends running or failed: one that has not reached running within its
-        deadline (five minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never
-        under three) reads `failed` with an `error_message`, and its start is cancelled. Delete it
-        and create again.
+        did make the sandbox, the retry returns it. A workspace with no card gets 403
+        `card_required`. A person has a number of active sandboxes over all their workspaces: asleep
+        counts, paused does not. Past it, create, fork and resume get 403 `plan_limit` with `cause`:
+        `limit` is `active_sandboxes`, `max` and `used` are measured at admission, and `pay_cents`
+        with `next_max` come when paying that much more raises the number. Pause or delete a sandbox
+        to free a place. A size over the plan gets 403 `plan_limit` without `cause`. Starting a
+        sandbox (create, fork, resume) does not count against the API's calls a minute. An accepted
+        sandbox ends running or failed: one that has not reached running within its deadline (five
+        minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never under three)
+        reads `failed` with an `error_message`, and its start is cancelled. Delete it and create
+        again.
 
         Args:
             body: The body of the request, a ``SandboxesCreateBody``.
@@ -3851,7 +3826,12 @@ class AsyncSandboxesApi(ApiGroup):
         )
 
     async def resume(
-        self, sandbox_id: str, *, if_match: str | None = None, x_tenant_id: str | None = None
+        self,
+        sandbox_id: str,
+        *,
+        acknowledge_case: str | None = None,
+        if_match: str | None = None,
+        x_tenant_id: str | None = None,
     ) -> Sandbox:
         """Resume a sandbox.
 
@@ -3863,10 +3843,14 @@ class AsyncSandboxesApi(ApiGroup):
         unanswered start can show `action_timed_out` and still complete later. Read the sandbox
         before retrying. A timed-out resume may be retried while the instance is stopped or waking.
         An unfinished pause, an outstanding resize delivery, a resume already in progress, a sandbox
-        outside the paused state or a session sandbox returns 409.
+        outside the paused state or a session sandbox returns 409. A sandbox held by an abuse case
+        returns 409 naming the case. Send the query parameter `acknowledge_case` with its ID to
+        resume it, once in 30 days.
 
         Args:
             sandbox_id: The sandbox ID.
+            acknowledge_case: The ID of the abuse case holding the sandbox, named by the 409. Closes
+                it and resumes. Left out, it is not sent.
             if_match: Optional. The sandbox's `version` in quotes, as in its `ETag`: `If-Match:
                 "7"`. When the sandbox has another version, the request returns 412
                 `version_conflict` and changes nothing: read the sandbox again and decide. Omit it
@@ -3880,7 +3864,12 @@ class AsyncSandboxesApi(ApiGroup):
             The answer's body, ``Sandbox``.
         """
         return await self._http.send(
-            operations.sandboxes_resume(sandbox_id, if_match=if_match, x_tenant_id=x_tenant_id)
+            operations.sandboxes_resume(
+                sandbox_id,
+                acknowledge_case=acknowledge_case,
+                if_match=if_match,
+                x_tenant_id=x_tenant_id,
+            )
         )
 
     async def issue_ssh_certificate(
@@ -4426,24 +4415,34 @@ class AsyncServicesApi(ApiGroup):
         *,
         ref: str | None = None,
         mode: Literal["dev", "release"] | None = None,
+        acknowledge_case: str | None = None,
         x_tenant_id: str | None = None,
     ) -> None:
         """Start a service.
 
         Start a stopped service. Returns 202 Accepted as the operation is asynchronous. When using
-        name, defaults to ref='production' unless specified.
+        name, defaults to ref='production' unless specified. A service held by an abuse case returns
+        409 naming the case.
 
         Args:
             service_id: The service ID or name.
             ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
                 sent.
             mode: Filter by mode (dev or release). Left out, it is not sent.
+            acknowledge_case: The ID of the abuse case holding the service, named by the 409. Closes
+                it and starts. Left out, it is not sent.
             x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
                 resource owner. Selecting a workspace does not grant permissions. Left out, it is
                 not sent.
         """
         return await self._http.send(
-            operations.services_start(service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id)
+            operations.services_start(
+                service_id,
+                ref=ref,
+                mode=mode,
+                acknowledge_case=acknowledge_case,
+                x_tenant_id=x_tenant_id,
+            )
         )
 
     async def stop(
@@ -4664,6 +4663,35 @@ class AsyncSnapshotsApi(ApiGroup):
         )
 
 
+class AsyncSupportApi(ApiGroup):
+    """The ``support`` operations, as ``beyond.api.support``."""
+
+    __slots__ = ()
+
+    async def create_support_request(
+        self, body: SupportCreateSupportRequestBody, *, x_tenant_id: str | None = None
+    ) -> SupportRequest:
+        """Send a support request.
+
+        Send our staff a message. We answer by email. Use it to ask for more than a limit allows, or
+        to answer us about a paused workspace: it works while a workspace is paused or has no card.
+        The same request sent twice on one day (UTC) is sent to us once. A person who pays can send
+        a few a day. An API key needs `billing.usage`.
+
+        Args:
+            body: The body of the request, a ``SupportCreateSupportRequestBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``SupportRequest``.
+        """
+        return await self._http.send(
+            operations.support_create_support_request(body, x_tenant_id=x_tenant_id)
+        )
+
+
 class AsyncTemplatesApi(ApiGroup):
     """The ``templates`` operations, as ``beyond.api.templates``."""
 
@@ -4819,9 +4847,10 @@ class AsyncVolumesApi(ApiGroup):
         already there, so a retry is safe. A name is unique within one app: a volume of the same
         name in another app is unrelated. You rarely need this call: a sandbox created with
         `volumes: [{name, path}]` makes the volume too. A volume has no size to choose. It holds up
-        to 1 TiB. At `max_volumes` or `max_volume_gib` it is 403 `plan_limit` (`cause`: `{"limit":
-        "max_volumes", "max": 20, "used": 20}`). An API key needs `volume.create`, and `app.get`
-        with `app_id`.
+        to 1 TiB. Named volumes are counted per person over all their workspaces. Past your number,
+        or at the workspace's `max_volume_gib`, it is 403 `plan_limit` (`cause`: `{"limit":
+        "volumes", "max": 20, "used": 20}`). Without a card it is 403 `card_required`. An API key
+        needs `volume.create`, and `app.get` with `app_id`.
 
         Args:
             body: The body of the request, a ``VolumesCreateBody``.
@@ -4858,8 +4887,9 @@ class AsyncVolumesApi(ApiGroup):
 
         Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed
         copy keeps it when its sandbox is deleted. A name another volume in the app has is 409
-        `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy at
-        `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
+        `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy past your
+        number of volumes or at `max_volume_gib` is 403 `plan_limit`. An API key needs
+        `volume.update`.
 
         Args:
             volume_id: The volume ID.
@@ -4922,6 +4952,7 @@ class AsyncApi(SDKHandle):
         sandboxes: The ``sandboxes`` operations.
         services: The ``services`` operations.
         snapshots: The ``snapshots`` operations.
+        support: The ``support`` operations.
         templates: The ``templates`` operations.
         volumes: The ``volumes`` operations.
     """
@@ -4949,6 +4980,7 @@ class AsyncApi(SDKHandle):
         "sandboxes",
         "services",
         "snapshots",
+        "support",
         "templates",
         "tenants",
         "volumes",
@@ -4976,6 +5008,7 @@ class AsyncApi(SDKHandle):
     sandboxes: AsyncSandboxesApi
     services: AsyncServicesApi
     snapshots: AsyncSnapshotsApi
+    support: AsyncSupportApi
     templates: AsyncTemplatesApi
     volumes: AsyncVolumesApi
 
@@ -5005,6 +5038,7 @@ class AsyncApi(SDKHandle):
         made.sandboxes = AsyncSandboxesApi._from_sdk(http)
         made.services = AsyncServicesApi._from_sdk(http)
         made.snapshots = AsyncSnapshotsApi._from_sdk(http)
+        made.support = AsyncSupportApi._from_sdk(http)
         made.templates = AsyncTemplatesApi._from_sdk(http)
         made.volumes = AsyncVolumesApi._from_sdk(http)
         return made

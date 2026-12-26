@@ -2,6 +2,7 @@ import type { BuildErrorCode } from "./builds.js";
 import { hints, retryableCodes } from "./core/hints.js";
 import type { ExecResult } from "./exec.js";
 import type { LifecycleOperation } from "./sandbox.js";
+import type { CountedLimit } from "./support.js";
 
 /** Codes that carry nothing beyond the common fields. */
 type PlainCode =
@@ -25,6 +26,7 @@ type PlainCode =
   | "node_unavailable"
   | "version_conflict"
   | "create_rate"
+  | "card_required"
   | "already_public"
   | "agent_not_deployed"
   | "repo_connection_ambiguous"
@@ -48,8 +50,6 @@ type PlainCode =
   | "resources_pending"
   | "snapshot_not_ready"
   | "snapshot_failed"
-  | "snapshot_limit"
-  | "snapshot_rate"
   | "template_required"
   | "template_fixed"
   // Builds
@@ -122,10 +122,20 @@ type PlainCode =
 
 /** Codes that carry more. */
 interface RichDetails {
+  /**
+   * All are absent when nothing is counted, as for a size over your plan.
+   * `payCents` and `nextMax` are there only when paying would help.
+   */
   plan_limit: {
-    readonly limit: string | undefined;
+    /** Which of your numbers it is. `supportRequests.create` takes it as it is. */
+    readonly limit: CountedLimit | undefined;
+    /** How many you may have. */
     readonly max: number | undefined;
+    /** How many you have, without this request. */
     readonly used: number | undefined;
+    /** This much more paid, in US cents, raises `max` to `nextMax`. */
+    readonly payCents: number | undefined;
+    readonly nextMax: number | undefined;
   };
   /** A create or restart failed. The sandbox exists and is `failed`. */
   start_failed: { readonly sandboxId: string };

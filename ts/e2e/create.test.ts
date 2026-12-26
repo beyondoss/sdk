@@ -181,22 +181,12 @@ e2e(
   },
 );
 
-e2e("a size the plan or the API refuses is named", async (t) => {
-  for (
-    const [options, code, says] of [
-      [{ memoryMb: 32_768 }, "plan_limit", /memory_mb 32768 .*16384/],
-      [{ vcpus: 16 }, "plan_limit", /vcpus 16 .* 8 /],
-      [{ memoryMb: 1500 }, "bad_input", /multiple of 512/],
-    ] as const
-  ) {
-    await assert.rejects(t.sandbox(options), (error) => {
-      assert.ok(isBeyondError(error, code), String(error));
-      assert.match(error.message, says);
-      return true;
-    });
-  }
-  // Raising a limit costs money, so hitting one never does it.
-  assert.ok(!t.requests.some((each) => each.includes("/increase")));
+e2e("a size the API refuses is named", async (t) => {
+  await assert.rejects(t.sandbox({ memoryMb: 1500 }), (error) => {
+    assert.ok(isBeyondError(error, "bad_input"), String(error));
+    assert.match(error.message, /multiple of 512/);
+    return true;
+  });
 });
 
 e2e("a repository needs a linked account that can read it", async (t) => {

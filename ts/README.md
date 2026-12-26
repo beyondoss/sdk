@@ -549,8 +549,32 @@ the sandbox's `/etc/resolv.conf`; each lookup first waits a few seconds for the
 blocked one listed before it. A blocked HTTP request is answered with status
 502, so `curl` needs `--fail` to notice; a blocked HTTPS one fails to connect.
 Secrets reach their `allowedHosts` whatever `outbound` says.
-`beyond.limits.increase()` spends money and needs your own `idempotencyKey`;
-nothing calls it for you.
+
+## Limits
+
+At one of your limits a call throws `plan_limit`, with `limit`, `max` and `used`,
+and `payCents` with `nextMax` when paying would raise it. To ask for more, hand
+`limit` straight to Beyond's staff, who answer by email:
+
+```ts
+import { beyond, isBeyondError, Sandbox } from "@beyond.dev/sdk";
+
+try {
+  await using sandbox = await Sandbox.create();
+  await sandbox.exec("true");
+} catch (error) {
+  if (!isBeyondError(error, "plan_limit") || error.limit === undefined) {
+    throw error;
+  }
+  await beyond.supportRequests.create("We launch next week.", {
+    limit: error.limit,
+  });
+}
+```
+
+Spending money takes the `billing.spend` permission. It is opt-in (`opt_in` in
+`GET /v1/permissions`): choosing every permission does not include it, neither
+does the `admin` role, and only the workspace's owner can give it to a key.
 
 ## Handle errors
 
@@ -573,15 +597,16 @@ try {
 }
 ```
 
-| `code`            | Meaning                                                        |
-| ----------------- | -------------------------------------------------------------- |
-| `command_failed`  | non-zero exit with `check: true`                               |
-| `command_timeout` | `timeoutMs` passed                                             |
-| `paused`          | call `resume()` first                                          |
-| `not_found`       | no such thing: wrong ID or workspace, deleted or expired       |
-| `plan_limit`      | over your plan; `limit`, `max`, `used` when the API sends them |
-| `wait_timeout`    | still in progress; `sandboxIds`, `snapshotId` say what         |
-| `outcome_unknown` | it may or may not have happened: check before repeating        |
+| `code`            | Meaning                                                  |
+| ----------------- | -------------------------------------------------------- |
+| `command_failed`  | non-zero exit with `check: true`                         |
+| `command_timeout` | `timeoutMs` passed                                       |
+| `paused`          | call `resume()` first                                    |
+| `not_found`       | no such thing: wrong ID or workspace, deleted or expired |
+| `plan_limit`      | over your plan; see [Limits](#limits)                    |
+| `card_required`   | the workspace has no card, so nothing new starts         |
+| `wait_timeout`    | still in progress; `sandboxIds`, `snapshotId` say what   |
+| `outcome_unknown` | it may or may not have happened: check before repeating  |
 
 When a create, fork, snapshot or restart gets no answer, the error carries
 `idempotencyKey`. Repeat the call on the same client with that key to get what

@@ -46,7 +46,6 @@ const LONGEST_RETRY_WAIT_MS = 60_000;
 const refusals: ReadonlySet<string> = new Set([
   "rate",
   "create_rate",
-  "snapshot_rate",
   "overloaded",
   "node_unavailable",
 ]);
@@ -71,12 +70,12 @@ function safeToRepeat(request: HttpRequest, keyed: boolean): boolean {
     return /^\/v1\/(sandboxes|snapshots|builds|sandboxes\/[^/]+\/(fork|restart))$/
       .test(request.path);
   }
-  // Linking what is already linked changes nothing, and a volume's name gives
-  // back the volume that has it.
+  // Linking what is already linked changes nothing, a volume's name gives back
+  // the volume that has it, and one support request a day is sent once.
   return request.path === "/v1/volumes"
+    || request.path === "/v1/support-requests"
     || /\/(exec-token|preview-token|ssh-cert)$/.test(request.path)
-    || /^\/v1\/connections\/[^/]+\/sandboxes\/[^/]+$/.test(request.path)
-    || /^\/v1\/flags\/[^/]+\/increase$/.test(request.path);
+    || /^\/v1\/connections\/[^/]+\/sandboxes\/[^/]+$/.test(request.path);
 }
 
 function isLoopback(hostname: string): boolean {

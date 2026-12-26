@@ -11,8 +11,8 @@ import { relative } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { getCallSites, inspect } from "node:util";
-import { Admission, PerMinute } from "./admission.ts";
-import { Ledger, type Rates } from "./ledger.ts";
+import { Admission } from "./admission.ts";
+import { Ledger } from "./ledger.ts";
 import { PYTHON } from "./mode.ts";
 import { PREFIX, run, RUN_LABEL, TEST_LABEL, TTL_SECONDS } from "./names.ts";
 import { close as closeDriver, throughPython } from "./python/bridge.ts";
@@ -52,7 +52,6 @@ export interface TestContext {
 
 interface Run {
   readonly admission: Admission;
-  readonly rates: Rates;
 }
 
 // Runs after the last test. The driver ends when its input does, and until it
@@ -78,10 +77,6 @@ async function start(): Promise<Run> {
     admission: new Admission(
       Math.min(cap, await limit("max_live_sandboxes")),
     ),
-    rates: {
-      creates: new PerMinute(await limit("sandbox_creates_per_minute")),
-      snapshots: new PerMinute(await limit("snapshot_creates_per_minute")),
-    },
   };
 }
 
@@ -107,7 +102,7 @@ async function perform(
   body: (context: TestContext) => Promise<void>,
   note: (message: string) => void,
 ): Promise<string | undefined> {
-  const { admission, rates } = await (started ??= start());
+  const { admission } = await (started ??= start());
   const id = `${PREFIX}${run}-${++count}`;
   const sandboxes = options.sandboxes ?? 1;
   const timeoutMs = options.timeoutMs ?? 300_000;
@@ -128,7 +123,6 @@ async function perform(
     id,
     sandboxes,
     stack,
-    rates,
     // Cleanup is safe to repeat, so it is patient with a failing API.
     new Beyond({ maxRetries: 6 }),
   );

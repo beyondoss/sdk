@@ -899,25 +899,7 @@ Example:
 
 ```ts
 
-const { value, used } = await beyond.limits.get("max_snapshots");
-
-```
-
-### Limits.increase
-
-Raise by one.
-
-```ts
-
-increase( name: BuyableLimit, options: CallOptions & { idempotencyKey: string }, ): Promise<Limit>;
-
-```
-
-Example:
-
-```ts
-
-await beyond.limits.increase("max_apps", { idempotencyKey: "raise-2026-12-a" });
+const { value, used } = await beyond.limits.get("max_volumes");
 
 ```
 
@@ -1291,7 +1273,7 @@ Returns once `active`.
 
 ```ts
 
-resume(options?: LifecycleOptions): Promise<void>;
+resume(options?: ResumeOptions): Promise<void>;
 
 ```
 
@@ -1873,6 +1855,24 @@ Example:
 ```ts
 
 for await (const row of beyond.logs.search({ appId })) console.log(row.message);
+
+```
+
+## SupportRequests
+
+### SupportRequests.create
+
+```ts
+
+create( message: string, options?: SupportRequestOptions, ): Promise<SupportRequest>;
+
+```
+
+Example:
+
+```ts
+
+const { email } = await beyond.supportRequests.create("We launch next week.");
 
 ```
 

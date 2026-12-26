@@ -54,6 +54,7 @@ FIELDS: dict[str, bool] = {
     "AutomationOptionsInput.grant_scopes": False,
     "AutomationRun.preview_url": False,
     "BillingPortalSession.return_url": False,
+    "BillingUsageSummary.label_keys": False,
     "BillingPortalSession.url": True,
     "BuildRepo.url": False,
     "BuildRepoInput.url": False,
@@ -102,7 +103,7 @@ FIELDS: dict[str, bool] = {
     "ProviderToken.access_token": True,
     "ProviderToken.token_type": False,
     "SSHCertificateResult.certificate": True,
-    "SandboxCreateForbidden.url": False,
+    "SandboxForbidden.url": False,
     "SandboxDetail.exec_url": False,
     "SandboxDetail.preview_url": False,
     "SandboxDetail.traffic_access_token": True,
@@ -126,7 +127,6 @@ FIELDS: dict[str, bool] = {
     "StripePublishableKey.key": False,
     "StripeSetupIntent.client_secret": True,
     "TemplateAutoRebuild.url": False,
-    "TenantsIncreaseLimitBody.idempotency_key": False,
 }
 
 _judged: set[str] = set()

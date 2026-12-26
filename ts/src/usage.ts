@@ -125,38 +125,22 @@ export interface StatusEvent {
  */
 export type LimitName =
   | "max_apps"
-  | "max_team_members"
   | "max_team_member_invites"
   | "max_live_sandboxes"
-  | "sandbox_creates_per_minute"
   | "max_sandbox_vcpus"
   | "max_sandbox_memory_mb"
-  | "max_snapshots"
   | "max_volumes"
   | "max_volume_gib"
-  | "max_snapshot_gib"
-  | "snapshot_creates_per_minute"
   | "notification_integrations"
   | "notification_webhooks"
   | "log_integrations"
   | "chat_support";
 
 /**
- * A limit `beyond.limits.increase` can buy one more of.
+ * A limit and what is used of it.
  *
  * @example
- * const name: BuyableLimit = "max_apps";
- */
-export type BuyableLimit =
-  | "max_apps"
-  | "max_team_members"
-  | "max_team_member_invites";
-
-/**
- * A limit, what is used of it, and what one more costs.
- *
- * @example
- * const { value, used } = await beyond.limits.get("max_snapshots");
+ * const { value, used } = await beyond.limits.get("max_volumes");
  */
 export interface Limit {
   readonly name: LimitName | "unknown";
@@ -164,25 +148,17 @@ export interface Limit {
   readonly value: number | boolean | string;
   readonly used?: number;
   readonly remaining?: number;
-  /** What raising it by one costs, in US dollars, when it can be bought. */
-  readonly increaseCost?: string;
 }
 
 /**
- * Your plan's limits. Only `increase` spends money, and nothing calls it for
- * you. It needs your own key, so running it again never charges twice.
+ * Your plan's limits. To ask for more, use `beyond.supportRequests.create()`.
  *
  * @example
- * await beyond.limits.increase("max_apps", { idempotencyKey: "raise-2026-12-a" });
+ * const all = await beyond.limits.list();
  */
 export interface Limits {
   list(options?: CallOptions): Promise<readonly Limit[]>;
   get(name: LimitName, options?: CallOptions): Promise<Limit>;
-  /** Raise by one. It charges the card on file. Credits do not pay for it. */
-  increase(
-    name: BuyableLimit,
-    options: CallOptions & { idempotencyKey: string },
-  ): Promise<Limit>;
 }
 
 /**

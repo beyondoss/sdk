@@ -47,7 +47,7 @@ for (const value of [Number.NaN, -1, 1.5]) {
 for (const value of [Number.POSITIVE_INFINITY, 1e9, 2 ** 31, 2 ** 40]) {
   e2e(`a time limit of ${value} holds`, async (t) => {
     const patient = t.client({ requestTimeoutMs: value, maxRetries: 0 });
-    await patient.limits.get("max_snapshots");
+    await patient.limits.get("max_volumes");
     const sandbox = await patient.sandboxes.create({
       ...t.owned,
       waitTimeoutMs: value,

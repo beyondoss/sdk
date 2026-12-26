@@ -42,13 +42,16 @@ def _sender(
     progress: Progress,
     if_version: int | None,
     idempotency_key: str | None,
+    acknowledge_case: str | None,
 ) -> Call[WireSandbox]:
     match = if_match(if_version)
     repeatable: RepeatableRequest | None = None
     if operation == "pause":
         request = operations.sandboxes_pause(sandbox.id, if_match=match)
     elif operation == "resume":
-        request = operations.sandboxes_resume(sandbox.id, if_match=match)
+        request = operations.sandboxes_resume(
+            sandbox.id, acknowledge_case=acknowledge_case, if_match=match
+        )
     else:
         # One key for the call, however often it has to be sent.
         repeatable = RepeatableRequest(
@@ -125,6 +128,7 @@ def _apply(
     progress: Progress,
     if_version: int | None,
     idempotency_key: str | None,
+    acknowledge_case: str | None,
 ) -> None:
     send = _sender(
         sandbox,
@@ -133,6 +137,7 @@ def _apply(
         progress=progress,
         if_version=if_version,
         idempotency_key=idempotency_key,
+        acknowledge_case=acknowledge_case,
     )
     accepted = _request(sandbox, operation, deadline=deadline, progress=progress, send=send)
     if accepted is None:
@@ -175,7 +180,9 @@ def change_status(
     operation: Transition,
     if_version: int | None,
     wait_timeout: Duration | None,
+    *,
     idempotency_key: str | None = None,
+    acknowledge_case: str | None = None,
 ) -> None:
     """Sends the change and returns once the sandbox is where it leads."""
     deadline = Deadline.for_wait(wait_timeout)
@@ -192,5 +199,6 @@ def change_status(
             progress=progress,
             if_version=if_version,
             idempotency_key=idempotency_key,
+            acknowledge_case=acknowledge_case,
         ),
     )

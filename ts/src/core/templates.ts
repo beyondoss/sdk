@@ -40,10 +40,7 @@ const checkErrors: Words<
   repo_not_found: true,
   branch_not_found: true,
   repo_unreadable: true,
-  snapshot_limit: true,
-  snapshot_rate: true,
   sandbox_limit: true,
-  rate: true,
   forbidden: true,
   conflict: true,
 };

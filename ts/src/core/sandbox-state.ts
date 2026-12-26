@@ -55,6 +55,7 @@ const pauseCodes: Words<NonNullable<Wire["pause_reason"]>["code"]> = {
   spending_limit: true,
   workspace_hold: true,
   bad_address: true,
+  mining: true,
 };
 
 export function operationOf(value: string): LifecycleOperation {
@@ -98,6 +99,7 @@ export function sandboxState(wire: WireSandbox): SandboxState {
     source,
     last_failure: failure,
     pause_reason: paused,
+    abuse_case: held,
     pending_action: pending,
   } = wire;
   const facts = {
@@ -147,6 +149,11 @@ export function sandboxState(wire: WireSandbox): SandboxState {
     pauseReason: paused === undefined ? undefined : {
       code: oneOf(pauseCodes, paused.code),
       message: paused.message,
+    },
+    abuseCase: held === undefined ? undefined : {
+      id: held.id,
+      feed: held.feed,
+      resumable: held.resumable,
     },
   };
   const apiStatus: string = wire.status;

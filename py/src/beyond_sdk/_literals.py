@@ -14,6 +14,11 @@ LifecycleOperation: TypeAlias = Literal[
 """A change to a sandbox that takes time."""
 
 
+CountedLimit: TypeAlias = Literal["active_sandboxes", "active_apps", "volumes"] | str
+"""A number of yours that a ``plan_limit`` refusal counts. The API may count more: any name it
+sends comes through as it is."""
+
+
 BuildErrorCode: TypeAlias = Literal[
     "builder_failed",
     "sandbox_limit",

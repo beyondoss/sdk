@@ -10,7 +10,7 @@ from beyond_sdk._async.core import AsyncCore
 from beyond_sdk._async.http import AsyncHttp
 from beyond_sdk._generated import platform as operations
 from beyond_sdk._handle import SDKHandle
-from beyond_sdk._models.limits import BuyableLimit, Limit, LimitName, limit_of
+from beyond_sdk._models.limits import Limit, LimitName, limit_of
 from beyond_sdk.errors import ProtocolError
 
 
@@ -40,14 +40,13 @@ def _limit_from_flag(flag: operations.CheckFlagResult) -> Limit:
         value=flag.value,
         used=flag.used,
         remaining=flag.remaining,
-        increase_cost=flag.bypass_cost,
     )
 
 
 class AsyncLimits(SDKHandle):
     """Your plan's limits, as ``beyond.limits``.
 
-    Only ``increase`` spends money, and nothing calls it for you.
+    To ask for more, use ``beyond.support_requests.create``.
     """
 
     _http: AsyncHttp
@@ -77,24 +76,6 @@ class AsyncLimits(SDKHandle):
             name: Which limit.
 
         Returns:
-            Its value, what is used and what raising it costs.
+            Its value and what is used.
         """
         return _limit_from_flag(await self._http.send(operations.tenants_check_flag(name)))
-
-    async def increase(self, name: BuyableLimit, *, idempotency_key: str) -> Limit:
-        """Raise a limit by one. This costs money.
-
-        It charges the card on file. Credits do not pay for it.
-
-        Args:
-            name: Which limit.
-            idempotency_key: A key of your own, such as a UUID. Running the call again with it never
-                charges twice.
-
-        Returns:
-            The limit as it now is.
-        """
-        body = operations.TenantsIncreaseLimitBody(idempotency_key=idempotency_key)
-        return _limit_from_flag(
-            await self._http.send(operations.tenants_increase_limit(name, body))
-        )

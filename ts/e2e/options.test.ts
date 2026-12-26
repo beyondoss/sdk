@@ -91,7 +91,7 @@ const client: readonly (readonly [
   [
     "limits.get",
     "cache",
-    (b) => call(b.limits, "get", "max_snapshots", { cache: true }),
+    (b) => call(b.limits, "get", "max_volumes", { cache: true }),
   ],
   [
     "snapshots.get",
@@ -107,6 +107,11 @@ const client: readonly (readonly [
     "envEvents.list",
     "kind",
     (b) => call(b.envEvents, "list", { groupId: "g" }, { kind: "set" }),
+  ],
+  [
+    "supportRequests.create",
+    "urgent",
+    (b) => call(b.supportRequests, "create", "m", { urgent: true }),
   ],
   [
     "envGroups.list",

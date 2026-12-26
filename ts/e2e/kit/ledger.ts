@@ -3,14 +3,8 @@
 // it made goes on the test's cleanup stack, and more sandboxes than the test
 // declared is a failure.
 import { Beyond, isBeyondError } from "@beyond.dev/sdk";
-import type { PerMinute } from "./admission.ts";
 import { eventually } from "./eventually.ts";
 import { LONGEST_TTL_SECONDS, PREFIX, TEST_LABEL } from "./names.ts";
-
-export interface Rates {
-  readonly creates: PerMinute;
-  readonly snapshots: PerMinute;
-}
 
 /** The sandboxes of one create or fork, known by its idempotency key. */
 interface Claim {
@@ -23,7 +17,6 @@ interface Call {
   readonly path: string;
   readonly key: string;
   readonly body: object;
-  readonly signal: AbortSignal | undefined;
   /** To a sandbox, which is never sent the API key. */
   readonly guest: boolean;
 }
@@ -55,7 +48,6 @@ function callOf(
     path: url.pathname,
     key: new Headers(init?.headers).get("idempotency-key") ?? "",
     body: typeof body === "object" && body !== null ? body : {},
-    signal: init?.signal ?? undefined,
     guest: !new Headers(init?.headers).has("x-api-key"),
   };
 }
@@ -74,7 +66,6 @@ export class Ledger {
   readonly #test: string;
   readonly #declared: number;
   readonly #stack: AsyncDisposableStack;
-  readonly #rates: Rates;
   readonly #claims = new Map<string, Claim>();
   /** Cleanup's own door: not watched, so it counts for nothing. */
   readonly #janitor: Beyond;
@@ -92,13 +83,11 @@ export class Ledger {
     test: string,
     declared: number,
     stack: AsyncDisposableStack,
-    rates: Rates,
     janitor: Beyond,
   ) {
     this.#test = test;
     this.#declared = declared;
     this.#stack = stack;
-    this.#rates = rates;
     this.#janitor = janitor;
     // Added first, so it runs last: what was made with no answer to show it.
     this.defer(() => this.#sweepOwn());
@@ -149,7 +138,7 @@ export class Ledger {
   }
 
   /** Refuses, before it is sent, what could be left behind or go unnoticed. */
-  async #before({ method, path, key, body, signal }: Call): Promise<void> {
+  async #before({ method, path, key, body }: Call): Promise<void> {
     const forked = /\/v1\/sandboxes\/[^/]+\/fork$/.test(path);
     const created = path.endsWith("/v1/sandboxes");
     if (method === "POST" && (created || forked)) {
@@ -175,7 +164,6 @@ export class Ledger {
         if (named !== undefined) this.#volumeName(named);
       }
       this.#claim(key, asked);
-      await this.#rates.creates.take(asked, signal);
     }
     if (
       (method === "POST" && path.endsWith("/v1/volumes"))
@@ -190,7 +178,6 @@ export class Ledger {
       const template = field(body, "template");
       if (template !== undefined) this.#ownName(template, "A template");
       this.#sources.add(textField(body, "sandbox_id"));
-      await this.#rates.snapshots.take(1, signal);
     }
     if (method === "PATCH" && /\/v1\/snapshots\/[^/]+$/.test(path)) {
       const template = field(body, "template");

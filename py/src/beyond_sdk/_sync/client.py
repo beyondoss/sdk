@@ -23,6 +23,7 @@ from beyond_sdk._sync.limits import Limits
 from beyond_sdk._sync.logs import StoredLogs
 from beyond_sdk._sync.sandbox import Sandbox
 from beyond_sdk._sync.snapshots import Snapshot
+from beyond_sdk._sync.support_requests import SupportRequests
 from beyond_sdk._sync.templates import Template
 from beyond_sdk._sync.volumes import Volume
 
@@ -67,6 +68,7 @@ class Beyond:
         templates: ``Template``'s class methods, on this client.
         builds: ``Build``'s class methods, on this client.
         limits: Your plan's limits.
+        support_requests: Messages to Beyond's staff, such as to ask for more.
         logs: The stored logs of a sandbox, an app or a service.
         env_events: Who changed or used a variable.
         connections: Linked accounts, such as GitHub.
@@ -96,6 +98,7 @@ class Beyond:
     templates: type[Template]
     builds: type[Build]
     limits: Limits
+    support_requests: SupportRequests
     logs: StoredLogs
     env_events: EnvEvents
     connections: Connections
@@ -136,6 +139,7 @@ class Beyond:
         self.templates = bind(Template, core)
         self.builds = bind(Build, core)
         self.limits = Limits._from_sdk(core)
+        self.support_requests = SupportRequests._from_sdk(core)
         self.logs = StoredLogs._from_sdk(core)
         self.env_events = EnvEvents._from_sdk(core)
         self.connections = Connections._from_sdk(core)

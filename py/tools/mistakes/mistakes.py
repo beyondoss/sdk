@@ -198,6 +198,6 @@ async def jobs_async(box: AsyncSandbox) -> None:
 
 def limits() -> None:
     beyond = Beyond()
-    beyond.limits.increase("max_apps", idempotency_key="a")
-    beyond.limits.increase("max_live_sandboxes", idempotency_key="a")  # mistake: buying-a-limit-that-is-not-sold
-    beyond.limits.increase("max_apps")  # mistake: raising-a-limit-without-a-key
+    beyond.support_requests.create("We launch soon.", limit="volumes", requested=2)
+    beyond.support_requests.create("More.", "volumes")  # mistake: support-limit-by-position
+    beyond.support_requests.create("More.", limit=3)  # mistake: support-limit-that-is-not-a-name

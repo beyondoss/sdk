@@ -15,10 +15,7 @@ export type AutoRebuildErrorCode =
   | "repo_not_found"
   | "branch_not_found"
   | "repo_unreadable"
-  | "snapshot_limit"
-  | "snapshot_rate"
   | "sandbox_limit"
-  | "rate"
   | "forbidden"
   | "conflict"
   | "unknown";

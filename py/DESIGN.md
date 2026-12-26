@@ -125,7 +125,8 @@ shared end-to-end tests need an adapter entry for it.
 | `beyond.envEvents.list`                              | `env_events.list(group_id= \| sandbox_id= \| session_id=)` `*`     |
 | `beyond.connections.*`                               | `connections.list / get / set_webhook_secret(id, secret=)`         |
 | `beyond.logs.search / count`                         | `logs.search / count`                                              |
-| `beyond.limits.list / get / increase`                | same                                                               |
+| `beyond.limits.list / get`                           | same                                                               |
+| `beyond.supportRequests.create(message, {limit})`    | `support_requests.create(message, limit=, requested=)`             |
 | `beyond.api.GET("/v1/apps")`                         | `beyond.api.apps.list()` `*`                                       |
 | `new Beyond(options)`                                | `Beyond(...)`                                                      |
 | `isBeyondError(e, "not_found")`                      | `except NotFoundError` `*`                                         |

@@ -61,6 +61,19 @@ e2e(
   },
 );
 
+// A sandbox that an abuse case holds cannot be made on purpose, so what shows
+// here is that the case's ID reaches the API, which checks it.
+e2e("resume sends the abuse case you name", async (t) => {
+  const sandbox = await t.sandbox();
+  assert.equal(sandbox.state.abuseCase, undefined);
+  await sandbox.pause();
+  await assert.rejects(
+    sandbox.resume({ acknowledgeCase: "not a case" }),
+    (e) => isBeyondError(e, "bad_input") && /acknowledge_case/.test(e.message),
+  );
+  assert.equal((await sandbox.refresh()).status, "paused");
+});
+
 e2e("restart boots again and keeps the files", async (t) => {
   const sandbox = await t.sandbox();
   await inside(sandbox, "echo kept > /root/state");
