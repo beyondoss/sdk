@@ -249,10 +249,47 @@ async function apiKeys(t: TestContext): Promise<void> {
     params: { query: { sort_by: "-created_at" } },
   });
   assert.ok(listed.data.some((each) => each.id === made.id));
+  await editedKey(t);
   await remove();
   // A revoked key is told it is not found, as the spec says it may be.
   await notFound(theirs.api.GET("/v1/api-keys/current"));
   await unauthorized(api.GET("/v1/api-keys/{api_key_id}", { params }));
+}
+
+/** A key's new name and permissions hold for the next call made with it. */
+async function editedKey(t: TestContext): Promise<void> {
+  const { api } = t.beyond;
+  const made = await api.POST("/v1/api-keys", {
+    body: {
+      name: t.name("narrow"),
+      permissions: ["app.list"],
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+    },
+  });
+  const params = { path: { api_key_id: made.id } };
+  const remove = removal(
+    t,
+    () => api.DELETE("/v1/api-keys/{api_key_id}", { params }),
+  );
+  const theirs = t.client({ apiKey: made.key, maxRetries: 0 }).api;
+  await theirs.GET("/v1/apps");
+  await unauthorized(theirs.GET("/v1/domains"));
+
+  const name = t.name("renamed");
+  const changed = await api.PATCH("/v1/api-keys/{api_key_id}", {
+    params,
+    body: { name, permissions: ["domain.list"] },
+  });
+  assert.equal(changed.name, name);
+  assert.ok(changed.permissions?.includes("domain.list"));
+  assert.ok(!changed.permissions?.includes("app.list"));
+  assert.ok(!("key" in changed), "the key is shown again");
+  const read = await api.GET("/v1/api-keys/{api_key_id}", { params });
+  assert.equal(read.name, name);
+  assert.deepEqual(read.permissions, changed.permissions);
+  await theirs.GET("/v1/domains");
+  await unauthorized(theirs.GET("/v1/apps"));
+  await remove();
 }
 
 async function domains(t: TestContext): Promise<void> {

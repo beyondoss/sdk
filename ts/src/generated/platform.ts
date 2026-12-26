@@ -422,7 +422,11 @@ export interface paths {
     delete: operations["APIKeys/Delete"];
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Update APIKeys
+     * @description Change a key's name, or what it may do: send role or permissions, not both, and the new set replaces the old one. Takes api_key.create, and a key can neither give more than it holds nor change a key that holds more. Requests made with the key follow the new set at once; an open realtime subscription within a minute. Tokens and SSH certificates the key has already issued last until they expire. The key's secret, ID and expiry never change. The last change wins.
+     */
+    patch: operations["APIKeys/Update"];
     trace?: never;
   };
   "/v1/apps": {
@@ -9328,6 +9332,112 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description bad_input */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthorized */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description Unsupported media type. Send application/json. */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            message: string;
+            name: string;
+          };
+        };
+      };
+      /** @description internal */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: The request deadline elapsed. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "APIKeys/Update": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The API key ID to change */
+        api_key_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @description The new name */
+          name?: string;
+          /** @description Give the key only these permissions (GET /v1/permissions), and what they imply. Not with role */
+          permissions?: string[];
+          /**
+           * @description Give the key this role
+           * @enum {string}
+           */
+          role?: "admin" | "member";
+        };
+      };
+    };
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["APIKey"];
+        };
       };
       /** @description bad_input */
       400: {

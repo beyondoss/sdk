@@ -3,8 +3,10 @@ beyond_sdk.api.APIKey.role
 beyond_sdk.api.APIKeyWithKey
 beyond_sdk.api.APIKeyWithKey.role
 beyond_sdk.api.APIKeysApi.create(body)
+beyond_sdk.api.APIKeysApi.update(body)
 beyond_sdk.api.APIKeysCreateBody
 beyond_sdk.api.APIKeysListResponse
+beyond_sdk.api.APIKeysUpdateBody
 beyond_sdk.api.AgentPromptImage
 beyond_sdk.api.AgentSessionDetail.session
 beyond_sdk.api.AgentSessionHit.session
@@ -48,6 +50,7 @@ beyond_sdk.api.AppsUpdateBody.icon
 beyond_sdk.api.AppsUpdateBody.name
 beyond_sdk.api.AppsUpdateMemberBody
 beyond_sdk.api.AsyncAPIKeysApi.create(body)
+beyond_sdk.api.AsyncAPIKeysApi.update(body)
 beyond_sdk.api.AsyncAgentSessionsApi.accept_connection_tools(body)
 beyond_sdk.api.AsyncAgentSessionsApi.connect(body)
 beyond_sdk.api.AsyncAgentSessionsApi.open(body)

@@ -31,6 +31,7 @@ from beyond_sdk._generated.platform import (
     APIKey,
     APIKeysCreateBody,
     APIKeysListResponse,
+    APIKeysUpdateBody,
     APIKeyWithKey,
     App,
     AppMember,
@@ -766,6 +767,32 @@ class ApiKeysApi(ApiGroup):
             The answer's body, ``APIKey``.
         """
         return self._http.send(operations.api_keys_get(api_key_id, x_tenant_id=x_tenant_id))
+
+    def update(
+        self, api_key_id: str, body: APIKeysUpdateBody, *, x_tenant_id: str | None = None
+    ) -> APIKey:
+        """Update APIKeys.
+
+        Change a key's name, or what it may do: send role or permissions, not both, and the new set
+        replaces the old one. Takes api_key.create, and a key can neither give more than it holds
+        nor change a key that holds more. Requests made with the key follow the new set at once; an
+        open realtime subscription within a minute. Tokens and SSH certificates the key has already
+        issued last until they expire. The key's secret, ID and expiry never change. The last change
+        wins.
+
+        Args:
+            api_key_id: The API key ID to change.
+            body: The body of the request, a ``APIKeysUpdateBody``.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``APIKey``.
+        """
+        return self._http.send(
+            operations.api_keys_update(api_key_id, body, x_tenant_id=x_tenant_id)
+        )
 
     def delete(self, api_key_id: str, *, x_tenant_id: str | None = None) -> None:
         """Delete APIKeys.

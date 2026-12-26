@@ -638,6 +638,19 @@ class CurrentAPIKeyTenant(Struct, frozen=True, kw_only=True):
     """The tenant name."""
 
 
+class APIKeysUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """``APIKeysUpdateBody``, as you send it."""
+
+    name: str | None = None
+    """The new name."""
+    permissions: list[str] | None = None
+    """Give the key only these permissions (GET /v1/permissions), and what they imply. Not with
+    role.
+    """
+    role: Literal["admin", "member"] | None = None
+    """Give the key this role."""
+
+
 class AppsListResponse(Struct, frozen=True, kw_only=True):
     """``AppsListResponse``, as the API sends it."""
 
@@ -5786,6 +5799,27 @@ def api_keys_get(api_key_id: str, *, x_tenant_id: str | None = None) -> Operatio
         method="GET",
         path=f"/v1/api-keys/{_segment('api_key_id', api_key_id)}",
         headers=_pairs(("x-tenant-id", x_tenant_id)),
+        answer=_API_KEY.decode,
+        frame=_no_frames,
+    )
+
+
+def api_keys_update(
+    api_key_id: str, body: APIKeysUpdateBody, *, x_tenant_id: str | None = None
+) -> Operation[APIKey, Never]:
+    """Update APIKeys.
+
+    Change a key's name, or what it may do: send role or permissions, not both, and the new set
+    replaces the old one. Takes api_key.create, and a key can neither give more than it holds nor
+    change a key that holds more. Requests made with the key follow the new set at once; an open
+    realtime subscription within a minute. Tokens and SSH certificates the key has already issued
+    last until they expire. The key's secret, ID and expiry never change. The last change wins.
+    """
+    return Operation(
+        method="PATCH",
+        path=f"/v1/api-keys/{_segment('api_key_id', api_key_id)}",
+        headers=_pairs(("x-tenant-id", x_tenant_id)),
+        body=msgspec.json.encode(body),
         answer=_API_KEY.decode,
         frame=_no_frames,
     )

@@ -195,6 +195,7 @@
     "GET /v1/api-keys/current": "api",
     "DELETE /v1/api-keys/{api_key_id}": "api",
     "GET /v1/api-keys/{api_key_id}": "api",
+    "PATCH /v1/api-keys/{api_key_id}": "api",
     "GET /v1/permissions": "api",
     "GET /v1/apps": "api",
     "POST /v1/apps": "api",
