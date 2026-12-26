@@ -31,6 +31,8 @@ class ExecResult:
         stderr_bytes: stderr exactly as written.
         killed: Programs it backgrounded, such as ``server &``. They are no longer running.
         hint: Set when ``killed`` is not empty: what to do instead.
+        oom_killed: ``True``: the kernel stopped a program in this command for memory, whatever the
+            exit code says. ``False``: it did not. ``None``: this server can't tell.
     """
 
     exit_code: int
@@ -40,3 +42,4 @@ class ExecResult:
     stderr_bytes: bytes
     killed: tuple[KilledProcess, ...] = ()
     hint: str | None = None
+    oom_killed: bool | None = None

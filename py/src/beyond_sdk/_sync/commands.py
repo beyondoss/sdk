@@ -42,20 +42,22 @@ class Frames:
         self._guest = guest
         self._command = command
         self._over = False
+        self._oom_killed: bool | None = None
 
     def __iter__(self) -> Self:
         return self
 
     def __next__(self) -> execd.Frame:
         if self._over:
-            raise timed_out(self._command)
+            raise timed_out(self._command, oom_killed=self._oom_killed)
         try:
             frame = next(self._source)
         except execd.ExecdError as error:
             raise command_error(
                 error, self._guest.error_context(), self._command.program
             ) from error
-        self._over = isinstance(frame, execd.TimedOut) and self._command.timeout is not None
+        if isinstance(frame, execd.TimedOut) and self._command.timeout is not None:
+            self._over, self._oom_killed = True, frame.oom_killed
         return frame
 
 

@@ -7,8 +7,14 @@ from typing import Final, TypeGuard
 import beyond_execd as execd
 
 from beyond_sdk._checks import reject
+from beyond_sdk._command_checks import memory_hint
 from beyond_sdk._engine_errors import how_it_ended
-from beyond_sdk.errors import CommandFailedError, OutputTooLargeError, WaitTimeoutError
+from beyond_sdk.errors import (
+    BeyondError,
+    CommandFailedError,
+    OutputTooLargeError,
+    WaitTimeoutError,
+)
 
 #: The most ``collect`` holds when not told otherwise.
 MAX_COLLECT_BYTES: Final = 16 * 1024 * 1024
@@ -48,7 +54,7 @@ def failed(end: execd.JobEnd) -> bool:
     return how_it_ended(end) != (0, None)
 
 
-def job_failed(job_id: str, end: execd.JobEnd, output_tail: str | None) -> CommandFailedError:
+def job_failed(job_id: str, end: execd.JobEnd, output_tail: str | None) -> BeyondError:
     """For a job that was checked and did not exit 0."""
     exit_code, signal = how_it_ended(end)
     if signal is not None:
@@ -57,13 +63,15 @@ def job_failed(job_id: str, end: execd.JobEnd, output_tail: str | None) -> Comma
         how = f"exited with code {exit_code}"
     else:
         how = "was lost: how it ended is not known"
-    return CommandFailedError(
+    error = CommandFailedError(
         f"Job {job_id} {how}.",
         exit_code=exit_code,
         signal=signal,
         output_tail=output_tail,
         job_id=job_id,
+        oom_killed=end.oom_killed,
     )
+    return memory_hint(error, oom_killed=end.oom_killed)
 
 
 def too_much_output(job_id: str, most: int) -> OutputTooLargeError:

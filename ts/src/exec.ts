@@ -64,6 +64,11 @@ export interface ExecResult {
    * running. To keep one, start it with `sandbox.jobs.start`.
    */
   readonly killed: readonly KilledProcess[];
+  /**
+   * `true`: the kernel stopped a program in this command for memory, whatever the
+   * exit code says. `false`: it did not. Absent: this server can't tell.
+   */
+  readonly oomKilled?: boolean;
   /** Set when `killed` is not empty: what to do instead. */
   readonly hint?: string;
 }

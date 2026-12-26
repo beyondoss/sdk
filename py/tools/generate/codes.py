@@ -420,6 +420,7 @@ CODES: tuple[Code, ...] = (
             Field("output_tail", "str | None", "None"),
             Field("job_id", "str | None", "None"),
             Field("result", "ExecResult | None", "None"),
+            Field("oom_killed", "bool | None", "None"),
         ),
     ),
     Code(
@@ -434,6 +435,7 @@ CODES: tuple[Code, ...] = (
             Field("timeout", "float", "0.0"),
             Field("stdout", "str", '""'),
             Field("stderr", "str", '""'),
+            Field("oom_killed", "bool | None", "None"),
         ),
         also="TimeoutError",
         named="CommandTimeoutError",
@@ -616,6 +618,7 @@ FIELDS: dict[str, str] = {
     "builds": "How many builds are unfinished.",
     "build_failed.reason": "What kind of failure.",
     "exit_code": "What it exited with, or ``None``.",
+    "oom_killed": "As ``ExecResult.oom_killed``.",
     "output_tail": "The end of the output, or ``None``.",
     "invalid_env_var.key": "The variable.",
     "reason": "Which rule was broken.",

@@ -33,7 +33,7 @@ import {
   shellHint,
   translated,
 } from "./engine-errors.js";
-import { failWith, hinted, TAIL_BYTES, tailOf } from "./fail.js";
+import { failWith, hinted, memoryHint, TAIL_BYTES, tailOf } from "./fail.js";
 import type { Guest } from "./guest.js";
 import { checkCommand, checkOptions, type Keys } from "./options.js";
 
@@ -186,13 +186,15 @@ function jobFailure(
   const how = end.signal === null
     ? `exited with code ${end.exitCode}`
     : `was ended by ${end.signal}`;
-  return failWith("command_failed", `Job ${id} ${how}.`, {
+  const failure = failWith("command_failed", `Job ${id} ${how}.`, {
     exitCode: end.exitCode,
     signal: end.signal,
     outputTail,
+    oomKilled: end.oomKilled,
     jobId: id,
     result: undefined,
   });
+  return memoryHint(failure, end.oomKilled);
 }
 
 function checkFlag(name: string, value: unknown): void {

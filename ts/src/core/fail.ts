@@ -20,6 +20,17 @@ export function hinted(error: BeyondError, hint: string): BeyondError {
   return Object.assign(error, { hint });
 }
 
+const OOM_HINT =
+  "Out of memory. The kernel stopped a program in this command. Use less memory, or give the sandbox more (`memoryMb`).";
+
+/** `error` of a command that failed, saying so if it ran out of memory. */
+export function memoryHint(
+  error: BeyondError,
+  oomKilled: boolean | undefined,
+): BeyondError {
+  return oomKilled === true ? hinted(error, OOM_HINT) : error;
+}
+
 /** A conflict over one variable, with its name: the API puts it in a sentence. */
 export function conflictOver(key: string, error: unknown): unknown {
   return isBeyondError(error, "generation_conflict")

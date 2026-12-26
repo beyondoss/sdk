@@ -225,6 +225,8 @@ interface RichDetails {
       readonly signal: string | null;
       /** The end of the output, at most 4 KiB; a job's may be gone. */
       readonly outputTail: string | undefined;
+      /** As `ExecResult.oomKilled`. */
+      readonly oomKilled: boolean | undefined;
     }
     & (
       | { readonly result: ExecResult; readonly jobId: undefined }
@@ -240,6 +242,8 @@ interface RichDetails {
     readonly stdout: string;
     /** Ends with a line the sandbox adds: `command exceeded its timeout`. */
     readonly stderr: string;
+    /** As `ExecResult.oomKilled`. */
+    readonly oomKilled: boolean | undefined;
   };
   invalid_query: { readonly at: number | undefined };
   /** A code newer than this SDK. */

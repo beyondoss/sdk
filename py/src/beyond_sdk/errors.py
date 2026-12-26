@@ -1688,6 +1688,7 @@ class CommandFailedError(BeyondError):
         output_tail: The end of the output, or ``None``.
         job_id: The job the command ran as, or ``None``.
         result: What the command did, when ``exec`` or ``shell`` raised this, else ``None``.
+        oom_killed: As ``ExecResult.oom_killed``.
     """
 
     code = "command_failed"
@@ -1702,6 +1703,7 @@ class CommandFailedError(BeyondError):
         output_tail: str | None = None,
         job_id: str | None = None,
         result: ExecResult | None = None,
+        oom_killed: bool | None = None,
         status: int | None = None,
         request_id: str | None = None,
     ) -> None:
@@ -1711,6 +1713,7 @@ class CommandFailedError(BeyondError):
         self.output_tail: str | None = output_tail
         self.job_id: str | None = job_id
         self.result: ExecResult | None = result
+        self.oom_killed: bool | None = oom_killed
 
 
 class OutcomeUnknownError(BeyondError):
@@ -1744,6 +1747,7 @@ class CommandTimeoutError(BeyondError, TimeoutError):
         timeout: The time limit, in seconds.
         stdout: What it printed to stdout before the limit.
         stderr: The same for stderr, then the sandbox's own ``command exceeded its timeout``.
+        oom_killed: As ``ExecResult.oom_killed``.
     """
 
     code = "command_timeout"
@@ -1756,6 +1760,7 @@ class CommandTimeoutError(BeyondError, TimeoutError):
         timeout: float = 0.0,
         stdout: str = "",
         stderr: str = "",
+        oom_killed: bool | None = None,
         status: int | None = None,
         request_id: str | None = None,
     ) -> None:
@@ -1763,6 +1768,7 @@ class CommandTimeoutError(BeyondError, TimeoutError):
         self.timeout: float = timeout
         self.stdout: str = stdout
         self.stderr: str = stderr
+        self.oom_killed: bool | None = oom_killed
 
 
 class InvalidQueryError(BeyondError):

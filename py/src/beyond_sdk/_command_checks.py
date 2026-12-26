@@ -18,6 +18,10 @@ _KILLED_HINT = (
 _SHELL_HINT = (
     'The command is one program, not a shell line: run it as ["sh", "-c", line], or use shell().'
 )
+_OOM_HINT = (
+    "Out of memory. The kernel stopped a program in this command. Use less memory, or give the "
+    "sandbox more (`memory_mb`)."
+)
 #: How much of the end of its output a failed command's error carries.
 _TAIL_BYTES = 4096
 #: What a shell, and the sandbox, answer for a program that is not there.
@@ -115,6 +119,13 @@ def shell_hint(error: BeyondError, program: str) -> BeyondError:
     return error
 
 
+def memory_hint(error: BeyondError, *, oom_killed: bool | None) -> BeyondError:
+    """``error`` of a command that failed, saying so if it ran out of memory."""
+    if oom_killed is True:
+        error.hint = _OOM_HINT
+    return error
+
+
 def exec_result(ran: execd.ExecResult) -> ExecResult:
     killed = tuple(KilledProcess(argv0=each.argv0, pid=each.pid) for each in ran.background)
     return ExecResult(
@@ -125,27 +136,35 @@ def exec_result(ran: execd.ExecResult) -> ExecResult:
         stderr_bytes=ran.stderr,
         killed=killed,
         hint=_KILLED_HINT if killed else None,
+        oom_killed=ran.oom_killed,
     )
 
 
-def timed_out(command: Command, stdout: str = "", stderr: str = "") -> CommandTimeoutError:
+def timed_out(
+    command: Command, stdout: str = "", stderr: str = "", *, oom_killed: bool | None
+) -> CommandTimeoutError:
     """For a command the sandbox stopped at its time limit."""
     limit = 0.0 if command.timeout is None else command.timeout
     msg = f"{command.program} was stopped after {limit:g} s, its limit."
-    return CommandTimeoutError(msg, timeout=limit, stdout=stdout, stderr=stderr)
+    return CommandTimeoutError(
+        msg, timeout=limit, stdout=stdout, stderr=stderr, oom_killed=oom_killed
+    )
 
 
 def finished(command: Command, ran: execd.ExecResult, *, check: bool) -> ExecResult:
     """The result of a command that ran, or the error it asks for."""
     result = exec_result(ran)
     if ran.timed_out and command.timeout is not None:
-        raise timed_out(command, result.stdout, result.stderr)
+        raise timed_out(command, result.stdout, result.stderr, oom_killed=ran.oom_killed)
     if check and result.exit_code != 0:
         error = CommandFailedError(
             f"{command.program} exited with code {result.exit_code}.",
             exit_code=result.exit_code,
             output_tail=output_tail(result.stderr_bytes or result.stdout_bytes),
             result=result,
+            oom_killed=result.oom_killed,
         )
-        raise shell_hint(error, command.program) if result.exit_code == _NOT_FOUND else error
+        if result.exit_code == _NOT_FOUND:
+            raise shell_hint(error, command.program)
+        raise memory_hint(error, oom_killed=result.oom_killed)
     return result

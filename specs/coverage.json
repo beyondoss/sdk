@@ -73,12 +73,12 @@
     "Job": [
       "id name run command args label mark state=running|exited|ended code",
       "signal started ended fenced kept kind num outputStart outputEnd saved",
-      "notify_lost seen pty.cols pty.rows pty.open notify.url"
+      "notify_lost seen pty.cols pty.rows pty.open notify.url oom_killed"
     ],
     "Frame": [
       "exit_code stdout stderr background.pid background.argv0 shell_exit",
       "signal timed_out ended error started name run mark fenced stdin",
-      "pty.cols pty.rows key saved attached.mark attached.from gap"
+      "pty.cols pty.rows key saved attached.mark attached.from gap oom_killed"
     ]
   },
   "platform": {
@@ -789,10 +789,7 @@
         "header:Keepalive-Ping-Interval command args cwd env.* timeout_ms stdin",
         "stream"
       ],
-      "out": "@Frame",
-      "skip": {
-        "oom_killed": "the engine release does not pass it on yet"
-      }
+      "out": "@Frame"
     },
     "POST /v1/jobs": {
       "in": [
@@ -800,17 +797,11 @@
         "command args cwd env.* name label retain_bytes stdin_open pty.cols",
         "pty.rows hold"
       ],
-      "out": "@Frame",
-      "skip": {
-        "oom_killed": "the engine release does not pass it on yet"
-      }
+      "out": "@Frame"
     },
     "GET /v1/jobs": {
       "in": "query:scope",
-      "out": "jobs.@Job more",
-      "skip": {
-        "jobs.oom_killed": "the engine release does not pass it on yet"
-      }
+      "out": "jobs.@Job more"
     },
     "DELETE /v1/jobs": {
       "in": "query:scope query:grace_ms",
@@ -818,20 +809,14 @@
     },
     "GET /v1/jobs/{id}": {
       "in": "path:id query:scope",
-      "out": "@Job",
-      "skip": {
-        "oom_killed": "the engine release does not pass it on yet"
-      }
+      "out": "@Job"
     },
     "PATCH /v1/jobs/{id}": {
       "in": [
         "path:id query:scope kept seen num kind notify.url notify.token",
         "pty.cols pty.rows mark"
       ],
-      "out": "@Job",
-      "skip": {
-        "oom_killed": "the engine release does not pass it on yet"
-      }
+      "out": "@Job"
     },
     "DELETE /v1/jobs/{id}": {
       "in": "path:id query:scope query:grace_ms query:mark",
@@ -844,11 +829,9 @@
       ],
       "out": [
         "state=running|exited|ended code offset end data stderr_ranges pty.open",
+        "oom_killed",
         "@Frame"
-      ],
-      "skip": {
-        "oom_killed": "the engine release does not pass it on yet"
-      }
+      ]
     },
     "POST /v1/jobs/{id}/stdin": {
       "in": "path:id query:scope query:at query:eof query:timeout_ms query:mark body",
@@ -882,15 +865,12 @@
         "entries.stream=stdout|stderr entries.offset entries.line",
         "entries.partial entries.level entries.message entries.match",
         "entries.context_cut entries.scope entries.code entries.signal",
-        "entries.bytes cursor more skipped_long_lines before",
+        "entries.bytes entries.oom_killed cursor more skipped_long_lines before",
         "type=line|started|exited|gap t job run stream=stdout|stderr offset",
         "line partial level message match context_cut scope code signal bytes",
+        "oom_killed",
         "end body error code=search_busy|read_failed"
-      ],
-      "skip": {
-        "entries.oom_killed": "the engine release does not pass it on yet",
-        "oom_killed": "the engine release does not pass it on yet"
-      }
+      ]
     },
     "GET /v1/logs/fields": {
       "in": [

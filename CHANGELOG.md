@@ -17,6 +17,10 @@ Both packages, `@beyond.dev/sdk` and `beyond-sdk`. Python names are in
 
 ### Added
 
+- `oomKilled` says whether the kernel stopped a program in a command for memory:
+  on command results, a stream's last frame, job ends and rows, log entries, and
+  the `command_failed` and `command_timeout` errors. It is absent when the
+  sandbox can't tell. A `command_failed` with it true says so in its hint.
 - `beyond.supportRequests.create()`: ask for more than a limit allows, or about a
   paused workspace.
 - `plan_limit` carries `payCents` and `nextMax` beside `limit`, `max` and `used`.

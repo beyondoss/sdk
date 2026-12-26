@@ -9,7 +9,7 @@ import {
 import { BeyondError } from "../errors.js";
 import type { ExecOptions, ExecResult } from "../exec.js";
 import { fromEngine, mayHaveRun, shellHint } from "./engine-errors.js";
-import { failWith, hinted, tailOf } from "./fail.js";
+import { failWith, hinted, memoryHint, tailOf } from "./fail.js";
 import type { Guest } from "./guest.js";
 import { callKeys, checkCommand, checkOptions, type Keys } from "./options.js";
 import { duration } from "./time.js";
@@ -125,6 +125,7 @@ export async function exec(
     stdoutBytes: ran.stdout,
     stderrBytes: ran.stderr,
     killed,
+    ...(ran.oomKilled === undefined ? {} : { oomKilled: ran.oomKilled }),
     ...(killed.length === 0 ? {} : { hint: KILLED_HINT }),
   };
   if (ran.timedOut === true && timeoutMs !== undefined) {
@@ -137,6 +138,7 @@ export async function exec(
       {
         exitCode: result.exitCode,
         signal: null,
+        oomKilled: ran.oomKilled,
         outputTail: tailOf(
           result.stderrBytes.length > 0
             ? result.stderrBytes
@@ -147,7 +149,9 @@ export async function exec(
       },
     );
     // 127: there is no such program.
-    throw result.exitCode === 127 ? shellHint(failure, command) : failure;
+    throw result.exitCode === 127
+      ? shellHint(failure, command)
+      : memoryHint(failure, ran.oomKilled);
   }
   return result;
 }
@@ -155,12 +159,17 @@ export async function exec(
 function timedOut(
   command: string,
   timeoutMs: number,
-  output: { readonly stdout: string; readonly stderr: string },
+  output: {
+    readonly stdout: string;
+    readonly stderr: string;
+    readonly oomKilled?: boolean | undefined;
+  },
 ): BeyondError {
+  const { stdout, stderr, oomKilled } = output;
   return failWith(
     "command_timeout",
     `${command} was stopped after ${timeoutMs} ms, its limit.`,
-    { timeoutMs, stdout: output.stdout, stderr: output.stderr },
+    { timeoutMs, stdout, stderr, oomKilled },
   );
 }
 
@@ -194,7 +203,11 @@ export function stream(
       for await (const frame of source) {
         yield frame;
         if (frame.type === "timed_out" && timeoutMs !== undefined) {
-          throw timedOut(command, timeoutMs, { stdout: "", stderr: "" });
+          throw timedOut(command, timeoutMs, {
+            stdout: "",
+            stderr: "",
+            oomKilled: frame.oomKilled,
+          });
         }
       }
     } catch (error) {
