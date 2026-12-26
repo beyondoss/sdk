@@ -208,8 +208,9 @@ const { state, end, endedAt } = await server.info(); // how it ended, and when
 console.log(state, end, endedAt);
 ```
 
-Ports are private unless you create with `publicTraffic: true`. A running or
-listening job keeps the sandbox awake, and billed. A job keeps the
+Ports are private unless you create with `publicTraffic: true`. A running
+job keeps the sandbox awake, and billed. A server can sleep while nobody uses it,
+and the next request to its port wakes it. A job keeps the
 newest of its output, for a while after it ends. `info()` says when it ended,
 which `exec` does not. `collect()` waits for the end and returns the output; more
 than its `maxBytes` throws `output_too_large`.

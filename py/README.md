@@ -186,8 +186,9 @@ with Sandbox.create(http_ports=[3000], ttl=3600) as sandbox:
     print(info.state, info.end, info.ended_at)
 ```
 
-Ports are private unless you create with `public_traffic=True`. A running or
-listening job keeps the sandbox awake, and billed. The sandbox keeps the newest
+Ports are private unless you create with `public_traffic=True`. A running
+job keeps the sandbox awake, and billed. A server can sleep while nobody uses it,
+and the next request to its port wakes it. The sandbox keeps the newest
 part of a job's output. Some time after the job ends it drops the output, and
 later the job. `collect()` waits for the end and returns the output; more than
 its `max_bytes` raises `OutputTooLargeError`.
