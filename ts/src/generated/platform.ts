@@ -4877,6 +4877,16 @@ export interface components {
       /** @description What its owner calls it */
       name: string;
     };
+    /** @description Why Beyond paused the sandbox. */
+    PauseReason: {
+      /**
+       * @description `spending_limit`: the workspace reached the spending limit you set. `workspace_hold`: the workspace is on hold. `bad_address`: the sandbox tried to connect to an address on a public list of addresses used by criminals.
+       * @enum {string}
+       */
+      code: "spending_limit" | "workspace_hold" | "bad_address";
+      /** @description What happened and what to do, in sentences. For `bad_address` it names the address. */
+      message: string;
+    };
     /** @description Describes a payment method. */
     PaymentMethod: {
       billing_details: components["schemas"]["BillingDetails"];
@@ -5058,6 +5068,7 @@ export interface components {
       /** @description The name of the sandbox */
       name: string;
       outbound?: components["schemas"]["OutboundState"];
+      pause_reason?: components["schemas"]["PauseReason"];
       /**
        * @description Accepted action awaiting confirmation. Pause and resume report paused while pending. Restart retains active or degraded status. A pending `resize` awaits the node configuration write. Check `resources_pending` separately for the boot.
        * @enum {string}
@@ -5206,6 +5217,7 @@ export interface components {
       /** @description The name of the sandbox */
       name: string;
       outbound?: components["schemas"]["OutboundState"];
+      pause_reason?: components["schemas"]["PauseReason"];
       /**
        * @description Accepted action awaiting confirmation. Pause and resume report paused while pending. Restart retains active or degraded status. A pending `resize` awaits the node configuration write. Check `resources_pending` separately for the boot.
        * @enum {string}
@@ -19137,7 +19149,7 @@ export interface operations {
           };
           /**
            * Format: int32
-           * @description Memory limit in MiB. Use a positive multiple of 512 up to your plan's maximum. Defaults to the captured size for snapshots and templates, otherwise to the largest supported size within your plan. You pay for what you use. Changes via PATCH apply at the next restart. The disk is not configurable.
+           * @description Memory limit in MiB. Use a positive multiple of 512 up to your plan's maximum. Defaults to the captured size for snapshots and templates, otherwise to 8192, or the largest supported size within your plan if that is lower. Ask for more here: a bigger sandbox is only made on request. You pay for what you use. Changes via PATCH apply at the next restart. The disk is not configurable.
            */
           memory_mb?: number;
           /** @description A human-readable name for the sandbox. */
@@ -19167,7 +19179,7 @@ export interface operations {
           ttl_seconds?: number | null;
           /**
            * Format: int32
-           * @description Virtual CPUs, from 1 to your plan's maximum. Defaults to your plan's maximum, which is a limit billed on use, not a reservation. Lower it now or later with PATCH; it applies at the next restart (a resume keeps the shape the sandbox was paused at).
+           * @description Virtual CPUs, from 1 to your plan's maximum. Defaults to the captured size for snapshots and templates, otherwise to 4, or your plan's maximum if that is lower. Ask for more here: a bigger sandbox is only made on request. Change it later with PATCH; it applies at the next restart (a resume keeps the shape the sandbox was paused at).
            */
           vcpus?: number;
           /** @description Volumes to mount, up to 8. A volume outlives the sandbox. One sandbox has a volume at a time: one that another sandbox has is 409 `volume_in_use`, with that sandbox's ID, and nothing is made. If that sandbox is being deleted, the create is accepted and starts once it is gone. With `snapshot_id` or `template`, a volume you mount takes the place of the snapshot's at the same path, and the sandbox starts from the snapshot's files, not its memory (`source.restored` is `filesystem`). Making a volume at the workspace's `max_volumes` or `max_volume_gib` is 403 `plan_limit`. An API key also needs `volume.create`. */

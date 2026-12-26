@@ -213,6 +213,24 @@ export interface LastFailure {
   readonly at: Date;
 }
 
+/**
+ * Why Beyond paused a sandbox. `unknown` is a reason newer than this SDK:
+ * `message` still explains it.
+ *
+ * @example
+ * const why: PauseReason | undefined = sandbox.state.pauseReason;
+ * if (why?.code === "spending_limit") console.log(why.message);
+ */
+export interface PauseReason {
+  readonly code:
+    | "spending_limit"
+    | "workspace_hold"
+    | "bad_address"
+    | "unknown";
+  /** What happened and what to do. */
+  readonly message: string;
+}
+
 interface SandboxFacts {
   readonly appId: string;
   readonly tenantId: string;
@@ -250,6 +268,8 @@ interface SandboxFacts {
   /** A change that got no answer. It may still happen. */
   readonly actionTimedOut: boolean;
   readonly lastFailure: LastFailure | undefined;
+  /** `undefined` unless Beyond paused it: a `pause()` of yours has no reason. */
+  readonly pauseReason: PauseReason | undefined;
 }
 
 /**

@@ -51,6 +51,12 @@ const restores: Words<
   NonNullable<NonNullable<Wire["source"]>["restored"]>
 > = { memory: true, filesystem: true };
 
+const pauseCodes: Words<NonNullable<Wire["pause_reason"]>["code"]> = {
+  spending_limit: true,
+  workspace_hold: true,
+  bad_address: true,
+};
+
 export function operationOf(value: string): LifecycleOperation {
   return oneOf(operations, value);
 }
@@ -87,7 +93,13 @@ function outboundOf(wire: WireSandbox["outbound"]): OutboundState | undefined {
 }
 
 export function sandboxState(wire: WireSandbox): SandboxState {
-  const { repo, source, last_failure: failure, pending_action: pending } = wire;
+  const {
+    repo,
+    source,
+    last_failure: failure,
+    pause_reason: paused,
+    pending_action: pending,
+  } = wire;
   const facts = {
     appId: wire.app_id,
     tenantId: wire.tenant_id,
@@ -131,6 +143,10 @@ export function sandboxState(wire: WireSandbox): SandboxState {
       operation: operationOf(failure.operation),
       message: failure.message,
       at: new Date(failure.at),
+    },
+    pauseReason: paused === undefined ? undefined : {
+      code: oneOf(pauseCodes, paused.code),
+      message: paused.message,
     },
   };
   const apiStatus: string = wire.status;

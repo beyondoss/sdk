@@ -67,6 +67,9 @@ export const sandbox: Check<WireSandbox> = object<Detail>({
       operation: str,
     }),
   ),
+  pause_reason: optional(
+    object<NonNullable<Detail["pause_reason"]>>({ code: str, message: str }),
+  ),
   repo: optional(
     object<NonNullable<Detail["repo"]>>({
       url: str,

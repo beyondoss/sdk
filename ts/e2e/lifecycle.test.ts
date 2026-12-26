@@ -390,6 +390,19 @@ e2e(
     );
     assert.equal(failed.state.lastFailure?.operation, "pause");
     assert.equal(failed.state.lastFailure?.message, "the node said no");
+    // You paused it, so there is no reason; Beyond's own pause has one.
+    assert.equal(failed.state.pauseReason, undefined);
+    for (const [sent, code] of [
+      ["spending_limit", "spending_limit"],
+      ["a_newer_reason", "unknown"],
+    ]) {
+      const held = await misread(t, sandbox.id, () => ({
+        pause_reason: { code: sent, message: "what to do" },
+      }));
+      await held.pause();
+      await held.refresh();
+      assert.deepEqual(held.state.pauseReason, { code, message: "what to do" });
+    }
     await sandbox.refresh();
     if (sandbox.state.status === "paused") await sandbox.resume();
     // No answer in time is neither done nor refused.

@@ -2447,6 +2447,7 @@ class Sandbox(Struct, frozen=True, kw_only=True):
     name: str
     """The name of the sandbox."""
     outbound: OutboundState | None = None
+    pause_reason: PauseReason | None = None
     pending_action: str | None = None
     """Accepted action awaiting confirmation. Pause and resume report paused while pending. Restart
     retains active or degraded status. A pending `resize` awaits the node configuration write.
@@ -2551,6 +2552,18 @@ class OutboundBrokered(Struct, frozen=True, kw_only=True):
     """`secret` or `connection`."""
 
 
+class PauseReason(Struct, frozen=True, kw_only=True):
+    """Why Beyond paused the sandbox."""
+
+    code: str
+    """`spending_limit`: the workspace reached the spending limit you set. `workspace_hold`: the
+    workspace is on hold. `bad_address`: the sandbox tried to connect to an address on a public
+    list of addresses used by criminals.
+    """
+    message: str
+    """What happened and what to do, in sentences. For `bad_address` it names the address."""
+
+
 class SandboxRepo(Struct, frozen=True, kw_only=True):
     """The GitHub repository selected for clone at creation. `connection_id` identifies the
     connection used for this repository. It contains no token and grants no general network
@@ -2618,8 +2631,9 @@ class SandboxesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     """
     memory_mb: int | None = None
     """Memory limit in MiB. Use a positive multiple of 512 up to your plan's maximum. Defaults to
-    the captured size for snapshots and templates, otherwise to the largest supported size within
-    your plan. You pay for what you use. Changes via PATCH apply at the next restart. The disk is
+    the captured size for snapshots and templates, otherwise to 8192, or the largest supported
+    size within your plan if that is lower. Ask for more here: a bigger sandbox is only made on
+    request. You pay for what you use. Changes via PATCH apply at the next restart. The disk is
     not configurable.
     """
     name: str
@@ -2659,9 +2673,10 @@ class SandboxesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     deadline. Change it later with PATCH. Read the deadline in `expires_at`.
     """
     vcpus: int | None = None
-    """Virtual CPUs, from 1 to your plan's maximum. Defaults to your plan's maximum, which is a
-    limit billed on use, not a reservation. Lower it now or later with PATCH; it applies at the
-    next restart (a resume keeps the shape the sandbox was paused at).
+    """Virtual CPUs, from 1 to your plan's maximum. Defaults to the captured size for snapshots and
+    templates, otherwise to 4, or your plan's maximum if that is lower. Ask for more here: a
+    bigger sandbox is only made on request. Change it later with PATCH; it applies at the next
+    restart (a resume keeps the shape the sandbox was paused at).
     """
     volumes: list[SandboxVolumeInput] | None = None
     """Volumes to mount, up to 8. A volume outlives the sandbox. One sandbox has a volume at a time:
@@ -2751,6 +2766,7 @@ class SandboxDetail(_Hiding, frozen=True, kw_only=True):
     name: str
     """The name of the sandbox."""
     outbound: OutboundState | None = None
+    pause_reason: PauseReason | None = None
     pending_action: str | None = None
     """Accepted action awaiting confirmation. Pause and resume report paused while pending. Restart
     retains active or degraded status. A pending `resize` awaits the node configuration write.
@@ -4923,6 +4939,8 @@ KnownOutboundBrokeredSource: TypeAlias = Literal["secret", "connection"]
 """The values this version knows of ``OutboundBrokeredSource``."""
 KnownOutboundStateMode: TypeAlias = Literal["allow_all", "deny_all", "allow_list"]
 """The values this version knows of ``OutboundStateMode``."""
+KnownPauseReasonCode: TypeAlias = Literal["spending_limit", "workspace_hold", "bad_address"]
+"""The values this version knows of ``PauseReasonCode``."""
 KnownSandboxPendingAction: TypeAlias = Literal["pause", "resume", "restart", "resize"]
 """The values this version knows of ``SandboxPendingAction``."""
 KnownSandboxSourceRestored: TypeAlias = Literal["filesystem", "memory"]

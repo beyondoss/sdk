@@ -194,11 +194,13 @@ beyond_sdk.api.PublicTenantMemberInvite.invited_by
 beyond_sdk.api.PublicTenantMemberInvite.tenant
 beyond_sdk.api.Sandbox.last_failure
 beyond_sdk.api.Sandbox.outbound
+beyond_sdk.api.Sandbox.pause_reason
 beyond_sdk.api.Sandbox.repo
 beyond_sdk.api.Sandbox.source
 beyond_sdk.api.SandboxActivity
 beyond_sdk.api.SandboxDetail.last_failure
 beyond_sdk.api.SandboxDetail.outbound
+beyond_sdk.api.SandboxDetail.pause_reason
 beyond_sdk.api.SandboxDetail.repo
 beyond_sdk.api.SandboxDetail.source
 beyond_sdk.api.SandboxPreviewToken

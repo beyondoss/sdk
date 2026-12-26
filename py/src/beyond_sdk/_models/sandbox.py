@@ -9,6 +9,7 @@ from typing import Final, Literal, TypeAlias, get_args
 
 from beyond_sdk._generated.platform import LastFailure as WireFailure
 from beyond_sdk._generated.platform import OutboundState as WireOutbound
+from beyond_sdk._generated.platform import PauseReason as WirePauseReason
 from beyond_sdk._generated.platform import Sandbox as WireSandbox
 from beyond_sdk._generated.platform import SandboxDetail
 from beyond_sdk._generated.platform import SandboxRepo as WireRepo
@@ -47,6 +48,10 @@ StatusEventType: TypeAlias = Literal[
 """What happened to a sandbox."""
 
 
+PauseCode: TypeAlias = Literal["spending_limit", "workspace_hold", "bad_address", "unknown"]
+"""Why Beyond paused a sandbox, in a word."""
+
+
 OPERATIONS: Final = tuple[LifecycleOperation, ...](get_args(LifecycleOperation))
 
 
@@ -63,6 +68,9 @@ ACTIVITY_STATES: Final = tuple[ActivityState, ...](get_args(ActivityState))
 
 
 EVENT_TYPES: Final = tuple[StatusEventType, ...](get_args(StatusEventType))
+
+
+PAUSE_CODES: Final = tuple[PauseCode, ...](get_args(PauseCode))
 
 
 LiveStatus: TypeAlias = Literal[
@@ -194,6 +202,19 @@ class LastFailure:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class PauseReason:
+    """Why Beyond paused a sandbox.
+
+    Attributes:
+        code: The reason. ``"unknown"`` is one newer than this SDK: ``message`` still explains it.
+        message: What happened and what to do.
+    """
+
+    code: PauseCode
+    message: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _SandboxFacts:
     """What every answer about a sandbox says of it."""
 
@@ -225,6 +246,8 @@ class _SandboxFacts:
     #: A change that got no answer. It may still happen.
     action_timed_out: bool
     last_failure: LastFailure | None
+    #: ``None`` unless Beyond paused it: a ``pause()`` of yours has no reason.
+    pause_reason: PauseReason | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -259,6 +282,7 @@ class LiveState(_SandboxFacts):
         pending_action: A change still going on, or ``None``.
         action_timed_out: A change got no answer in time. It may still happen.
         last_failure: The last change that failed, or ``None``.
+        pause_reason: Why Beyond paused it, or ``None``: a ``pause()`` of yours has no reason.
     """
 
     status: LiveStatus
@@ -421,6 +445,12 @@ def _source(wire: WireSource | None) -> SandboxSource | None:
     )
 
 
+def _pause_reason(wire: WirePauseReason | None) -> PauseReason | None:
+    if wire is None:
+        return None
+    return PauseReason(code=known(wire.code, PAUSE_CODES) or "unknown", message=wire.message)
+
+
 def _last_failure(wire: WireFailure | None) -> LastFailure | None:
     if wire is None:
         return None
@@ -457,6 +487,7 @@ def sandbox_state(wire: WireSandbox | SandboxDetail) -> SandboxState:
         else known(wire.pending_action, OPERATIONS) or "unknown",
         action_timed_out=wire.action_timed_out is True,
         last_failure=_last_failure(wire.last_failure),
+        pause_reason=_pause_reason(wire.pause_reason),
     )
     shared = {name: getattr(facts, name) for name in _SandboxFacts.__slots__}
     if wire.status == "failed":
