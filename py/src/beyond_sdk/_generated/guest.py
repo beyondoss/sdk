@@ -33,6 +33,11 @@ class Frame(Struct, frozen=True, kw_only=True):
     """Held start: the incarnation id."""
     name: str | None = None
     """First frame of a held start: the name it was started under, if any."""
+    oom_killed: bool | None = None
+    """Final frame. `true`: the kernel killed at least one of its processes because memory ran out,
+    whatever the exit code says. `false`: it killed none for that. Absent when it could not be
+    counted.
+    """
     pty: Pty | None = None
     run: int | None = None
     """First frame of a held start: which start under its name this is. Present with `name`."""

@@ -197,6 +197,10 @@
             "description": "The shell's code, or 128+S when signal S killed it. 124 on `timeout_ms`; 127 or 126 when it could not start (stderr says why).",
             "type": "integer"
           },
+          "oom_killed": {
+            "description": "`true`: the kernel killed at least one of its processes because memory ran out, whatever the exit code says. `false`: it killed none for that. Absent when it could not be counted.",
+            "type": "boolean"
+          },
           "stderr": {
             "description": "Standard base64, exact bytes.",
             "format": "byte",
@@ -406,6 +410,10 @@
             "description": "First frame of a held start: the name it was started under, if any.",
             "type": "string"
           },
+          "oom_killed": {
+            "description": "Final frame. `true`: the kernel killed at least one of its processes because memory ran out, whatever the exit code says. `false`: it killed none for that. Absent when it could not be counted.",
+            "type": "boolean"
+          },
           "pty": {
             "$ref": "#/components/schemas/Pty"
           },
@@ -517,6 +525,10 @@
             "nullable": true,
             "type": "integer"
           },
+          "oom_killed": {
+            "description": "Once the job has ended. `true`: the kernel killed at least one of its processes because memory ran out, whatever the exit code says. `false`: it killed none for that. Absent when it could not be counted.",
+            "type": "boolean"
+          },
           "outputEnd": {
             "description": "Next output byte.",
             "type": "integer"
@@ -618,6 +630,10 @@
           "offset": {
             "description": "Where `data` starts: the requested offset, clamped up to the oldest retained byte.",
             "type": "integer"
+          },
+          "oom_killed": {
+            "description": "Once the job has ended. `true`: the kernel killed at least one of its processes because memory ran out, whatever the exit code says. `false`: it killed none for that. Absent when it could not be counted.",
+            "type": "boolean"
           },
           "pty": {
             "$ref": "#/components/schemas/PtyState"
@@ -1038,6 +1054,10 @@
           "job": {
             "description": "The job's name, or its id when it has none.",
             "type": "string"
+          },
+          "oom_killed": {
+            "description": "`true`: the kernel killed at least one of its processes because memory ran out, whatever the exit code says. `false`: it killed none for that. Absent when it could not be counted.",
+            "type": "boolean"
           },
           "run": {
             "description": "Which run of the name; 0 for an unnamed job.",

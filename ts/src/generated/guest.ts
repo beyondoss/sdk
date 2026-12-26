@@ -445,6 +445,8 @@ export interface components {
       }[];
       /** @description The shell's code, or 128+S when signal S killed it. 124 on `timeout_ms`; 127 or 126 when it could not start (stderr says why). */
       exit_code: number;
+      /** @description `true`: the kernel killed at least one of its processes because memory ran out, whatever the exit code says. `false`: it killed none for that. Absent when it could not be counted. */
+      oom_killed?: boolean;
       /**
        * Format: byte
        * @description Standard base64, exact bytes.
@@ -526,6 +528,8 @@ export interface components {
       mark?: string;
       /** @description First frame of a held start: the name it was started under, if any. */
       name?: string;
+      /** @description Final frame. `true`: the kernel killed at least one of its processes because memory ran out, whatever the exit code says. `false`: it killed none for that. Absent when it could not be counted. */
+      oom_killed?: boolean;
       pty?: components["schemas"]["Pty"];
       /** @description First frame of a held start: which start under its name this is. Present with `name`. */
       run?: number;
@@ -575,6 +579,8 @@ export interface components {
       /** @description Present and true when a restart of the server dropped the job's callback target: no call-back will be made until a `notify` is set again. The target is never saved. */
       notify_lost?: boolean;
       num: number | null;
+      /** @description Once the job has ended. `true`: the kernel killed at least one of its processes because memory ran out, whatever the exit code says. `false`: it killed none for that. Absent when it could not be counted. */
+      oom_killed?: boolean;
       /** @description Next output byte. */
       outputEnd: number;
       /** @description First retained output byte. */
@@ -613,6 +619,8 @@ export interface components {
       end: number;
       /** @description Where `data` starts: the requested offset, clamped up to the oldest retained byte. */
       offset: number;
+      /** @description Once the job has ended. `true`: the kernel killed at least one of its processes because memory ran out, whatever the exit code says. `false`: it killed none for that. Absent when it could not be counted. */
+      oom_killed?: boolean;
       pty?: components["schemas"]["PtyState"];
       signal?: number;
       /** @enum {string} */
@@ -774,6 +782,8 @@ export interface components {
       code: number;
       /** @description The job's name, or its id when it has none. */
       job: string;
+      /** @description `true`: the kernel killed at least one of its processes because memory ran out, whatever the exit code says. `false`: it killed none for that. Absent when it could not be counted. */
+      oom_killed?: boolean;
       /** @description Which run of the name; 0 for an unnamed job. */
       run: number;
       /** @description With `all_scopes`: the job's scope. */

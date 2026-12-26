@@ -2657,10 +2657,10 @@ class SandboxesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     private URLs require a token. Turn it on or off later with PATCH.
     """
     region: str | None = None
-    """The region to create the sandbox in. Omit for the home region, or, with `snapshot_id` or
-    `template`, the snapshot's region. A region that is not the snapshot's, or that is not
-    offered, is refused, as is mounting a volume of another region. Fork, restore and snapshot
-    stay in their source's region.
+    """The region to create the sandbox in. Omit for the workspace's default region, or, with
+    `snapshot_id` or `template`, the snapshot's region. A region that is not the snapshot's, or
+    that is not offered, is refused, as is mounting a volume of another region. Fork, restore and
+    snapshot stay in their source's region.
     """
     repo: SandboxRepoInput | None = None
     snapshot_id: str | None = None

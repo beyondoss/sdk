@@ -18992,7 +18992,7 @@ export interface operations {
            * @default false
            */
           public_traffic?: boolean;
-          /** @description The region to create the sandbox in. Omit for the home region, or, with `snapshot_id` or `template`, the snapshot's region. A region that is not the snapshot's, or that is not offered, is refused, as is mounting a volume of another region. Fork, restore and snapshot stay in their source's region. */
+          /** @description The region to create the sandbox in. Omit for the workspace's default region, or, with `snapshot_id` or `template`, the snapshot's region. A region that is not the snapshot's, or that is not offered, is refused, as is mounting a volume of another region. Fork, restore and snapshot stay in their source's region. */
           region?: string;
           repo?: components["schemas"]["SandboxRepoInput"];
           /** @description Create the sandbox from this snapshot: its disk starts as a copy of the snapshot's, in the snapshot's app, at the shape the snapshot was captured at (a memory snapshot's shape is fixed: `vcpus` or `memory_mb` that differ are 400 `shape_fixed_by_snapshot`; PATCH the sandbox after, and restart). A snapshot that is still being captured is 409 `snapshot_not_ready`: retry once it is ready. One whose capture failed is 409 `snapshot_failed`: it is never retried, so take a new snapshot. One in another app or tenant is 404. */
