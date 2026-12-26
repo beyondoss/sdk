@@ -148,6 +148,12 @@ e2e("create takes a name, a size, ports and public traffic", async (t) => {
   assert.equal(sandbox.state.memoryMb, 1024);
   assert.deepEqual(sandbox.state.httpPorts, [3000, 3001]);
   assert.equal(sandbox.state.publicTraffic, true);
+  for (const search of [name.slice(0, -1).toUpperCase(), sandbox.id]) {
+    const found = await t.beyond.sandboxes.list({ search }).page();
+    assert.deepEqual(found.items.map((each) => each.id), [sandbox.id]);
+  }
+  const partOfId = t.beyond.sandboxes.list({ search: sandbox.id.slice(0, -1) });
+  assert.deepEqual((await partOfId.page()).items, []);
   assert.equal(await output(sandbox, "nproc"), "1");
   await sandbox.jobs.start("sh", ["-c", serve(3001)]);
   const url = sandbox.url(3001);

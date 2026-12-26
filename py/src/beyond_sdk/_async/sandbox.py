@@ -490,6 +490,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         snapshot_id: str | None = None,
         volume_id: str | None = None,
         name: str | None = None,
+        search: str | None = None,
         status: builtins.list[ListStatus] | tuple[ListStatus, ...] | None = None,
         order: Literal["newest", "oldest"] = "newest",
     ) -> AsyncPager[AsyncSandbox]:
@@ -504,6 +505,8 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
             snapshot_id: Only those started from this snapshot. Left out, any.
             volume_id: Only the one that has this volume. Left out, any.
             name: Only those of exactly this name. Left out, any.
+            search: Only those whose name starts with this, in any case, or whose ID is exactly
+                this. Left out, any.
             status: Only those in one of these states. An empty list is refused. Left out, any.
             order: ``"newest"`` or ``"oldest"`` first, by creation. Left out, newest.
 
@@ -537,6 +540,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
                     snapshot_id=snapshot_id,
                     volume_id=volume_id,
                     name=name,
+                    search=search,
                     status=statuses,
                     after=after,
                     limit=limit,

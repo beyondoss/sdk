@@ -74,6 +74,7 @@ const listKeys: Keys<ListSandboxesFilter> = {
   snapshotId: true,
   volumeId: true,
   name: true,
+  search: true,
   status: true,
   order: true,
 };
@@ -301,6 +302,7 @@ function list(core: Core, filter: ListSandboxesFilter): Paginated<Sandbox> {
           snapshot_id: filter.snapshotId,
           volume_id: filter.volumeId,
           name: filter.name,
+          search: filter.search,
           status: filter.status?.map(wireStatus),
           sort_by: filter.order === "oldest"
             ? "+created_at" as const

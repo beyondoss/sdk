@@ -132,89 +132,9 @@ async function apps(t: TestContext): Promise<void> {
   await notFound(api.PUT(one, { params: member, body: { role: "viewer" } }));
   await notFound(api.DELETE(one, { params: member }));
 
-  // A deployment needs a service with changes, and this app has none.
-  await refused(
-    "conflict",
-    409,
-    api.POST("/v1/deployments", { body: { app_id: made.id } }),
-  );
-  const deployments = await api.GET("/v1/deployments", {
-    params: { query: { app_id: made.id } },
-  });
-  assert.deepEqual(deployments.data, []);
-  const deployment = { path: { deployment_id: none } };
-  await notFound(
-    api.GET("/v1/deployments/{deployment_id}", { params: deployment }),
-  );
-  await notFound(
-    api.DELETE("/v1/deployments/{deployment_id}", { params: deployment }),
-  );
-
-  const hosted = await api.GET("/v1/services", {
-    params: { query: { app_id: made.id } },
-  });
-  assert.deepEqual(hosted.data, []);
-  // The test account's trust tier allows no services.
-  await refused(
-    "bad_input",
-    400,
-    api.POST("/v1/services", {
-      body: { name: t.name("service"), app_id: made.id },
-    }),
-    /Trust tier/,
-  );
-
   await remove();
   // Gone, and said to be forbidden rather than not found.
   await unauthorized(api.GET("/v1/apps/{app_id}", { params }));
-}
-
-async function services(t: TestContext): Promise<void> {
-  const { api } = t.beyond;
-  const params = { path: { service_id: none } };
-  const keyed = { path: { service_id: none, key: "A" } };
-  const value = { secret: false, refs: [] };
-  // With no service to be had, each of these is asked of one that is not there.
-  for (
-    const call of [
-      () => api.GET("/v1/services/{service_id}", { params }),
-      () => api.DELETE("/v1/services/{service_id}", { params }),
-      () => api.GET("/v1/services/{service_id}/discovery", { params }),
-      () => api.GET("/v1/services/{service_id}/env", { params }),
-      () =>
-        api.PATCH("/v1/services/{service_id}/env", {
-          params,
-          body: { vars: {} },
-        }),
-      () =>
-        api.PUT("/v1/services/{service_id}/env", {
-          params,
-          body: { vars: {} },
-        }),
-      () =>
-        api.PUT("/v1/services/{service_id}/env/{key}", {
-          params: keyed,
-          body: { value },
-        }),
-      () =>
-        api.DELETE("/v1/services/{service_id}/env/{key}", { params: keyed }),
-      () => api.GET("/v1/services/{service_id}/lifecycle", { params }),
-      () => api.POST("/v1/services/{service_id}/restart", { params }),
-      () =>
-        api.PATCH("/v1/services/{service_id}/revision", { params, body: {} }),
-      () => api.GET("/v1/services/{service_id}/revisions", { params }),
-      () =>
-        api.POST("/v1/services/{service_id}/ssh-cert", {
-          params,
-          body: {
-            public_key:
-              "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
-          },
-        }),
-      () => api.POST("/v1/services/{service_id}/start", { params }),
-      () => api.POST("/v1/services/{service_id}/stop", { params }),
-    ]
-  ) await unauthorized(call());
 }
 
 async function apiKeys(t: TestContext): Promise<void> {
@@ -805,7 +725,6 @@ e2e(
       invites,
       mcp,
       missing,
-      services,
       socket,
     ];
     const results = await Promise.allSettled(areas.map((area) => area(t)));

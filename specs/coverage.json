@@ -311,10 +311,6 @@
     "POST /v1/connectors": "api",
     "GET /v1/connectors/{slug}/versions": "api",
     "DELETE /v1/connectors/{slug}/versions/{hash}": "api",
-    "GET /v1/deployments": "api",
-    "POST /v1/deployments": "api",
-    "DELETE /v1/deployments/{deployment_id}": "api",
-    "GET /v1/deployments/{deployment_id}": "api",
     "GET /v1/domains": "api",
     "POST /v1/domains": "api",
     "DELETE /v1/domains/{domain_id}": "api",
@@ -501,6 +497,7 @@
       "name": "ListSandboxes",
       "in": [
         "query:label query:app_id query:snapshot_id query:volume_id query:name",
+        "query:search",
         "query:status=created|active|degraded|inactive|failed|paused|stopping|draining|deleting|deleted",
         "query:after query:limit",
         "query:sort_by=created_at|-created_at|+created_at"
@@ -699,23 +696,6 @@
       "in": "path:sandbox_id public_key ttl_seconds",
       "out": "certificate principal valid_until"
     },
-    "GET /v1/services": "api",
-    "POST /v1/services": "api",
-    "DELETE /v1/services/{service_id}": "api",
-    "GET /v1/services/{service_id}": "api",
-    "GET /v1/services/{service_id}/discovery": "api",
-    "GET /v1/services/{service_id}/env": "api",
-    "PATCH /v1/services/{service_id}/env": "api",
-    "PUT /v1/services/{service_id}/env": "api",
-    "DELETE /v1/services/{service_id}/env/{key}": "api",
-    "PUT /v1/services/{service_id}/env/{key}": "api",
-    "GET /v1/services/{service_id}/lifecycle": "api",
-    "POST /v1/services/{service_id}/restart": "api",
-    "PATCH /v1/services/{service_id}/revision": "api",
-    "GET /v1/services/{service_id}/revisions": "api",
-    "POST /v1/services/{service_id}/ssh-cert": "api",
-    "POST /v1/services/{service_id}/start": "api",
-    "POST /v1/services/{service_id}/stop": "api",
     "GET /v1/snapshots": {
       "name": "ListSnapshots",
       "in": [

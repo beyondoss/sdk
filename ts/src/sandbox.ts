@@ -180,7 +180,10 @@ export interface ListSandboxesFilter extends PageOptions {
   snapshotId?: string | undefined;
   /** The sandbox that has this volume, until its delete has finished. */
   volumeId?: string | undefined;
+  /** Exactly this name. */
   name?: string | undefined;
+  /** The start of a name, in any case, or a whole ID. */
+  search?: string | undefined;
   status?: readonly Exclude<SandboxStatus, "unknown">[] | undefined;
   order?: "newest" | "oldest" | undefined;
 }

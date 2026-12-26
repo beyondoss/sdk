@@ -67,10 +67,6 @@ from beyond_sdk._generated.platform import (
     ConnectorsSetRuleBody,
     ConnectorsVersionsResponse,
     CurrentAPIKey,
-    Deployment,
-    DeploymentsCreateBody,
-    DeploymentsListResponse,
-    DeploymentWithInstances,
     Domain,
     DomainsAttachBody,
     DomainsCreateBody,
@@ -93,7 +89,6 @@ from beyond_sdk._generated.platform import (
     IntegrationsLinkIdentityResponse,
     IntegrationsListIdentitiesResponse,
     IntegrationsListResponse,
-    LifecycleExecution,
     LogAggResult,
     LogsAggregateBody,
     LogSearchResult,
@@ -113,16 +108,6 @@ from beyond_sdk._generated.platform import (
     SandboxesUpdateBody,
     SandboxExecToken,
     SandboxPreviewToken,
-    ServiceDiscoveryResult,
-    ServiceInfo,
-    ServiceRevisionResult,
-    ServicesBulkSetEnvVarsBody,
-    ServicesCreateBody,
-    ServicesIssueSshCertificateBody,
-    ServicesListResponse,
-    ServicesMergeEnvVarsBody,
-    ServicesSetEnvVarBody,
-    ServicesUpdateRevisionBody,
     Snapshot,
     SnapshotsCreateBody,
     SnapshotsListResponse,
@@ -1922,137 +1907,6 @@ class ConnectorsApi(ApiGroup):
         )
 
 
-class DeploymentsApi(ApiGroup):
-    """The ``deployments`` operations, as ``beyond.api.deployments``."""
-
-    __slots__ = ()
-
-    def list(
-        self,
-        *,
-        app_id: str | None = None,
-        status: builtins.list[
-            Literal[
-                "pending",
-                "creating",
-                "healthy",
-                "swapping",
-                "draining",
-                "cleaning",
-                "rollback",
-                "complete",
-                "partial",
-                "superseded",
-                "cancelled",
-                "failed",
-            ]
-        ]
-        | tuple[
-            Literal[
-                "pending",
-                "creating",
-                "healthy",
-                "swapping",
-                "draining",
-                "cleaning",
-                "rollback",
-                "complete",
-                "partial",
-                "superseded",
-                "cancelled",
-                "failed",
-            ],
-            ...,
-        ] = (),
-        after: str | None = None,
-        limit: int | None = None,
-        sort_by: Literal["created_at", "-created_at", "+created_at", "status", "-status", "+status"]
-        | None = None,
-        x_tenant_id: str | None = None,
-    ) -> DeploymentsListResponse:
-        """List deployments.
-
-        List deployments with optional filters.
-
-        Args:
-            app_id: Filter by app ID. Left out, it is not sent.
-            status: Filter by status. Left out, it is not sent.
-            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
-                sent.
-            limit: The maximum number of results to return. Left out, it is not sent.
-            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
-                ascending). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``DeploymentsListResponse``.
-        """
-        return self._http.send(
-            operations.deployments_list(
-                app_id=app_id,
-                status=status,
-                after=after,
-                limit=limit,
-                sort_by=sort_by,
-                x_tenant_id=x_tenant_id,
-            )
-        )
-
-    def create(self, body: DeploymentsCreateBody, *, x_tenant_id: str | None = None) -> Deployment:
-        """Create a deployment.
-
-        Deploy pending config changes for an app's services. Resolves the latest revision for each
-        service, pins deployment intent, and publishes to the orchestrator. Returns 202 Accepted as
-        deployment is asynchronous.
-
-        Args:
-            body: The body of the request, a ``DeploymentsCreateBody``.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``Deployment``.
-        """
-        return self._http.send(operations.deployments_create(body, x_tenant_id=x_tenant_id))
-
-    def get(self, deployment_id: str, *, x_tenant_id: str | None = None) -> DeploymentWithInstances:
-        """Get a deployment.
-
-        Get deployment details including Instances.
-
-        Args:
-            deployment_id: Deployment ID.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``DeploymentWithInstances``.
-        """
-        return self._http.send(operations.deployments_get(deployment_id, x_tenant_id=x_tenant_id))
-
-    def cancel(self, deployment_id: str, *, x_tenant_id: str | None = None) -> Deployment | None:
-        """Cancel a deployment.
-
-        Cancel an in-progress deployment. Returns 202 Accepted as cancellation is async.
-
-        Args:
-            deployment_id: Deployment ID.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``Deployment``.
-        """
-        return self._http.send(
-            operations.deployments_cancel(deployment_id, x_tenant_id=x_tenant_id)
-        )
-
-
 class DomainsApi(ApiGroup):
     """The ``domains`` operations, as ``beyond.api.domains``."""
 
@@ -3147,6 +3001,7 @@ class SandboxesApi(ApiGroup):
         snapshot_id: str | None = None,
         volume_id: str | None = None,
         name: str | None = None,
+        search: str | None = None,
         status: builtins.list[
             Literal[
                 "created",
@@ -3184,9 +3039,11 @@ class SandboxesApi(ApiGroup):
         """List sandboxes.
 
         List sandboxes in the workspace selected by X-Tenant-ID or the credential's default.
-        Requires permission to list in that workspace. Names are exact and can repeat across apps.
-        Use the returned ID for detail, URLs and actions. Combine filters with AND. Repeat
-        `status=active&status=paused` to accept any listed status and
+        Requires permission to list in that workspace. `name` is exact and names can repeat across
+        apps. `search` keeps sandboxes whose name starts with the value, ignoring case, or whose ID
+        is exactly the value. It does not match the middle of a name or part of an ID, and `%` and
+        `_` are ordinary characters. Use the returned ID for detail, URLs and actions. Combine
+        filters with AND. Repeat `status=active&status=paused` to accept any listed status and
         `label=team:red&label=task:Run` to require all pairs. Contradictory label values, a foreign
         app, a foreign or unknown snapshot, or a deleted sandbox cannot match. The default page size
         is 24. Results sort by creation time, then ID, newest first. For oldest first use
@@ -3206,6 +3063,8 @@ class SandboxesApi(ApiGroup):
                 finished. Left out, it is not sent.
             name: Exact sandbox name. Different apps can have the same name. Use the returned ID for
                 operations. Left out, it is not sent.
+            search: Only sandboxes whose name starts with this, ignoring case, or whose ID is
+                exactly this. Left out, it is not sent.
             status: Only sandboxes in one of these lifecycle states. Repeat to include multiple
                 states. Left out, it is not sent.
             after: Opaque next_page from the preceding sandbox list response. Left out, it is not
@@ -3226,6 +3085,7 @@ class SandboxesApi(ApiGroup):
                 snapshot_id=snapshot_id,
                 volume_id=volume_id,
                 name=name,
+                search=search,
                 status=status,
                 after=after,
                 limit=limit,
@@ -3824,579 +3684,6 @@ class SandboxesApi(ApiGroup):
         )
 
 
-class ServicesApi(ApiGroup):
-    """The ``services`` operations, as ``beyond.api.services``."""
-
-    __slots__ = ()
-
-    def list(
-        self,
-        *,
-        app_id: str | None = None,
-        ref: str | None = None,
-        name: str | None = None,
-        status: builtins.list[
-            Literal[
-                "created",
-                "active",
-                "degraded",
-                "inactive",
-                "failed",
-                "paused",
-                "stopping",
-                "draining",
-                "deleting",
-                "deleted",
-            ]
-        ]
-        | tuple[
-            Literal[
-                "created",
-                "active",
-                "degraded",
-                "inactive",
-                "failed",
-                "paused",
-                "stopping",
-                "draining",
-                "deleting",
-                "deleted",
-            ],
-            ...,
-        ] = (),
-        mode: Literal["dev", "release"] | None = None,
-        after: str | None = None,
-        limit: int | None = None,
-        sort_by: Literal["created_at", "-created_at", "+created_at", "name", "-name", "+name"]
-        | None = None,
-        x_tenant_id: str | None = None,
-    ) -> ServicesListResponse:
-        """List services.
-
-        List services. Can be filtered by app_id.
-
-        Args:
-            app_id: Filter by app ID. Left out, it is not sent.
-            ref: Filter by ref (e.g., 'production', 'pr-123'). Left out, it is not sent.
-            name: Filter by service name. Left out, it is not sent.
-            status: Filter by status. Left out, it is not sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            after: A base64 encoded cursor that can be used to paginate results. Left out, it is not
-                sent.
-            limit: The maximum number of results to return. Left out, it is not sent.
-            sort_by: Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for
-                ascending). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``ServicesListResponse``.
-        """
-        return self._http.send(
-            operations.services_list(
-                app_id=app_id,
-                ref=ref,
-                name=name,
-                status=status,
-                mode=mode,
-                after=after,
-                limit=limit,
-                sort_by=sort_by,
-                x_tenant_id=x_tenant_id,
-            )
-        )
-
-    def create(self, body: ServicesCreateBody, *, x_tenant_id: str | None = None) -> ServiceInfo:
-        """Create a service.
-
-        Create a new service. If app_id is not provided, a new app is created automatically. Returns
-        202 Accepted as service creation is asynchronous. With oci_image, the service starts in
-        created while the registry image is resolved and its layers are stored. A permanent registry
-        refusal or oversized layer fails immediately. After five unsuccessful resolution attempts, a
-        transient failure also sets status to failed. Read error_message on GET for the reason.
-        Delete a failed service and create a new one to retry.
-
-        Args:
-            body: The body of the request, a ``ServicesCreateBody``.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``ServiceInfo``.
-        """
-        return self._http.send(operations.services_create(body, x_tenant_id=x_tenant_id))
-
-    def get(
-        self,
-        service_id: str,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> ServiceInfo:
-        """Get a service.
-
-        Get a service by its ID or name. When using name, defaults to ref='production' unless
-        specified.
-
-        Args:
-            service_id: The service ID or name.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``ServiceInfo``.
-        """
-        return self._http.send(
-            operations.services_get(service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id)
-        )
-
-    def delete(
-        self,
-        service_id: str,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> None:
-        """Delete a service.
-
-        Delete a service. Returns 202 Accepted as deletion is asynchronous. When using name,
-        defaults to ref='production' unless specified.
-
-        Args:
-            service_id: The service ID or name.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-        """
-        return self._http.send(
-            operations.services_delete(service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id)
-        )
-
-    def get_discovery(
-        self,
-        service_id: str,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> ServiceDiscoveryResult:
-        """Get service discovery and workload detection.
-
-        Returns the latest beyond-launch project discovery and guest-agent workload detection for a
-        service. Workloads are detected by the agent running inside the Instance. Both fields are
-        optional — they may be absent if the service has never started or is newly created.
-
-        Args:
-            service_id: The service ID or name.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``ServiceDiscoveryResult``.
-        """
-        return self._http.send(
-            operations.services_get_discovery(
-                service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id
-            )
-        )
-
-    def list_env_vars(
-        self,
-        service_id: str,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> EnvVarsResult:
-        """List environment variables.
-
-        List a service's environment variables by name. Values are never returned.
-
-        Args:
-            service_id: The service ID or name.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``EnvVarsResult``.
-        """
-        return self._http.send(
-            operations.services_list_env_vars(
-                service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id
-            )
-        )
-
-    def bulk_set_env_vars(
-        self,
-        service_id: str,
-        body: ServicesBulkSetEnvVarsBody,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> EnvVarsResult:
-        """Bulk set environment variables.
-
-        Replace all environment variables atomically. Variables not included in the request are
-        deleted. Takes effect on the next deployment.
-
-        Args:
-            service_id: The service ID or name.
-            body: The body of the request, a ``ServicesBulkSetEnvVarsBody``.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``EnvVarsResult``.
-        """
-        return self._http.send(
-            operations.services_bulk_set_env_vars(
-                service_id, body, ref=ref, mode=mode, x_tenant_id=x_tenant_id
-            )
-        )
-
-    def merge_env_vars(
-        self,
-        service_id: str,
-        body: ServicesMergeEnvVarsBody,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> EnvVarsResult:
-        """Merge environment variables.
-
-        Upsert environment variables. Existing variables not included are left unchanged. Takes
-        effect on the next deployment.
-
-        Args:
-            service_id: The service ID or name.
-            body: The body of the request, a ``ServicesMergeEnvVarsBody``.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``EnvVarsResult``.
-        """
-        return self._http.send(
-            operations.services_merge_env_vars(
-                service_id, body, ref=ref, mode=mode, x_tenant_id=x_tenant_id
-            )
-        )
-
-    def set_env_var(
-        self,
-        service_id: str,
-        *,
-        key: str,
-        body: ServicesSetEnvVarBody,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> None:
-        """Set an environment variable.
-
-        Set a single environment variable. Creates or updates the variable. Takes effect on the next
-        deployment.
-
-        Args:
-            service_id: The service ID or name.
-            key: The environment variable name.
-            body: The body of the request, a ``ServicesSetEnvVarBody``.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-        """
-        return self._http.send(
-            operations.services_set_env_var(
-                service_id, key, body, ref=ref, mode=mode, x_tenant_id=x_tenant_id
-            )
-        )
-
-    def delete_env_var(
-        self,
-        service_id: str,
-        *,
-        key: str,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> None:
-        """Delete an environment variable.
-
-        Delete a single environment variable. Takes effect on the next deployment.
-
-        Args:
-            service_id: The service ID or name.
-            key: The environment variable name.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-        """
-        return self._http.send(
-            operations.services_delete_env_var(
-                service_id, key, ref=ref, mode=mode, x_tenant_id=x_tenant_id
-            )
-        )
-
-    def list_lifecycle_executions(
-        self,
-        service_id: str,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        limit: int | None = None,
-        x_tenant_id: str | None = None,
-    ) -> builtins.list[LifecycleExecution]:
-        """List lifecycle executions.
-
-        List lifecycle command executions for a service. Returns execution metadata (logs are
-        fetched separately).
-
-        Args:
-            service_id: The service ID or name.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            limit: Maximum number of executions to return. Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``list[LifecycleExecution]``.
-        """
-        return self._http.send(
-            operations.services_list_lifecycle_executions(
-                service_id, ref=ref, mode=mode, limit=limit, x_tenant_id=x_tenant_id
-            )
-        )
-
-    def restart(
-        self,
-        service_id: str,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> None:
-        """Restart a service.
-
-        Restart a running service (stop + start). Returns 202 Accepted as the operation is
-        asynchronous. When using name, defaults to ref='production' unless specified.
-
-        Args:
-            service_id: The service ID or name.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-        """
-        return self._http.send(
-            operations.services_restart(service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id)
-        )
-
-    def update_revision(
-        self,
-        service_id: str,
-        body: ServicesUpdateRevisionBody,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> ServiceInfo:
-        """Update service configuration.
-
-        An unchanged configuration creates no revision. Otherwise deployment starts immediately
-        unless the image still needs to be resolved. In that case has_pending_revision remains true
-        while resolution runs. Read the service for updated status.
-
-        Args:
-            service_id: The service ID or name.
-            body: The body of the request, a ``ServicesUpdateRevisionBody``.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``ServiceInfo``.
-        """
-        return self._http.send(
-            operations.services_update_revision(
-                service_id, body, ref=ref, mode=mode, x_tenant_id=x_tenant_id
-            )
-        )
-
-    def list_revisions(
-        self,
-        service_id: str,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        limit: int | None = None,
-        x_tenant_id: str | None = None,
-    ) -> builtins.list[ServiceRevisionResult]:
-        """List service revisions.
-
-        List configuration revisions for a service, newest first.
-
-        Args:
-            service_id: The service ID or name.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            limit: Maximum number of revisions to return. Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``list[ServiceRevisionResult]``.
-        """
-        return self._http.send(
-            operations.services_list_revisions(
-                service_id, ref=ref, mode=mode, limit=limit, x_tenant_id=x_tenant_id
-            )
-        )
-
-    def issue_ssh_certificate(
-        self,
-        service_id: str,
-        body: ServicesIssueSshCertificateBody,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> SSHCertificateResult:
-        """Issue SSH certificate.
-
-        Issue a short-lived SSH certificate for accessing a service via SSH tunnel. The certificate
-        is signed by the Beyond SSH CA and includes the service namespace as the principal.
-
-        Args:
-            service_id: The service ID or name.
-            body: The body of the request, a ``ServicesIssueSshCertificateBody``.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-
-        Returns:
-            The answer's body, ``SSHCertificateResult``.
-        """
-        return self._http.send(
-            operations.services_issue_ssh_certificate(
-                service_id, body, ref=ref, mode=mode, x_tenant_id=x_tenant_id
-            )
-        )
-
-    def start(
-        self,
-        service_id: str,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        acknowledge_case: str | None = None,
-        x_tenant_id: str | None = None,
-    ) -> None:
-        """Start a service.
-
-        Start a stopped service. Returns 202 Accepted as the operation is asynchronous. When using
-        name, defaults to ref='production' unless specified. A service held by an abuse case returns
-        409 naming the case.
-
-        Args:
-            service_id: The service ID or name.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            acknowledge_case: The ID of the abuse case holding the service, named by the 409. Closes
-                it and starts. Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-        """
-        return self._http.send(
-            operations.services_start(
-                service_id,
-                ref=ref,
-                mode=mode,
-                acknowledge_case=acknowledge_case,
-                x_tenant_id=x_tenant_id,
-            )
-        )
-
-    def stop(
-        self,
-        service_id: str,
-        *,
-        ref: str | None = None,
-        mode: Literal["dev", "release"] | None = None,
-        x_tenant_id: str | None = None,
-    ) -> None:
-        """Stop a service.
-
-        Stop a running service. The Instance is shut down but its rootfs is preserved. Returns 202
-        Accepted as the operation is asynchronous: the service reads `stopping` until the Instance
-        has stopped (then `inactive`). If the node refuses the stop, the service reads its status
-        again with `last_failure`; if the node never answers, it stays `stopping` and `last_failure`
-        says the stop has not completed. When using name, defaults to ref='production' unless
-        specified.
-
-        Args:
-            service_id: The service ID or name.
-            ref: The ref to use when looking up by name (default: 'production'). Left out, it is not
-                sent.
-            mode: Filter by mode (dev or release). Left out, it is not sent.
-            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
-                resource owner. Selecting a workspace does not grant permissions. Left out, it is
-                not sent.
-        """
-        return self._http.send(
-            operations.services_stop(service_id, ref=ref, mode=mode, x_tenant_id=x_tenant_id)
-        )
-
-
 class SnapshotsApi(ApiGroup):
     """The ``snapshots`` operations, as ``beyond.api.snapshots``."""
 
@@ -4855,7 +4142,6 @@ class Api(SDKHandle):
         channels: The ``channels`` operations.
         connections: The ``connections`` operations.
         connectors: The ``connectors`` operations.
-        deployments: The ``deployments`` operations.
         domains: The ``domains`` operations.
         env_events: The ``env_events`` operations.
         events: The ``events`` operations.
@@ -4866,7 +4152,6 @@ class Api(SDKHandle):
         metrics: The ``metrics`` operations.
         node_keys: The ``node_keys`` operations.
         sandboxes: The ``sandboxes`` operations.
-        services: The ``services`` operations.
         snapshots: The ``snapshots`` operations.
         support: The ``support`` operations.
         templates: The ``templates`` operations.
@@ -4883,7 +4168,6 @@ class Api(SDKHandle):
         "channels",
         "connections",
         "connectors",
-        "deployments",
         "domains",
         "env_events",
         "env_groups",
@@ -4894,7 +4178,6 @@ class Api(SDKHandle):
         "metrics",
         "node_keys",
         "sandboxes",
-        "services",
         "snapshots",
         "support",
         "templates",
@@ -4911,7 +4194,6 @@ class Api(SDKHandle):
     channels: ChannelsApi
     connections: ConnectionsApi
     connectors: ConnectorsApi
-    deployments: DeploymentsApi
     domains: DomainsApi
     env_events: EnvEventsApi
     events: EventsApi
@@ -4922,7 +4204,6 @@ class Api(SDKHandle):
     metrics: MetricsApi
     node_keys: NodeKeysApi
     sandboxes: SandboxesApi
-    services: ServicesApi
     snapshots: SnapshotsApi
     support: SupportApi
     templates: TemplatesApi
@@ -4941,7 +4222,6 @@ class Api(SDKHandle):
         made.channels = ChannelsApi._from_sdk(http)
         made.connections = ConnectionsApi._from_sdk(http)
         made.connectors = ConnectorsApi._from_sdk(http)
-        made.deployments = DeploymentsApi._from_sdk(http)
         made.domains = DomainsApi._from_sdk(http)
         made.env_events = EnvEventsApi._from_sdk(http)
         made.events = EventsApi._from_sdk(http)
@@ -4952,7 +4232,6 @@ class Api(SDKHandle):
         made.metrics = MetricsApi._from_sdk(http)
         made.node_keys = NodeKeysApi._from_sdk(http)
         made.sandboxes = SandboxesApi._from_sdk(http)
-        made.services = ServicesApi._from_sdk(http)
         made.snapshots = SnapshotsApi._from_sdk(http)
         made.support = SupportApi._from_sdk(http)
         made.templates = TemplatesApi._from_sdk(http)
