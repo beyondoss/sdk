@@ -94,7 +94,7 @@ wheels = [
 
 [[package]]
 name = "beyond-execd"
-version = "0.1.0"
+version = "0.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -102,14 +102,14 @@ dependencies = [
     { name = "msgspec" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/63/74/749e17e38b1a211352cacbad331e60ba5911129df66febec2c77ace1b7aa/beyond_execd-0.1.0-py3-none-macosx_10_13_x86_64.whl", hash = "sha256:070dc8a1909770281ec030eea5796fd1b4fd80a0888e1875d2558a83d2814fea", size = 344205, upload-time = "2026-12-25T19:25:19.336Z" },
-    { url = "https://files.pythonhosted.org/packages/35/a2/ad57f18d76efe70f2cc89ab498574b0d13ea514a5349a513dee94d8b0a15/beyond_execd-0.1.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:5c54415df80490e230cab6fa8fc81d33ccf9f8ca62444ee08f33ebfa79e2a906", size = 336825, upload-time = "2026-12-25T19:25:20.588Z" },
-    { url = "https://files.pythonhosted.org/packages/81/56/55383da1bc3895a35e82977fb8236fe0c4ca09d0267667f3e4dcc455360f/beyond_execd-0.1.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:9f397826bbe7e602518a540609cf5aac3c61f9ae3ddcd62d4b238e06c81ce863", size = 349685, upload-time = "2026-12-25T19:25:22.057Z" },
-    { url = "https://files.pythonhosted.org/packages/12/e2/b820d85a9d7c0a5da6f6cf3b988f1bbb2448279efc9ead07cb8959d305d6/beyond_execd-0.1.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:137f0853eabbc2ad6e5247a2e1c5be5e363d105bd0bc66339d86b2d6273b0d80", size = 359048, upload-time = "2026-12-25T19:25:23.483Z" },
-    { url = "https://files.pythonhosted.org/packages/07/b3/d102efe8b88f00af9917bb59fb2f369dc5949d96b2a45bed49fa61ebe464/beyond_execd-0.1.0-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:3c329e4b9933f9fa37ae693d34c0e85ae33aef4f044737303f54534482487208", size = 416330, upload-time = "2026-12-25T19:25:24.711Z" },
-    { url = "https://files.pythonhosted.org/packages/83/69/99500cd755817daacfc34af4854a468a8370e877b34dd772c3508154a9bb/beyond_execd-0.1.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:7c184d963a3e90dceb9333204dd5847f0a7315931b28a5101dd4615bba19b285", size = 437329, upload-time = "2026-12-25T19:25:26.056Z" },
-    { url = "https://files.pythonhosted.org/packages/0d/a5/e34490e341c1603c5c55b48507734c34a871f32a8550d2b0c3805076a4ee/beyond_execd-0.1.0-py3-none-win_amd64.whl", hash = "sha256:867464d7b059eaea608e74f700c76c0578dd85de5a1a1c578a8d1bd91f4568fa", size = 259644, upload-time = "2026-12-25T19:25:27.159Z" },
-    { url = "https://files.pythonhosted.org/packages/fc/8d/248044f30807ebffef4973ab44ef774309b13503e1cdf48c6ae7292685a3/beyond_execd-0.1.0-py3-none-win_arm64.whl", hash = "sha256:ebed8f7c2e5b9c1ec5a0e229474186836e423e3e93718c4ba3eedc83bdc3a197", size = 257299, upload-time = "2026-12-25T19:25:28.39Z" },
+    { url = "https://files.pythonhosted.org/packages/00/4d/47834168d060e9b5e61708aa0132af70a64d5a1a3c310a287dc884d7cd1e/beyond_execd-0.1.1-py3-none-macosx_10_13_x86_64.whl", hash = "sha256:08228ee1d770ce9f5fd56c307c875633520013efed454150898d72fbe1194dc5", size = 344712, upload-time = "2026-12-26T12:28:46.713Z" },
+    { url = "https://files.pythonhosted.org/packages/79/3a/ccd104a8974a190b79ed2fc6c957cc0a225759109be1aa94d4f7985d23db/beyond_execd-0.1.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:054761984a9e3a248c60215c89b070087403bc47bc5baa3bb104e32ced84915e", size = 337334, upload-time = "2026-12-26T12:28:48.361Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/f3/6645bc4ff9112a592aa19290187c4333bbd6aa50ee1ae4d9f53b688bd059/beyond_execd-0.1.1-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:eea7485b2ebfab03e9c51ace433e613e30278bb0fed1cd1794ab7d48244ff54d", size = 350192, upload-time = "2026-12-26T12:28:49.649Z" },
+    { url = "https://files.pythonhosted.org/packages/01/b1/807168c20926e1f86467062b73b2a92e5a9336cae6b7c38dbcdec3460a27/beyond_execd-0.1.1-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:7b150dbbbbbebe19bae27dc904000c27cf6b39a7182cc8cf13b1a23e1a62c7da", size = 359556, upload-time = "2026-12-26T12:28:50.977Z" },
+    { url = "https://files.pythonhosted.org/packages/62/58/97fa6c814591e28f49cd14cac55b97ef8ce92af3940494d0406b9bd9e94b/beyond_execd-0.1.1-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:4b98ab266dad27ff06f9c5a897a96db71ffc00ae548661f22ee270df69ad8dc3", size = 416835, upload-time = "2026-12-26T12:28:52.611Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/10/af812ff2d572d4fa112774faa43ae35c3e733df699098252b262b79e8114/beyond_execd-0.1.1-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:95a95fe8716aec7328fc3f23b00eaa166ef6750aefd99e7d97e057d78ae904a7", size = 437834, upload-time = "2026-12-26T12:28:53.952Z" },
+    { url = "https://files.pythonhosted.org/packages/98/a6/e06f63f83b91fdffe87c9ec864d13fdafd35f456a37819dbecff50ec62b8/beyond_execd-0.1.1-py3-none-win_amd64.whl", hash = "sha256:3998642352d434291b6255f241f58f59d01c97634444a1258740326d6d656eec", size = 260166, upload-time = "2026-12-26T12:28:55.133Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/99/f95034bd81118a3d2a28e53878e499ff855992b8e6d5764a4522d710e745/beyond_execd-0.1.1-py3-none-win_arm64.whl", hash = "sha256:6e716ee70ed75b9b9481a23f4cb55587f9cd37dd8df75e83c162f85f677f8c3e", size = 257814, upload-time = "2026-12-26T12:28:56.394Z" },
 ]
 
 [[package]]
@@ -136,7 +136,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anyio", specifier = ">=4.14.2" },
-    { name = "beyond-execd", specifier = "==0.1.0" },
+    { name = "beyond-execd", specifier = "==0.1.1" },
     { name = "httpx2", specifier = ">=2.18.1,<3" },
     { name = "msgspec", specifier = ">=0.23,<1" },
     { name = "pyhpke", specifier = ">=0.6.5,<0.7" },
