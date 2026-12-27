@@ -1,12 +1,4 @@
-<p>
-  <picture>
-    <source
-      media="(prefers-color-scheme: dark)"
-      srcset="assets/wordmark-white.svg"
-    >
-    <img src="assets/wordmark.svg" alt="Beyond" height="32">
-  </picture>
-</p>
+<a href="https://beyond.dev"><img src="assets/banner.svg" alt="Run anything, anywhere, all at once." width="100%"></a>
 
 # Beyond SDK
 
