@@ -233,3 +233,43 @@ e2e(
     assert.deepEqual((await sandbox.connections.list().page()).items, []);
   },
 );
+
+e2e(
+  "both clouds are installed before use and losing one stops a keyed replay",
+  async (t) => {
+    const aws = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    const google = process.env["BEYOND_E2E_GCP_CONNECTION_ID"];
+    if (!aws || !google) {
+      skip("set BEYOND_E2E_AWS_CONNECTION_ID and BEYOND_E2E_GCP_CONNECTION_ID");
+    }
+    const request = {
+      name: t.name("clouds"),
+      idempotencyKey: randomUUID(),
+      connectionIds: [google, aws],
+    };
+    const sandbox = await t.sandbox(request);
+    for (const id of request.connectionIds) {
+      const route = sandbox.state.outbound?.brokered.find((item) =>
+        item.source === "connection" && item.connectionId === id
+      );
+      assert.equal(route?.status, "ready");
+    }
+    const files = await inside(
+      sandbox,
+      "test -s ~/.aws/credentials && test -s ~/.config/beyond/gcp-access-token",
+    );
+    assert.equal(files.exitCode, 0);
+    await sandbox.connections.unlink(google);
+    await assert.rejects(
+      t.sandbox({ ...request, waitTimeoutMs: 4000 }),
+      (error) => {
+        assert.ok(isBeyondError(error, "start_failed"), String(error));
+        assert.equal(error.connectionId, google);
+        assert.equal(error.sandboxId, sandbox.id);
+        return true;
+      },
+    );
+    const linked = await sandbox.connections.list().page();
+    assert.deepEqual(linked.items.map((entry) => entry.id), [aws]);
+  },
+);
