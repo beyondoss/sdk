@@ -273,3 +273,64 @@ e2e(
     assert.deepEqual(linked.items.map((entry) => entry.id), [aws]);
   },
 );
+
+e2e(
+  "losing a readiness reply retries the read without creating again",
+  async (t) => {
+    const id = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    if (!id) skip("set BEYOND_E2E_AWS_CONNECTION_ID to a trusted role");
+    let reads = 0;
+    await using lossy = await proxy(({ method, path }) => {
+      if (method === "GET" && path.endsWith("?wait=ready") && ++reads === 1) {
+        return "lose-reply";
+      }
+      return "pass";
+    });
+    const client = t.client({ baseUrl: lossy.url, maxRetries: 0 });
+    const sandbox = await client.sandboxes.create({
+      ...t.owned,
+      connectionIds: [id],
+    });
+    assert.ok(reads >= 2);
+    const posts = lossy.seen.filter(({ method, path }) =>
+      method === "POST" && path === "/v1/sandboxes"
+    );
+    assert.equal(posts.length, 1);
+    assert.equal(
+      (await inside(sandbox, "test -s ~/.aws/credentials")).exitCode,
+      0,
+    );
+  },
+);
+
+e2e(
+  "a readiness timeout names the connection and preserves an earlier create",
+  async (t) => {
+    const id = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    if (!id) skip("set BEYOND_E2E_AWS_CONNECTION_ID to a trusted role");
+    const request = {
+      ...t.owned,
+      name: t.name("deadline"),
+      idempotencyKey: randomUUID(),
+      connectionIds: [id],
+    };
+    const sandbox = await t.beyond.sandboxes.create(request);
+    const target = `/v1/sandboxes/${sandbox.id}?wait=ready`;
+    await using down = await proxy(({ path }) =>
+      path === target ? "cut" : "pass"
+    );
+    const client = t.client({ baseUrl: down.url, maxRetries: 0 });
+    await assert.rejects(
+      client.sandboxes.create({ ...request, waitTimeoutMs: 3000 }),
+      (error) => {
+        assert.ok(isBeyondError(error, "wait_timeout"), String(error));
+        assert.equal(error.connectionId, id);
+        assert.deepEqual(error.sandboxIds, [sandbox.id]);
+        return true;
+      },
+    );
+    assert.ok(down.seen.some(({ path }) => path === target));
+    await sandbox.refresh();
+    assert.equal(sandbox.state.status, "active");
+  },
+);
