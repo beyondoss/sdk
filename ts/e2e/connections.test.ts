@@ -1,5 +1,4 @@
-// Linked accounts. Most take a person signing in with a provider. A webhook
-// connection does not, so it stands in for the rest.
+// Linked accounts. A tenant static connector needs no interactive sign-in.
 import { Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -128,11 +127,24 @@ e2e(
   { sandboxes: 2 },
   async (t) => {
     const { api, connections } = t.beyond;
+    // The current version cannot be deleted. Every run publishes the same
+    // manifest, so only one version persists and each connection is disposable.
+    const connector = "e2e-sandbox-link";
+    await api.POST("/v1/connectors", {
+      body: {
+        schema: 1,
+        slug: connector,
+        name: "Sandbox link test",
+        auth: "static",
+        hosts: [{ host: "link.example.com", present: { scheme: "bearer" } }],
+        scopes: [],
+      },
+    });
     const { connection } = await api.POST(
       "/v1/integrations/{connector}/install",
       {
-        params: { path: { connector: "webhook" } },
-        body: { display_name: t.name("linked") },
+        params: { path: { connector } },
+        body: { display_name: t.name("linked"), secret_value: randomUUID() },
       },
     );
     assert.ok(connection !== undefined);
