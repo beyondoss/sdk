@@ -191,6 +191,7 @@ function checkConnectionIds(ids: unknown): void {
 async function waitForConnections(
   sandbox: OwnedSandboxHandle,
   ids: readonly string[],
+  cancel: Cancel,
   known: Known,
   signal: AbortSignal,
 ): Promise<void> {
@@ -207,9 +208,10 @@ async function waitForConnections(
     );
     const state = sandbox.state;
     const status = readiness?.status ?? "unknown";
-    const connectionId = readiness?.connection_id ?? only;
+    const connectionId = readiness?.connection_id;
     if (status === "pending") {
-      if (connectionId !== undefined) known.connectionId = connectionId;
+      const pending = connectionId ?? only;
+      if (pending !== undefined) known.connectionId = pending;
       else delete known.connectionId;
       return undefined;
     }
@@ -219,14 +221,33 @@ async function waitForConnections(
     ) {
       return { value: undefined };
     }
-    const reason = state.status === "failed" ? state.errorMessage : status;
+    if (status === "inactive") {
+      // Reuse the startup error for a failed or departing sandbox.
+      await sandbox.started(signal, true);
+      throw failWith(
+        "start_failed",
+        `Sandbox ${sandbox.id} is ${state.status}. Check its status before trying again.`,
+        { sandboxId: sandbox.id },
+      );
+    }
+    // Only a confirmed failure of a specific installation permits cleanup.
+    // A deadline, a lost reply or missing inventory must leave the ID usable.
+    if (
+      connectionId !== undefined
+      && (status === "refused" || status === "unavailable"
+        || status === "expired")
+      && !signal.aborted && await cancel.discardNew(sandbox)
+    ) {
+      known.sandboxIds = [];
+      known.made = false;
+    }
     const subject = connectionId === undefined
       ? "Required access"
       : `Connection ${connectionId}`;
     throw hinted(
       failWith(
         "start_failed",
-        `${subject} did not become ready on sandbox ${sandbox.id} (${reason}).`,
+        `${subject} did not become ready on sandbox ${sandbox.id} (${status}).`,
         {
           sandboxId: sandbox.id,
           ...(connectionId === undefined ? {} : { connectionId }),
@@ -331,20 +352,13 @@ async function create(
         if (!options.connectionIds?.length) {
           await sandbox.started(signal, true);
         } else {
-          try {
-            await waitForConnections(
-              sandbox,
-              options.connectionIds,
-              known,
-              signal,
-            );
-          } catch (error) {
-            if (!options.signal?.aborted && await cancel.discardNew(sandbox)) {
-              known.sandboxIds = [];
-              known.made = false;
-            }
-            throw error;
-          }
+          await waitForConnections(
+            sandbox,
+            options.connectionIds,
+            cancel,
+            known,
+            signal,
+          );
         }
       } catch (error) {
         sandbox.execAccess.forget();

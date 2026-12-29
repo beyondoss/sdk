@@ -90,7 +90,11 @@ def _explain_missing_source(
 
 
 def _wait_for_connections(
-    sandbox: Handle, ids: list[str], progress: Progress, deadline: Deadline
+    sandbox: Handle,
+    ids: list[str],
+    cancel: CancelCleanup[SandboxDetail],
+    progress: Progress,
+    deadline: Deadline,
 ) -> None:
     """Keep the accepted requirements on every read, including a replay after unlink."""
     # Preserve keyed request bytes. A timeout before the first answer can only
@@ -103,16 +107,29 @@ def _wait_for_connections(
         state = sandbox.state
         readiness = detail.readiness
         status = readiness.status if readiness is not None else "unknown"
-        connection_id = (readiness.connection_id if readiness is not None else None) or only
+        connection_id = readiness.connection_id if readiness is not None else None
         if status == "pending":
-            progress.connection_id = connection_id
+            progress.connection_id = connection_id or only
             return False
         if status == "ready" and state.status in ("active", "degraded"):
             return True
-        reason = state.error_message if state.status == "failed" else status
+        if status == "inactive":
+            # Keep the normal startup error for a failed or departing sandbox.
+            sandbox._wait_until_started(deadline)
+            message = (
+                f"Sandbox {sandbox.id} is {state.status}. Check its status before trying again."
+            )
+            raise StartFailedError(message, sandbox_id=sandbox.id)
+        # A missing answer or inventory is not an installation failure.
+        if (
+            connection_id is not None
+            and status in ("refused", "unavailable", "expired")
+            and not deadline.passed
+        ):
+            cancel.discard_new(progress)
         subject = f"Connection {connection_id}" if connection_id else "Required access"
         error = StartFailedError(
-            f"{subject} did not become ready on sandbox {sandbox.id} ({reason}).",
+            f"{subject} did not become ready on sandbox {sandbox.id} ({status}).",
             sandbox_id=sandbox.id,
             connection_id=connection_id,
         )
@@ -177,11 +194,7 @@ def start_sandbox(
             if not body.connection_ids:
                 sandbox._wait_until_started(deadline)
             else:
-                try:
-                    _wait_for_connections(sandbox, body.connection_ids, progress, deadline)
-                except Exception:
-                    cancel.discard_new(progress)
-                    raise
+                _wait_for_connections(sandbox, body.connection_ids, cancel, progress, deadline)
         except BaseException:
             sandbox._forget_token()
             raise
