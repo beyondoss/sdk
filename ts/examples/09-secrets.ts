@@ -20,10 +20,10 @@ await using sandbox = await Sandbox.create({
 });
 
 // The first sandbox creates the default project. Share a secret there.
-await beyond.envGroups.set(
+// Use a dedicated group. replace writes its entire contents.
+await beyond.envGroups.replace(
   "sdk-example",
-  "OPENAI_KEY",
-  { value: openaiKey, allowedHosts: ["api.openai.com"] },
+  { OPENAI_KEY: { value: openaiKey, allowedHosts: ["api.openai.com"] } },
   { appId: sandbox.state.appId },
 );
 await sandbox.env.set("OPENAI_KEY", { from: "groups.sdk-example.OPENAI_KEY" });

@@ -17,10 +17,10 @@ with Sandbox.create(
     }
 ) as sandbox:
     # The first sandbox creates the default project. Share a secret there.
-    beyond.env_groups.set(
+    # Use a dedicated group. replace writes its entire contents.
+    beyond.env_groups.replace(
         "sdk-example",
-        key="OPENAI_KEY",
-        variable={"value": openai_key, "allowed_hosts": ["api.openai.com"]},
+        {"OPENAI_KEY": {"value": openai_key, "allowed_hosts": ["api.openai.com"]}},
         app_id=sandbox.state.app_id,
     )
     sandbox.env.set("OPENAI_KEY", {"from": "groups.sdk-example.OPENAI_KEY"})
