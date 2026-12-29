@@ -122,7 +122,7 @@ shared end-to-end tests need an adapter entry for it.
 | `build.wait / follow / retry / delete / refresh`     | same                                                               |
 | `beyond.envGroups.*`                                 | `env_groups.list / get / replace / set_all / set / unset / delete` |
 | `envGroups.set / unset(name, key, …)`                | `set(name, key=, variable=)`, `unset(name, key=)` `*`              |
-| `beyond.envEvents.list`                              | `env_events.list(group_id= \| sandbox_id= \| session_id=)` `*`     |
+| `beyond.envEvents.list`                              | `env_events.list(group_id= \| sandbox_id=)` `*`                    |
 | `beyond.connections.*`                               | `connections.list / get / set_webhook_secret(id, secret=)`         |
 | `beyond.logs.search / count`                         | `logs.search / count`                                              |
 | `beyond.limits.list / get`                           | same                                                               |

@@ -136,6 +136,7 @@ export const snapshot: Check<WireSnapshot> = object<Snapshot>({
   id: str,
   app_id: str,
   sandbox_id: optional(str),
+  sandbox_name: optional(str),
   created_at: time,
   status: str,
   error_message: optional(str),
@@ -168,6 +169,7 @@ export const volume: Check<Volume> = object<Volume>({
   size_bytes: num,
   in_use: bool,
   source_volume_id: optional(str),
+  source_name: optional(str),
   created_at: time,
 });
 
@@ -337,8 +339,10 @@ export const metrics: Check<Metrics> = object<Metrics>({
   })),
 });
 
-type Flag = Loose<
-  api.ListLimitsResponse["flags"][keyof api.ListLimitsResponse["flags"]]
+type Flag = NonNullable<
+  Loose<
+    api.ListLimitsResponse["flags"][keyof api.ListLimitsResponse["flags"]]
+  >
 >;
 
 /** By name, so that a limit newer than this SDK is listed too. */

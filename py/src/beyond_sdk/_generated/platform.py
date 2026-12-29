@@ -66,484 +66,6 @@ class _Hiding(Struct, frozen=True):
         return f"{type(self).__name__}({shown})"
 
 
-class AgentSessionsListResponse(Struct, frozen=True, kw_only=True):
-    """``AgentSessionsListResponse``, as the API sends it."""
-
-    data: list[AgentSessionSummary]
-    """An array of results."""
-    has_more: bool
-    """Whether there are more results available."""
-    next_page: str | None = None
-    """The cursor for the next page of results as a base64 encoded string."""
-
-
-class AgentSessionSummary(Struct, frozen=True, kw_only=True):
-    """One session in the catalog."""
-
-    created_at: str
-    """The earliest time anything about the session was reported."""
-    home_shard: str
-    """The replica shard that owns the session's files."""
-    id: str
-    """The session ID."""
-    last_run_at: str
-    """When the latest run last did anything; created_at until there is a run."""
-    last_run_id: str | None = None
-    """The latest run."""
-    last_state: str | None = None
-    """A run's state. `started` with no later terminal state is unknown, not failed: the agent may
-    have been killed.
-    """
-    parent_session_id: str | None = None
-    """For an archived conversation, the slot it was archived out of."""
-    run_count: int
-    """Runs ever recorded for the session, including pruned ones."""
-    title: str | None = None
-    """The name the agent gave the session; absent until it has one."""
-
-
-class AgentSessionsOpenBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``AgentSessionsOpenBody``, as you send it."""
-
-    agent: str | None = None
-    """The deployed agent to run. Omit for a session with no definition."""
-    app_id: str | None = None
-    """The app the session's spend is reported under. Defaults to the tenant's default app."""
-    channel: AgentSessionsOpenBodyChannel | None = None
-    """Start the session as a conversation in one of your channels
-    (api/app/channels/ARCHITECTURE.md): the `opening` is posted at `target` first, which makes
-    the thread, and the session is bound to it, so the answer to `prompt` is posted there and a
-    reply in the thread continues the same session. Needs `agent` (the channel's agent, else 422
-    `agent_mismatch`). The `Idempotency-Key` fixes the opening's nonce: a repeated call with the
-    same key posts no second opening and opens no second session. Without a key the server makes
-    one for the request, so a client retry is a new request and may post a second opening. A
-    medium dedupes only for a short while (Discord: a few minutes).
-    """
-    connectors: list[str] | None = None
-    """Managed connectors the session uses, by name (at most 8). Each acts as the signed-in user who
-    opens the session, through their own connection; a user who has not connected one yet is
-    asked to with 'connect', and the next 'grant' of the session picks the connection up. Needs a
-    signed-in user, not an API key.
-    """
-    end_user_id: str | None = None
-    """The end user the session is for, as your backend knows them. Only a tenant key may set it (an
-    end user's own token always opens a session for that end user). Absent: a session only the
-    tenant's own key sees.
-    """
-    env_vars: dict[str, SealedEnvVar] | None = None
-    """Environment variables for the session's sandbox, each sealed by the client to the tenant's
-    node key (GET /v1/node-key): the same entries and rules as a sandbox's `env_vars`. A secret
-    reaches the sandbox as a stand-in and is swapped in on requests to its `allowed_hosts`; a
-    setting is the value. Needs a sandbox. Only a tenant key may set them. A repeat with the same
-    `idempotency_key` and the same entries is the same session; different entries are a 409
-    `env_differs`. Change them later with `PUT /v1/agent-sessions/{session_id}/env/{key}`.
-    """
-    outbound: OutboundPolicy | None = None
-    prompt: AgentPrompt | None = None
-    sandbox: bool | None = None
-    """Give the session a sandbox. A session with no agent needs one."""
-
-
-class AgentSessionsOpenBodyChannel(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """Start the session as a conversation in one of your channels
-    (api/app/channels/ARCHITECTURE.md): the `opening` is posted at `target` first, which makes
-    the thread, and the session is bound to it, so the answer to `prompt` is posted there and a
-    reply in the thread continues the same session. Needs `agent` (the channel's agent, else 422
-    `agent_mismatch`). The `Idempotency-Key` fixes the opening's nonce: a repeated call with the
-    same key posts no second opening and opens no second session. Without a key the server makes
-    one for the request, so a client retry is a new request and may post a second opening. A
-    medium dedupes only for a short while (Discord: a few minutes).
-    """
-
-    id: str
-    """The channel's ID, from `/v1/channels`."""
-    opening: str
-    """The first words, posted before the session starts. They name the thread."""
-    target: str
-    """Where to open it, in the medium's own words (Discord: a channel ID)."""
-
-
-class SealedEnvVar(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """An environment variable, sealed by the client. A secret (the default) is never visible to the
-    workload: the node uses it only on connections to allowed_hosts. A setting (secret: false) is
-    the value the workload reads. The API never holds a key that opens it.
-    """
-
-    allowed_hosts: list[str] | None = None
-    """The only hosts a secret is ever used on: 1 to 16 of host or *.domain. Required for a secret;
-    not for a setting.
-    """
-    from_: str | None = _field(default=None, name="from")
-    """Use a group's variable whole: groups.NAME.KEY. Takes no other field."""
-    generation: int | None = None
-    """The generation sealed: 1 for a new variable, the stored one + 1 to change it. 409
-    generation_conflict otherwise.
-    """
-    in_url: bool | None = None
-    """Secrets only: the node also swaps the value in URL paths and queries of requests to
-    allowed_hosts (never bodies), for keys that live in a URL (Telegram bot tokens, Google ?key=,
-    webhook URLs). Sealed in the AAD.
-    """
-    key_id: str | None = None
-    """Id of the node key it was sealed to; must equal sealed.kid."""
-    refs: list[str] | None = None
-    """The references a setting names, canonical, sorted and unique: self.KEY, services.NAME.KEY,
-    groups.NAME.KEY. Only for settings.
-    """
-    sealed: SealedBlob | None = None
-    secret: bool | None = None
-    """false makes it a setting the workload reads. Default true."""
-
-
-class SealedBlob(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """An HPKE-sealed value (RFC 9180; DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305).
-    See GET /v1/node-key.
-    """
-
-    ct: str
-    """Base64 ciphertext and tag."""
-    enc: str
-    """Base64 encapsulated key."""
-    kid: str
-    """Id of the node key it was sealed to."""
-    v: Literal[1]
-    """Envelope version."""
-
-
-class OutboundPolicy(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """Which addresses off the private network a workload may send to. `deny_all` and `allow_list`
-    block DNS through the platform. A resolver you list by address is reachable like any listed
-    address. On E2B, the sandbox can still read its own instance metadata at 169.254.169.254;
-    nothing else is reachable.
-    """
-
-    allow: list[str] | None = None
-    """With `allow_list`: up to 100 IPv4 or IPv6 addresses or CIDRs. Private, loopback, link-local,
-    metadata and overlay ranges can't be listed. Names aren't supported yet. Empty with every
-    other mode.
-    """
-    mode: Literal["allow_all", "deny_all", "allow_list"]
-    """`allow_all` (the default), `deny_all` (no direct network at all, DNS included), or
-    `allow_list` (only the addresses in `allow`).
-    """
-
-
-class AgentPrompt(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """A message to an agent."""
-
-    images: list[AgentPromptImage] | None = None
-    """Pictures the message is about (at most 8)."""
-    text: str
-    """The message."""
-
-
-class AgentPromptImage(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``AgentPromptImage``, as you send it."""
-
-    data: str
-    """The image, base64."""
-    media_type: Literal["image/png", "image/jpeg", "image/gif", "image/webp"]
-    """The image's media type."""
-
-
-class AgentSessionGrant(_Hiding, frozen=True, kw_only=True):
-    """A session and the grant that opens it."""
-
-    expires_at: str
-    """When the grant stops opening anything. Five minutes out; call `grant` to resume."""
-    grant: str
-    """The `bsg_v1` session grant: send it as the `x-beyond-grant` header when connecting to the
-    agent fleet. It carries the session's secrets (sealed to the fleet); treat it as a password
-    until it expires.
-    """
-    home_shard: str
-    """The fleet shard that holds the session's files."""
-    run_id: str | None = None
-    """The run the session's `prompt` started, when it was opened with one."""
-    session_id: str
-    """The session ID, `<home_shard>.<opaque>`."""
-    _hidden: ClassVar[tuple[str, ...]] = ("grant",)
-
-
-class AgentSessionsConnectBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``AgentSessionsConnectBody``, as you send it."""
-
-    confirm_open: bool | None = None
-    """For a catalog server that needs no login: the person's yes to connecting it. There is no
-    consent page for such a server, so this is the approval; without it nothing is created.
-    Ignored for any other connector.
-    """
-    connector: str
-    """The connector's name."""
-
-
-class AgentConnectorConsent(_Hiding, frozen=True, kw_only=True):
-    """Where to send the user to connect an account."""
-
-    authorization_url: str | None = None
-    """The provider's consent page. Valid for ten minutes, and once. Absent when the server needs no
-    login.
-    """
-    connection_id: str | None = None
-    """Set instead of a consent page when the server needs no login: the connection was made."""
-    _hidden: ClassVar[tuple[str, ...]] = ("authorization_url",)
-
-
-class AgentConnectionTools(Struct, frozen=True, kw_only=True):
-    """The tools a connection is pinned to and, when the server offers others, the list to approve."""
-
-    offered: list[AgentTool] | None = None
-    """What the server offers now, when it differs from the pinned tools. Absent when it does not.
-    """
-    offered_hash: str | None = None
-    """The hash to send to approve the offered list. Absent when there is none."""
-    pinned: list[AgentTool]
-    """The tools the user approved."""
-
-
-class AgentTool(Struct, frozen=True, kw_only=True):
-    """A tool as the model reads it."""
-
-    changed: bool | None = None
-    """In an offered list: the tool is new or differs from the pinned one."""
-    description: str | None = None
-    """What the server says it does."""
-    name: str
-    """The tool's name."""
-
-
-class AgentSessionsAcceptConnectionToolsBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``AgentSessionsAcceptConnectionToolsBody``, as you send it."""
-
-    offered_hash: str
-    """The `offered_hash` of the list being approved."""
-
-
-class AgentSessionSearchResult(Struct, frozen=True, kw_only=True):
-    """``AgentSessionSearchResult``, as the API sends it."""
-
-    data: list[AgentSessionHit]
-    """The best matches, ranked."""
-
-
-class AgentSessionHit(Struct, frozen=True, kw_only=True):
-    """A search result."""
-
-    matched_run_id: str | None = None
-    """The run whose summary matched; absent when the title matched."""
-    rank: int | float
-    """Relevance; only comparable within one result."""
-    session: AgentSessionSummary
-    snippet: str
-    """The text that matched, as plain text."""
-
-
-class AgentSessionsTokenBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``AgentSessionsTokenBody``, as you send it."""
-
-    end_user_id: str
-    """Your id for the end user: letters, digits and `._:@-`, up to 128."""
-    ttl_seconds: int | None = None
-    """How long the token lives, at most an hour."""
-
-
-class AgentEndUserToken(_Hiding, frozen=True, kw_only=True):
-    """A token that speaks for one end user."""
-
-    expires_at: str
-    """When it stops working."""
-    token: str
-    """The bearer token. Never put it in a URL."""
-    _hidden: ClassVar[tuple[str, ...]] = ("token",)
-
-
-class AgentSessionDetail(Struct, frozen=True, kw_only=True):
-    """A session with its newest runs and its siblings."""
-
-    runs: list[AgentRun]
-    """The newest runs, at most 100."""
-    session: AgentSessionSummary
-    siblings: list[AgentSessionSummary]
-    """Sessions archived out of the same slot, at most 100."""
-
-
-class AgentRun(Struct, frozen=True, kw_only=True):
-    """One run (one accepted prompt) of a session."""
-
-    command_id: str | None = None
-    """The client's prompt id, when it sent one."""
-    ended_at: str | None = None
-    """When the run ended."""
-    error: str | None = None
-    """Why a failed run failed."""
-    id: str
-    """The run ID."""
-    last_seen_at: str
-    """When the control plane last heard anything about the run. Silence is not death: the agent
-    only reports progress when it changes.
-    """
-    model: str | None = None
-    """The model the run started on."""
-    progress: object = None
-    """The latest progress sample while the run is in flight: steps, tool names, todos."""
-    progress_at: str | None = None
-    """When the progress sample was taken."""
-    refused: bool
-    """The run ended in a refusal."""
-    started_at: str | None = None
-    """When the run started; absent if only later events have arrived."""
-    state: str
-    """A run's state. `started` with no later terminal state is unknown, not failed: the agent may
-    have been killed.
-    """
-    steps: int
-    """Steps taken."""
-    summary: str | None = None
-    """The closing summary, at most 4000 characters."""
-
-
-class EnvVarsResult(Struct, frozen=True, kw_only=True):
-    """Environment variables for a sandbox."""
-
-    vars: dict[str, EnvVarMeta]
-    """The environment variables by name. Values are never returned: they are sealed to the node key
-    and only the deployment's nodes can open them.
-    """
-    warnings: list[EnvWarning] | None = None
-    """What the write succeeded with that you should see, such as a secret that can now be used at
-    more hosts than before.
-    """
-
-
-class EnvVarMeta(Struct, frozen=True, kw_only=True):
-    """What the API shows of an environment variable: never its value."""
-
-    allowed_hosts: list[str] | None = None
-    """Where a secret is used."""
-    from_: str | None = _field(default=None, name="from")
-    """groups.NAME.KEY when the entry uses a group's variable whole."""
-    generation: int
-    """The stored generation; seal the next one."""
-    in_url: bool | None = None
-    """Secrets only: also swapped in URL paths and queries."""
-    refs: list[str] | None = None
-    """The references a setting names."""
-    revoked: bool | None = None
-    """true: the secret was deleted and has no value. Only name, secret and generation are shown;
-    seal a new value at generation + 1.
-    """
-    secret: bool
-    """false: a setting the workload reads."""
-    updated_at: str | None = None
-    """When the value was last set."""
-
-
-class EnvWarning(Struct, frozen=True, kw_only=True):
-    """Something an env write succeeded with that the caller should see."""
-
-    code: str
-    """What happened."""
-    key: str
-    """The variable."""
-    message: str
-    """In words."""
-
-
-class AgentSessionsSetEnvBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``AgentSessionsSetEnvBody``, as you send it."""
-
-    value: SealedEnvVar
-
-
-class AgentEventStream(_Hiding, frozen=True, kw_only=True):
-    """Where to stream a session."""
-
-    expires_at: str
-    """When the grant stops opening streams. Five minutes out; ask again to reconnect."""
-    grant: str
-    """The `bsg_v1` session grant. Never put it in a URL."""
-    url: str
-    """The session's event stream: GET it with the grant in the `x-beyond-grant` header."""
-    _hidden: ClassVar[tuple[str, ...]] = ("grant",)
-
-
-class AgentMessages(Struct, frozen=True, kw_only=True):
-    """A session's committed messages, as the agent keeps them."""
-
-    leaf_id: str | None = None
-    """The id of the newest message: what to resume from."""
-    messages: list[object]
-    """The messages, oldest first, each tagged with its `id` when the session tracks one."""
-
-
-class AgentSessionsSendBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``AgentSessionsSendBody``, as you send it."""
-
-    mode: Literal["steer", "follow_up"] | None = None
-    """How the message reaches a run that is going: `steer` redirects it at its next step,
-    `follow_up` queues behind it.
-    """
-    prompt: AgentPrompt
-
-
-class AgentRunRef(Struct, frozen=True, kw_only=True):
-    """The run a message belongs to."""
-
-    run_id: str
-    """The run ID."""
-
-
-class AgentsListResponse(Struct, frozen=True, kw_only=True):
-    """``AgentsListResponse``, as the API sends it."""
-
-    data: list[AgentSummary]
-    """The agents."""
-
-
-class AgentSummary(Struct, frozen=True, kw_only=True):
-    """A deployed agent."""
-
-    deployed_at: str
-    """When the newest version was deployed."""
-    name: str
-    """The agent's name."""
-    sha256: str
-    """The newest version's SHA-256."""
-
-
-class AgentVersion(Struct, frozen=True, kw_only=True):
-    """One version of a deployed agent."""
-
-    changed: bool | None = None
-    """False when the call changed nothing: the version already was the newest. Set by deploy and
-    rollback only.
-    """
-    current: bool | None = None
-    """Whether new sessions open with this version. Set when listing versions."""
-    deployed_at: str
-    """When this version became the agent's newest."""
-    pins: int | None = None
-    """How many sessions hold this version. Set when listing versions."""
-    sha256: str
-    """The SHA-256 of the version's tar, in hex: its name."""
-    size: int
-    """The tar's size in bytes."""
-
-
-class AgentsRollbackBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``AgentsRollbackBody``, as you send it."""
-
-    sha256: str | None = None
-    """The version to restore."""
-
-
-class AgentsVersionsResponse(Struct, frozen=True, kw_only=True):
-    """``AgentsVersionsResponse``, as the API sends it."""
-
-    data: list[AgentVersion]
-    """The versions."""
-
-
 class APIKeysListResponse(Struct, frozen=True, kw_only=True):
     """``APIKeysListResponse``, as the API sends it."""
 
@@ -692,7 +214,7 @@ class AppsUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
 
     description: str | None = None
     icon: str | None = None
-    name: str
+    name: str | None = None
 
 
 class EnvGroup(Struct, frozen=True, kw_only=True):
@@ -719,11 +241,81 @@ class EnvGroupDetail(Struct, frozen=True, kw_only=True):
     """The group's variables by name; values are never returned."""
 
 
+class EnvVarMeta(Struct, frozen=True, kw_only=True):
+    """What the API shows of an environment variable: never its value."""
+
+    allowed_hosts: list[str] | None = None
+    """Where a secret is used."""
+    from_: str | None = _field(default=None, name="from")
+    """groups.NAME.KEY when the entry uses a group's variable whole."""
+    generation: int
+    """The stored generation; seal the next one."""
+    in_url: bool | None = None
+    """Secrets only: also swapped in URL paths and queries."""
+    refs: list[str] | None = None
+    """The references a setting names."""
+    revoked: bool | None = None
+    """true: the secret was deleted and has no value. Only name, secret and generation are shown;
+    seal a new value at generation + 1.
+    """
+    secret: bool
+    """false: a setting the workload reads."""
+    updated_at: str | None = None
+    """When the value was last set."""
+
+
 class EnvGroupsPutBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """``EnvGroupsPutBody``, as you send it."""
 
     vars: dict[str, SealedEnvVar]
     """The full set of variables for the group, each sealed by the client to the node public key."""
+
+
+class SealedEnvVar(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """An environment variable, sealed by the client. A secret (the default) is never visible to the
+    workload: the node uses it only on connections to allowed_hosts. A setting (secret: false) is
+    the value the workload reads. The API never holds a key that opens it.
+    """
+
+    allowed_hosts: list[str] | None = None
+    """The only hosts a secret is ever used on: 1 to 16 of host or *.domain. Required for a secret;
+    not for a setting.
+    """
+    from_: str | None = _field(default=None, name="from")
+    """Use a group's variable whole: groups.NAME.KEY. Takes no other field."""
+    generation: int | None = None
+    """The generation sealed: 1 for a new variable, the stored one + 1 to change it. 409
+    generation_conflict otherwise.
+    """
+    in_url: bool | None = None
+    """Secrets only: the node also swaps the value in URL paths and queries of requests to
+    allowed_hosts (never bodies), for keys that live in a URL (Telegram bot tokens, Google ?key=,
+    webhook URLs). Sealed in the AAD.
+    """
+    key_id: str | None = None
+    """Id of the node key it was sealed to; must equal sealed.kid."""
+    refs: list[str] | None = None
+    """The references a setting names, canonical, sorted and unique: self.KEY, services.NAME.KEY,
+    groups.NAME.KEY. Only for settings.
+    """
+    sealed: SealedBlob | None = None
+    secret: bool | None = None
+    """false makes it a setting the workload reads. Default true."""
+
+
+class SealedBlob(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """An HPKE-sealed value (RFC 9180; DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305).
+    See GET /v1/node-key.
+    """
+
+    ct: str
+    """Base64 ciphertext and tag."""
+    enc: str
+    """Base64 encapsulated key."""
+    kid: str
+    """Id of the node key it was sealed to."""
+    v: Literal[1]
+    """Envelope version."""
 
 
 class EnvGroupsMergeBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
@@ -737,6 +329,41 @@ class EnvGroupsSetVarBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     """``EnvGroupsSetVarBody``, as you send it."""
 
     value: SealedEnvVar
+
+
+class EnvGroupsNamesResponse(Struct, frozen=True, kw_only=True):
+    """``EnvGroupsNamesResponse``, as the API sends it."""
+
+    data: list[EnvHolder]
+    """An array of results."""
+    has_more: bool
+    """Whether there are more results available."""
+    next_page: str | None = None
+    """The cursor for the next page of results as a base64 encoded string."""
+
+
+class EnvHolder(Struct, frozen=True, kw_only=True):
+    """A sandbox or service of an app and the names of its variables."""
+
+    id: str
+    """The ID."""
+    name: str
+    """The name, as `${{ services.NAME.KEY }}` writes it."""
+    ref: str
+    """The git ref; a reference resolves among the same ref."""
+    vars: dict[str, EnvName]
+    """Its variables by name."""
+
+
+class EnvName(Struct, frozen=True, kw_only=True):
+    """``EnvName``, as the API sends it."""
+
+    from_: str | None = _field(default=None, name="from")
+    """`groups.NAME.KEY` when it uses a group's variable whole."""
+    refs: list[str]
+    """The variables its value refers to."""
+    secret: bool
+    """Whether the variable is a secret."""
 
 
 class AppsListMembersResponse(Struct, frozen=True, kw_only=True):
@@ -801,285 +428,6 @@ class AppsUpdateMemberBody(Struct, frozen=True, kw_only=True, omit_defaults=True
 
     role: Literal["owner", "contributor", "viewer"] | None = None
     """The role of the member within the app."""
-
-
-class AutomationsListResponse(Struct, frozen=True, kw_only=True):
-    """``AutomationsListResponse``, as the API sends it."""
-
-    data: list[Automation]
-    """An array of results."""
-    has_more: bool
-    """Whether there are more results available."""
-    next_page: str | None = None
-    """The cursor for the next page of results as a base64 encoded string."""
-
-
-class Automation(Struct, frozen=True, kw_only=True):
-    """Events like this, an agent doing that, in this project."""
-
-    app_id: str
-    """The project the agent runs in."""
-    connection_id: str
-    """The install events arrive through."""
-    created_at: str
-    """When it was created."""
-    enabled: bool
-    """Whether it fires."""
-    event_types: list[str]
-    """The event types it subscribes to."""
-    filter: str | None = None
-    """The CEL expression it applies, if any."""
-    id: str
-    """The automation ID."""
-    name: str
-    """What it is called."""
-    options: AutomationOptions | None = None
-    recipe: str | None = None
-    """The preset it came from, if any."""
-    require_linked_actor: bool | None = None
-    """Whether it refuses to run for an unidentified person."""
-    source: str
-    """The connector slug."""
-    task: str
-    """The template for the note the agent receives."""
-    tenant_id: str
-    """The tenant it belongs to."""
-    updated_at: str | None = None
-    """When it last changed."""
-
-
-class AutomationOptions(Struct, frozen=True, kw_only=True):
-    """What every agent this automation creates gets."""
-
-    auto_merge: bool | None = None
-    """Let the provider merge this automation's pull requests once everything they are waiting on
-    has happened. Off by default. It changes when a merge happens, not whether: every required
-    review, check and protection rule still has to pass first.
-    """
-    auto_merge_method: str | None = None
-    """How auto-merge lands the change. Defaults to squash, which keeps a repository's history
-    readable when the commits were written by an agent.
-    """
-    grant_repos: list[str] | None = None
-    """Other repositories an agent started by a GitHub event may also reach, as owner/name. Omit for
-    none: such an agent reaches only the repository the event came from, which is what you want
-    unless a task spans repositories. It adds nothing to a run that was not started by a GitHub
-    event, which already reaches every repository the installation can see. A name that cannot be
-    found is ignored.
-    """
-    grant_scopes: list[str] | None = None
-    """Provider scopes the agent may act with. Omit for none — most automations only need the note
-    and a reply, and the platform does the replying. GitHub automations get contents and
-    pull_requests by default, because an agent that cannot push cannot deliver.
-    """
-    max_runs_per_hour: int | None = None
-    """Cap on how often this may spawn agents. Defaults to ten."""
-    model: str | None = None
-    """Which model this automation's agents run on. A property of the work rather than of the
-    message asking for it: an automation that triages failing CI wants a fast model every time.
-    Omit for the platform default.
-    """
-    pull_request_ready: bool | None = None
-    """Open pull requests ready for review rather than as drafts. Draft is the default: work opened
-    by something nobody watched is work to be looked at, not work asserted to be finished, and a
-    non-draft notifies every reviewer.
-    """
-    reply: str | None = None
-    """Defaults to on_success. Reporting a failure into a public thread is rarely what you wanted.
-    """
-    reply_channel: str | None = None
-    """Send this automation's answers somewhere other than the conversation that asked. The
-    provider's own channel identifier. Omit and the answer goes back where the question was
-    asked, which is where the person asking is looking.
-    """
-    share_plan: bool | None = None
-    """Post what the agent set out to do, before it does it. Off by default — a one-line fix does
-    not want a plan, and an automation that fires often would fill a channel with them. The agent
-    keeps working either way; the Stop button covers 'no, not like that'.
-    """
-
-
-class AutomationsCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``AutomationsCreateBody``, as you send it."""
-
-    app_id: str
-    """The project the agent runs in."""
-    connection_id: str
-    """The install events must arrive through."""
-    enabled: bool | None = None
-    """Whether it fires. Defaults to true."""
-    event_types: list[str] | None = None
-    """The event types to subscribe to. Required unless a recipe is given."""
-    filter: str | None = None
-    """A CEL expression over the event. Omit to fire on every event of these types."""
-    name: str
-    """What to call it."""
-    options: AutomationOptionsInput | None = None
-    recipe: str | None = None
-    """A connector recipe to use. Supplying this fills in event_types, filter and task."""
-    require_linked_actor: bool | None = None
-    """Refuse to run for somebody whose chat handle is not linked to a Beyond account. Off by
-    default: turning it on means an unlinked colleague's mention does nothing until they link,
-    and declines are recorded with skip_reason=unlinked_actor.
-    """
-    task: str | None = None
-    """A template for the note the agent receives. Required unless a recipe is given."""
-
-
-class AutomationOptionsInput(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """What every agent this automation creates gets."""
-
-    auto_merge: bool | None = None
-    """Let the provider merge this automation's pull requests once everything they are waiting on
-    has happened. Off by default. It changes when a merge happens, not whether: every required
-    review, check and protection rule still has to pass first.
-    """
-    auto_merge_method: Literal["merge", "squash", "rebase"] | None = None
-    """How auto-merge lands the change. Defaults to squash, which keeps a repository's history
-    readable when the commits were written by an agent.
-    """
-    grant_repos: list[str] | None = None
-    """Other repositories an agent started by a GitHub event may also reach, as owner/name. Omit for
-    none: such an agent reaches only the repository the event came from, which is what you want
-    unless a task spans repositories. It adds nothing to a run that was not started by a GitHub
-    event, which already reaches every repository the installation can see. A name that cannot be
-    found is ignored.
-    """
-    grant_scopes: list[str] | None = None
-    """Provider scopes the agent may act with. Omit for none — most automations only need the note
-    and a reply, and the platform does the replying. GitHub automations get contents and
-    pull_requests by default, because an agent that cannot push cannot deliver.
-    """
-    max_runs_per_hour: int | None = None
-    """Cap on how often this may spawn agents. Defaults to ten."""
-    model: str | None = None
-    """Which model this automation's agents run on. A property of the work rather than of the
-    message asking for it: an automation that triages failing CI wants a fast model every time.
-    Omit for the platform default.
-    """
-    pull_request_ready: bool | None = None
-    """Open pull requests ready for review rather than as drafts. Draft is the default: work opened
-    by something nobody watched is work to be looked at, not work asserted to be finished, and a
-    non-draft notifies every reviewer.
-    """
-    reply: Literal["on_success", "always", "never"] | None = None
-    """Defaults to on_success. Reporting a failure into a public thread is rarely what you wanted.
-    """
-    reply_channel: str | None = None
-    """Send this automation's answers somewhere other than the conversation that asked. The
-    provider's own channel identifier. Omit and the answer goes back where the question was
-    asked, which is where the person asking is looking.
-    """
-    share_plan: bool | None = None
-    """Post what the agent set out to do, before it does it. Off by default — a one-line fix does
-    not want a plan, and an automation that fires often would fill a channel with them. The agent
-    keeps working either way; the Stop button covers 'no, not like that'.
-    """
-
-
-class AutomationsUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``AutomationsUpdateBody``, as you send it."""
-
-    enabled: bool | None = None
-    """Whether it fires."""
-    event_types: list[str] | None = None
-    """The event types to subscribe to."""
-    filter: str | None = None
-    """A CEL expression over the event."""
-    name: str | None = None
-    """What to call it."""
-    options: AutomationOptionsInput | None = None
-    require_linked_actor: bool | None = None
-    """Refuse to run for somebody whose chat handle is not linked to a Beyond account. Off by
-    default: turning it on means an unlinked colleague's mention does nothing until they link,
-    and declines are recorded with skip_reason=unlinked_actor.
-    """
-    task: str | None = None
-    """A template for the note the agent receives."""
-
-
-class AutomationsListRunsResponse(Struct, frozen=True, kw_only=True):
-    """``AutomationsListRunsResponse``, as the API sends it."""
-
-    data: list[AutomationRun]
-    """An array of results."""
-    has_more: bool
-    """Whether there are more results available."""
-    next_page: str | None = None
-    """The cursor for the next page of results as a base64 encoded string."""
-
-
-class AutomationRun(Struct, frozen=True, kw_only=True):
-    """One firing: this event, through this automation, and what became of it."""
-
-    agent_run_id: str | None = None
-    """The agent run it started, if it started one."""
-    automation_id: str
-    """The automation that fired."""
-    branch: str | None = None
-    """The forked code path the work landed on."""
-    created_at: str
-    """When it fired."""
-    event_id: str
-    """The event that fired it."""
-    id: str
-    """The firing ID."""
-    preview_url: str | None = None
-    """The running preview, if there is one."""
-    reply_error: str | None = None
-    """Why posting the result failed, if it did."""
-    reply_state: str
-    """Whether the result reached the source."""
-    skip_reason: str | None = None
-    """self_authored: our own agent caused the event. depth_exceeded: the chain of agent-caused
-    events ran too deep. rate_limited: the automation used its hourly budget.
-    connection_inactive: the integration needs reconnecting.
-    """
-    status: str | None = None
-    """How the run ended."""
-    summary: str | None = None
-    """The agent's account of what it did."""
-
-
-class AutomationsTestBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``AutomationsTestBody``, as you send it."""
-
-    filter: str | None = None
-    """A draft filter to try instead of the saved one."""
-    limit: int | None = None
-    """How many recent events to replay. Defaults to twenty."""
-    task: str | None = None
-    """A draft task template to try instead of the saved one."""
-
-
-class TestAutomationResult(Struct, frozen=True, kw_only=True):
-    """What would have happened, without anything happening."""
-
-    evaluated: int
-    """How many events were replayed."""
-    matched: int
-    """How many of the replayed events would have fired."""
-    results: list[TestAutomationCase]
-    """One entry per replayed event, newest first."""
-
-
-class TestAutomationCase(Struct, frozen=True, kw_only=True):
-    """``TestAutomationCase``, as the API sends it."""
-
-    error: str | None = None
-    """Why the filter or template failed on this event, if it did."""
-    event_id: str
-    """The event that was replayed."""
-    event_type: str
-    """Its type."""
-    matched: bool
-    """Whether the filter accepted it."""
-    occurred_at: str | None = None
-    """When it happened."""
-    summary: str | None = None
-    """A one-line description of the event, for recognizing it."""
-    task: str | None = None
-    """The note the agent would have received."""
 
 
 class BuildsListResponse(Struct, frozen=True, kw_only=True):
@@ -1216,81 +564,6 @@ class BuildRepoInput(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """
     url: str
     """The repository's `https` URL, `https://<host>/<owner>/<name>`."""
-
-
-class ChannelsListResponse(Struct, frozen=True, kw_only=True):
-    """``ChannelsListResponse``, as the API sends it."""
-
-    data: list[Channel]
-    """An array of results."""
-    has_more: bool
-    """Whether there are more results available."""
-    next_page: str | None = None
-    """The cursor for the next page of results as a base64 encoded string."""
-
-
-class Channel(Struct, frozen=True, kw_only=True):
-    """One bot speaking for one agent."""
-
-    agent: str
-    """The agent that answers."""
-    allow: object = None
-    """Where and from whom the bot answers; absent for anywhere."""
-    bot: ChannelBot
-    created_at: str
-    """When it was connected."""
-    id: str
-    """The channel ID."""
-    setup: dict[str, str] | None = None
-    """What to do next, by name: `invite_url` to open, `webhook_url` to paste."""
-    status: str
-    """connecting: saved, not yet connected or heard from. live: connected, or a verified delivery
-    arrived. needs_attention: see status_detail. revoked: the medium revoked the install.
-    """
-    status_detail: str | None = None
-    """In plain words, what to do about needs_attention."""
-    type: str
-    """The medium."""
-
-
-class ChannelBot(Struct, frozen=True, kw_only=True):
-    """``ChannelBot``, as the API sends it."""
-
-    id: str
-    """The bot's id on the medium."""
-    name: str
-    """Its display name."""
-
-
-class ChannelsCreateBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
-    """``ChannelsCreateBody``, as you send it."""
-
-    agent: str
-    """The name of the deployed agent that answers."""
-    allow: object = None
-    """Where and from whom the bot answers, in the medium's own terms, for example `{"channels":
-    ["…"]}` for Discord. Omit or `{}` for anywhere the bot is.
-    """
-    credentials: dict[str, object]
-    """What the medium asked for, for example `{"bot_token": "…"}` for Discord, or `{"url":
-    "https://…", "secret": "whsec_…", "stream": true}` for a webhook (your endpoint, the secret
-    that signs both directions, and whether to send progress). Sealed on receipt; never returned.
-    """
-    type: str
-    """The medium: `discord`, `github`, `gitlab`, `googlechat`, `linear`, `slack`, `teams`,
-    `telegram`, `twilio`, `webhook` or `whatsapp`.
-    """
-    _hidden: ClassVar[tuple[str, ...]] = ("credentials",)
-
-
-class ChannelsUpdateBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
-    """``ChannelsUpdateBody``, as you send it."""
-
-    allow: object = None
-    """Where and from whom the bot answers. `{}` clears it: anywhere the bot is."""
-    credentials: dict[str, object] | None = None
-    """New credentials for the same bot. Sealed on receipt; never returned."""
-    _hidden: ClassVar[tuple[str, ...]] = ("credentials",)
 
 
 class ConnectionsListResponse(Struct, frozen=True, kw_only=True):
@@ -1483,14 +756,12 @@ class EnvEvent(Struct, frozen=True, kw_only=True):
     """Whether the variable is a secret. Present on set and rotate."""
     service_id: str | None = None
     """The sandbox, when the event is on a sandbox's variable."""
-    session_id: str | None = None
-    """The agent session, when the event is on a session's variable."""
 
 
-class EventsListResponse(Struct, frozen=True, kw_only=True):
-    """``EventsListResponse``, as the API sends it."""
+class EnvGroupsListAllResponse(Struct, frozen=True, kw_only=True):
+    """``EnvGroupsListAllResponse``, as the API sends it."""
 
-    data: list[Event]
+    data: list[EnvGroupSummary]
     """An array of results."""
     has_more: bool
     """Whether there are more results available."""
@@ -1498,77 +769,41 @@ class EventsListResponse(Struct, frozen=True, kw_only=True):
     """The cursor for the next page of results as a base64 encoded string."""
 
 
-class Event(Struct, frozen=True, kw_only=True):
-    """Something that happened in a connected service, normalized."""
+class EnvGroupSummary(Struct, frozen=True, kw_only=True):
+    """An env group with its app and how many variables it has."""
 
-    actor: EventActor | None = None
-    body: str | None = None
-    """The human text: the comment, the description, the message."""
-    connection_id: str | None = None
-    """The install it arrived through."""
-    created_at: str
-    """When Beyond received it."""
-    depth: int | None = None
-    """How many agent runs deep the chain that caused this is."""
-    external_id: str | None = None
-    """The provider's own delivery id."""
+    app_id: str
+    """The app this group belongs to."""
+    app_name: str
+    """The app's name."""
     id: str
-    """The event ID."""
-    labels: list[str] | None = None
-    """Tags on the subject."""
-    occurred_at: str
-    """When the provider says it happened."""
-    raw: object = None
-    """The provider's original payload — what a filter addresses as event.raw."""
-    repo: EventRepo | None = None
-    source: str
-    """The connector slug."""
-    subject: EventSubject | None = None
-    tenant_id: str
-    """The tenant it belongs to."""
-    type: str
-    """The normalized event type."""
+    """The group ID."""
+    name: str
+    """The group name."""
+    variables: int
+    """How many variables the group has."""
 
 
-class EventActor(Struct, frozen=True, kw_only=True):
-    """``EventActor``, as the API sends it."""
+class EnvGroupsUsersResponse(Struct, frozen=True, kw_only=True):
+    """``EnvGroupsUsersResponse``, as the API sends it."""
 
-    avatar_url: str | None = None
-    """Their avatar."""
-    display_name: str | None = None
-    """Their human-readable name."""
-    external_id: str | None = None
-    """The provider's id for them."""
-    handle: str | None = None
-    """Their login or mention name."""
-    is_bot: bool | None = None
-    """Whether the provider reports them as a bot."""
+    data: list[EnvGroupUser]
+    """An array of results."""
+    has_more: bool
+    """Whether there are more results available."""
+    next_page: str | None = None
+    """The cursor for the next page of results as a base64 encoded string."""
 
 
-class EventRepo(Struct, frozen=True, kw_only=True):
-    """``EventRepo``, as the API sends it."""
+class EnvGroupUser(Struct, frozen=True, kw_only=True):
+    """A sandbox that uses an env group, whole (`from`) or in a reference."""
 
-    external_id: str | None = None
-    """The provider's repository id."""
-    full_name: str | None = None
-    """owner/name."""
-    ref: str | None = None
-    """The branch it concerns."""
-    sha: str | None = None
-    """The commit it concerns."""
-
-
-class EventSubject(Struct, frozen=True, kw_only=True):
-    """``EventSubject``, as the API sends it."""
-
-    id: str | None = None
-    """The provider's id for it."""
-    kind: str | None = None
-    """What sort of thing it is."""
-    title: str | None = None
-    """A one-line description."""
-    url: str | None = None
-    """Where a human would go to look at it."""
+    id: str
+    """The sandbox ID."""
+    keys: list[str]
+    """The group's variables it uses."""
+    name: str
+    """The sandbox name."""
 
 
 class TenantFlags(Struct, frozen=True, kw_only=True):
@@ -1578,6 +813,10 @@ class TenantFlags(Struct, frozen=True, kw_only=True):
     flags: TenantFlagMap
     tenant_id: str
     """The ID of the org."""
+    upload_mbps: int | None = None
+    """The fastest a sandbox may upload to the internet, in Mbps; null when there is no cap. It
+    rises with what the workspace has paid; a sandbox that exists is never slowed.
+    """
     used: TenantQuotaUsage
 
 
@@ -1586,17 +825,22 @@ class TenantFlagMap(Struct, frozen=True, kw_only=True):
 
     chat_support: bool
     log_integrations: bool
-    max_apps: int
-    """Apps the person who pays may have over all their workspaces. A deleted app counts until its
-    network is gone.
+    max_apps: int | None = None
+    """Projects the workspace may have. A deleted project counts until its network is gone. Absent
+    when there is no limit: a workspace that runs in its own cloud.
     """
-    max_live_sandboxes: int
+    max_live_sandboxes: int | None = None
+    """Absent when there is no limit: a workspace with a card that runs in its own cloud."""
     max_sandbox_memory_mb: int
     max_sandbox_vcpus: int
     max_team_member_invites: int
     """Invite emails the workspace may send in a UTC day."""
-    max_volume_gib: int
-    max_volumes: int
+    max_volume_gib: int | None = None
+    """What all volumes may store, in GiB. Absent when there is no limit: a workspace with a card
+    that runs in its own cloud.
+    """
+    max_volumes: int | None = None
+    """Absent when there is no limit: a workspace with a card that runs in its own cloud."""
     notification_integrations: str
     notification_webhooks: str
 
@@ -1677,25 +921,15 @@ class Integration(Struct, frozen=True, kw_only=True):
     auth: str
     """How its credential is obtained."""
     can_install: bool
-    """Whether it uses an OAuth-style handshake. When false, installing mints a signed URL instead.
-    """
+    """Whether the integration supports an OAuth authorization flow."""
     can_mint_token: bool
-    """Whether agents can obtain credentials to call it directly: whether its connector names hosts.
-    """
-    can_react: bool
-    """Whether the triggering message gets a run-state reaction."""
-    can_reply: bool
-    """Whether an agent's result can be posted back to the source."""
+    """Whether the connector names hosts for credential injection."""
     connections: list[Connection] | None = None
     """This tenant's existing installs of it."""
     description: str | None = None
     """One sentence on what connecting it gets you."""
-    event_types: list[IntegrationEventType] | None = None
-    """What it can emit."""
     name: str
     """Human label."""
-    recipes: list[IntegrationRecipe] | None = None
-    """Ready-made automations, so nobody has to start from a blank filter."""
     slug: str
     """Stable identifier, used in URLs and on every event it produces."""
 
@@ -1723,73 +957,11 @@ class Connection(Struct, frozen=True, kw_only=True):
     """The tenant it belongs to."""
 
 
-class IntegrationEventType(Struct, frozen=True, kw_only=True):
-    """``IntegrationEventType``, as the API sends it."""
-
-    description: str | None = None
-    """What it means."""
-    name: str
-    """Human label."""
-    type: str
-    """The normalized event type."""
-
-
-class IntegrationRecipe(Struct, frozen=True, kw_only=True):
-    """A preset automation: the events, filter and task that express one common intent."""
-
-    description: str | None = None
-    """When to reach for it."""
-    event_types: list[str]
-    """The event types it subscribes to."""
-    filter: str | None = None
-    """The CEL expression it applies, if any."""
-    name: str
-    """Human label."""
-    slug: str
-    """Stable identifier."""
-    task: str
-    """The task template it renders."""
-
-
-class IntegrationsListIdentitiesResponse(Struct, frozen=True, kw_only=True):
-    """``IntegrationsListIdentitiesResponse``, as the API sends it."""
-
-    identities: list[Identity]
-
-
-class Identity(Struct, frozen=True, kw_only=True):
-    """``Identity``, as the API sends it."""
-
-    account_id: str
-    """The Beyond account behind the handle."""
-    connection_id: str
-    """The install this handle belongs to."""
-    external_user_id: str
-    """The provider's stable id for the person."""
-    handle: str | None = None
-    """What they are called at the provider, for display."""
-
-
-class IntegrationsLinkIdentityBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
-    """``IntegrationsLinkIdentityBody``, as you send it."""
-
-    connection_id: str
-    """The install to link within."""
-
-
-class IntegrationsLinkIdentityResponse(_Hiding, frozen=True, kw_only=True):
-    """``IntegrationsLinkIdentityResponse``, as the API sends it."""
-
-    authorize_url: str
-    """Send the person here to confirm who they are."""
-    _hidden: ClassVar[tuple[str, ...]] = ("authorize_url",)
-
-
 class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
     """``IntegrationsInstallBody``, as you send it."""
 
     app_ids: list[str] | None = None
-    """Automations can only fire in linked projects, so a connection with no links does nothing."""
+    """Only linked projects can use this connection."""
     auth_method: Literal["client_secret", "private_key_jwt"] | None = None
     """For a `client_credentials` connector: `client_secret` (send the secret in `secret_value`) or
     `private_key_jwt` (Beyond makes an ES256 key pair, seals the private key and returns the
@@ -1800,8 +972,11 @@ class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=
     is the one its own protected-resource metadata names.
     """
     config: dict[str, object] | None = None
-    """For a connector that is a role in your cloud: aws-role takes role_arn, and optionally region,
-    session_policy (it can only narrow the role), duration_seconds (900 to 3600) and audience.
+    """aws-role requires role_arn. Optional settings are region, session_policy, duration_seconds
+    (900 to 3600), signed_hosts and audience. gcp-workload requires provider
+    (projects/{number}/locations/global/workloadIdentityPools/{pool}/providers/{provider}). Set
+    service_account to impersonate a service account. Set scopes to request specific Google OAuth
+    scopes. The default scope is cloud-platform.
     """
     display_name: str | None = None
     """What to call this install."""
@@ -1843,28 +1018,22 @@ class InstallIntegrationResult(_Hiding, frozen=True, kw_only=True):
     """For a private_key_jwt client: the public key to register at your authorization server. Shown
     whenever Beyond makes a key; the private key never leaves.
     """
-    secret: str | None = None
-    """The shared secret to send with each delivery. Shown once and never again."""
-    secret_header: str | None = None
-    """The header to send the secret in."""
     trust: CloudTrust | None = None
     _hidden: ClassVar[tuple[str, ...]] = (
         "authorize_url",
         "endpoint_url",
-        "secret",
     )
 
 
 class CloudTrust(Struct, frozen=True, kw_only=True):
-    """What a customer registers in their cloud so a session may assume a role: Beyond's issuer as
-    an identity provider, and a trust policy naming the apps that may. The same shape for every
-    cloud.
+    """Register the tenant issuer as an identity provider and apply the trust settings for linked
+    sandboxes.
     """
 
     audience: str
     """The client id (AWS) or audience to register it with."""
     document: object
-    """The trust policy, ready to paste."""
+    """The AWS role trust policy or Google workload identity provider settings and IAM members."""
     issuer: str
     """The identity provider to register: your tenant's issuer."""
     note: str
@@ -1872,7 +1041,9 @@ class CloudTrust(Struct, frozen=True, kw_only=True):
     principal: str
     """The federated principal the policy names."""
     subjects: list[str]
-    """The sub values the policy trusts, one per linked app (app:* when none is linked)."""
+    """The sandbox subject pattern for this tenant. The policy also checks the project when apps are
+    linked.
+    """
 
 
 class LogSearchResult(Struct, frozen=True, kw_only=True):
@@ -2280,15 +1451,134 @@ class NodeKey(Struct, frozen=True, kw_only=True):
     """
 
     holder: str | None = None
-    """Whose key it is: node (a Beyond sandbox's, opened by a node) or front (a Docker or E2B
-    session's, opened by the exec front).
-    """
+    """The node that opens sealed values."""
     key_id: str
     """Id of the key: hex of the first 8 bytes of SHA-256(public_key). Put it in sealed.kid."""
     public_key: str
     """The X25519 public key, base64 of the raw 32 bytes."""
     tenant_id: str | None = None
-    """The caller's tenant id: what a value is sealed to, whichever key is served."""
+    """The tenant ID used to seal values."""
+
+
+class NotificationChannelsListResponse(Struct, frozen=True, kw_only=True):
+    """``NotificationChannelsListResponse``, as the API sends it."""
+
+    data: list[NotificationChannel]
+    """An array of results."""
+    has_more: bool
+    """Whether there are more results available."""
+    next_page: str | None = None
+    """The cursor for the next page of results as a base64 encoded string."""
+
+
+class NotificationChannel(_Hiding, frozen=True, kw_only=True):
+    """One place a workspace is told."""
+
+    created_at: str
+    """When it was connected."""
+    events: list[str]
+    """What it is sent, besides the account's own news."""
+    id: str
+    """The notification channel ID."""
+    last_delivery: NotificationDelivery | None = None
+    muted_until: str | None = None
+    """Muted until then."""
+    name: str
+    """What you call it."""
+    type: str
+    """Where it sends."""
+    url: str | None = None
+    """Webhook only: where it posts."""
+    user_ids: list[str] | None = None
+    """Email only: who it writes to."""
+    _hidden: ClassVar[tuple[str, ...]] = ("url",)
+
+
+class NotificationDelivery(Struct, frozen=True, kw_only=True):
+    """How a message went."""
+
+    at: str
+    """When."""
+    reason: str | None = None
+    """Why it failed: the HTTP status, or a few words such as `Could not connect`."""
+    status: str
+    """`delivered` or `failed`."""
+
+
+class NotificationChannelsCreateBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
+    """``NotificationChannelsCreateBody``, as you send it."""
+
+    events: (
+        list[Literal["sandbox.failed", "template_build.failed", "spending", "limit.near"]] | None
+    ) = None
+    """What to send. Omit for all of them; `[]` for none."""
+    muted_until: str | None = None
+    """Send none of `events` until then."""
+    name: str
+    """What you call it, up to 80 characters."""
+    type: Literal["slack", "discord", "webhook", "email"]
+    """`slack`, `discord`, `webhook` or `email`."""
+    url: str | None = None
+    """Webhook: the https URL to post to."""
+    user_ids: list[str] | None = None
+    """Email: account IDs of people in this workspace, 1 to 50."""
+    webhook_url: str | None = None
+    """Slack or Discord: the incoming webhook URL. Never returned."""
+    _hidden: ClassVar[tuple[str, ...]] = (
+        "url",
+        "webhook_url",
+    )
+
+
+class NotificationChannelCreated(_Hiding, frozen=True, kw_only=True):
+    """A notification channel as it was just connected."""
+
+    created_at: str
+    """When it was connected."""
+    events: list[str]
+    """What it is sent, besides the account's own news."""
+    id: str
+    """The notification channel ID."""
+    last_delivery: NotificationDelivery | None = None
+    muted_until: str | None = None
+    """Muted until then."""
+    name: str
+    """What you call it."""
+    signing_secret: str | None = None
+    """Webhook only: the `whsec_` secret that signs what we post. Shown only here."""
+    type: str
+    """Where it sends."""
+    url: str | None = None
+    """Webhook only: where it posts."""
+    user_ids: list[str] | None = None
+    """Email only: who it writes to."""
+    _hidden: ClassVar[tuple[str, ...]] = (
+        "signing_secret",
+        "url",
+    )
+
+
+class NotificationChannelsUpdateBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
+    """``NotificationChannelsUpdateBody``, as you send it."""
+
+    events: (
+        list[Literal["sandbox.failed", "template_build.failed", "spending", "limit.near"]] | None
+    ) = None
+    """What to send; `[]` for none."""
+    muted_until: str | None = None
+    """Send none of `events` until then. A time in the past unmutes."""
+    name: str | None = None
+    """What you call it."""
+    url: str | None = None
+    """Webhook: a new https URL."""
+    user_ids: list[str] | None = None
+    """Email: who it writes to."""
+    webhook_url: str | None = None
+    """Slack or Discord: a new incoming webhook URL."""
+    _hidden: ClassVar[tuple[str, ...]] = (
+        "url",
+        "webhook_url",
+    )
 
 
 class PermissionList(Struct, frozen=True, kw_only=True):
@@ -2407,8 +1697,8 @@ class SandboxAbuseCase(Struct, frozen=True, kw_only=True):
     """The abuse case that holds a sandbox. Nothing starts the sandbox until the case is closed."""
 
     feed: str
-    """What saw it: `crypto_miner` (it looked like it was mining cryptocurrency), `spamhaus` or
-    `feodo` (it tried to reach an address on that list).
+    """What saw it: `crypto_miner` (it looked like it was mining cryptocurrency), or the name of the
+    list with the address it tried to reach, such as `spamhaus`.
     """
     id: str
     """The case. Send it as `acknowledge_case` when you resume the sandbox."""
@@ -2444,13 +1734,13 @@ class OutboundState(Struct, frozen=True, kw_only=True):
     allow: list[str]
     """The addresses and CIDRs of an `allow_list`, as you set them. Empty otherwise."""
     brokered: list[OutboundBrokered] | None = None
-    """Secret names with allowed hosts and connections granted to a hosted session. For a plain
-    sandbox, linked AWS roles include their signing hosts. GitHub appears only while the active
-    source link authorizes the selected repository. See `repo` for the original clone source. A
-    link describes configured access and does not confirm a token was issued. A credential can
-    reach its configured hosts independently of direct traffic policy. An entry does not open
-    those hosts for direct traffic. Create, get, update and fork can include this field. It is
-    omitted on list, when empty or when the inventory cannot be read.
+    """Secret names with allowed hosts and connections linked to this sandbox. Linked AWS roles
+    include their signing hosts. GitHub appears only while the active source link authorizes the
+    selected repository. See `repo` for the original clone source. A link describes configured
+    access and does not confirm a token was issued. A credential can reach its configured hosts
+    independently of direct traffic policy. An entry does not open those hosts for direct
+    traffic. Create, get, update and fork can include this field. It is omitted on list, when
+    empty or when the inventory cannot be read.
     """
     mode: str
     """`allow_all`, `deny_all` or `allow_list`."""
@@ -2472,8 +1762,7 @@ class OutboundBrokered(Struct, frozen=True, kw_only=True):
     """
 
     connection_id: str | None = None
-    """The linked connection ID for a plain sandbox. Omitted for secrets and hosted session grants.
-    """
+    """The linked connection ID. Omitted for secrets."""
     hosts: list[str]
     """Host patterns from the secret or the connection catalog, such as `api.example.com` or
     `*.example.com`.
@@ -2489,7 +1778,7 @@ class PauseReason(Struct, frozen=True, kw_only=True):
 
     code: str
     """`spending_limit`: the workspace reached the spending limit you set. `workspace_hold`: the
-    workspace is on hold. `bad_address`: the sandbox tried to connect to an address on a public
+    workspace is paused. `bad_address`: the sandbox tried to connect to an address on a public
     list of addresses used by criminals. `mining`: the sandbox looked like it was mining
     cryptocurrency.
     """
@@ -2614,11 +1903,31 @@ class SandboxesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     """Volumes to mount, up to 8. A volume outlives the sandbox. One sandbox has a volume at a time:
     one that another sandbox has is 409 `volume_in_use`, with that sandbox's ID, and nothing is
     made. If that sandbox is being deleted, the create is accepted and starts once it is gone.
-    With `snapshot_id` or `template`, a volume you mount takes the place of the snapshot's at the
-    same path, and the sandbox starts from the snapshot's files, not its memory
-    (`source.restored` is `filesystem`). Making a volume past your number of named volumes or the
-    workspace's `max_volume_gib` is 403 `plan_limit`, and without a card it is 403
-    `card_required`. An API key also needs `volume.create`.
+    With `snapshot_id` or `template`, a memory snapshot still resumes from memory, with the
+    volumes you mount in place before the sandbox reads `active`. It starts from the snapshot's
+    files instead when a volume is at the path of one of the snapshot's own (yours takes its
+    place), when the create waited for a volume, or when the memory was saved before it could
+    take volumes. `source.restored` says which: `memory` or `filesystem`. Making a volume past
+    the workspace's number of named volumes or its `max_volume_gib` is 403 `plan_limit`, and
+    without a card it is 403 `card_required`. An API key also needs `volume.create`.
+    """
+
+
+class OutboundPolicy(Struct, frozen=True, kw_only=True, omit_defaults=True):
+    """Which addresses off the private network a workload may send to. `deny_all` and `allow_list`
+    block DNS through the platform. A resolver you list by address is reachable like any listed
+    address. On E2B, the sandbox can still read its own instance metadata at 169.254.169.254;
+    nothing else is reachable.
+    """
+
+    allow: list[str] | None = None
+    """With `allow_list`: up to 100 IPv4 or IPv6 addresses or CIDRs. Private, loopback, link-local,
+    metadata and overlay ranges can't be listed. Names aren't supported yet. Empty with every
+    other mode.
+    """
+    mode: Literal["allow_all", "deny_all", "allow_list"]
+    """`allow_all` (the default), `deny_all` (no direct network at all, DNS included), or
+    `allow_list` (only the addresses in `allow`).
     """
 
 
@@ -2809,7 +2118,9 @@ class SandboxesUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     Each successful database write starts a new countdown, including a retry. Check `expires_at`
     with GET after a lost response. The lifetime applies regardless of activity. Once due, a
     periodic sweep can begin deletion. A lifetime change returns 409 while the sandbox is
-    draining or deleting.
+    draining or deleting. A sandbox set to expire within 30 minutes of its creation does not
+    upload its disk in the background: what changed since its last snapshot or deep sleep is lost
+    if its host is lost. A lifetime change that crosses that line switches the running disk.
     """
     vcpus: int | None = None
     """Virtual CPUs, from 1 to 16. Stored at once, applied at the next restart (a resume keeps the
@@ -2850,6 +2161,30 @@ class SandboxActivity(Struct, frozen=True, kw_only=True):
     """Activity during the idle window, or the past seven days with idle deletion off, subject to
     meter freshness.
     """
+
+
+class EnvVarsResult(Struct, frozen=True, kw_only=True):
+    """Environment variables for a sandbox."""
+
+    vars: dict[str, EnvVarMeta]
+    """The environment variables by name. Values are never returned: they are sealed to the node key
+    and only the deployment's nodes can open them.
+    """
+    warnings: list[EnvWarning] | None = None
+    """What the write succeeded with that you should see, such as a secret that can now be used at
+    more hosts than before.
+    """
+
+
+class EnvWarning(Struct, frozen=True, kw_only=True):
+    """Something an env write succeeded with that the caller should see."""
+
+    code: str
+    """What happened."""
+    key: str
+    """The variable."""
+    message: str
+    """In words."""
 
 
 class SandboxesMergeEnvBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
@@ -3025,6 +2360,10 @@ class Snapshot(Struct, frozen=True, kw_only=True):
     """The sandbox it was captured from. Absent once that sandbox is deleted: the snapshot outlives
     it.
     """
+    sandbox_name: str | None = None
+    """The name the sandbox had when the snapshot was taken. It stays after a rename or a delete.
+    Absent on a snapshot taken before names were kept.
+    """
     size_bytes: int | None = None
     """What it stores, in bytes, and what it is billed on. Absent until it is ready."""
     status: str
@@ -3132,9 +2471,12 @@ class SnapshotsUpdateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
 class SupportCreateSupportRequestBody(Struct, frozen=True, kw_only=True, omit_defaults=True):
     """``SupportCreateSupportRequestBody``, as you send it."""
 
-    limit: Literal["active_sandboxes", "active_apps", "volumes", "volume_gib"] | None = None
-    """The limit you want raised, as a refusal names it in `cause.limit`. `volume_gib` is this
-    workspace's; the others are the paying person's. Leave out if this is not about a limit.
+    limit: (
+        Literal["active_sandboxes", "active_apps", "volumes", "volume_gib", "workspaces"] | None
+    ) = None
+    """The limit you want raised, as a refusal names it in `cause.limit`. Every limit is the
+    workspace's own but `workspaces`, which is yours: how many you may have that have not paid.
+    Leave out if this is not about a limit.
     """
     message: str
     """What you want to tell us. Plain text."""
@@ -3311,8 +2653,10 @@ class Volume(Struct, frozen=True, kw_only=True):
     size_bytes: int
     """What the volume has in storage, as last measured while mounted. New writes count once they
     are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0
-    before the first measurement. Deleting files does not lower it yet.
+    before the first measurement. Deleting files lowers it within minutes.
     """
+    source_name: str | None = None
+    """The name of `source_volume_id`'s volume. Absent when that volume has no name or is gone."""
     source_volume_id: str | None = None
     """The volume this one was copied from by a fork. Absent when it was not, or when that volume is
     gone.
@@ -3388,6 +2732,87 @@ class Authenticator(Struct, frozen=True, kw_only=True):
     """The last time it finished a sign-in."""
 
 
+class BillingAccount(Struct, frozen=True, kw_only=True):
+    """``BillingAccount``, as the API sends it."""
+
+    card: BillingCardGives
+    projects: BillingCount
+    raise_: BillingRaise | None = _field(default=None, name="raise")
+    sandboxes: BillingCount
+    stops: list[BillingStop]
+    """Empty when nothing stops the workspace's sandboxes."""
+    volumes: BillingCount
+
+
+class BillingCardGives(Struct, frozen=True, kw_only=True):
+    """``BillingCardGives``, as the API sends it."""
+
+    projects: int | None = None
+    """Projects with a card. Absent for a workspace in its own cloud, which has no limit on them."""
+    sandboxes: int | None = None
+    """Active sandboxes with a card. Absent for a workspace in its own cloud, which has no limit on
+    them.
+    """
+    sooner_at_cents: int | None = None
+    """Use is invoiced before the month ends once what is due for it, after credit, reaches this.
+    Billing managers only.
+    """
+    volumes: int | None = None
+    """Volumes with a card. Absent for a workspace in its own cloud, which has no limit on them."""
+
+
+class BillingCount(Struct, frozen=True, kw_only=True):
+    """``BillingCount``, as the API sends it."""
+
+    max: int | None = None
+    """The most there may be. Absent when there is no limit: the active sandboxes, projects and
+    volumes of a workspace in its own cloud.
+    """
+    used: int
+    """How many count now."""
+
+
+class BillingRaise(Struct, frozen=True, kw_only=True):
+    """The limits after the next payment which raises them, and that payment: one of pay_now_cents
+    and after_paying_cents.
+    """
+
+    after_paying_cents: int | None = None
+    """They rise once this much has been paid in all."""
+    pay_now_cents: int | None = None
+    """Paying this much now raises them."""
+    projects: int
+    """Projects then."""
+    sandboxes: int
+    """Active sandboxes then."""
+
+
+class BillingStop(_Hiding, frozen=True, kw_only=True):
+    """Something which keeps sandboxes from running, or soon will."""
+
+    amount_cents: int | None = None
+    """What is still owed on the invoice, the disputed amount, or the first payment, in USD cents.
+    Billing managers only.
+    """
+    delete_after: str | None = None
+    """Nothing is deleted before this. Absent when nothing will be."""
+    invoice_id: str | None = None
+    """The invoice. Billing managers only."""
+    kind: str
+    """declined: an invoice was tried and not paid, sandboxes still run. stopped: paused for not
+    paying. confirm: the bank wants a payment confirmed. dispute: paused for a disputed payment;
+    it has an amount and delete_after, and no invoice or page. held: paused after a review, for a
+    reason that is not said. review: being checked before its sandboxes can run. pay_first: its
+    sandboxes run after a first payment (`POST /v1/credits` with `{}`); amount_cents is that
+    payment.
+    """
+    retry_at: str | None = None
+    """Stripe's next attempt to charge it. Absent when it will make none."""
+    url: str | None = None
+    """Stripe's page for the invoice, to confirm or pay it. Billing managers only."""
+    _hidden: ClassVar[tuple[str, ...]] = ("url",)
+
+
 class BillingAddress(Struct, frozen=True, kw_only=True):
     """Describes the address on a payment method."""
 
@@ -3405,6 +2830,15 @@ class BillingAddress(Struct, frozen=True, kw_only=True):
     """The state."""
 
 
+class BillingCompany(Struct, frozen=True, kw_only=True):
+    """``BillingCompany``, as the API sends it."""
+
+    address: list[str]
+    """The address, a line each."""
+    name: str
+    tax_id: str | None = None
+
+
 class BillingDetails(Struct, frozen=True, kw_only=True):
     """Describes the billing details for a payment method."""
 
@@ -3417,6 +2851,21 @@ class BillingDetails(Struct, frozen=True, kw_only=True):
     """The phone number on the card."""
 
 
+class BillingNextInvoice(Struct, frozen=True, kw_only=True):
+    """``BillingNextInvoice``, as the API sends it."""
+
+    credit_cents: int
+    """Credit taken off that use. With nothing used, the credit there is."""
+    due_cents: int
+    """What the next invoice charges so far, in USD cents."""
+    invoice_at: str | None = None
+    """When the monthly invoice is made. Absent without a subscription."""
+    sooner_at_cents: int
+    """Use is invoiced before then once what is due for it, after credit, reaches this."""
+    used_cents: int
+    """Use on it so far."""
+
+
 class BillingPortalSession(_Hiding, frozen=True, kw_only=True):
     """A Stripe Billing Portal session URL for self-service billing management."""
 
@@ -3427,10 +2876,17 @@ class BillingPortalSession(_Hiding, frozen=True, kw_only=True):
     _hidden: ClassVar[tuple[str, ...]] = ("url",)
 
 
+class BillingUpcoming(Struct, frozen=True, kw_only=True):
+    """``BillingUpcoming``, as the API sends it."""
+
+    company: BillingCompany | None = None
+    next: BillingNextInvoice
+
+
 class BillingUsageGroup(Struct, frozen=True, kw_only=True):
-    """One priced breakdown group within a usage summary: a service, a volume, the snapshots, a
-    hosted-agent session, an app or a label value. What else is known of it depends on
-    scope_type, and is absent for a row that is gone.
+    """One priced breakdown group within a usage summary: a service, a volume, the snapshots, an app
+    or a label value. What else is known of it depends on scope_type, and is absent for a row
+    that is gone.
     """
 
     app_id: str | None = None
@@ -3447,12 +2903,18 @@ class BillingUsageGroup(Struct, frozen=True, kw_only=True):
     """
     ended_at: str | None = None
     """When the service was deleted."""
+    forks: int | None = None
+    """For snapshots, how many of `count` a fork made: `GET /v1/snapshots` does not list them.
+    Present with `count`.
+    """
     idle_deletion_off: bool | None = None
     """Whether a live service is never deleted for inactivity (idle_ttl_seconds is null). It still
     sleeps when idle.
     """
     in_use: bool | None = None
-    """Whether a live sandbox has the volume."""
+    """Whether a live sandbox has the volume. Present exactly while the volume exists: absent once
+    it is deleted.
+    """
     line_items: list[BillingUsageLineItem]
     """Per-SKU line items for this scope."""
     name: str | None = None
@@ -3460,14 +2922,17 @@ class BillingUsageGroup(Struct, frozen=True, kw_only=True):
     sandboxes: int | None = None
     """For an app or label group, how many sandboxes cost something in the period."""
     scope_id: str | None = None
-    """The ID of the service, volume, session or app; the workspace's for snapshots; the label's
-    value for a label group, absent in the group of what has no such label. A session's ID is its
-    AI gateway credential's key id.
+    """The ID of the service, volume or app. Snapshots use the workspace ID. Label groups use the
+    label value and omit this field when the label is absent.
     """
     scope_type: str
     """Dimension of this group: `service`, `volume` and `snapshot` (all snapshots as one group, its
-    ID the workspace's) under `group_by=service`, `session` (a hosted-agent session's AI model
-    usage) under `group_by=session`, `app` under `group_by=app`, `label` under `group_by=label`.
+    ID the workspace's) under `group_by=service`, `app` under `group_by=app`, `label` under
+    `group_by=label`.
+    """
+    source_name: str | None = None
+    """The name of the volume this one was copied from by a fork. Absent when it was not, or when
+    that volume has no name or is gone.
     """
     status: str | None = None
     """A live service's status."""
@@ -3533,6 +2998,7 @@ class BillingUsageSummary(Struct, frozen=True, kw_only=True):
     rest: BillingUsageRest | None = None
     sandbox_id: str | None = None
     """The requested sandbox for metered estimates. Omitted for committed charges."""
+    snapshots: BillingUsageGroup | None = None
     subtotal: str
     """Sum of line totals (decimal string)."""
     tenant_id: str
@@ -3698,24 +3164,14 @@ class CreatedVolume(Struct, frozen=True, kw_only=True):
     size_bytes: int
     """What the volume has in storage, as last measured while mounted. New writes count once they
     are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0
-    before the first measurement. Deleting files does not lower it yet.
+    before the first measurement. Deleting files lowers it within minutes.
     """
+    source_name: str | None = None
+    """The name of `source_volume_id`'s volume. Absent when that volume has no name or is gone."""
     source_volume_id: str | None = None
     """The volume this one was copied from by a fork. Absent when it was not, or when that volume is
     gone.
     """
-
-
-class CreditPaymentIntent(_Hiding, frozen=True, kw_only=True):
-    """Describes a payment intent for adding credits."""
-
-    amount: str
-    """The amount in USD."""
-    client_secret: str
-    """The client secret for completing the payment."""
-    payment_intent_id: str
-    """The Stripe PaymentIntent ID."""
-    _hidden: ClassVar[tuple[str, ...]] = ("client_secret",)
 
 
 class CreditTransaction(Struct, frozen=True, kw_only=True):
@@ -3758,6 +3214,9 @@ class EmailAddress(Struct, frozen=True, kw_only=True):
 
     account_id: str
     """The ID of the account that owns the email address."""
+    bouncing: bool | None = None
+    """Our mail to this address has bounced since it was last verified, and none has arrived since.
+    """
     created_at: str
     """The time the email address was created."""
     email: str
@@ -3820,7 +3279,24 @@ class Failure(Struct, frozen=True, kw_only=True):
     """
 
 
-class Invoice(Struct, frozen=True, kw_only=True):
+class Identity(Struct, frozen=True, kw_only=True):
+    """An account you use to sign in to Beyond through Google, GitHub or Apple."""
+
+    account_id: str
+    """The ID of the Beyond account that owns the identity."""
+    created_at: str
+    """When the identity was linked to the Beyond account."""
+    id: str
+    """The ID of the sign-in identity."""
+    name: str | None = None
+    """The email address or username at the provider, when available."""
+    provider: str
+    """The sign-in provider."""
+    provider_id: str
+    """The provider’s ID for this identity."""
+
+
+class Invoice(_Hiding, frozen=True, kw_only=True):
     """Describes an invoice."""
 
     amount_due: int
@@ -3839,6 +3315,8 @@ class Invoice(Struct, frozen=True, kw_only=True):
     """The currency."""
     due_date: str
     """The due date timestamp."""
+    hosted_invoice_url: str | None = None
+    """Stripe's page for the invoice, where it can be paid. Absent on a draft."""
     id: str
     """The invoice ID."""
     invoice_pdf: str
@@ -3849,8 +3327,24 @@ class Invoice(Struct, frozen=True, kw_only=True):
     """The period end timestamp."""
     period_start: str
     """The period start timestamp."""
+    tax: int
+    """The sales tax in total: 0 where none was collected."""
     total: int
     """The total amount after discounts and taxes."""
+    _hidden: ClassVar[tuple[str, ...]] = ("hosted_invoice_url",)
+
+
+class MachineSealed(Struct, frozen=True, kw_only=True):
+    """An HPKE envelope (RFC 9180, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305)."""
+
+    ct: str
+    """Ciphertext, base64."""
+    enc: str
+    """Encapsulated key, base64."""
+    kid: str
+    """Id of the key it is sealed to."""
+    v: int
+    """Envelope version."""
 
 
 class Me(Struct, frozen=True, kw_only=True):
@@ -3881,7 +3375,38 @@ class TenantMembership(Struct, frozen=True, kw_only=True):
     """The ID of the membership."""
     role: str
     """The role of a member within an org."""
-    tenant: Tenant
+    tenant: MeTenant
+
+
+class MeTenant(Struct, frozen=True, kw_only=True):
+    """A workspace of the viewer's, with what its console is told of the flags."""
+
+    avatar: str | None = None
+    """The avatar of the org."""
+    created_at: str
+    """The time the org was created."""
+    display_name: str
+    """The display name of the org."""
+    flags: WorkspaceFlags
+    id: str
+    """The ID of the org."""
+    name: str
+    """The name of the org."""
+    new_sandboxes_refusal: str | None = None
+    """Why the workspace may not create a sandbox now, as the API's code for it; absent when it may.
+    """
+    profile: TenantProfile
+    two_factor_required: bool
+    """Whether the org is closed to members without two-factor authentication."""
+    updated_at: str
+    """The time the org was last updated."""
+
+
+class WorkspaceFlags(Struct, frozen=True, kw_only=True):
+    """The flags' values for one workspace."""
+
+    new_sandboxes: bool
+    """Whether a workspace may start a new sandbox."""
 
 
 class OAuthDeviceAuthorizationResponse(_Hiding, frozen=True, kw_only=True):
@@ -3962,6 +3487,13 @@ class PaymentMethod(Struct, frozen=True, kw_only=True):
     """The payment method ID."""
     problem: str | None = None
     """Why this card cannot be used and what to fix. Absent when it can be."""
+
+
+class PlatformFlags(Struct, frozen=True, kw_only=True):
+    """The platform's flags."""
+
+    new_signups: bool
+    """Whether new accounts are made."""
 
 
 class ProviderToken(_Hiding, frozen=True, kw_only=True):
@@ -4296,10 +3828,6 @@ class VolumeInUseCause(Struct, frozen=True, kw_only=True):
     """The volume."""
 
 
-KnownAgentSessionSummaryLastState: TypeAlias = Literal["started", "succeeded", "failed", "aborted"]
-"""The values this version knows of ``AgentSessionSummaryLastState``."""
-KnownAgentRunState: TypeAlias = Literal["started", "succeeded", "failed", "aborted"]
-"""The values this version knows of ``AgentRunState``."""
 KnownAPIKeyRole: TypeAlias = Literal["admin", "member"]
 """The values this version knows of ``APIKeyRole``."""
 KnownAPIKeyWithKeyRole: TypeAlias = Literal["admin", "member"]
@@ -4308,20 +3836,6 @@ KnownAppMemberRole: TypeAlias = Literal["owner", "contributor", "viewer"]
 """The values this version knows of ``AppMemberRole``."""
 KnownAppMemberTenantRole: TypeAlias = Literal["owner", "admin", "member"]
 """The values this version knows of ``AppMemberTenantRole``."""
-KnownAutomationOptionsAutoMergeMethod: TypeAlias = Literal["merge", "squash", "rebase"]
-"""The values this version knows of ``AutomationOptionsAutoMergeMethod``."""
-KnownAutomationOptionsReply: TypeAlias = Literal["on_success", "always", "never"]
-"""The values this version knows of ``AutomationOptionsReply``."""
-KnownAutomationRunReplyState: TypeAlias = Literal["none", "pending", "posted", "failed"]
-"""The values this version knows of ``AutomationRunReplyState``."""
-KnownAutomationRunSkipReason: TypeAlias = Literal[
-    "self_authored", "depth_exceeded", "rate_limited", "connection_inactive"
-]
-"""The values this version knows of ``AutomationRunSkipReason``."""
-KnownAutomationRunStatus: TypeAlias = Literal[
-    "pending", "running", "succeeded", "failed", "skipped"
-]
-"""The values this version knows of ``AutomationRunStatus``."""
 KnownBuildErrorCode: TypeAlias = Literal[
     "builder_failed",
     "sandbox_limit",
@@ -4338,8 +3852,6 @@ KnownBuildSource: TypeAlias = Literal["repo", "setup", "sandbox"]
 """The values this version knows of ``BuildSource``."""
 KnownBuildStatus: TypeAlias = Literal["building", "capturing", "ready", "failed"]
 """The values this version knows of ``BuildStatus``."""
-KnownChannelStatus: TypeAlias = Literal["connecting", "live", "needs_attention", "revoked"]
-"""The values this version knows of ``ChannelStatus``."""
 KnownConnectionWithLinksStatus: TypeAlias = Literal["active", "needs_reauth", "revoked"]
 """The values this version knows of ``ConnectionWithLinksStatus``."""
 KnownDomainDNSRecordType: TypeAlias = Literal["TXT", "CNAME"]
@@ -4366,10 +3878,6 @@ KnownEnvEventReason: TypeAlias = Literal[
     "expired",
 ]
 """The values this version knows of ``EnvEventReason``."""
-KnownEventSubjectKind: TypeAlias = Literal[
-    "issue", "pull_request", "comment", "message", "check", "commit", "document", "alert", "unknown"
-]
-"""The values this version knows of ``EventSubjectKind``."""
 KnownInstanceEventSource: TypeAlias = Literal["runtime"]
 """The values this version knows of ``InstanceEventSource``."""
 KnownInstanceEventStatus: TypeAlias = Literal[
@@ -4426,8 +3934,14 @@ KnownMetricSeriesUnit: TypeAlias = Literal[
     "count", "bytes", "microseconds", "hours", "gb_hours", "ratio", "seconds"
 ]
 """The values this version knows of ``MetricSeriesUnit``."""
-KnownNodeKeyHolder: TypeAlias = Literal["node", "front"]
+KnownNodeKeyHolder: TypeAlias = Literal["node"]
 """The values this version knows of ``NodeKeyHolder``."""
+KnownNotificationDeliveryStatus: TypeAlias = Literal["delivered", "failed"]
+"""The values this version knows of ``NotificationDeliveryStatus``."""
+KnownNotificationChannelType: TypeAlias = Literal["slack", "discord", "webhook", "email"]
+"""The values this version knows of ``NotificationChannelType``."""
+KnownNotificationChannelCreatedType: TypeAlias = Literal["slack", "discord", "webhook", "email"]
+"""The values this version knows of ``NotificationChannelCreatedType``."""
 KnownLastFailureOperation: TypeAlias = Literal[
     "pause", "resume", "restart", "resize", "delete", "stop", "outbound_push"
 ]
@@ -4488,6 +4002,8 @@ KnownTemplateAutoRebuildErrorCode: TypeAlias = Literal[
     "sandbox_limit",
     "forbidden",
     "conflict",
+    "new_sandboxes_paused",
+    "new_sandboxes_need_payment",
 ]
 """The values this version knows of ``TemplateAutoRebuildErrorCode``."""
 KnownTemplateLatestBuildStatus: TypeAlias = Literal["building", "capturing", "ready", "failed"]
@@ -4496,10 +4012,14 @@ KnownAuthMethodProvider: TypeAlias = Literal[
     "one_time_password", "passkey", "authenticator", "mfa", "google", "github", "apple", "other"
 ]
 """The values this version knows of ``AuthMethodProvider``."""
+KnownBillingStopKind: TypeAlias = Literal[
+    "declined", "stopped", "confirm", "dispute", "held", "review", "pay_first"
+]
+"""The values this version knows of ``BillingStopKind``."""
 KnownBillingUsageGroupEnded: TypeAlias = Literal["expired", "deleted"]
 """The values this version knows of ``BillingUsageGroupEnded``."""
 KnownBillingUsageGroupScopeType: TypeAlias = Literal[
-    "service", "volume", "snapshot", "session", "app", "label"
+    "service", "volume", "snapshot", "app", "label"
 ]
 """The values this version knows of ``BillingUsageGroupScopeType``."""
 KnownBillingUsageSummaryBasis: TypeAlias = Literal["metered"]
@@ -4541,8 +4061,14 @@ KnownFailureCode: TypeAlias = Literal[
     "company_sign_in_required",
 ]
 """The values this version knows of ``FailureCode``."""
+KnownIdentityProvider: TypeAlias = Literal["google", "github", "apple"]
+"""The values this version knows of ``IdentityProvider``."""
 KnownTenantMembershipRole: TypeAlias = Literal["owner", "admin", "member"]
 """The values this version knows of ``TenantMembershipRole``."""
+KnownMeTenantNewSandboxesRefusal: TypeAlias = Literal[
+    "new_sandboxes_paused", "new_sandboxes_need_payment"
+]
+"""The values this version knows of ``MeTenantNewSandboxesRefusal``."""
 KnownOAuthRegistrationErrorErrorCode: TypeAlias = Literal[
     "invalid_redirect_uri", "invalid_client_metadata"
 ]
@@ -4585,20 +4111,6 @@ KnownUpdateTenantMemberPayloadRole: TypeAlias = Literal["owner", "admin", "membe
 """The values this version knows of ``UpdateTenantMemberPayloadRole``."""
 
 
-_AGENT_SESSIONS_LIST_RESPONSE: Final = msgspec.json.Decoder(AgentSessionsListResponse)
-_AGENT_SESSION_GRANT: Final = msgspec.json.Decoder(AgentSessionGrant)
-_AGENT_CONNECTOR_CONSENT: Final = msgspec.json.Decoder(AgentConnectorConsent)
-_AGENT_CONNECTION_TOOLS: Final = msgspec.json.Decoder(AgentConnectionTools)
-_AGENT_SESSION_SEARCH_RESULT: Final = msgspec.json.Decoder(AgentSessionSearchResult)
-_AGENT_END_USER_TOKEN: Final = msgspec.json.Decoder(AgentEndUserToken)
-_AGENT_SESSION_DETAIL: Final = msgspec.json.Decoder(AgentSessionDetail)
-_ENV_VARS_RESULT: Final = msgspec.json.Decoder(EnvVarsResult)
-_AGENT_EVENT_STREAM: Final = msgspec.json.Decoder(AgentEventStream)
-_AGENT_MESSAGES: Final = msgspec.json.Decoder(AgentMessages)
-_AGENT_RUN_REF: Final = msgspec.json.Decoder(AgentRunRef)
-_AGENTS_LIST_RESPONSE: Final = msgspec.json.Decoder(AgentsListResponse)
-_AGENT_VERSION: Final = msgspec.json.Decoder(AgentVersion)
-_AGENTS_VERSIONS_RESPONSE: Final = msgspec.json.Decoder(AgentsVersionsResponse)
 _API_KEYS_LIST_RESPONSE: Final = msgspec.json.Decoder(APIKeysListResponse)
 _API_KEY_WITH_KEY: Final = msgspec.json.Decoder(APIKeyWithKey)
 _CURRENT_API_KEY: Final = msgspec.json.Decoder(CurrentAPIKey)
@@ -4607,17 +4119,12 @@ _APPS_LIST_RESPONSE: Final = msgspec.json.Decoder(AppsListResponse)
 _APP: Final = msgspec.json.Decoder(App)
 _LIST_ENV_GROUP: Final = msgspec.json.Decoder(list[EnvGroup])
 _ENV_GROUP_DETAIL: Final = msgspec.json.Decoder(EnvGroupDetail)
+_ENV_GROUPS_NAMES_RESPONSE: Final = msgspec.json.Decoder(EnvGroupsNamesResponse)
 _APPS_LIST_MEMBERS_RESPONSE: Final = msgspec.json.Decoder(AppsListMembersResponse)
 _LIST_APP_MEMBER: Final = msgspec.json.Decoder(list[AppMember])
 _APP_MEMBER: Final = msgspec.json.Decoder(AppMember)
-_AUTOMATIONS_LIST_RESPONSE: Final = msgspec.json.Decoder(AutomationsListResponse)
-_AUTOMATION: Final = msgspec.json.Decoder(Automation)
-_AUTOMATIONS_LIST_RUNS_RESPONSE: Final = msgspec.json.Decoder(AutomationsListRunsResponse)
-_TEST_AUTOMATION_RESULT: Final = msgspec.json.Decoder(TestAutomationResult)
 _BUILDS_LIST_RESPONSE: Final = msgspec.json.Decoder(BuildsListResponse)
 _BUILD: Final = msgspec.json.Decoder(Build)
-_CHANNELS_LIST_RESPONSE: Final = msgspec.json.Decoder(ChannelsListResponse)
-_CHANNEL: Final = msgspec.json.Decoder(Channel)
 _CONNECTIONS_LIST_RESPONSE: Final = msgspec.json.Decoder(ConnectionsListResponse)
 _CONNECTION_WITH_LINKS: Final = msgspec.json.Decoder(ConnectionWithLinks)
 _CONNECTORS_LIST_RESPONSE: Final = msgspec.json.Decoder(ConnectorsListResponse)
@@ -4626,18 +4133,13 @@ _CONNECTORS_VERSIONS_RESPONSE: Final = msgspec.json.Decoder(ConnectorsVersionsRe
 _DOMAINS_LIST_RESPONSE: Final = msgspec.json.Decoder(DomainsListResponse)
 _DOMAIN: Final = msgspec.json.Decoder(Domain)
 _ENV_EVENTS_LIST_RESPONSE: Final = msgspec.json.Decoder(EnvEventsListResponse)
-_EVENTS_LIST_RESPONSE: Final = msgspec.json.Decoder(EventsListResponse)
-_EVENT: Final = msgspec.json.Decoder(Event)
+_ENV_GROUPS_LIST_ALL_RESPONSE: Final = msgspec.json.Decoder(EnvGroupsListAllResponse)
+_ENV_GROUPS_USERS_RESPONSE: Final = msgspec.json.Decoder(EnvGroupsUsersResponse)
 _TENANT_FLAGS: Final = msgspec.json.Decoder(TenantFlags)
 _CHECK_FLAG_RESULT: Final = msgspec.json.Decoder(CheckFlagResult)
 _INSTANCE_EVENT_PAGE: Final = msgspec.json.Decoder(InstanceEventPage)
 _INTEGRATIONS_LIST_RESPONSE: Final = msgspec.json.Decoder(IntegrationsListResponse)
-_INTEGRATIONS_LIST_IDENTITIES_RESPONSE: Final = msgspec.json.Decoder(
-    IntegrationsListIdentitiesResponse
-)
 _CONNECTION: Final = msgspec.json.Decoder(Connection)
-_INTEGRATIONS_LINK_IDENTITY_RESPONSE: Final = msgspec.json.Decoder(IntegrationsLinkIdentityResponse)
-_IDENTITY: Final = msgspec.json.Decoder(Identity)
 _INSTALL_INTEGRATION_RESULT: Final = msgspec.json.Decoder(InstallIntegrationResult)
 _LOG_SEARCH_RESULT: Final = msgspec.json.Decoder(LogSearchResult)
 _LOG_AGG_RESULT: Final = msgspec.json.Decoder(LogAggResult)
@@ -4653,10 +4155,15 @@ _TENANTS_LIST_MEMBERS_RESPONSE: Final = msgspec.json.Decoder(TenantsListMembersR
 _TENANT_MEMBER: Final = msgspec.json.Decoder(TenantMember)
 _METRICS_RESULT: Final = msgspec.json.Decoder(MetricsResult)
 _NODE_KEY: Final = msgspec.json.Decoder(NodeKey)
+_NOTIFICATION_CHANNELS_LIST_RESPONSE: Final = msgspec.json.Decoder(NotificationChannelsListResponse)
+_NOTIFICATION_CHANNEL_CREATED: Final = msgspec.json.Decoder(NotificationChannelCreated)
+_NOTIFICATION_CHANNEL: Final = msgspec.json.Decoder(NotificationChannel)
+_NOTIFICATION_DELIVERY: Final = msgspec.json.Decoder(NotificationDelivery)
 _PERMISSION_LIST: Final = msgspec.json.Decoder(PermissionList)
 _SANDBOXES_LIST_RESPONSE: Final = msgspec.json.Decoder(SandboxesListResponse)
 _SANDBOX_DETAIL: Final = msgspec.json.Decoder(SandboxDetail)
 _SANDBOX_ACTIVITY: Final = msgspec.json.Decoder(SandboxActivity)
+_ENV_VARS_RESULT: Final = msgspec.json.Decoder(EnvVarsResult)
 _SANDBOX_EXEC_TOKEN: Final = msgspec.json.Decoder(SandboxExecToken)
 _FORK_RESULT: Final = msgspec.json.Decoder(ForkResult)
 _SANDBOX: Final = msgspec.json.Decoder(Sandbox)
@@ -4717,435 +4224,6 @@ def _pairs(*items: tuple[str, _Value]) -> tuple[tuple[str, str], ...]:
         else:
             out.extend((name, str(v)) for v in value)
     return tuple(out)
-
-
-def agent_sessions_list(
-    *,
-    state: Literal["started", "succeeded", "failed", "aborted"] | None = None,
-    since: str | None = None,
-    until: str | None = None,
-    after: str | None = None,
-    limit: int | None = None,
-    sort_by: Literal[
-        "last_run_at", "-last_run_at", "+last_run_at", "created_at", "-created_at", "+created_at"
-    ]
-    | None = None,
-    x_tenant_id: str | None = None,
-) -> Operation[AgentSessionsListResponse, Never]:
-    """List agent sessions.
-
-    List the caller's agent sessions, newest activity first by default. Filter by the state of the
-    latest run and by a time range on the sort column.
-    """
-    return Operation(
-        method="GET",
-        path="/v1/agent-sessions",
-        query=_pairs(
-            ("state", state),
-            ("since", since),
-            ("until", until),
-            ("after", after),
-            ("limit", limit),
-            ("sort_by", sort_by),
-        ),
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AGENT_SESSIONS_LIST_RESPONSE.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_open(
-    body: AgentSessionsOpenBody,
-    *,
-    idempotency_key: str | None = None,
-    x_tenant_id: str | None = None,
-) -> Operation[AgentSessionGrant, Never]:
-    """Open an agent session.
-
-    Start a hosted-agent session and return its first grant. The session id is
-    `<home_shard>.<opaque>`, on the tenant's home shard. Give it an `agent` to run a deployed agent
-    (the session pins its newest deploy for life), a `sandbox` to give it tools in a VM, or both; a
-    session needs at least one. Opening creates no VM: the sandbox is made when a tool first needs
-    it. The grant is the `x-beyond-grant` header value for the agent fleet's front, good for five
-    minutes; resume with `grant`.
-    """
-    return Operation(
-        method="POST",
-        path="/v1/agent-sessions",
-        headers=_pairs(("Idempotency-Key", idempotency_key), ("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_AGENT_SESSION_GRANT.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_connect(
-    body: AgentSessionsConnectBody, *, x_tenant_id: str | None = None
-) -> Operation[AgentConnectorConsent, Never]:
-    """Connect an account to a managed connector.
-
-    Start the consent the signed-in user owes a managed connector before it can act as them: returns
-    the provider's authorization URL to send their browser to, or, for a catalog server that needs
-    no login and with `confirm_open`, makes the connection and returns its id. When they finish, the
-    next `grant` of any of their sessions that uses the connector binds the account. Needs a
-    signed-in user, not an API key.
-    """
-    return Operation(
-        method="POST",
-        path="/v1/agent-sessions/connect",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_AGENT_CONNECTOR_CONSENT.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_connection_tools(
-    connection_id: str, *, x_tenant_id: str | None = None
-) -> Operation[AgentConnectionTools, Never]:
-    """Review a connection's tools.
-
-    The tools a connected account is pinned to, and the list its server offers now when that
-    differs: what the signed-in user is asked to approve. The agent is served only the pinned tools
-    that have not changed. Needs a signed-in user, not an API key.
-    """
-    return Operation(
-        method="GET",
-        path=f"/v1/agent-sessions/connections/{_segment('connection_id', connection_id)}/tools",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AGENT_CONNECTION_TOOLS.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_accept_connection_tools(
-    connection_id: str,
-    body: AgentSessionsAcceptConnectionToolsBody,
-    *,
-    x_tenant_id: str | None = None,
-) -> Operation[None, Never]:
-    """Approve a connection's changed tools.
-
-    Approve the tools a connected account's server offers now, named by the `offered_hash` of the
-    list the user was shown. Refused (conflict) if the server has offered something else since.
-    Needs the signed-in user who owns the connection: a session's credentials cannot approve, so an
-    agent cannot approve its own tools.
-    """
-    return Operation(
-        method="POST",
-        path=f"/v1/agent-sessions/connections/{_segment('connection_id', connection_id)}/tools/accept",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_nothing,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_search(
-    *, q: str, limit: int | None = None, x_tenant_id: str | None = None
-) -> Operation[AgentSessionSearchResult, Never]:
-    """Search agent sessions.
-
-    Search session titles and run summaries. Returns the best matches, ranked, one per session, with
-    a snippet of the text that matched. Not paginated: refine the query instead.
-    """
-    return Operation(
-        method="GET",
-        path="/v1/agent-sessions/search",
-        query=_pairs(("q", q), ("limit", limit)),
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AGENT_SESSION_SEARCH_RESULT.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_token(
-    body: AgentSessionsTokenBody, *, x_tenant_id: str | None = None
-) -> Operation[AgentEndUserToken, Never]:
-    """Mint an end-user token.
-
-    Sign a short-lived token that speaks for one of your end users, to hand to their browser or app.
-    Ask with an API key: a signed-in person is refused. With it, `Authorization: Bearer <token>` on
-    the agent-session routes (open, list, get, send, messages, events, abort, end, grant) reaches
-    that end user's sessions and no others: anything else is not found. It is good on no other route
-    and has no other power. Sessions you open with `end_user_id` belong to that end user. Tokens are
-    signed by your tenant's own OIDC issuer with `aud` set to this API, `typ` `at+jwt` and scope
-    `agent_sessions`; a workload-identity token from the same issuer is refused here.
-    """
-    return Operation(
-        method="POST",
-        path="/v1/agent-sessions/tokens",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_AGENT_END_USER_TOKEN.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_get(
-    session_id: str, *, x_tenant_id: str | None = None
-) -> Operation[AgentSessionDetail, Never]:
-    """Get an agent session.
-
-    Get a session with its newest runs and its sibling sessions (the conversations archived out of
-    the same slot).
-    """
-    return Operation(
-        method="GET",
-        path=f"/v1/agent-sessions/{_segment('session_id', session_id)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AGENT_SESSION_DETAIL.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_end(
-    session_id: str, *, x_tenant_id: str | None = None
-) -> Operation[None, Never]:
-    """End an agent session.
-
-    End a session this tenant opened, for good: its gateway key is revoked, its connector bindings
-    are removed, its sandbox is destroyed and every exec token it held stops working, and its bundle
-    is released. Repeat it after a failure; it is safe to repeat. An id the tenant did not open
-    changes nothing. A grant minted before the end opens nothing once it expires, and the session
-    cannot be granted again.
-    """
-    return Operation(
-        method="DELETE",
-        path=f"/v1/agent-sessions/{_segment('session_id', session_id)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_nothing,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_abort(
-    session_id: str, *, x_tenant_id: str | None = None
-) -> Operation[None, Never]:
-    """Stop an agent session's run.
-
-    Stop the turn the session's newest run is in. The run ends `aborted` when the agent reports it.
-    Nothing running is nothing to stop, and not an error.
-    """
-    return Operation(
-        method="POST",
-        path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/abort",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_nothing,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_list_env(
-    session_id: str, *, x_tenant_id: str | None = None
-) -> Operation[EnvVarsResult, Never]:
-    """List an agent session's env.
-
-    The names and metadata of the session's environment variables: never a value. Use `generation`
-    to seal the next one.
-    """
-    return Operation(
-        method="GET",
-        path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/env",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_ENV_VARS_RESULT.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_set_env(
-    session_id: str, key: str, body: AgentSessionsSetEnvBody, *, x_tenant_id: str | None = None
-) -> Operation[EnvVarsResult, Never]:
-    """Set an agent session env variable.
-
-    Set one variable of a session's env, sealed by the client. The generation is the stored one + 1
-    (1 for a new variable): `409 generation_conflict` otherwise. A stored secret re-sent as a
-    setting is `409 would_expose`. Reaches a running sandbox on its next request; the write is
-    audited. Only a tenant key may call it.
-    """
-    return Operation(
-        method="PUT",
-        path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/env/{_segment('key', key)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_ENV_VARS_RESULT.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_delete_env(
-    session_id: str, key: str, *, x_tenant_id: str | None = None
-) -> Operation[None, Never]:
-    """Delete an agent session env variable.
-
-    Remove one variable. A name that is not there is not an error. The sandbox stops being able to
-    use it on its next request; the delete is audited.
-    """
-    return Operation(
-        method="DELETE",
-        path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/env/{_segment('key', key)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_nothing,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_events(
-    session_id: str, *, x_tenant_id: str | None = None
-) -> Operation[AgentEventStream, Never]:
-    """Where to stream an agent session.
-
-    Where and how to watch a session as a Server-Sent Events stream: the fleet's URL and a fresh
-    five-minute grant. Stream it with `curl -N -H "x-beyond-grant: $GRANT" "$URL"`; the grant is
-    checked when the stream opens, and an open stream outlives it. The stream starts with a
-    `catchup` event, then the turn in flight replayed, then live frames. Each message commit is a
-    `committed` event whose `id` is the message to resume from: reconnect with `Last-Event-ID` (or
-    `?since=`) and take the replay of the turn in flight in place of any partial turn you hold. A
-    connection that falls behind is closed after `event: reconnect`. Beyond is not on the stream's
-    path.
-    """
-    return Operation(
-        method="GET",
-        path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/events",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AGENT_EVENT_STREAM.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_grant(
-    session_id: str, *, x_tenant_id: str | None = None
-) -> Operation[AgentSessionGrant, Never]:
-    """Grant an agent session.
-
-    Mint the next grant of a session this tenant opened: a fresh five minutes, the same session,
-    keys and shape. Call it each time the session is resumed. An id the tenant did not open is
-    `not_found`; a session that has ended is a `conflict`.
-    """
-    return Operation(
-        method="POST",
-        path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/grant",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AGENT_SESSION_GRANT.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_messages(
-    session_id: str, *, since: str | None = None, x_tenant_id: str | None = None
-) -> Operation[AgentMessages, Never]:
-    """Read an agent session's messages.
-
-    The session's committed transcript, read through the fleet: every message, or only those
-    committed after `since`, a message id from an earlier read or from the event stream. A killed
-    replica's session is read from storage by whichever replica takes it over, so this can answer
-    `timeout` for as long as the takeover takes (about a minute and a half after a hard kill);
-    retry. An id the session does not have is a conflict.
-    """
-    return Operation(
-        method="GET",
-        path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/messages",
-        query=_pairs(("since", since)),
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AGENT_MESSAGES.decode,
-        frame=_no_frames,
-    )
-
-
-def agent_sessions_send(
-    session_id: str,
-    body: AgentSessionsSendBody,
-    *,
-    idempotency_key: str | None = None,
-    x_tenant_id: str | None = None,
-) -> Operation[AgentRunRef, Never]:
-    """Send a message to an agent session.
-
-    Say something to a session without holding a connection to the fleet. If the session's newest
-    run is still going (or is waiting on an answer) the message steers or follows up that run;
-    otherwise it starts a new run. Returns the run the message belongs to. An id the tenant did not
-    open is `not_found`; a session that has ended is a `conflict`.
-    """
-    return Operation(
-        method="POST",
-        path=f"/v1/agent-sessions/{_segment('session_id', session_id)}/messages",
-        headers=_pairs(("Idempotency-Key", idempotency_key), ("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_AGENT_RUN_REF.decode,
-        frame=_no_frames,
-    )
-
-
-def agents_list(*, x_tenant_id: str | None = None) -> Operation[AgentsListResponse, Never]:
-    """List deployed agents.
-
-    The tenant's deployed agents, each with its newest version.
-    """
-    return Operation(
-        method="GET",
-        path="/v1/agents",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AGENTS_LIST_RESPONSE.decode,
-        frame=_no_frames,
-    )
-
-
-def agents_deploy(
-    name: str, *, x_tenant_id: str | None = None, content_type: Literal["application/x-tar"]
-) -> Operation[AgentVersion, Never]:
-    """Deploy an agent.
-
-    Deploy an agent. The body is the agent's folder as a plain ustar tar (`AGENTS.md`, `.mcp.json`,
-    `.agents/skills`, `.agents/agents`, ...), at most 64 MiB. It is checked against every rule the
-    fleet applies when it opens a session, and refused here with the path and the rule if any fails.
-    The version is named by the SHA-256 of the bytes: deploying the bytes that already are the
-    newest version changes nothing, so a retry is safe. Sessions already open keep the version they
-    opened with.
-    """
-    return Operation(
-        method="PUT",
-        path=f"/v1/agents/{_segment('name', name)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id), ("Content-Type", content_type)),
-        answer=_AGENT_VERSION.decode,
-        frame=_no_frames,
-    )
-
-
-def agents_rollback(
-    name: str, body: AgentsRollbackBody, *, x_tenant_id: str | None = None
-) -> Operation[AgentVersion, Never]:
-    """Roll an agent back.
-
-    Make an earlier version of the agent its newest again. It must be a version the agent has had
-    that is still stored: one of its listed versions, or one a live session of this agent holds.
-    Anything else is not found. Rolling back to the newest version changes nothing.
-    """
-    return Operation(
-        method="POST",
-        path=f"/v1/agents/{_segment('name', name)}/rollback",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_AGENT_VERSION.decode,
-        frame=_no_frames,
-    )
-
-
-def agents_versions(
-    name: str, *, x_tenant_id: str | None = None
-) -> Operation[AgentsVersionsResponse, Never]:
-    """List an agent's versions.
-
-    The versions of an agent that are still stored, newest first. The newest is what a new session
-    opens with. At most the last 10 deploys are kept; an older version stays stored only while a
-    live session holds it.
-    """
-    return Operation(
-        method="GET",
-        path=f"/v1/agents/{_segment('name', name)}/versions",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AGENTS_VERSIONS_RESPONSE.decode,
-        frame=_no_frames,
-    )
 
 
 def api_keys_list(
@@ -5276,9 +4354,9 @@ def apps_list(
 def apps_create(body: AppsCreateBody, *, x_tenant_id: str | None = None) -> Operation[App, Never]:
     """Create a app.
 
-    Create a new app. A person has a number of apps over all their workspaces; a deleted app counts
-    until its network is gone. Past it, the create is 403 `plan_limit` with `limit: active_apps`,
-    `max` and `used`, and `pay_cents` with `next_max` when paying that much more raises the number.
+    Create a new app. A workspace has a number of apps; a deleted app counts until its network is
+    gone. Past it, the create is 403 `plan_limit` with `limit: active_apps`, `max` and `used`, and
+    `pay_cents` with `next_max` when paying that much more raises the number.
     """
     return Operation(
         method="POST",
@@ -5309,10 +4387,12 @@ def apps_update(
 ) -> Operation[App, Never]:
     """Update a app.
 
-    Update a app by its ID.
+    Change an app's name, description or icon. A field left out is not changed; an empty description
+    or icon clears it. A name another app of the workspace has is 409 `conflict`, as is renaming the
+    default app.
     """
     return Operation(
-        method="PUT",
+        method="PATCH",
         path=f"/v1/apps/{_segment('app_id', app_id)}",
         headers=_pairs(("x-tenant-id", x_tenant_id)),
         body=msgspec.json.encode(body),
@@ -5324,7 +4404,9 @@ def apps_update(
 def apps_delete(app_id: str, *, x_tenant_id: str | None = None) -> Operation[None, Never]:
     """Delete a app.
 
-    Delete a app by its ID.
+    Delete an app and everything in it: its sandboxes, volumes, templates, env groups and their
+    variables, connection links, trust rules and members. What takes time goes in the background.
+    The default app is 409 `conflict`.
     """
     return Operation(
         method="DELETE",
@@ -5368,16 +4450,22 @@ def env_groups_get(
 
 
 def env_groups_put(
-    app_id: str, name: str, body: EnvGroupsPutBody, *, x_tenant_id: str | None = None
+    app_id: str,
+    name: str,
+    body: EnvGroupsPutBody,
+    *,
+    if_none_match: Literal["*"] | None = None,
+    x_tenant_id: str | None = None,
 ) -> Operation[EnvGroupDetail, Never]:
     """Create or replace an env group.
 
-    Create the group if absent and replace its variables wholesale. Idempotent.
+    Create the group if absent and replace its variables wholesale. Idempotent. With `If-None-Match:
+    *` it only creates: a name that is taken answers 409 `conflict` and nothing changes.
     """
     return Operation(
         method="PUT",
         path=f"/v1/apps/{_segment('app_id', app_id)}/env-groups/{_segment('name', name)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
+        headers=_pairs(("If-None-Match", if_none_match), ("x-tenant-id", x_tenant_id)),
         body=msgspec.json.encode(body),
         answer=_ENV_GROUP_DETAIL.decode,
         frame=_no_frames,
@@ -5446,6 +4534,29 @@ def env_groups_delete_var(
         path=f"/v1/apps/{_segment('app_id', app_id)}/env-groups/{_segment('name', name)}/{_segment('key', key)}",
         headers=_pairs(("x-tenant-id", x_tenant_id)),
         answer=_nothing,
+        frame=_no_frames,
+    )
+
+
+def env_groups_names(
+    app_id: str,
+    *,
+    after: str | None = None,
+    limit: int | None = None,
+    x_tenant_id: str | None = None,
+) -> Operation[EnvGroupsNamesResponse, Never]:
+    """List an app's variable names.
+
+    List the sandboxes and services of an app that have variables, with each variable's name, kind
+    and references, never a value: what a reference can name. An API key needs `app.update`, which a
+    reference to another's variable needs too.
+    """
+    return Operation(
+        method="GET",
+        path=f"/v1/apps/{_segment('app_id', app_id)}/env-names",
+        query=_pairs(("after", after), ("limit", limit)),
+        headers=_pairs(("x-tenant-id", x_tenant_id)),
+        answer=_ENV_GROUPS_NAMES_RESPONSE.decode,
         frame=_no_frames,
     )
 
@@ -5540,124 +4651,6 @@ def apps_delete_member(
     )
 
 
-def automations_list(
-    *,
-    after: str | None = None,
-    limit: int | None = None,
-    sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
-    x_tenant_id: str | None = None,
-) -> Operation[AutomationsListResponse, Never]:
-    """List automations."""
-    return Operation(
-        method="GET",
-        path="/v1/automations",
-        query=_pairs(("after", after), ("limit", limit), ("sort_by", sort_by)),
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AUTOMATIONS_LIST_RESPONSE.decode,
-        frame=_no_frames,
-    )
-
-
-def automations_create(
-    body: AutomationsCreateBody, *, x_tenant_id: str | None = None
-) -> Operation[Automation, Never]:
-    """Create an automation.
-
-    Create an automation. Supply a recipe slug to use one of the connector's ready-made presets, or
-    a filter and task of your own. Filters and task templates are validated here, so a broken one is
-    an error on this request rather than a surprise weeks later when it fails to fire.
-    """
-    return Operation(
-        method="POST",
-        path="/v1/automations",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_AUTOMATION.decode,
-        frame=_no_frames,
-    )
-
-
-def automations_get(
-    automation_id: str, *, x_tenant_id: str | None = None
-) -> Operation[Automation, Never]:
-    """Get an automation."""
-    return Operation(
-        method="GET",
-        path=f"/v1/automations/{_segment('automation_id', automation_id)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AUTOMATION.decode,
-        frame=_no_frames,
-    )
-
-
-def automations_update(
-    automation_id: str, body: AutomationsUpdateBody, *, x_tenant_id: str | None = None
-) -> Operation[Automation, Never]:
-    """Update an automation."""
-    return Operation(
-        method="PATCH",
-        path=f"/v1/automations/{_segment('automation_id', automation_id)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_AUTOMATION.decode,
-        frame=_no_frames,
-    )
-
-
-def automations_delete(
-    automation_id: str, *, x_tenant_id: str | None = None
-) -> Operation[None, Never]:
-    """Delete an automation."""
-    return Operation(
-        method="DELETE",
-        path=f"/v1/automations/{_segment('automation_id', automation_id)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_nothing,
-        frame=_no_frames,
-    )
-
-
-def automations_list_runs(
-    automation_id: str,
-    *,
-    after: str | None = None,
-    limit: int | None = None,
-    x_tenant_id: str | None = None,
-) -> Operation[AutomationsListRunsResponse, Never]:
-    """List an automation's firings.
-
-    List what this automation has done: which events fired it, which were declined and why, and how
-    each run ended.
-    """
-    return Operation(
-        method="GET",
-        path=f"/v1/automations/{_segment('automation_id', automation_id)}/runs",
-        query=_pairs(("after", after), ("limit", limit)),
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_AUTOMATIONS_LIST_RUNS_RESPONSE.decode,
-        frame=_no_frames,
-    )
-
-
-def automations_test(
-    automation_id: str, body: AutomationsTestBody, *, x_tenant_id: str | None = None
-) -> Operation[TestAutomationResult, Never]:
-    """Dry-run an automation against recent events.
-
-    Replay this tenant's recent events for the connection against a filter and task template, and
-    report which would have fired and what each would have told the agent. Nothing is created and no
-    rate budget is spent. This is what makes handing someone an expression language safe.
-    """
-    return Operation(
-        method="POST",
-        path=f"/v1/automations/{_segment('automation_id', automation_id)}/test",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_TEST_AUTOMATION_RESULT.decode,
-        frame=_no_frames,
-    )
-
-
 def builds_list(
     *,
     template_id: str,
@@ -5747,99 +4740,6 @@ def builds_delete(build_id: str, *, x_tenant_id: str | None = None) -> Operation
     )
 
 
-def channels_list(
-    *,
-    agent: str | None = None,
-    after: str | None = None,
-    limit: int | None = None,
-    x_tenant_id: str | None = None,
-) -> Operation[ChannelsListResponse, Never]:
-    """List channels.
-
-    List the tenant's channels, oldest first, optionally those of one agent.
-    """
-    return Operation(
-        method="GET",
-        path="/v1/channels",
-        query=_pairs(("agent", agent), ("after", after), ("limit", limit)),
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_CHANNELS_LIST_RESPONSE.decode,
-        frame=_no_frames,
-    )
-
-
-def channels_create(
-    body: ChannelsCreateBody, *, x_tenant_id: str | None = None
-) -> Operation[Channel, Never]:
-    """Connect a channel.
-
-    Connect a deployed agent to a bot. The credentials are checked with the medium first, and
-    nothing is saved if it refuses them (422 credentials_rejected) or does not answer (502
-    upstream_unavailable). A bot that is already connected is 409 already_connected, whoever
-    connected it; an agent that has never been deployed is 404 agent_not_deployed. The credentials
-    are sealed under your tenant's key and never returned. `setup` says what to do next: open
-    `invite_url`, or paste `webhook_url` into the app. `status` is `connecting` until the bot is
-    connected or its first delivery arrives.
-    """
-    return Operation(
-        method="POST",
-        path="/v1/channels",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_CHANNEL.decode,
-        frame=_no_frames,
-    )
-
-
-def channels_get(channel_id: str, *, x_tenant_id: str | None = None) -> Operation[Channel, Never]:
-    """Get a channel.
-
-    One channel, with its status and what to do next.
-    """
-    return Operation(
-        method="GET",
-        path=f"/v1/channels/{_segment('channel_id', channel_id)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_CHANNEL.decode,
-        frame=_no_frames,
-    )
-
-
-def channels_update(
-    channel_id: str, body: ChannelsUpdateBody, *, x_tenant_id: str | None = None
-) -> Operation[Channel, Never]:
-    """Update a channel.
-
-    Change where the bot answers, or replace its credentials after a reset. New credentials are
-    checked with the medium first and must be for the same bot; the channel and its conversations
-    stay as they are. Omit a field to leave it.
-    """
-    return Operation(
-        method="PATCH",
-        path=f"/v1/channels/{_segment('channel_id', channel_id)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_CHANNEL.decode,
-        frame=_no_frames,
-    )
-
-
-def channels_delete(channel_id: str, *, x_tenant_id: str | None = None) -> Operation[None, Never]:
-    """Disconnect a channel.
-
-    Disconnect the bot: its connection and credentials are deleted and its conversations are
-    forgotten. Sessions it started keep working through the sessions API. Deleting the channel's
-    connection does the same.
-    """
-    return Operation(
-        method="DELETE",
-        path=f"/v1/channels/{_segment('channel_id', channel_id)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_nothing,
-        frame=_no_frames,
-    )
-
-
 def connections_list(
     *,
     sandbox_id: str | None = None,
@@ -5884,8 +4784,7 @@ def connections_delete(
 ) -> Operation[None, Never]:
     """Disconnect an integration.
 
-    Disconnect an integration. Automations that depended on it stop firing; the events and runs it
-    already produced are kept, because disconnecting should not erase the record of what happened.
+    Disconnect the integration from this workspace.
     """
     return Operation(
         method="DELETE",
@@ -5901,8 +4800,7 @@ def connections_link_app(
 ) -> Operation[None, Never]:
     """Allow a project to use a connection.
 
-    Link a connection to a project. Automations can only fire in linked projects, and only a linked
-    project's agents can obtain credentials for it — this link is the authorization boundary.
+    Allow this project to use the connection.
     """
     return Operation(
         method="POST",
@@ -6183,7 +5081,6 @@ def domains_verify(domain_id: str, *, x_tenant_id: str | None = None) -> Operati
 def env_events_list(
     *,
     service_id: str | None = None,
-    session_id: str | None = None,
     group_id: str | None = None,
     action: Literal["set", "rotate", "delete", "refused", "used"] | None = None,
     after: str | None = None,
@@ -6193,15 +5090,14 @@ def env_events_list(
     """List env events.
 
     Who changed which variable and when, which secrets a sandbox was refused and which it used, for
-    one sandbox, one agent session or one env group, newest first. Names, hosts and actions only;
-    never a value. Events are kept for 13 months.
+    one sandbox, one env group, newest first. Names, hosts and actions only; never a value. Events
+    are kept for 13 months.
     """
     return Operation(
         method="GET",
         path="/v1/env-events",
         query=_pairs(
             ("service_id", service_id),
-            ("session_id", session_id),
             ("group_id", group_id),
             ("action", action),
             ("after", after),
@@ -6213,40 +5109,46 @@ def env_events_list(
     )
 
 
-def events_list(
+def env_groups_list_all(
     *,
-    source: str | None = None,
+    app_id: str | None = None,
     after: str | None = None,
     limit: int | None = None,
-    sort_by: Literal["created_at", "-created_at", "+created_at"] | None = None,
     x_tenant_id: str | None = None,
-) -> Operation[EventsListResponse, Never]:
-    """List events.
+) -> Operation[EnvGroupsListAllResponse, Never]:
+    """List a workspace's env groups.
 
-    List received events, newest first. Events that matched nothing are kept and listed too — "why
-    didn't my automation fire?" is unanswerable without them.
+    List the env groups of a workspace, by name. Only the groups of apps you may update are listed.
+    An API key needs `app.update`.
     """
     return Operation(
         method="GET",
-        path="/v1/events",
-        query=_pairs(("source", source), ("after", after), ("limit", limit), ("sort_by", sort_by)),
+        path="/v1/env-groups",
+        query=_pairs(("app_id", app_id), ("after", after), ("limit", limit)),
         headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_EVENTS_LIST_RESPONSE.decode,
+        answer=_ENV_GROUPS_LIST_ALL_RESPONSE.decode,
         frame=_no_frames,
     )
 
 
-def events_get(event_id: str, *, x_tenant_id: str | None = None) -> Operation[Event, Never]:
-    """Get an event.
+def env_groups_users(
+    group_id: str,
+    *,
+    after: str | None = None,
+    limit: int | None = None,
+    x_tenant_id: str | None = None,
+) -> Operation[EnvGroupsUsersResponse, Never]:
+    """List the sandboxes that use an env group.
 
-    Get one event, including the provider's original payload — which is what you write a filter
-    against.
+    List the sandboxes that use a group, whole (`from`) or in a reference, by name. An API key needs
+    `app.update`.
     """
     return Operation(
         method="GET",
-        path=f"/v1/events/{_segment('event_id', event_id)}",
+        path=f"/v1/env-groups/{_segment('group_id', group_id)}/users",
+        query=_pairs(("after", after), ("limit", limit)),
         headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_EVENT.decode,
+        answer=_ENV_GROUPS_USERS_RESPONSE.decode,
         frame=_no_frames,
     )
 
@@ -6338,48 +5240,14 @@ def integrations_list(
 ) -> Operation[IntegrationsListResponse, Never]:
     """List available integrations.
 
-    List every connector, what it can do, the event types it emits, and its ready-made automation
-    recipes. This is what a client renders as the integrations catalog.
+    List available connectors and what they support. This is what a client renders as the
+    integrations catalog.
     """
     return Operation(
         method="GET",
         path="/v1/integrations",
         headers=_pairs(("x-tenant-id", x_tenant_id)),
         answer=_INTEGRATIONS_LIST_RESPONSE.decode,
-        frame=_no_frames,
-    )
-
-
-def integrations_list_identities(
-    *, x_tenant_id: str | None = None
-) -> Operation[IntegrationsListIdentitiesResponse, Never]:
-    """List your linked chat identities.
-
-    The handles you have linked, so you can see what your runs are attributed to and unlink any of
-    them.
-    """
-    return Operation(
-        method="GET",
-        path="/v1/integrations/identities",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_INTEGRATIONS_LIST_IDENTITIES_RESPONSE.decode,
-        frame=_no_frames,
-    )
-
-
-def integrations_unlink_identity(
-    connection_id: str, external_user_id: str, *, x_tenant_id: str | None = None
-) -> Operation[None, Never]:
-    """Unlink a chat identity.
-
-    Forget that a handle is yours. Past runs keep their attribution — a run is history and does not
-    change because somebody unlinked afterwards.
-    """
-    return Operation(
-        method="DELETE",
-        path=f"/v1/integrations/identities/{_segment('connection_id', connection_id)}/{_segment('external_user_id', external_user_id)}",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_nothing,
         frame=_no_frames,
     )
 
@@ -6406,58 +5274,13 @@ def integrations_callback(
     )
 
 
-def integrations_link_identity(
-    connector: str, body: IntegrationsLinkIdentityBody, *, x_tenant_id: str | None = None
-) -> Operation[IntegrationsLinkIdentityResponse, Never]:
-    """Begin linking your chat identity.
-
-    Start the handshake that tells Beyond which provider account is yours, so runs you ask for are
-    attributed to you. Deliberately separate from installing: installing is an admin authorizing
-    Beyond for a workspace, this is one person saying which handle is theirs. It asks for the
-    narrowest scopes the provider offers — enough to read who you are and nothing else.
-    """
-    return Operation(
-        method="POST",
-        path=f"/v1/integrations/{_segment('connector', connector)}/identity",
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        body=msgspec.json.encode(body),
-        answer=_INTEGRATIONS_LINK_IDENTITY_RESPONSE.decode,
-        frame=_no_frames,
-    )
-
-
-def integrations_identity_callback(
-    connector: str,
-    *,
-    code: str | None = None,
-    state: str | None = None,
-    x_tenant_id: str | None = None,
-) -> Operation[Identity, Never]:
-    """Complete an identity link.
-
-    The redirect target for an identity link. Exchanges the code, records who the handle belongs to,
-    and discards the provider token — it is used once to read the profile and never stored.
-    """
-    return Operation(
-        method="GET",
-        path=f"/v1/integrations/{_segment('connector', connector)}/identity/callback",
-        query=_pairs(("code", code), ("state", state)),
-        headers=_pairs(("x-tenant-id", x_tenant_id)),
-        answer=_IDENTITY.decode,
-        frame=_no_frames,
-    )
-
-
 def integrations_install(
     connector: str, body: IntegrationsInstallBody, *, x_tenant_id: str | None = None
 ) -> Operation[InstallIntegrationResult, Never]:
     """Begin installing an integration.
 
-    Start an install. For connectors that authenticate with OAuth this returns a URL to redirect the
-    user to; for the generic webhook connector it creates the endpoint immediately and returns the
-    URL and secret to paste into the sending service. The secret is shown once and never again. For
-    connectors whose app is installed at the provider, pass installation_id to claim an install that
-    already exists.
+    For OAuth, redirect the user to the returned authorization URL. For an existing GitHub App
+    installation, pass installation_id.
     """
     return Operation(
         method="POST",
@@ -6858,12 +5681,7 @@ def metrics_get(
     )
 
 
-def node_keys_get(
-    *,
-    session: str | None = None,
-    for_new_session: bool | None = None,
-    x_tenant_id: str | None = None,
-) -> Operation[NodeKey, Never]:
+def node_keys_get(*, x_tenant_id: str | None = None) -> Operation[NodeKey, Never]:
     """Get the node key.
 
     The public key to seal env values to: HPKE (RFC 9180), DHKEM(X25519, HKDF-SHA256), HKDF-SHA256,
@@ -6874,9 +5692,108 @@ def node_keys_get(
     return Operation(
         method="GET",
         path="/v1/node-key",
-        query=_pairs(("session", session), ("for_new_session", for_new_session)),
         headers=_pairs(("x-tenant-id", x_tenant_id)),
         answer=_NODE_KEY.decode,
+        frame=_no_frames,
+    )
+
+
+def notification_channels_list(
+    *, after: str | None = None, limit: int | None = None, x_tenant_id: str | None = None
+) -> Operation[NotificationChannelsListResponse, Never]:
+    """List notification channels.
+
+    The workspace's notification channels, oldest first.
+    """
+    return Operation(
+        method="GET",
+        path="/v1/notification-channels",
+        query=_pairs(("after", after), ("limit", limit)),
+        headers=_pairs(("x-tenant-id", x_tenant_id)),
+        answer=_NOTIFICATION_CHANNELS_LIST_RESPONSE.decode,
+        frame=_no_frames,
+    )
+
+
+def notification_channels_create(
+    body: NotificationChannelsCreateBody, *, x_tenant_id: str | None = None
+) -> Operation[NotificationChannelCreated, Never]:
+    """Connect a notification channel.
+
+    Slack and Discord take `webhook_url`, a webhook takes `url`, `user_ids` makes it send to people.
+    A webhook's `signing_secret` is in this answer and never again. Every channel is also told when
+    the workspace is paused, when a deletion warning goes out and when we stop sandboxes, whatever
+    `events` says. A workspace holds at most 20.
+    """
+    return Operation(
+        method="POST",
+        path="/v1/notification-channels",
+        headers=_pairs(("x-tenant-id", x_tenant_id)),
+        body=msgspec.json.encode(body),
+        answer=_NOTIFICATION_CHANNEL_CREATED.decode,
+        frame=_no_frames,
+    )
+
+
+def notification_channels_get(
+    channel_id: str, *, x_tenant_id: str | None = None
+) -> Operation[NotificationChannel, Never]:
+    """Get a notification channel."""
+    return Operation(
+        method="GET",
+        path=f"/v1/notification-channels/{_segment('channel_id', channel_id)}",
+        headers=_pairs(("x-tenant-id", x_tenant_id)),
+        answer=_NOTIFICATION_CHANNEL.decode,
+        frame=_no_frames,
+    )
+
+
+def notification_channels_update(
+    channel_id: str, body: NotificationChannelsUpdateBody, *, x_tenant_id: str | None = None
+) -> Operation[NotificationChannel, Never]:
+    """Update a notification channel.
+
+    Omit a field to leave it. The type does not change.
+    """
+    return Operation(
+        method="PATCH",
+        path=f"/v1/notification-channels/{_segment('channel_id', channel_id)}",
+        headers=_pairs(("x-tenant-id", x_tenant_id)),
+        body=msgspec.json.encode(body),
+        answer=_NOTIFICATION_CHANNEL.decode,
+        frame=_no_frames,
+    )
+
+
+def notification_channels_delete(
+    channel_id: str, *, x_tenant_id: str | None = None
+) -> Operation[None, Never]:
+    """Remove a notification channel.
+
+    Its URL and secret are deleted, and messages still queued for it are dropped.
+    """
+    return Operation(
+        method="DELETE",
+        path=f"/v1/notification-channels/{_segment('channel_id', channel_id)}",
+        headers=_pairs(("x-tenant-id", x_tenant_id)),
+        answer=_nothing,
+        frame=_no_frames,
+    )
+
+
+def notification_channels_test(
+    channel_id: str, *, x_tenant_id: str | None = None
+) -> Operation[NotificationDelivery, Never]:
+    """Send a test message.
+
+    Sends "This is a test from Beyond." now and answers with how it went. A workspace may send 50 a
+    day.
+    """
+    return Operation(
+        method="POST",
+        path=f"/v1/notification-channels/{_segment('channel_id', channel_id)}/test",
+        headers=_pairs(("x-tenant-id", x_tenant_id)),
+        answer=_NOTIFICATION_DELIVERY.decode,
         frame=_no_frames,
     )
 
@@ -6989,16 +5906,20 @@ def sandboxes_create(
     answers when the platform has accepted more sandboxes than it has started. Both carry
     `Retry-After` (seconds). The request made no sandbox, so send the same request again after it,
     with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours did make the
-    sandbox, the retry returns it. A workspace with no card gets 403 `card_required`. A person has a
-    number of active sandboxes over all their workspaces: asleep counts, paused does not. Past it,
-    create, fork and resume get 403 `plan_limit` with `cause`: `limit` is `active_sandboxes`, `max`
-    and `used` are measured at admission, and `pay_cents` with `next_max` come when paying that much
-    more raises the number. Pause or delete a sandbox to free a place. A size over the plan gets 403
-    `plan_limit` without `cause`. Starting a sandbox (create, fork, resume) does not count against
-    the API's calls a minute. An accepted sandbox ends running or failed: one that has not reached
-    running within its deadline (five minutes by default, set by the operator with
-    `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its
-    start is cancelled. Delete it and create again.
+    sandbox, the retry returns it. A workspace with no card gets 403 `card_required`. So does one
+    that must make a first payment, or that we are checking: the message names the next step. A
+    workspace has a number of active sandboxes: asleep counts, paused does not. Past it, create,
+    fork and resume get 403 `plan_limit` with `cause`: `limit` is `active_sandboxes`, `max` and
+    `used` are measured at admission, and `pay_cents` with `next_max` come when paying that much
+    more raises the number. Pause or delete a sandbox to free a place. A workspace in its own cloud
+    has no such number: it is never refused for it. A size over the plan gets 403 `plan_limit`
+    without `cause`. We can pause new sandboxes: create and fork then answer 403
+    `new_sandboxes_paused`, or `new_sandboxes_need_payment` when only workspaces that have paid may.
+    Existing sandboxes keep running, resume and restart. Starting a sandbox (create, fork, resume)
+    does not count against the API's calls a minute. An accepted sandbox ends running or failed: one
+    that has not reached running within its deadline (five minutes by default, set by the operator
+    with `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and
+    its start is cancelled. Delete it and create again.
     """
     return Operation(
         method="POST",
@@ -7122,8 +6043,7 @@ def sandboxes_list_env(
     """List a sandbox's env.
 
     The names and metadata of the sandbox's environment variables: never a value. Use `generation`
-    to seal the next one. A sandbox that belongs to an agent session is `409 session_sandbox_env`:
-    its env is the session's.
+    to seal the next one.
     """
     return Operation(
         method="GET",
@@ -7161,8 +6081,7 @@ def sandboxes_set_env(
     (GET /v1/node-key): the same entry as create's `env_vars`. The generation is the stored one + 1
     (1 for a new variable): `409 generation_conflict` otherwise, so a rotation is the next
     generation and an old one is refused. A stored secret re-sent as a setting is `409
-    would_expose`. The write is audited and reaches a running sandbox on its next request. A sandbox
-    that belongs to an agent session is `409 session_sandbox_env`: change its env on the session.
+    would_expose`. The write is audited and reaches a running sandbox on its next request.
     """
     return Operation(
         method="PUT",
@@ -7259,9 +6178,11 @@ def sandboxes_fork(
     created with `repo` has the same access to that repository while the source has it, and is not
     cloned again; each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds`
     are not inherited. One request admits all of its children or none: over a limit is refused and
-    nothing is made. If the copy cannot be made, every child is released and reads as a deleted
-    sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status
-    `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the
+    nothing is made. When the platform cannot start `count` sandboxes now, the request is refused
+    before it makes anything: 503 `overloaded`, or 429 `create_rate` when your tenant holds its
+    share, both with `Retry-After`. If the copy cannot be made, every child is released and reads as
+    a deleted sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`:
+    status `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the
     snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to
     retrieve the remaining children of that fork. A retry includes each child's reported restore
     mode in `source.restored` once known. After the last child is deleted a matching retry returns
@@ -7570,8 +6491,8 @@ def support_create_support_request(
 
     Send our staff a message. We answer by email. Use it to ask for more than a limit allows, or to
     answer us about a paused workspace: it works while a workspace is paused or has no card. The
-    same request sent twice on one day (UTC) is sent to us once. A person who pays can send a few a
-    day. An API key needs `billing.usage`.
+    same request sent twice on one day (UTC) is sent to us once. A workspace can send a few a day.
+    An API key needs `billing.usage`.
     """
     return Operation(
         method="POST",
@@ -7744,6 +6665,7 @@ def volumes_list(
     *,
     app_id: str | None = None,
     name: str | None = None,
+    search: str | None = None,
     after: str | None = None,
     limit: int | None = None,
     x_tenant_id: str | None = None,
@@ -7751,14 +6673,22 @@ def volumes_list(
     """List volumes.
 
     List a workspace's volumes, newest first, a fork's unnamed copies among them. Names repeat
-    across apps: filter with `app_id`, and link by ID. To see which sandbox has a volume, list
-    sandboxes with `volume_id`. Pass next_page as after with the same filters. An API key needs
-    `volume.list`.
+    across apps: filter with `app_id`, and link by ID. `search` keeps volumes whose name starts with
+    the value, ignoring case, or whose ID is exactly the value. It does not match the middle of a
+    name or part of an ID, and `%` and `_` are ordinary characters. A copy that has no name is found
+    by its ID only. Combine filters with AND. To see which sandbox has a volume, list sandboxes with
+    `volume_id`. Pass next_page as after with the same filters. An API key needs `volume.list`.
     """
     return Operation(
         method="GET",
         path="/v1/volumes",
-        query=_pairs(("app_id", app_id), ("name", name), ("after", after), ("limit", limit)),
+        query=_pairs(
+            ("app_id", app_id),
+            ("name", name),
+            ("search", search),
+            ("after", after),
+            ("limit", limit),
+        ),
         headers=_pairs(("x-tenant-id", x_tenant_id)),
         answer=_VOLUMES_LIST_RESPONSE.decode,
         frame=_no_frames,
@@ -7774,10 +6704,11 @@ def volumes_create(
     already there, so a retry is safe. A name is unique within one app: a volume of the same name in
     another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name,
     path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. Named
-    volumes are counted per person over all their workspaces. Past your number, or at the
-    workspace's `max_volume_gib`, it is 403 `plan_limit` (`cause`: `{"limit": "volumes", "max": 20,
-    "used": 20}`; at the size, `limit` is `volume_gib`, in GiB). `POST /v1/support-requests` takes
-    either name. Without a card it is 403 `card_required`. An API key needs `volume.create`, and
+    volumes are counted per workspace. Past its number, or at its `max_volume_gib`, it is 403
+    `plan_limit` (`cause`: `{"limit": "volumes", "max": 20, "used": 20}`; at the size, `limit` is
+    `volume_gib`, in GiB). A workspace in its own cloud has neither limit. `POST
+    /v1/support-requests` takes either name. Without a card, a first payment or our check it is 403
+    `card_required`, and the message names the next step. An API key needs `volume.create`, and
     `app.get` with `app_id`.
     """
     return Operation(
@@ -7812,8 +6743,9 @@ def volumes_update(
 
     Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed
     copy keeps it when its sandbox is deleted. A name another volume in the app has is 409
-    `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy past your
-    number of volumes or at `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
+    `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy past the
+    workspace's number of volumes or at `max_volume_gib` is 403 `plan_limit`. An API key needs
+    `volume.update`.
     """
     return Operation(
         method="PATCH",

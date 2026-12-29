@@ -36,25 +36,21 @@ AsyncReachable Reachable
 # What ``create`` and ``fork`` return is, in sync code, simply what was made.
 AsyncPending -
 # The groups of ``beyond.api``.
-AsyncAgentSessionsApi AgentSessionsApi
-AsyncAgentsApi AgentsApi
 AsyncApiKeysApi ApiKeysApi
 AsyncAppsApi AppsApi
-AsyncAutomationsApi AutomationsApi
 AsyncBuildsApi BuildsApi
-AsyncChannelsApi ChannelsApi
 AsyncConnectionsApi ConnectionsApi
 AsyncConnectorsApi ConnectorsApi
 AsyncDeploymentsApi DeploymentsApi
 AsyncDomainsApi DomainsApi
 AsyncEnvEventsApi EnvEventsApi
 AsyncEnvGroupsApi EnvGroupsApi
-AsyncEventsApi EventsApi
 AsyncInstanceEventsApi InstanceEventsApi
 AsyncIntegrationsApi IntegrationsApi
 AsyncLogsApi LogsApi
 AsyncMetricsApi MetricsApi
 AsyncNodeKeysApi NodeKeysApi
+AsyncNotificationChannelsApi NotificationChannelsApi
 AsyncSandboxesApi SandboxesApi
 AsyncServicesApi ServicesApi
 AsyncSnapshotsApi SnapshotsApi

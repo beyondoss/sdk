@@ -31,6 +31,12 @@ folder, regenerates, and reports what coverage and the types now say.
 `sync-api.yml` runs it daily and opens a pull request: one job reads the fetched
 documents and can write nothing, another writes and runs none of them.
 
+The platform contract covers sandbox and environment group history. Hosted
+agent sessions and automations have been retired, including their generated
+operations. Node key reads use the workspace key without a session selector.
+The Python generator hides notification destinations, signing secrets and
+private billing links when printing generated values.
+
 ## Coverage
 
 `specs/coverage.json` says, for every operation in both documents, one of:

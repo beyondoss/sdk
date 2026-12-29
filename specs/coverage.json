@@ -58,7 +58,7 @@
       "latest_build.status=building|capturing|ready|failed name",
       "auto_rebuild.url auto_rebuild.branch auto_rebuild.commit",
       "auto_rebuild.checked_at auto_rebuild.error_message",
-      "auto_rebuild.error_code=repo_connection_inactive|repo_not_found|branch_not_found|repo_unreadable|sandbox_limit|forbidden|conflict"
+      "auto_rebuild.error_code=repo_connection_inactive|repo_not_found|branch_not_found|repo_unreadable|sandbox_limit|new_sandboxes_paused|new_sandboxes_need_payment|forbidden|conflict"
     ],
     "Build": [
       "app_id automatic completed_at created_at error_message exit_code id",
@@ -87,23 +87,34 @@
       "in": "app_id name",
       "out": "@Volume",
       "skip": {
-        "shared": "only false is taken today, which is the default"
+        "shared": "only false is taken today, which is the default",
+        "source_name": "The volume handle exposes the stable source ID."
       }
     },
     "GET /v1/volumes": {
       "name": "ListVolumes",
       "in": "query:app_id query:name query:after query:limit",
-      "out": "data.@Volume has_more next_page"
+      "out": "data.@Volume has_more next_page",
+      "skip": {
+        "query:search": "Volume search is available through beyond.api.",
+        "data.source_name": "The volume handle exposes the stable source ID."
+      }
     },
     "GET /v1/volumes/{volume_id}": {
       "name": "GetVolume",
       "in": "path:volume_id",
-      "out": "@Volume"
+      "out": "@Volume",
+      "skip": {
+        "source_name": "The volume handle exposes the stable source ID."
+      }
     },
     "PATCH /v1/volumes/{volume_id}": {
       "name": "UpdateVolume",
       "in": "path:volume_id name",
-      "out": "@Volume"
+      "out": "@Volume",
+      "skip": {
+        "source_name": "The volume handle exposes the stable source ID."
+      }
     },
     "DELETE /v1/volumes/{volume_id}": {
       "name": "DeleteVolume",
@@ -170,27 +181,6 @@
       "in": "path:build_id",
       "out": ""
     },
-    "GET /v1/agent-sessions": "api",
-    "POST /v1/agent-sessions": "api",
-    "POST /v1/agent-sessions/connect": "api",
-    "GET /v1/agent-sessions/connections/{connection_id}/tools": "api",
-    "POST /v1/agent-sessions/connections/{connection_id}/tools/accept": "api",
-    "GET /v1/agent-sessions/search": "api",
-    "POST /v1/agent-sessions/tokens": "api",
-    "DELETE /v1/agent-sessions/{session_id}": "api",
-    "GET /v1/agent-sessions/{session_id}": "api",
-    "POST /v1/agent-sessions/{session_id}/abort": "api",
-    "GET /v1/agent-sessions/{session_id}/env": "api",
-    "DELETE /v1/agent-sessions/{session_id}/env/{key}": "api",
-    "PUT /v1/agent-sessions/{session_id}/env/{key}": "api",
-    "GET /v1/agent-sessions/{session_id}/events": "api",
-    "POST /v1/agent-sessions/{session_id}/grant": "api",
-    "GET /v1/agent-sessions/{session_id}/messages": "api",
-    "POST /v1/agent-sessions/{session_id}/messages": "api",
-    "GET /v1/agents": "api",
-    "PUT /v1/agents/{name}": "api",
-    "POST /v1/agents/{name}/rollback": "api",
-    "GET /v1/agents/{name}/versions": "api",
     "GET /v1/api-keys": "api",
     "POST /v1/api-keys": "api",
     "GET /v1/api-keys/current": "api",
@@ -202,7 +192,6 @@
     "POST /v1/apps": "api",
     "DELETE /v1/apps/{app_id}": "api",
     "GET /v1/apps/{app_id}": "api",
-    "PUT /v1/apps/{app_id}": "api",
     "GET /v1/apps/{app_id}/env-groups": {
       "name": "ListEnvGroups",
       "in": "path:app_id",
@@ -236,7 +225,10 @@
         "vars.*.sealed.ct vars.*.sealed.enc vars.*.sealed.kid vars.*.sealed.v=1",
         "vars.*.secret"
       ],
-      "out": "@EnvGroup"
+      "out": "@EnvGroup",
+      "skip": {
+        "header:If-None-Match=*": "The SDK group operation creates or replaces. Conditional creation is available through beyond.api."
+      }
     },
     "DELETE /v1/apps/{app_id}/env-groups/{name}/{key}": {
       "name": "DeleteEnvGroupValue",
@@ -257,18 +249,6 @@
     "DELETE /v1/apps/{app_id}/members/{member_id}": "api",
     "GET /v1/apps/{app_id}/members/{member_id}": "api",
     "PUT /v1/apps/{app_id}/members/{member_id}": "api",
-    "GET /v1/automations": "api",
-    "POST /v1/automations": "api",
-    "DELETE /v1/automations/{automation_id}": "api",
-    "GET /v1/automations/{automation_id}": "api",
-    "PATCH /v1/automations/{automation_id}": "api",
-    "GET /v1/automations/{automation_id}/runs": "api",
-    "POST /v1/automations/{automation_id}/test": "api",
-    "GET /v1/channels": "api",
-    "POST /v1/channels": "api",
-    "DELETE /v1/channels/{channel_id}": "api",
-    "GET /v1/channels/{channel_id}": "api",
-    "PATCH /v1/channels/{channel_id}": "api",
     "GET /v1/connections": {
       "name": "ListConnections",
       "in": [
@@ -321,7 +301,7 @@
     "GET /v1/env-events": {
       "name": "ListEnvEvents",
       "in": [
-        "query:service_id query:session_id query:group_id",
+        "query:service_id query:group_id",
         "query:action=set|rotate|delete|refused|used query:after query:limit"
       ],
       "out": [
@@ -333,12 +313,9 @@
       ],
       "skip": {
         "data.group_id": "the list is asked for one subject, so the caller knows it",
-        "data.service_id": "the list is asked for one subject, so the caller knows it",
-        "data.session_id": "the list is asked for one subject, so the caller knows it"
+        "data.service_id": "the list is asked for one subject, so the caller knows it"
       }
     },
-    "GET /v1/events": "api",
-    "GET /v1/events/{event_id}": "api",
     "GET /v1/flags": {
       "name": "ListLimits",
       "in": "",
@@ -364,7 +341,8 @@
         "defaults.max_team_member_invites": "the values in use are listed; the plan defaults are not shown",
         "defaults.notification_integrations": "the values in use are listed; the plan defaults are not shown",
         "defaults.notification_webhooks": "the values in use are listed; the plan defaults are not shown",
-        "tenant_id": "the client already chose the workspace"
+        "tenant_id": "the client already chose the workspace",
+        "upload_mbps": "The upload rate is separate from the list of plan limits."
       }
     },
     "GET /v1/flags/{flag}": {
@@ -395,11 +373,7 @@
       }
     },
     "GET /v1/integrations": "api",
-    "GET /v1/integrations/identities": "api",
-    "DELETE /v1/integrations/identities/{connection_id}/{external_user_id}": "api",
     "GET /v1/integrations/{connector}/callback": "api",
-    "POST /v1/integrations/{connector}/identity": "api",
-    "GET /v1/integrations/{connector}/identity/callback": "api",
     "POST /v1/integrations/{connector}/install": "api",
     "GET /v1/logs": {
       "name": "SearchStoredLogs",
@@ -485,10 +459,7 @@
     "GET /v1/node-key": {
       "name": "GetNodeKey",
       "skip": {
-        "query:for_new_session": "For agent sessions, which are reached through beyond.api.",
-        "query:session": "For agent sessions, which are reached through beyond.api.",
-        "holder=node": "the key is used the same way whoever holds it",
-        "holder=front": "the key is used the same way whoever holds it"
+        "holder=node": "the key is used the same way whoever holds it"
       },
       "in": "",
       "out": "key_id public_key tenant_id"
@@ -707,7 +678,8 @@
       "skip": {
         "data.released_sandboxes": "the sandboxes a delete released are not part of the approved Snapshot",
         "data.memory.restorable": "`restores` already says what a start from it brings back",
-        "data.tags.assigned_at": "the approved Snapshot lists tag names only"
+        "data.tags.assigned_at": "the approved Snapshot lists tag names only",
+        "data.sandbox_name": "The snapshot handle exposes the stable sandbox ID."
       }
     },
     "POST /v1/snapshots": {
@@ -722,7 +694,8 @@
       "skip": {
         "released_sandboxes": "the sandboxes a delete released are not part of the approved Snapshot",
         "memory.restorable": "`restores` already says what a start from it brings back",
-        "tags.assigned_at": "the approved Snapshot lists tag names only"
+        "tags.assigned_at": "the approved Snapshot lists tag names only",
+        "sandbox_name": "The snapshot handle exposes the stable sandbox ID."
       }
     },
     "DELETE /v1/snapshots/{snapshot_id}": {
@@ -737,7 +710,8 @@
       "skip": {
         "released_sandboxes": "the sandboxes a delete released are not part of the approved Snapshot",
         "memory.restorable": "`restores` already says what a start from it brings back",
-        "tags.assigned_at": "the approved Snapshot lists tag names only"
+        "tags.assigned_at": "the approved Snapshot lists tag names only",
+        "sandbox_name": "The snapshot handle exposes the stable sandbox ID."
       }
     },
     "PATCH /v1/snapshots/{snapshot_id}": {
@@ -747,7 +721,8 @@
       "skip": {
         "released_sandboxes": "the sandboxes a delete released are not part of the approved Snapshot",
         "memory.restorable": "`restores` already says what a start from it brings back",
-        "tags.assigned_at": "the approved Snapshot lists tag names only"
+        "tags.assigned_at": "the approved Snapshot lists tag names only",
+        "sandbox_name": "The snapshot handle exposes the stable sandbox ID."
       }
     },
     "GET /v1/tenants": "api",
@@ -760,8 +735,21 @@
       "in": "message limit=active_sandboxes|active_apps|volumes|volume_gib requested",
       "out": [
         "email message"
-      ]
-    }
+      ],
+      "skip": {
+        "limit=workspaces": "Workspace requests are available through beyond.api."
+      }
+    },
+    "PATCH /v1/apps/{app_id}": "api",
+    "GET /v1/apps/{app_id}/env-names": "api",
+    "GET /v1/env-groups": "api",
+    "GET /v1/env-groups/{group_id}/users": "api",
+    "GET /v1/notification-channels": "api",
+    "POST /v1/notification-channels": "api",
+    "DELETE /v1/notification-channels/{channel_id}": "api",
+    "GET /v1/notification-channels/{channel_id}": "api",
+    "PATCH /v1/notification-channels/{channel_id}": "api",
+    "POST /v1/notification-channels/{channel_id}/test": "api"
   },
   "guest": {
     "POST /v1/exec": {

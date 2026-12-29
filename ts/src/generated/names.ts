@@ -139,9 +139,6 @@ export type GetMetricsQuery = NonNullable<
 export type GetMetricsResponse = Json<
   paths["/v1/metrics"]["get"]["responses"][200]
 >;
-export type GetNodeKeyQuery = NonNullable<
-  paths["/v1/node-key"]["get"]["parameters"]["query"]
->;
 export type GetNodeKeyResponse = Json<
   paths["/v1/node-key"]["get"]["responses"][200]
 >;

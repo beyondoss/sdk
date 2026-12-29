@@ -8,6 +8,7 @@ import { type ErrorCode, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { operationsCalled } from "../../scripts/e2e-coverage.mts";
+import { installConnection } from "./kit/connection.ts";
 import { e2e, type TestContext } from "./kit/index.ts";
 import { PYTHON, SDK } from "./kit/mode.ts";
 
@@ -49,9 +50,6 @@ async function refused(
 const notFound = (call: Promise<unknown>) => refused("not_found", 404, call);
 const unauthorized = (call: Promise<unknown>) =>
   refused("unauthorized", 403, call);
-const forbidden = (call: Promise<unknown>) => refused("forbidden", 403, call);
-const notOffered = (call: Promise<unknown>) =>
-  refused("not_implemented", 501, call);
 
 /** Removes once: when the test says so, or after it if it never got there. */
 function removal(
@@ -79,27 +77,6 @@ async function app(t: TestContext, word: string) {
   };
 }
 
-/** A webhook connection: the one kind an API key can make by itself. */
-async function webhook(t: TestContext, word: string) {
-  const { api } = t.beyond;
-  const installed = await api.POST("/v1/integrations/{connector}/install", {
-    params: { path: { connector: "webhook" } },
-    body: { display_name: t.name(word) },
-  });
-  const made = installed.connection;
-  assert.ok(made !== undefined);
-  const params = { path: { connection_id: made.id } };
-  return {
-    installed,
-    made,
-    params,
-    remove: removal(
-      t,
-      () => api.DELETE("/v1/connections/{connection_id}", { params }),
-    ),
-  };
-}
-
 async function apps(t: TestContext): Promise<void> {
   const { api } = t.beyond;
   const { made, params, remove } = await app(t, "app");
@@ -108,13 +85,14 @@ async function apps(t: TestContext): Promise<void> {
     params: { query: { sort_by: "-created_at" } },
   });
   assert.ok(listed.data.some((each) => each.id === made.id));
-  await api.PUT("/v1/apps/{app_id}", {
+  await api.PATCH("/v1/apps/{app_id}", {
     params,
     body: { name: made.name, description: "changed" },
   });
   const changed = await api.GET("/v1/apps/{app_id}", { params });
   assert.equal(changed.description, "changed");
 
+  await api.GET("/v1/apps/{app_id}/env-names", { params });
   const members = () => api.GET("/v1/apps/{app_id}/members", { params });
   assert.deepEqual((await members()).data, []);
   // Accounts that do not exist are dropped with no error.
@@ -283,10 +261,12 @@ async function domains(t: TestContext): Promise<void> {
 async function connections(t: TestContext): Promise<void> {
   const { api } = t.beyond;
   const project = await app(t, "linked");
-  const connection = await webhook(t, "connection");
-  const { installed, made, params } = connection;
-  assert.ok(installed.endpoint_url?.endsWith(made.id));
-  assert.ok((installed.secret?.length ?? 0) > 0);
+  const made = await installConnection(t);
+  const params = { path: { connection_id: made.id } };
+  const remove = removal(
+    t,
+    () => api.DELETE("/v1/connections/{connection_id}", { params }),
+  );
   const listed = await api.GET("/v1/connections");
   assert.ok(listed.data.some((each) => each.id === made.id));
 
@@ -299,49 +279,11 @@ async function connections(t: TestContext): Promise<void> {
   });
   assert.deepEqual((await read()).app_ids, [project.made.id]);
 
-  const automation = await api.POST("/v1/automations", {
-    body: {
-      app_id: project.made.id,
-      connection_id: made.id,
-      name: t.name("automation"),
-      task: "Do nothing.",
-      enabled: false,
-      event_types: ["webhook.received"],
-    },
-  });
-  const its = { path: { automation_id: automation.id } };
-  const removeAutomation = removal(
-    t,
-    () => api.DELETE("/v1/automations/{automation_id}", { params: its }),
-  );
-  const get = () => api.GET("/v1/automations/{automation_id}", { params: its });
-  assert.equal((await get()).enabled, false);
-  const automations = await api.GET("/v1/automations", {
-    params: { query: { sort_by: "-created_at" } },
-  });
-  assert.ok(automations.data.some((each) => each.id === automation.id));
-  await api.PATCH("/v1/automations/{automation_id}", {
-    params: its,
-    body: { task: "Still nothing." },
-  });
-  assert.equal((await get()).task, "Still nothing.");
-  const runs = await api.GET("/v1/automations/{automation_id}/runs", {
-    params: its,
-  });
-  assert.deepEqual(runs.data, []);
-  const tried = await api.POST("/v1/automations/{automation_id}/test", {
-    params: its,
-    body: { limit: 1 },
-  });
-  assert.equal(tried.evaluated, 0);
-  await removeAutomation();
-  await notFound(get());
-
   await api.DELETE("/v1/connections/{connection_id}/apps/{app_id}", {
     params: link,
   });
   assert.deepEqual((await read()).app_ids ?? [], []);
-  await connection.remove();
+  await remove();
   await notFound(read());
   await project.remove();
 }
@@ -359,26 +301,30 @@ async function missing(t: TestContext): Promise<void> {
       params: connection,
     }),
   );
-  const automation = { path: { automation_id: none } };
-  const one = "/v1/automations/{automation_id}";
-  await notFound(api.GET(one, { params: automation }));
-  await notFound(api.PATCH(one, { params: automation, body: {} }));
-  await notFound(
-    api.GET("/v1/automations/{automation_id}/runs", { params: automation }),
-  );
-  await notFound(
-    api.POST("/v1/automations/{automation_id}/test", {
-      params: automation,
-      body: {},
+}
+
+async function workspace(t: TestContext): Promise<void> {
+  const { api } = t.beyond;
+  await api.GET("/v1/env-groups");
+  await notFound(api.GET("/v1/env-groups/{group_id}/users", {
+    params: { path: { group_id: none } },
+  }));
+  await api.GET("/v1/notification-channels");
+  // No recipient or webhook. Every operation must stop before sending.
+  await refused(
+    "bad_input",
+    400,
+    api.POST("/v1/notification-channels", {
+      body: { name: t.name("missing"), type: "webhook" },
     }),
   );
-
-  const events = await api.GET("/v1/events", {
-    params: { query: { sort_by: "-created_at" } },
-  });
-  assert.ok(Array.isArray(events.data));
+  const one = "/v1/notification-channels/{channel_id}";
+  const params = { path: { channel_id: none } };
+  await notFound(api.GET(one, { params }));
+  await notFound(api.PATCH(one, { params, body: { name: t.name("missing") } }));
+  await notFound(api.DELETE(one, { params }));
   await notFound(
-    api.GET("/v1/events/{event_id}", { params: { path: { event_id: none } } }),
+    api.POST("/v1/notification-channels/{channel_id}/test", { params }),
   );
 }
 
@@ -436,33 +382,11 @@ async function connectors(t: TestContext): Promise<void> {
 async function integrations(t: TestContext): Promise<void> {
   const { api } = t.beyond;
   const listed = await api.GET("/v1/integrations");
-  assert.ok(listed.data.some((each) => each.slug === "webhook"));
+  assert.ok(listed.data.some((each) => each.slug === "sentry"));
   await notFound(
     api.POST("/v1/integrations/{connector}/install", {
       params: { path: { connector: t.name("no-integration") } },
       body: {},
-    }),
-  );
-  // What is done with a person signed in.
-  await forbidden(api.GET("/v1/integrations/identities"));
-  await forbidden(
-    api.DELETE(
-      "/v1/integrations/identities/{connection_id}/{external_user_id}",
-      { params: { path: { connection_id: none, external_user_id: none } } },
-    ),
-  );
-  await forbidden(
-    api.POST("/v1/integrations/{connector}/identity", {
-      params: { path: { connector: "slack" } },
-      body: { connection_id: none },
-    }),
-  );
-  await forbidden(
-    api.GET("/v1/integrations/{connector}/identity/callback", {
-      params: {
-        path: { connector: "slack" },
-        query: { code: "x", state: "x" },
-      },
     }),
   );
   await refused(
@@ -470,7 +394,7 @@ async function integrations(t: TestContext): Promise<void> {
     400,
     api.GET("/v1/integrations/{connector}/callback", {
       params: {
-        path: { connector: "github" },
+        path: { connector: "sentry" },
         query: { code: "x", state: "x" },
       },
     }),
@@ -584,121 +508,6 @@ async function account(t: TestContext): Promise<void> {
   await notFound(api.DELETE(one, { params: nobody }));
 }
 
-/** Hosted agents, which the test lab does not run, and their channels. */
-async function agents(t: TestContext): Promise<void> {
-  const { api } = t.beyond;
-  const name = t.name("no-agent");
-  assert.ok(Array.isArray((await api.GET("/v1/agents")).data));
-  // The spec gives this operation no body, so the agent's archive cannot be
-  // sent through `beyond.api`.
-  await refused(
-    "bad_input",
-    400,
-    api.PUT("/v1/agents/{name}", {
-      params: {
-        path: { name },
-        header: { "Content-Type": "application/x-tar" },
-      },
-    }),
-    /bundle refused/,
-  );
-  await notFound(
-    api.POST("/v1/agents/{name}/rollback", {
-      params: { path: { name } },
-      body: {},
-    }),
-  );
-  await notFound(
-    api.GET("/v1/agents/{name}/versions", { params: { path: { name } } }),
-  );
-
-  const sessions = await api.GET("/v1/agent-sessions");
-  assert.ok(Array.isArray(sessions.data));
-  const found = await api.GET("/v1/agent-sessions/search", {
-    params: { query: { q: name } },
-  });
-  assert.deepEqual(found.data, []);
-  await notOffered(api.POST("/v1/agent-sessions", { body: { agent: name } }));
-  await notOffered(
-    api.POST("/v1/agent-sessions/tokens", {
-      body: { end_user_id: name, ttl_seconds: 60 },
-    }),
-  );
-  await unauthorized(
-    api.POST("/v1/agent-sessions/connect", { body: { connector: name } }),
-  );
-  const connection = { path: { connection_id: none } };
-  await unauthorized(
-    api.GET("/v1/agent-sessions/connections/{connection_id}/tools", {
-      params: connection,
-    }),
-  );
-  await unauthorized(
-    api.POST("/v1/agent-sessions/connections/{connection_id}/tools/accept", {
-      params: connection,
-      body: { offered_hash: none },
-    }),
-  );
-
-  const params = { path: { session_id: none } };
-  const keyed = { path: { session_id: none, key: "A" } };
-  const one = "/v1/agent-sessions/{session_id}";
-  await notFound(api.GET(one, { params }));
-  await api.DELETE(one, { params });
-  await notFound(
-    api.POST("/v1/agent-sessions/{session_id}/abort", { params }),
-  );
-  await notFound(api.GET("/v1/agent-sessions/{session_id}/env", { params }));
-  await notFound(
-    api.PUT("/v1/agent-sessions/{session_id}/env/{key}", {
-      params: keyed,
-      body: { value: { secret: false, refs: [] } },
-    }),
-  );
-  await notFound(
-    api.DELETE("/v1/agent-sessions/{session_id}/env/{key}", {
-      params: keyed,
-    }),
-  );
-  await notOffered(
-    api.GET("/v1/agent-sessions/{session_id}/events", { params }),
-  );
-  await notFound(
-    api.POST("/v1/agent-sessions/{session_id}/grant", { params }),
-  );
-  await notOffered(
-    api.GET("/v1/agent-sessions/{session_id}/messages", { params }),
-  );
-  await notFound(
-    api.POST("/v1/agent-sessions/{session_id}/messages", {
-      params,
-      body: { prompt: { text: "Hello." } },
-    }),
-  );
-
-  assert.ok(Array.isArray((await api.GET("/v1/channels")).data));
-  const channel = { path: { channel_id: none } };
-  const its = "/v1/channels/{channel_id}";
-  await notFound(api.GET(its, { params: channel }));
-  await notFound(api.PATCH(its, { params: channel, body: {} }));
-  await notFound(api.DELETE(its, { params: channel }));
-  await assert.rejects(
-    api.POST("/v1/channels", {
-      body: {
-        agent: name,
-        type: "slack",
-        credentials: { bot_token: "xoxb-none", signing_secret: "none" },
-      },
-    }),
-    (error) => {
-      assert.ok(isBeyondError(error, "agent_not_deployed"), String(error));
-      assert.equal(error.status, 404);
-      assert.equal(error.retryable, false);
-      return true;
-    },
-  );
-}
-
 /**
  * `beyond.api` sends an ordinary GET, with no WebSocket upgrade, so this one
  * operation can only be refused: the realtime socket needs a WebSocket client.
@@ -715,7 +524,6 @@ e2e(
   async (t) => {
     const areas = [
       account,
-      agents,
       apiKeys,
       apps,
       connections,
@@ -726,6 +534,7 @@ e2e(
       mcp,
       missing,
       socket,
+      workspace,
     ];
     const results = await Promise.allSettled(areas.map((area) => area(t)));
     const failures = results.flatMap((result, index) =>

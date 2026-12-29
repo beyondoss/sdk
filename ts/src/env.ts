@@ -284,9 +284,8 @@ export interface EnvGroups {
  * const subject: EnvEventSubject = { groupId };
  */
 export type EnvEventSubject =
-  | { groupId: string; sandboxId?: never; sessionId?: never }
-  | { sandboxId: string; groupId?: never; sessionId?: never }
-  | { sessionId: string; groupId?: never; sandboxId?: never };
+  | { groupId: string; sandboxId?: never }
+  | { sandboxId: string; groupId?: never };
 
 /**
  * One change to, or use of, a variable.
