@@ -286,6 +286,18 @@ e2e(
     if (!aws || !google) {
       skip("set BEYOND_E2E_AWS_CONNECTION_ID and BEYOND_E2E_GCP_CONNECTION_ID");
     }
+    const trust = (id: string) =>
+      t.beyond.api.GET("/v1/connections/{connection_id}/trust", {
+        params: { path: { connection_id: id } },
+      });
+    const role = await trust(aws);
+    const provider = await trust(google);
+    assert.ok(role.issuer.length > 0);
+    assert.equal(provider.issuer, role.issuer);
+    assert.match(role.principal, /^arn:[^:]+:iam::/);
+    assert.ok(
+      provider.audience.startsWith("https://iam.googleapis.com/projects/"),
+    );
     const request = {
       ...t.owned,
       name: t.name("clouds"),

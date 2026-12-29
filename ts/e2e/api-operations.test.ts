@@ -273,6 +273,8 @@ async function connections(t: TestContext): Promise<void> {
   const link = {
     path: { connection_id: made.id, app_id: project.made.id },
   };
+  // A static connector has no cloud trust document.
+  await notFound(api.GET("/v1/connections/{connection_id}/trust", { params }));
   const read = () => api.GET("/v1/connections/{connection_id}", { params });
   await api.POST("/v1/connections/{connection_id}/apps/{app_id}", {
     params: link,
