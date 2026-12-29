@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import { installConnection } from "./kit/connection.ts";
-import { e2e, inside, proxy, slowReply } from "./kit/index.ts";
+import { all, e2e, inside, proxy, slowReply } from "./kit/index.ts";
 import { PYTHON } from "./kit/mode.ts";
 import { skip } from "./kit/skip.ts";
 
@@ -380,7 +380,7 @@ e2e(
       );
     }
     const names: string[] = [];
-    const listing = await Array.fromAsync(t.beyond.connections.list());
+    const listing = await all(t.beyond.connections.list());
     for (const id of [aws, google]) {
       const connection = await t.beyond.connections.get(id);
       assert.ok("name" in connection && typeof connection.name === "string");
