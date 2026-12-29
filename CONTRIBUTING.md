@@ -82,7 +82,8 @@ The shared `connections` scenarios include live AWS and Google Cloud checks. In 
 workspace set `BEYOND_E2E_AWS_CONNECTION_ID` to an AWS connection trusted by
 its test sandboxes. Set `BEYOND_E2E_DENIED_AWS_CONNECTION_ID` to a second
 connection whose role refuses them. Set `BEYOND_E2E_GCP_CONNECTION_ID` to
-a Google Cloud connection trusted by the same sandboxes. Each scenario
+a Google Cloud connection trusted by the same sandboxes. Give each trusted
+connection a distinct workspace name when installing it. Each scenario
 reports a skip if its fixture is absent. Pass only connection IDs. The
 tests never need cloud keys.
 

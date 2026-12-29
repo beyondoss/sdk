@@ -380,12 +380,12 @@ e2e(
       );
     }
     const names: string[] = [];
-    const listing = await t.beyond.connections.list().page();
+    const listing = await Array.fromAsync(t.beyond.connections.list());
     for (const id of [aws, google]) {
       const connection = await t.beyond.connections.get(id);
       assert.ok("name" in connection && typeof connection.name === "string");
       names.push(connection.name);
-      const item = listing.items.find((entry) => entry.id === id);
+      const item = listing.find((entry) => entry.id === id);
       assert.ok(item && "name" in item);
       assert.equal(item.name, connection.name);
     }
@@ -416,8 +416,9 @@ e2e(
       0,
     );
     await sandbox.connections.unlink(aws);
+    await using replay = await proxy(() => "pass");
     await assert.rejects(
-      t.beyond.sandboxes.create({
+      t.client({ baseUrl: replay.url }).sandboxes.create({
         ...request,
         connections: names.toReversed(),
       }),
@@ -428,6 +429,11 @@ e2e(
         return true;
       },
     );
+    checkRequiredCreate(replay.seen, sandbox.id);
+    await sandbox.refresh();
+    assert.equal(sandbox.state.status, "active");
+    const linked = await sandbox.connections.list().page();
+    assert.deepEqual(linked.items.map((entry) => entry.id), [google]);
   },
 );
 
