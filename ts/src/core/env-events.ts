@@ -21,7 +21,6 @@ const actions: Words<
 const subjectKeys: Keys<Parameters<EnvEvents["list"]>[0]> = {
   groupId: true,
   sandboxId: true,
-  sessionId: true,
 };
 
 const filterKeys: Keys<NonNullable<Parameters<EnvEvents["list"]>[1]>> = {
@@ -40,12 +39,11 @@ export function envEvents(core: Core): EnvEvents {
       const query = defined({
         group_id: subject.groupId,
         service_id: subject.sandboxId,
-        session_id: subject.sessionId,
       });
       if (Object.keys(query).length !== 1) {
         throw new BeyondError(
           "bad_input",
-          "Name exactly one of groupId, sandboxId and sessionId.",
+          "Name exactly one of groupId and sandboxId.",
         );
       }
       return paginated<EnvEvent>(

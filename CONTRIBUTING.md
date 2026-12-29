@@ -78,6 +78,12 @@ hints spell another way is one entry in `WORDS` of `words.ts`. The adapter
 translates: never change the Python API to make a test pass, and never loosen a
 test.
 
+The shared `connections` scenarios include live AWS checks. In a disposable
+workspace set `BEYOND_E2E_AWS_CONNECTION_ID` to an AWS connection trusted by
+its test sandboxes. Set `BEYOND_E2E_DENIED_AWS_CONNECTION_ID` to a second
+connection whose role refuses them. Each scenario reports a skip if its
+fixture is absent. Pass connection IDs only. The tests never need AWS keys.
+
 ## Writing tests
 
 The rules are the same in every language; [AGENTS.md](AGENTS.md#testing) has the

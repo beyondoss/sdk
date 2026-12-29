@@ -41,6 +41,8 @@ const checkErrors: Words<
   branch_not_found: true,
   repo_unreadable: true,
   sandbox_limit: true,
+  new_sandboxes_paused: true,
+  new_sandboxes_need_payment: true,
   forbidden: true,
   conflict: true,
 };

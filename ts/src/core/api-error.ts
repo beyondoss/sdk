@@ -97,6 +97,15 @@ export function apiError(
         sandboxId: text(details["sandbox_id"]) ?? "",
       }, options);
     case "conflict": {
+      const connectionId = text(details["connection_id"]);
+      if (connectionId !== undefined) {
+        return hinted(
+          failWith(apiCode, `${message} Connection ${connectionId}.`, {
+            connectionId,
+          }, options),
+          "Check the connection and its cloud trust policy before creating again.",
+        );
+      }
       const volumeId = text(details["volume_id"]);
       if (volumeId === undefined) break;
       return hinted(

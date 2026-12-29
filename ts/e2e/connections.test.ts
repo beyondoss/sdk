@@ -3,7 +3,9 @@ import { Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
-import { e2e, proxy } from "./kit/index.ts";
+import { installConnection } from "./kit/connection.ts";
+import { e2e, inside, proxy } from "./kit/index.ts";
+import { skip } from "./kit/skip.ts";
 
 /** A well-formed ID that names nothing. */
 const UNKNOWN = "0000000000001";
@@ -67,6 +69,11 @@ e2e("a connection that does not exist is not_found", async (t) => {
   await assert.rejects(sandbox.connections.unlink(UNKNOWN), notFound);
 });
 
+e2e("a missing required connection stops creation", async (t) => {
+  await assert.rejects(t.sandbox({ connectionIds: [UNKNOWN] }), notFound);
+  assert.ok(t.requests.includes("POST /v1/sandboxes"));
+});
+
 e2e("a link whose request is cut is sent again", async (t) => {
   const sandbox = await t.sandbox();
   const path = `/v1/connections/${UNKNOWN}/sandboxes/${sandbox.id}`;
@@ -127,27 +134,7 @@ e2e(
   { sandboxes: 2 },
   async (t) => {
     const { api, connections } = t.beyond;
-    // The current version cannot be deleted. Every run publishes the same
-    // manifest, so only one version persists and each connection is disposable.
-    const connector = "e2e-sandbox-link";
-    await api.POST("/v1/connectors", {
-      body: {
-        schema: 1,
-        slug: connector,
-        name: "Sandbox link test",
-        auth: "static",
-        hosts: [{ host: "link.example.com", present: { scheme: "bearer" } }],
-        scopes: [],
-      },
-    });
-    const { connection } = await api.POST(
-      "/v1/integrations/{connector}/install",
-      {
-        params: { path: { connector } },
-        body: { display_name: t.name("linked"), secret_value: randomUUID() },
-      },
-    );
-    assert.ok(connection !== undefined);
+    const connection = await installConnection(t);
     const { id } = connection;
     t.defer(() =>
       api.DELETE("/v1/connections/{connection_id}", {
@@ -167,5 +154,69 @@ e2e(
     assert.ok(fork !== undefined);
     assert.deepEqual((await fork.connections.list().page()).items, []);
     assert.deepEqual((await connections.get(id)).sandboxIds, [sandbox.id]);
+  },
+);
+
+e2e("a required AWS connection is ready on first use", async (t) => {
+  const id = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+  if (!id) {
+    skip("set BEYOND_E2E_AWS_CONNECTION_ID to a test role for this tenant");
+  }
+  // The API accepts uppercase and leading zeroes, but always reports the canonical ID.
+  const alias = id.toUpperCase().padStart(13, "0");
+  const sandbox = await t.sandbox({
+    connectionIds: [alias],
+    waitTimeoutMs: 15000,
+  });
+  const installed = sandbox.state.outbound?.brokered.find((item) =>
+    item.source === "connection" && item.connectionId === id
+  );
+  assert.equal(installed?.status, "ready");
+  assert.equal(
+    (await inside(sandbox, "test -s ~/.aws/credentials")).exitCode,
+    0,
+  );
+});
+
+e2e("a denied role names the required connection", async (t) => {
+  const id = process.env["BEYOND_E2E_DENIED_AWS_CONNECTION_ID"];
+  if (!id) {
+    skip(
+      "set BEYOND_E2E_DENIED_AWS_CONNECTION_ID to a role that denies this tenant",
+    );
+  }
+  await assert.rejects(t.sandbox({ connectionIds: [id] }), (error) => {
+    assert.ok(isBeyondError(error, "conflict"), String(error));
+    assert.equal(error.connectionId, id);
+    return true;
+  });
+});
+
+e2e(
+  "a replay after unlink names the missing installation and keeps the original sandbox",
+  async (t) => {
+    const id = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    if (!id) {
+      skip("set BEYOND_E2E_AWS_CONNECTION_ID to a test role for this tenant");
+    }
+    const request = {
+      name: t.name("replay"),
+      idempotencyKey: randomUUID(),
+      connectionIds: [id],
+    };
+    const sandbox = await t.sandbox(request);
+    await sandbox.connections.unlink(id);
+    await assert.rejects(
+      t.sandbox({ ...request, waitTimeoutMs: 4000 }),
+      (error) => {
+        assert.ok(isBeyondError(error, "wait_timeout"), String(error));
+        assert.equal(error.connectionId, id);
+        assert.deepEqual(error.sandboxIds, [sandbox.id]);
+        return true;
+      },
+    );
+    await sandbox.refresh();
+    assert.equal(sandbox.state.status, "active");
+    assert.deepEqual((await sandbox.connections.list().page()).items, []);
   },
 );

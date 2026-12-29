@@ -22,6 +22,9 @@ BrokeredSource: TypeAlias = Literal["secret", "connection", "unknown"]
 """What lets a sandbox use something: a secret or a connection."""
 
 
+InstallationStatus: TypeAlias = Literal["pending", "ready", "refused", "unavailable", "unknown"]
+"""What the sandbox reported about a managed credential."""
+
 OutboundMode: TypeAlias = Literal["allow_all", "deny_all", "allow_list", "unknown"]
 """What a sandbox may connect to."""
 
@@ -57,6 +60,7 @@ PauseCode: TypeAlias = Literal[
 OPERATIONS: Final = tuple[LifecycleOperation, ...](get_args(LifecycleOperation))
 
 
+INSTALLATIONS: Final = tuple[InstallationStatus, ...](get_args(InstallationStatus))
 BROKERS: Final = tuple[BrokeredSource, ...](get_args(BrokeredSource))
 
 
@@ -115,12 +119,16 @@ class Brokered:
         name: Its name.
         hosts: The hosts it is used for.
         connection_id: The connection, when it is one.
+        status: The last installation outcome, absent on secrets and older servers.
+        reason: Why a credential was refused or unavailable.
     """
 
     source: BrokeredSource
     name: str
     hosts: tuple[str, ...]
     connection_id: str | None = None
+    status: InstallationStatus | None = None
+    reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -436,6 +444,10 @@ def _outbound(wire: WireOutbound | None) -> OutboundState | None:
                 name=entry.name,
                 hosts=tuple(entry.hosts),
                 connection_id=entry.connection_id,
+                status=None
+                if entry.status is None
+                else known(entry.status, INSTALLATIONS) or "unknown",
+                reason=entry.reason,
             )
             for entry in wire.brokered or ()
         ),

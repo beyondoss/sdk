@@ -47,6 +47,10 @@ const brokers: Words<
   NonNullable<WireOutboundState["brokered"]>[number]["source"]
 > = { secret: true, connection: true };
 
+const installations: Words<
+  NonNullable<NonNullable<WireOutboundState["brokered"]>[number]["status"]>
+> = { pending: true, ready: true, refused: true, unavailable: true };
+
 const restores: Words<
   NonNullable<NonNullable<Wire["source"]>["restored"]>
 > = { memory: true, filesystem: true };
@@ -84,6 +88,10 @@ function outboundOf(wire: WireSandbox["outbound"]): OutboundState | undefined {
     pending: wire.pending,
     brokered: (wire.brokered ?? []).map((entry) => ({
       source: oneOf(brokers, entry.source),
+      ...(entry.status === undefined
+        ? {}
+        : { status: oneOf(installations, entry.status) }),
+      ...(entry.reason === undefined ? {} : { reason: entry.reason }),
       name: entry.name,
       hosts: entry.hosts,
       ...(entry.connection_id === undefined

@@ -11,6 +11,8 @@ const DEFAULT_WAIT_TIMEOUT_MS = 10 * 60_000;
 
 /** What is known to exist, so that giving up does not lose it. */
 export interface Known {
+  /** Set only while waiting for installation after a required create. */
+  connectionId?: string;
   sandboxIds: readonly string[];
   snapshotId?: string | undefined;
   buildId?: string | undefined;
@@ -184,10 +186,18 @@ export async function withDeadline<T>(
         ? naming(error, known)
         : error;
     }
+    const connection = known.connectionId === undefined
+      ? ""
+      : ` Still waiting for connection ${known.connectionId}.`;
     const gaveUp = failWith(
       "wait_timeout",
-      `Gave up waiting for the ${what}.${left(known)}${repeat(lost)}`,
+      `Gave up waiting for the ${what}.${connection}${left(known)}${
+        repeat(lost)
+      }`,
       {
+        ...(known.connectionId === undefined
+          ? {}
+          : { connectionId: known.connectionId }),
         waitedMs: Date.now() - started,
         sandboxIds: known.sandboxIds,
         snapshotId: known.snapshotId,

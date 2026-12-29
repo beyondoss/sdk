@@ -35,7 +35,13 @@ import { paginated } from "./pages.js";
 import { OwnedSandboxHandle, SandboxHandle } from "./sandbox-handle.js";
 import { wireOutbound, wireStatus } from "./sandbox-state.js";
 import { checkMounts } from "./volume-mounts.js";
-import { type Keyed, type Known, sendKeyed, withDeadline } from "./wait.js";
+import {
+  type Keyed,
+  type Known,
+  sendKeyed,
+  settle,
+  withDeadline,
+} from "./wait.js";
 import * as wire from "./wire.js";
 
 const createKeys: Keys<CreateSandboxOptions> = {
@@ -47,6 +53,7 @@ const createKeys: Keys<CreateSandboxOptions> = {
   vcpus: true,
   memoryMb: true,
   envVars: true,
+  connectionIds: true,
   httpPorts: true,
   ttlSeconds: true,
   idleTtlSeconds: true,
@@ -88,6 +95,9 @@ function bodyOf(
   return defined({
     name,
     env_vars: envVars,
+    connection_ids: options.connectionIds === undefined
+      ? undefined
+      : [...options.connectionIds],
     app_id: options.appId,
     region: options.region,
     snapshot_id: options.snapshotId,
@@ -163,12 +173,70 @@ function noSource(
   );
 }
 
+function checkConnectionIds(ids: unknown): void {
+  if (
+    !Array.isArray(ids)
+    || ids.some((id: unknown) => typeof id !== "string" || id.length === 0)
+  ) {
+    throw new BeyondError(
+      "bad_input",
+      "Pass connectionIds as a list of connection IDs.",
+    );
+  }
+}
+
+// Installation may arrive after the active transition without a new sandbox
+// version. Read current details on the same deadline as the rest of create.
+async function waitForConnections(
+  sandbox: OwnedSandboxHandle,
+  ids: readonly string[],
+  known: Known,
+  signal: AbortSignal,
+): Promise<void> {
+  // API IDs are case insensitive. Detail always uses lowercase without
+  // leading zeroes. Keep the original request bytes for a keyed replay.
+  const canonical = ids.map(id => id.toLowerCase().replace(/^0+/, ""));
+  await settle(signal, () => {
+    const { status, outbound } = sandbox.state;
+    let pending: string | undefined;
+    for (const connectionId of canonical) {
+      const entry = outbound?.brokered.find((item) =>
+        item.source === "connection" && item.connectionId === connectionId
+      );
+      if (
+        entry?.status === "refused" || entry?.status === "unavailable"
+        || (status !== "active" && status !== "degraded")
+      ) {
+        throw hinted(
+          failWith(
+            "start_failed",
+            `Connection ${connectionId} did not become ready on sandbox ${sandbox.id} (${
+              entry?.reason ?? entry?.status ?? status
+            }).`,
+            { sandboxId: sandbox.id, connectionId },
+          ),
+          "Check the connection and its cloud trust policy before creating again.",
+        );
+      }
+      if (entry?.status !== "ready") pending ??= connectionId;
+    }
+    if (pending === undefined) return false;
+    known.connectionId = pending;
+    return true;
+  }, () => sandbox.read(signal));
+}
+
 async function create(
   core: Core,
   options: CreateSandboxOptions,
 ): Promise<OwnedSandbox> {
   // Checked before anything is sent; sealed once, so a retry repeats the bytes.
   checkOptions("create()", options, createKeys);
+  const connectionIds = options.connectionIds;
+  if (connectionIds !== undefined) {
+    checkConnectionIds(connectionIds);
+    options = { ...options, connectionIds: [...connectionIds] };
+  }
   if (options.repo !== undefined) {
     checkOptions("repo", options.repo, repoKeys);
   }
@@ -248,6 +316,22 @@ async function create(
       sandbox.execAccess.prefetch();
       try {
         await sandbox.started(signal, true);
+        if (options.connectionIds?.length) {
+          try {
+            await waitForConnections(
+              sandbox,
+              options.connectionIds,
+              known,
+              signal,
+            );
+          } catch (error) {
+            if (!options.signal?.aborted && await cancel.discardNew(sandbox)) {
+              known.sandboxIds = [];
+              known.made = false;
+            }
+            throw error;
+          }
+        }
       } catch (error) {
         sandbox.execAccess.forget();
         throw error;

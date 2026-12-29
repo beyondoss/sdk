@@ -137,22 +137,23 @@ interface RichDetails {
     readonly payCents: number | undefined;
     readonly nextMax: number | undefined;
   };
-  /** A create or restart failed. The sandbox exists and is `failed`. */
-  start_failed: { readonly sandboxId: string };
+  /** A create, credential installation or restart failed. A new sandbox may have been removed. */
+  start_failed: { readonly sandboxId: string; readonly connectionId?: string };
   fork_failed: { readonly sandboxId: string };
   action_refused: { readonly operation: LifecycleOperation };
   action_timed_out: { readonly operation: LifecycleOperation };
   /** Part of an `update` was saved and the rest was not applied. */
   change_not_applied: { readonly saved: readonly string[] };
-  /** What the wait was about still exists: these are the IDs known by then. */
+  /** IDs known when the wait ended. A canceled installation may leave none. */
   wait_timeout: {
+    readonly connectionId?: string;
     readonly waitedMs: number;
     readonly sandboxIds: readonly string[];
     readonly snapshotId: string | undefined;
     readonly buildId?: string | undefined;
   };
   /** `volumeId` is the volume that has the name a rename asked for. */
-  conflict: { readonly volumeId?: string };
+  conflict: { readonly volumeId?: string; readonly connectionId?: string };
   /** A sandbox has the volume, so it can't be mounted or deleted. */
   volume_in_use: { readonly volumeId: string; readonly sandboxId: string };
   snapshot_in_use: { readonly sandboxes: number };
@@ -312,7 +313,7 @@ export class BeyondError extends Error {
   declare readonly sandboxName?: string;
   /**
    * The sandboxes a create, fork or snapshot had made before the connection or
-   * the API failed it. They still exist. `wait_timeout` always has them.
+   * the API failed it. A timed-out installation can leave this list empty.
    */
   declare readonly sandboxIds?: readonly string[];
   /** The snapshot it had made, likewise. */

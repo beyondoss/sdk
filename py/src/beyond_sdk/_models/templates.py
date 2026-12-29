@@ -105,6 +105,8 @@ CheckErrorCode: TypeAlias = Literal[
     "branch_not_found",
     "repo_unreadable",
     "sandbox_limit",
+    "new_sandboxes_paused",
+    "new_sandboxes_need_payment",
     "forbidden",
     "conflict",
     "unknown",

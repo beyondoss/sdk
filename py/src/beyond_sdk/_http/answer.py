@@ -177,6 +177,16 @@ def _volume_in_use(refusal: _Refusal) -> VolumeInUseError:
 
 
 def _conflict(refusal: _Refusal) -> ConflictError:
+    connection = _text(refusal.details.get("connection_id"))
+    if connection is not None:
+        issue = ConflictError(
+            f"{refusal.message} Connection {connection}.",
+            connection_id=connection,
+            status=refusal.status,
+            request_id=refusal.request_id,
+        )
+        issue.hint = "Check the connection and its cloud trust policy before creating again."
+        return issue
     volume = _text(refusal.details.get("volume_id"))
     taken = ConflictError(
         refusal.message, volume_id=volume, status=refusal.status, request_id=refusal.request_id

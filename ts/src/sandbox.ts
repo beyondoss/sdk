@@ -136,6 +136,13 @@ export type CreateSandboxOptions =
      */
     memoryMb?: number | undefined;
     envVars?: EnvVars | undefined;
+    /**
+     * Require these AWS or Google Cloud connections before create returns.
+     * Uses the same startup deadline. A failed installation removes a new
+     * sandbox unless you supplied an idempotencyKey, which may be a replay.
+     * Put a private Git connection in repo.connectionId.
+     */
+    connectionIds?: readonly string[] | undefined;
     /** The first serves `sandbox.url()`. `[]` publishes none. Left out, see
      * `sandbox.httpPorts`. */
     httpPorts?: readonly number[] | undefined;
@@ -696,9 +703,9 @@ export interface Sandboxes {
    * if the answer is lost. The promise rejects once the deletion is accepted,
    * or 10 seconds after the abort at the latest; await it before exiting. What
    * could not be deleted, or is still unknown by then, is reported as a process
-   * warning named `BeyondCleanupWarning`. Running out of `waitTimeoutMs` is
-   * not a cancel: the sandbox is kept and the error names it. So is one that
-   * your own `idempotencyKey` found and an earlier call had made. The API's
+   * warning named `BeyondCleanupWarning`. If the deadline runs out during required
+   * connection installation, the SDK tries to remove a new sandbox. Other
+   * timeouts keep the sandbox. The SDK preserves work found by a replay. The API's
    * clock is read to the second: one of this call's own second that had
    * already started when the API answered is kept too, and the warning names
    * it.

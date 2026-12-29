@@ -1,362 +1,6 @@
 // Generated from specs/platform.json by `mise run generate:types`. Do not edit.
 
 export interface paths {
-  "/v1/agent-sessions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List agent sessions
-     * @description List the caller's agent sessions, newest activity first by default. Filter by the state of the latest run and by a time range on the sort column.
-     */
-    get: operations["AgentSessions/List"];
-    put?: never;
-    /**
-     * Open an agent session
-     * @description Start a hosted-agent session and return its first grant. The session id is `<home_shard>.<opaque>`, on the tenant's home shard. Give it an `agent` to run a deployed agent (the session pins its newest deploy for life), a `sandbox` to give it tools in a VM, or both; a session needs at least one. Opening creates no VM: the sandbox is made when a tool first needs it. The grant is the `x-beyond-grant` header value for the agent fleet's front, good for five minutes; resume with `grant`.
-     */
-    post: operations["AgentSessions/Open"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/connect": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Connect an account to a managed connector
-     * @description Start the consent the signed-in user owes a managed connector before it can act as them: returns the provider's authorization URL to send their browser to, or, for a catalog server that needs no login and with `confirm_open`, makes the connection and returns its id. When they finish, the next `grant` of any of their sessions that uses the connector binds the account. Needs a signed-in user, not an API key.
-     */
-    post: operations["AgentSessions/Connect"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/connections/{connection_id}/tools": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Review a connection's tools
-     * @description The tools a connected account is pinned to, and the list its server offers now when that differs: what the signed-in user is asked to approve. The agent is served only the pinned tools that have not changed. Needs a signed-in user, not an API key.
-     */
-    get: operations["AgentSessions/ConnectionTools"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/connections/{connection_id}/tools/accept": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Approve a connection's changed tools
-     * @description Approve the tools a connected account's server offers now, named by the `offered_hash` of the list the user was shown. Refused (conflict) if the server has offered something else since. Needs the signed-in user who owns the connection: a session's credentials cannot approve, so an agent cannot approve its own tools.
-     */
-    post: operations["AgentSessions/AcceptConnectionTools"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/search": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Search agent sessions
-     * @description Search session titles and run summaries. Returns the best matches, ranked, one per session, with a snippet of the text that matched. Not paginated: refine the query instead.
-     */
-    get: operations["AgentSessions/Search"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/tokens": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Mint an end-user token
-     * @description Sign a short-lived token that speaks for one of your end users, to hand to their browser or app. Ask with an API key: a signed-in person is refused. With it, `Authorization: Bearer <token>` on the agent-session routes (open, list, get, send, messages, events, abort, end, grant) reaches that end user's sessions and no others: anything else is not found. It is good on no other route and has no other power. Sessions you open with `end_user_id` belong to that end user. Tokens are signed by your tenant's own OIDC issuer with `aud` set to this API, `typ` `at+jwt` and scope `agent_sessions`; a workload-identity token from the same issuer is refused here.
-     */
-    post: operations["AgentSessions/Token"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/{session_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get an agent session
-     * @description Get a session with its newest runs and its sibling sessions (the conversations archived out of the same slot).
-     */
-    get: operations["AgentSessions/Get"];
-    put?: never;
-    post?: never;
-    /**
-     * End an agent session
-     * @description End a session this tenant opened, for good: its gateway key is revoked, its connector bindings are removed, its sandbox is destroyed and every exec token it held stops working, and its bundle is released. Repeat it after a failure; it is safe to repeat. An id the tenant did not open changes nothing. A grant minted before the end opens nothing once it expires, and the session cannot be granted again.
-     */
-    delete: operations["AgentSessions/End"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/{session_id}/abort": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Stop an agent session's run
-     * @description Stop the turn the session's newest run is in. The run ends `aborted` when the agent reports it. Nothing running is nothing to stop, and not an error.
-     */
-    post: operations["AgentSessions/Abort"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/{session_id}/env": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List an agent session's env
-     * @description The names and metadata of the session's environment variables: never a value. Use `generation` to seal the next one.
-     */
-    get: operations["AgentSessions/ListEnv"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/{session_id}/env/{key}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /**
-     * Set an agent session env variable
-     * @description Set one variable of a session's env, sealed by the client. The generation is the stored one + 1 (1 for a new variable): `409 generation_conflict` otherwise. A stored secret re-sent as a setting is `409 would_expose`. Reaches a running sandbox on its next request; the write is audited. Only a tenant key may call it.
-     */
-    put: operations["AgentSessions/SetEnv"];
-    post?: never;
-    /**
-     * Delete an agent session env variable
-     * @description Remove one variable. A name that is not there is not an error. The sandbox stops being able to use it on its next request; the delete is audited.
-     */
-    delete: operations["AgentSessions/DeleteEnv"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/{session_id}/events": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Where to stream an agent session
-     * @description Where and how to watch a session as a Server-Sent Events stream: the fleet's URL and a fresh five-minute grant. Stream it with `curl -N -H "x-beyond-grant: $GRANT" "$URL"`; the grant is checked when the stream opens, and an open stream outlives it. The stream starts with a `catchup` event, then the turn in flight replayed, then live frames. Each message commit is a `committed` event whose `id` is the message to resume from: reconnect with `Last-Event-ID` (or `?since=`) and take the replay of the turn in flight in place of any partial turn you hold. A connection that falls behind is closed after `event: reconnect`. Beyond is not on the stream's path.
-     */
-    get: operations["AgentSessions/Events"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/{session_id}/grant": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Grant an agent session
-     * @description Mint the next grant of a session this tenant opened: a fresh five minutes, the same session, keys and shape. Call it each time the session is resumed. An id the tenant did not open is `not_found`; a session that has ended is a `conflict`.
-     */
-    post: operations["AgentSessions/Grant"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agent-sessions/{session_id}/messages": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Read an agent session's messages
-     * @description The session's committed transcript, read through the fleet: every message, or only those committed after `since`, a message id from an earlier read or from the event stream. A killed replica's session is read from storage by whichever replica takes it over, so this can answer `timeout` for as long as the takeover takes (about a minute and a half after a hard kill); retry. An id the session does not have is a conflict.
-     */
-    get: operations["AgentSessions/Messages"];
-    put?: never;
-    /**
-     * Send a message to an agent session
-     * @description Say something to a session without holding a connection to the fleet. If the session's newest run is still going (or is waiting on an answer) the message steers or follows up that run; otherwise it starts a new run. Returns the run the message belongs to. An id the tenant did not open is `not_found`; a session that has ended is a `conflict`.
-     */
-    post: operations["AgentSessions/Send"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agents": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List deployed agents
-     * @description The tenant's deployed agents, each with its newest version.
-     */
-    get: operations["Agents/List"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agents/{name}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    /**
-     * Deploy an agent
-     * @description Deploy an agent. The body is the agent's folder as a plain ustar tar (`AGENTS.md`, `.mcp.json`, `.agents/skills`, `.agents/agents`, ...), at most 64 MiB. It is checked against every rule the fleet applies when it opens a session, and refused here with the path and the rule if any fails. The version is named by the SHA-256 of the bytes: deploying the bytes that already are the newest version changes nothing, so a retry is safe. Sessions already open keep the version they opened with.
-     */
-    put: operations["Agents/Deploy"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agents/{name}/rollback": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Roll an agent back
-     * @description Make an earlier version of the agent its newest again. It must be a version the agent has had that is still stored: one of its listed versions, or one a live session of this agent holds. Anything else is not found. Rolling back to the newest version changes nothing.
-     */
-    post: operations["Agents/Rollback"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/agents/{name}/versions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List an agent's versions
-     * @description The versions of an agent that are still stored, newest first. The newest is what a new session opens with. At most the last 10 deploys are kept; an older version stays stored only while a live session holds it.
-     */
-    get: operations["Agents/Versions"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/v1/api-keys": {
     parameters: {
       query?: never;
@@ -444,7 +88,7 @@ export interface paths {
     put?: never;
     /**
      * Create a app
-     * @description Create a new app. A person has a number of apps over all their workspaces; a deleted app counts until its network is gone. Past it, the create is 403 `plan_limit` with `limit: active_apps`, `max` and `used`, and `pay_cents` with `next_max` when paying that much more raises the number.
+     * @description Create a new app. A workspace has a number of apps; a deleted app counts until its network is gone. Past it, the create is 403 `plan_limit` with `limit: active_apps`, `max` and `used`, and `pay_cents` with `next_max` when paying that much more raises the number.
      */
     post: operations["Apps/Create"];
     delete?: never;
@@ -465,20 +109,20 @@ export interface paths {
      * @description Get a app by its ID or name.
      */
     get: operations["Apps/Get"];
-    /**
-     * Update a app
-     * @description Update a app by its ID.
-     */
-    put: operations["Apps/Update"];
+    put?: never;
     post?: never;
     /**
      * Delete a app
-     * @description Delete a app by its ID.
+     * @description Delete an app and everything in it: its sandboxes, volumes, templates, env groups and their variables, connection links, trust rules and members. What takes time goes in the background. The default app is 409 `conflict`.
      */
     delete: operations["Apps/Delete"];
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Update a app
+     * @description Change an app's name, description or icon. A field left out is not changed; an empty description or icon clears it. A name another app of the workspace has is 409 `conflict`, as is renaming the default app.
+     */
+    patch: operations["Apps/Update"];
     trace?: never;
   };
   "/v1/apps/{app_id}/env-groups": {
@@ -515,7 +159,7 @@ export interface paths {
     get: operations["EnvGroups/Get"];
     /**
      * Create or replace an env group
-     * @description Create the group if absent and replace its variables wholesale. Idempotent.
+     * @description Create the group if absent and replace its variables wholesale. Idempotent. With `If-None-Match: *` it only creates: a name that is taken answers 409 `conflict` and nothing changes.
      */
     put: operations["EnvGroups/Put"];
     post?: never;
@@ -552,6 +196,26 @@ export interface paths {
      * @description Delete a single variable from a group. Idempotent.
      */
     delete: operations["EnvGroups/DeleteVar"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/apps/{app_id}/env-names": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List an app's variable names
+     * @description List the sandboxes and services of an app that have variables, with each variable's name, kind and references, never a value: what a reference can name. An API key needs `app.update`, which a reference to another's variable needs too.
+     */
+    get: operations["EnvGroups/Names"];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -609,86 +273,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/v1/automations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** List automations */
-    get: operations["Automations/List"];
-    put?: never;
-    /**
-     * Create an automation
-     * @description Create an automation. Supply a recipe slug to use one of the connector's ready-made presets, or a filter and task of your own. Filters and task templates are validated here, so a broken one is an error on this request rather than a surprise weeks later when it fails to fire.
-     */
-    post: operations["Automations/Create"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/automations/{automation_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Get an automation */
-    get: operations["Automations/Get"];
-    put?: never;
-    post?: never;
-    /** Delete an automation */
-    delete: operations["Automations/Delete"];
-    options?: never;
-    head?: never;
-    /** Update an automation */
-    patch: operations["Automations/Update"];
-    trace?: never;
-  };
-  "/v1/automations/{automation_id}/runs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List an automation's firings
-     * @description List what this automation has done: which events fired it, which were declined and why, and how each run ended.
-     */
-    get: operations["Automations/ListRuns"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/automations/{automation_id}/test": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Dry-run an automation against recent events
-     * @description Replay this tenant's recent events for the connection against a filter and task template, and report which would have fired and what each would have told the agent. Nothing is created and no rate budget is spent. This is what makes handing someone an expression language safe.
-     */
-    post: operations["Automations/Test"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/v1/builds": {
     parameters: {
       query?: never;
@@ -737,58 +321,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/v1/channels": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List channels
-     * @description List the tenant's channels, oldest first, optionally those of one agent.
-     */
-    get: operations["Channels/List"];
-    put?: never;
-    /**
-     * Connect a channel
-     * @description Connect a deployed agent to a bot. The credentials are checked with the medium first, and nothing is saved if it refuses them (422 credentials_rejected) or does not answer (502 upstream_unavailable). A bot that is already connected is 409 already_connected, whoever connected it; an agent that has never been deployed is 404 agent_not_deployed. The credentials are sealed under your tenant's key and never returned. `setup` says what to do next: open `invite_url`, or paste `webhook_url` into the app. `status` is `connecting` until the bot is connected or its first delivery arrives.
-     */
-    post: operations["Channels/Create"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/channels/{channel_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get a channel
-     * @description One channel, with its status and what to do next.
-     */
-    get: operations["Channels/Get"];
-    put?: never;
-    post?: never;
-    /**
-     * Disconnect a channel
-     * @description Disconnect the bot: its connection and credentials are deleted and its conversations are forgotten. Sessions it started keep working through the sessions API. Deleting the channel's connection does the same.
-     */
-    delete: operations["Channels/Delete"];
-    options?: never;
-    head?: never;
-    /**
-     * Update a channel
-     * @description Change where the bot answers, or replace its credentials after a reset. New credentials are checked with the medium first and must be for the same bot; the channel and its conversations stay as they are. Omit a field to leave it.
-     */
-    patch: operations["Channels/Update"];
-    trace?: never;
-  };
   "/v1/connections": {
     parameters: {
       query?: never;
@@ -822,7 +354,7 @@ export interface paths {
     post?: never;
     /**
      * Disconnect an integration
-     * @description Disconnect an integration. Automations that depended on it stop firing; the events and runs it already produced are kept, because disconnecting should not erase the record of what happened.
+     * @description Disconnect the integration from this workspace.
      */
     delete: operations["Connections/Delete"];
     options?: never;
@@ -841,7 +373,7 @@ export interface paths {
     put?: never;
     /**
      * Allow a project to use a connection
-     * @description Link a connection to a project. Automations can only fire in linked projects, and only a linked project's agents can obtain credentials for it — this link is the authorization boundary.
+     * @description Allow this project to use the connection.
      */
     post: operations["Connections/LinkApp"];
     /** Stop a project using a connection */
@@ -1057,7 +589,7 @@ export interface paths {
     };
     /**
      * List env events
-     * @description Who changed which variable and when, which secrets a sandbox was refused and which it used, for one sandbox, one agent session or one env group, newest first. Names, hosts and actions only; never a value. Events are kept for 13 months.
+     * @description Who changed which variable and when, which secrets a sandbox was refused and which it used, for one sandbox, one env group, newest first. Names, hosts and actions only; never a value. Events are kept for 13 months.
      */
     get: operations["EnvEvents/List"];
     put?: never;
@@ -1068,7 +600,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/v1/events": {
+  "/v1/env-groups": {
     parameters: {
       query?: never;
       header?: never;
@@ -1076,10 +608,10 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * List events
-     * @description List received events, newest first. Events that matched nothing are kept and listed too — "why didn't my automation fire?" is unanswerable without them.
+     * List a workspace's env groups
+     * @description List the env groups of a workspace, by name. Only the groups of apps you may update are listed. An API key needs `app.update`.
      */
-    get: operations["Events/List"];
+    get: operations["EnvGroups/ListAll"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1088,7 +620,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/v1/events/{event_id}": {
+  "/v1/env-groups/{group_id}/users": {
     parameters: {
       query?: never;
       header?: never;
@@ -1096,10 +628,10 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Get an event
-     * @description Get one event, including the provider's original payload — which is what you write a filter against.
+     * List the sandboxes that use an env group
+     * @description List the sandboxes that use a group, whole (`from`) or in a reference, by name. An API key needs `app.update`.
      */
-    get: operations["Events/Get"];
+    get: operations["EnvGroups/Users"];
     put?: never;
     post?: never;
     delete?: never;
@@ -1177,52 +709,12 @@ export interface paths {
     };
     /**
      * List available integrations
-     * @description List every connector, what it can do, the event types it emits, and its ready-made automation recipes. This is what a client renders as the integrations catalog.
+     * @description List available connectors and what they support. This is what a client renders as the integrations catalog.
      */
     get: operations["Integrations/List"];
     put?: never;
     post?: never;
     delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/integrations/identities": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List your linked chat identities
-     * @description The handles you have linked, so you can see what your runs are attributed to and unlink any of them.
-     */
-    get: operations["Integrations/ListIdentities"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/integrations/identities/{connection_id}/{external_user_id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post?: never;
-    /**
-     * Unlink a chat identity
-     * @description Forget that a handle is yours. Past runs keep their attribution — a run is history and does not change because somebody unlinked afterwards.
-     */
-    delete: operations["Integrations/UnlinkIdentity"];
     options?: never;
     head?: never;
     patch?: never;
@@ -1248,46 +740,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/v1/integrations/{connector}/identity": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Begin linking your chat identity
-     * @description Start the handshake that tells Beyond which provider account is yours, so runs you ask for are attributed to you. Deliberately separate from installing: installing is an admin authorizing Beyond for a workspace, this is one person saying which handle is theirs. It asks for the narrowest scopes the provider offers — enough to read who you are and nothing else.
-     */
-    post: operations["Integrations/LinkIdentity"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/integrations/{connector}/identity/callback": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Complete an identity link
-     * @description The redirect target for an identity link. Exchanges the code, records who the handle belongs to, and discards the provider token — it is used once to read the profile and never stored.
-     */
-    get: operations["Integrations/IdentityCallback"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/v1/integrations/{connector}/install": {
     parameters: {
       query?: never;
@@ -1299,7 +751,7 @@ export interface paths {
     put?: never;
     /**
      * Begin installing an integration
-     * @description Start an install. For connectors that authenticate with OAuth this returns a URL to redirect the user to; for the generic webhook connector it creates the endpoint immediately and returns the URL and secret to paste into the sending service. The secret is shown once and never again. For connectors whose app is installed at the provider, pass installation_id to claim an install that already exists.
+     * @description For OAuth, redirect the user to the returned authorization URL. For an existing GitHub App installation, pass installation_id.
      */
     post: operations["Integrations/Install"];
     delete?: never;
@@ -1556,6 +1008,75 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/notification-channels": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List notification channels
+     * @description The workspace's notification channels, oldest first.
+     */
+    get: operations["NotificationChannels/List"];
+    put?: never;
+    /**
+     * Connect a notification channel
+     * @description Slack and Discord take `webhook_url`, a webhook takes `url`, `user_ids` makes it send to people. A webhook's `signing_secret` is in this answer and never again. Every channel is also told when the workspace is paused, when a deletion warning goes out and when we stop sandboxes, whatever `events` says. A workspace holds at most 20.
+     */
+    post: operations["NotificationChannels/Create"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/notification-channels/{channel_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get a notification channel */
+    get: operations["NotificationChannels/Get"];
+    put?: never;
+    post?: never;
+    /**
+     * Remove a notification channel
+     * @description Its URL and secret are deleted, and messages still queued for it are dropped.
+     */
+    delete: operations["NotificationChannels/Delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Update a notification channel
+     * @description Omit a field to leave it. The type does not change.
+     */
+    patch: operations["NotificationChannels/Update"];
+    trace?: never;
+  };
+  "/v1/notification-channels/{channel_id}/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Send a test message
+     * @description Sends "This is a test from Beyond." now and answers with how it went. A workspace may send 50 a day.
+     */
+    post: operations["NotificationChannels/Test"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/permissions": {
     parameters: {
       query?: never;
@@ -1591,7 +1112,7 @@ export interface paths {
     put?: never;
     /**
      * Create a sandbox
-     * @description Create a new sandbox. Runs asynchronously; returns 202 Accepted. If app_id is omitted the sandbox is placed in the tenant's default app. When the platform is starting as many sandboxes as it can, the request is refused before it does anything: 503 `overloaded`, or 429 `create_rate` when your tenant already holds its share of what can be started now. The same 503 answers when the platform has accepted more sandboxes than it has started. Both carry `Retry-After` (seconds). The request made no sandbox, so send the same request again after it, with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours did make the sandbox, the retry returns it. A workspace with no card gets 403 `card_required`. A person has a number of active sandboxes over all their workspaces: asleep counts, paused does not. Past it, create, fork and resume get 403 `plan_limit` with `cause`: `limit` is `active_sandboxes`, `max` and `used` are measured at admission, and `pay_cents` with `next_max` come when paying that much more raises the number. Pause or delete a sandbox to free a place. A size over the plan gets 403 `plan_limit` without `cause`. Starting a sandbox (create, fork, resume) does not count against the API's calls a minute. An accepted sandbox ends running or failed: one that has not reached running within its deadline (five minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its start is cancelled. Delete it and create again.
+     * @description Create a new sandbox. Runs asynchronously; returns 202 Accepted. If app_id is omitted the sandbox is placed in the tenant's default app. When the platform is starting as many sandboxes as it can, the request is refused before it does anything: 503 `overloaded`, or 429 `create_rate` when your tenant already holds its share of what can be started now. The same 503 answers when the platform has accepted more sandboxes than it has started. Both carry `Retry-After` (seconds). The request made no sandbox, so send the same request again after it, with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours did make the sandbox, the retry returns it. A workspace with no card gets 403 `card_required`. So does one that must make a first payment, or that we are checking: the message names the next step. A workspace has a number of active sandboxes: asleep counts, paused does not. Past it, create, fork and resume get 403 `plan_limit` with `cause`: `limit` is `active_sandboxes`, `max` and `used` are measured at admission, and `pay_cents` with `next_max` come when paying that much more raises the number. Pause or delete a sandbox to free a place. A workspace in its own cloud has no such number: it is never refused for it. A size over the plan gets 403 `plan_limit` without `cause`. We can pause new sandboxes: create and fork then answer 403 `new_sandboxes_paused`, or `new_sandboxes_need_payment` when only workspaces that have paid may. Existing sandboxes keep running, resume and restart. Starting a sandbox (create, fork, resume) does not count against the API's calls a minute. An accepted sandbox ends running or failed: one that has not reached running within its deadline (five minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its start is cancelled. Delete it and create again.
      */
     post: operations["Sandboxes/Create"];
     delete?: never;
@@ -1657,7 +1178,7 @@ export interface paths {
     };
     /**
      * List a sandbox's env
-     * @description The names and metadata of the sandbox's environment variables: never a value. Use `generation` to seal the next one. A sandbox that belongs to an agent session is `409 session_sandbox_env`: its env is the session's.
+     * @description The names and metadata of the sandbox's environment variables: never a value. Use `generation` to seal the next one.
      */
     get: operations["Sandboxes/ListEnv"];
     put?: never;
@@ -1682,7 +1203,7 @@ export interface paths {
     get?: never;
     /**
      * Set or rotate a sandbox env variable
-     * @description Set one variable of a running, sleeping or stopped sandbox, sealed by the client to the node key (GET /v1/node-key): the same entry as create's `env_vars`. The generation is the stored one + 1 (1 for a new variable): `409 generation_conflict` otherwise, so a rotation is the next generation and an old one is refused. A stored secret re-sent as a setting is `409 would_expose`. The write is audited and reaches a running sandbox on its next request. A sandbox that belongs to an agent session is `409 session_sandbox_env`: change its env on the session.
+     * @description Set one variable of a running, sleeping or stopped sandbox, sealed by the client to the node key (GET /v1/node-key): the same entry as create's `env_vars`. The generation is the stored one + 1 (1 for a new variable): `409 generation_conflict` otherwise, so a rotation is the next generation and an old one is refused. A stored secret re-sent as a setting is `409 would_expose`. The write is audited and reaches a running sandbox on its next request.
      */
     put: operations["Sandboxes/SetEnv"];
     post?: never;
@@ -1747,7 +1268,7 @@ export interface paths {
     put?: never;
     /**
      * Fork a sandbox
-     * @description Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the default) each child resumes where the source was: its files and its running processes. With `filesystem` each child boots from the source's files only. The source keeps its ID and keeps running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the first time a node forks from a given base, and its open connections drop. Runs asynchronously: returns 202 Accepted with the children `created` (their IDs are valid at once; get each to see it `active`) and the `snapshot_id` of the copy the fork made. That snapshot is billed and counted like any, is not in the snapshot list, and is deleted when its last child is. Children are in the source's app, with its shape, `http_ports`, `public_traffic`, private networking, labels, `repo` and environment variables, the last copied as the sealed values they are (`labels` is a merge patch over the source's, `env_vars` is merged over its own by key); a child of a sandbox created with `repo` has the same access to that repository while the source has it, and is not cloned again; each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds` are not inherited. One request admits all of its children or none: over a limit is refused and nothing is made. If the copy cannot be made, every child is released and reads as a deleted sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to retrieve the remaining children of that fork. A retry includes each child's reported restore mode in `source.restored` once known. After the last child is deleted a matching retry returns 404 `not_found` while the capture is pending or its snapshot still holds the key. A failed capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing a free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409 `resources_pending` while the sandbox has a changed size that has not booted: restart it first, or use `mode: filesystem`, which never pauses the source. Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant. A child's copy has no name and is deleted with the child. Name it (PATCH /v1/volumes/{volume_id}) to keep it.
+     * @description Start `count` sandboxes from a copy of this one, as it is now. With `mode` `memory` (the default) each child resumes where the source was: its files and its running processes. With `filesystem` each child boots from the source's files only. The source keeps its ID and keeps running; in `memory` mode it pauses while its memory is cut: a few seconds, longer the first time a node forks from a given base, and its open connections drop. Runs asynchronously: returns 202 Accepted with the children `created` (their IDs are valid at once; get each to see it `active`) and the `snapshot_id` of the copy the fork made. That snapshot is billed and counted like any, is not in the snapshot list, and is deleted when its last child is. Children are in the source's app, with its shape, `http_ports`, `public_traffic`, private networking, labels, `repo` and environment variables, the last copied as the sealed values they are (`labels` is a merge patch over the source's, `env_vars` is merged over its own by key); a child of a sandbox created with `repo` has the same access to that repository while the source has it, and is not cloned again; each gets its own ID, address and tokens, and `ttl_seconds` and `idle_ttl_seconds` are not inherited. One request admits all of its children or none: over a limit is refused and nothing is made. When the platform cannot start `count` sandboxes now, the request is refused before it makes anything: 503 `overloaded`, or 429 `create_rate` when your tenant holds its share, both with `Retry-After`. If the copy cannot be made, every child is released and reads as a deleted sandbox (404); the one place the failure is read is `GET /v1/snapshots/{snapshot_id}`: status `failed`, its `error_message` and the `released_sandboxes`, kept for 24 hours from the snapshot's `created_at`, then 404. Repeat the same request with the same `Idempotency-Key` to retrieve the remaining children of that fork. A retry includes each child's reported restore mode in `source.restored` once known. After the last child is deleted a matching retry returns 404 `not_found` while the capture is pending or its snapshot still holds the key. A failed capture frees the key. A snapshot being deleted blocks reuse with 404 until purged. Reusing a free key starts a new fork. A paused sandbox is 409 `paused`. A memory fork is 409 `resources_pending` while the sandbox has a changed size that has not booted: restart it first, or use `mode: filesystem`, which never pauses the source. Every data volume is copied with the disk, and each sandbox made from the capture gets its own copies at the same mount paths, independent of the source's. With `mode: memory` the disk and every volume are cut at the same paused instant as the memory. With `mode: filesystem` the sandbox keeps running, so the disk and each volume are copied within moments of each other but not at one instant. A child's copy has no name and is deleted with the child. Name it (PATCH /v1/volumes/{volume_id}) to keep it.
      */
     post: operations["Sandboxes/Fork"];
     delete?: never;
@@ -1919,7 +1440,7 @@ export interface paths {
     put?: never;
     /**
      * Send a support request
-     * @description Send our staff a message. We answer by email. Use it to ask for more than a limit allows, or to answer us about a paused workspace: it works while a workspace is paused or has no card. The same request sent twice on one day (UTC) is sent to us once. A person who pays can send a few a day. An API key needs `billing.usage`.
+     * @description Send our staff a message. We answer by email. Use it to ask for more than a limit allows, or to answer us about a paused workspace: it works while a workspace is paused or has no card. The same request sent twice on one day (UTC) is sent to us once. A workspace can send a few a day. An API key needs `billing.usage`.
      */
     post: operations["Support/CreateSupportRequest"];
     delete?: never;
@@ -2049,13 +1570,13 @@ export interface paths {
     };
     /**
      * List volumes
-     * @description List a workspace's volumes, newest first, a fork's unnamed copies among them. Names repeat across apps: filter with `app_id`, and link by ID. To see which sandbox has a volume, list sandboxes with `volume_id`. Pass next_page as after with the same filters. An API key needs `volume.list`.
+     * @description List a workspace's volumes, newest first, a fork's unnamed copies among them. Names repeat across apps: filter with `app_id`, and link by ID. `search` keeps volumes whose name starts with the value, ignoring case, or whose ID is exactly the value. It does not match the middle of a name or part of an ID, and `%` and `_` are ordinary characters. A copy that has no name is found by its ID only. Combine filters with AND. To see which sandbox has a volume, list sandboxes with `volume_id`. Pass next_page as after with the same filters. An API key needs `volume.list`.
      */
     get: operations["Volumes/List"];
     put?: never;
     /**
      * Create a volume
-     * @description Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was already there, so a retry is safe. A name is unique within one app: a volume of the same name in another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name, path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. Named volumes are counted per person over all their workspaces. Past your number, or at the workspace's `max_volume_gib`, it is 403 `plan_limit` (`cause`: `{"limit": "volumes", "max": 20, "used": 20}`; at the size, `limit` is `volume_gib`, in GiB). `POST /v1/support-requests` takes either name. Without a card it is 403 `card_required`. An API key needs `volume.create`, and `app.get` with `app_id`.
+     * @description Create a volume, or get the app's volume of this name. 201 when it was made, 200 when it was already there, so a retry is safe. A name is unique within one app: a volume of the same name in another app is unrelated. You rarely need this call: a sandbox created with `volumes: [{name, path}]` makes the volume too. A volume has no size to choose. It holds up to 1 TiB. Named volumes are counted per workspace. Past its number, or at its `max_volume_gib`, it is 403 `plan_limit` (`cause`: `{"limit": "volumes", "max": 20, "used": 20}`; at the size, `limit` is `volume_gib`, in GiB). A workspace in its own cloud has neither limit. `POST /v1/support-requests` takes either name. Without a card, a first payment or our check it is 403 `card_required`, and the message names the next step. An API key needs `volume.create`, and `app.get` with `app_id`.
      */
     post: operations["Volumes/Create"];
     delete?: never;
@@ -2087,7 +1608,7 @@ export interface paths {
     head?: never;
     /**
      * Update a volume
-     * @description Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed copy keeps it when its sandbox is deleted. A name another volume in the app has is 409 `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy past your number of volumes or at `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
+     * @description Set a volume's name, mounted or not. Its ID and files do not change. Naming a fork's unnamed copy keeps it when its sandbox is deleted. A name another volume in the app has is 409 `conflict` (`cause`: `{"volume_id": "..."}`, that volume). Naming an unnamed copy past the workspace's number of volumes or at `max_volume_gib` is 403 `plan_limit`. An API key needs `volume.update`.
      */
     patch: operations["Volumes/Update"];
     trace?: never;
@@ -2186,238 +1707,6 @@ export interface components {
       /** @description The ID of the email address used as the primary one. */
       primary_email_address_id: string;
     };
-    /** @description The tools a connection is pinned to and, when the server offers others, the list to approve. */
-    AgentConnectionTools: {
-      /** @description What the server offers now, when it differs from the pinned tools. Absent when it does not. */
-      offered?: components["schemas"]["AgentTool"][];
-      /** @description The hash to send to approve the offered list. Absent when there is none. */
-      offered_hash?: string;
-      /** @description The tools the user approved */
-      pinned: components["schemas"]["AgentTool"][];
-    };
-    /** @description Where to send the user to connect an account. */
-    AgentConnectorConsent: {
-      /** @description The provider's consent page. Valid for ten minutes, and once. Absent when the server needs no login. */
-      authorization_url?: string;
-      /** @description Set instead of a consent page when the server needs no login: the connection was made. */
-      connection_id?: string;
-    };
-    /** @description A token that speaks for one end user. */
-    AgentEndUserToken: {
-      /**
-       * Format: date-time
-       * @description When it stops working.
-       */
-      expires_at: string;
-      /** @description The bearer token. Never put it in a URL. */
-      token: string;
-    };
-    /** @description Where to stream a session. */
-    AgentEventStream: {
-      /**
-       * Format: date-time
-       * @description When the grant stops opening streams. Five minutes out; ask again to reconnect.
-       */
-      expires_at: string;
-      /** @description The `bsg_v1` session grant. Never put it in a URL. */
-      grant: string;
-      /** @description The session's event stream: GET it with the grant in the `x-beyond-grant` header. */
-      url: string;
-    };
-    /** @description A session's committed messages, as the agent keeps them. */
-    AgentMessages: {
-      /** @description The id of the newest message: what to resume from. */
-      leaf_id?: string;
-      /** @description The messages, oldest first, each tagged with its `id` when the session tracks one. */
-      messages: unknown[];
-    };
-    /** @description A message to an agent. */
-    AgentPrompt: {
-      /** @description Pictures the message is about (at most 8). */
-      images?: components["schemas"]["AgentPromptImage"][];
-      /** @description The message. */
-      text: string;
-    };
-    AgentPromptImage: {
-      /** @description The image, base64. */
-      data: string;
-      /**
-       * @description The image's media type.
-       * @enum {string}
-       */
-      media_type: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
-    };
-    /** @description One run (one accepted prompt) of a session. */
-    AgentRun: {
-      /** @description The client's prompt id, when it sent one */
-      command_id?: string;
-      /**
-       * Format: date-time
-       * @description When the run ended
-       */
-      ended_at?: string;
-      /** @description Why a failed run failed */
-      error?: string;
-      /** @description The run ID */
-      id: string;
-      /**
-       * Format: date-time
-       * @description When the control plane last heard anything about the run. Silence is not death: the agent only reports progress when it changes.
-       */
-      last_seen_at: string;
-      /** @description The model the run started on */
-      model?: string;
-      /** @description The latest progress sample while the run is in flight: steps, tool names, todos */
-      progress?: unknown;
-      /**
-       * Format: date-time
-       * @description When the progress sample was taken
-       */
-      progress_at?: string;
-      /** @description The run ended in a refusal */
-      refused: boolean;
-      /**
-       * Format: date-time
-       * @description When the run started; absent if only later events have arrived
-       */
-      started_at?: string;
-      /**
-       * @description A run's state. `started` with no later terminal state is unknown, not failed: the agent may have been killed.
-       * @enum {string}
-       */
-      state: "started" | "succeeded" | "failed" | "aborted";
-      /**
-       * Format: int32
-       * @description Steps taken
-       */
-      steps: number;
-      /** @description The closing summary, at most 4000 characters */
-      summary?: string;
-    };
-    /** @description The run a message belongs to. */
-    AgentRunRef: {
-      /** @description The run ID. */
-      run_id: string;
-    };
-    /** @description A session with its newest runs and its siblings. */
-    AgentSessionDetail: {
-      /** @description The newest runs, at most 100 */
-      runs: components["schemas"]["AgentRun"][];
-      session: components["schemas"]["AgentSessionSummary"];
-      /** @description Sessions archived out of the same slot, at most 100 */
-      siblings: components["schemas"]["AgentSessionSummary"][];
-    };
-    /** @description A session and the grant that opens it. */
-    AgentSessionGrant: {
-      /**
-       * Format: date-time
-       * @description When the grant stops opening anything. Five minutes out; call `grant` to resume.
-       */
-      expires_at: string;
-      /** @description The `bsg_v1` session grant: send it as the `x-beyond-grant` header when connecting to the agent fleet. It carries the session's secrets (sealed to the fleet); treat it as a password until it expires. */
-      grant: string;
-      /** @description The fleet shard that holds the session's files */
-      home_shard: string;
-      /** @description The run the session's `prompt` started, when it was opened with one. */
-      run_id?: string;
-      /** @description The session ID, `<home_shard>.<opaque>` */
-      session_id: string;
-    };
-    /** @description A search result. */
-    AgentSessionHit: {
-      /** @description The run whose summary matched; absent when the title matched */
-      matched_run_id?: string;
-      /**
-       * Format: double
-       * @description Relevance; only comparable within one result
-       */
-      rank: number;
-      session: components["schemas"]["AgentSessionSummary"];
-      /** @description The text that matched, as plain text */
-      snippet: string;
-    };
-    AgentSessionSearchResult: {
-      /** @description The best matches, ranked */
-      data: components["schemas"]["AgentSessionHit"][];
-    };
-    /** @description One session in the catalog. */
-    AgentSessionSummary: {
-      /**
-       * Format: date-time
-       * @description The earliest time anything about the session was reported
-       */
-      created_at: string;
-      /** @description The replica shard that owns the session's files */
-      home_shard: string;
-      /** @description The session ID */
-      id: string;
-      /**
-       * Format: date-time
-       * @description When the latest run last did anything; created_at until there is a run
-       */
-      last_run_at: string;
-      /** @description The latest run */
-      last_run_id?: string;
-      /**
-       * @description A run's state. `started` with no later terminal state is unknown, not failed: the agent may have been killed.
-       * @enum {string}
-       */
-      last_state?: "started" | "succeeded" | "failed" | "aborted";
-      /** @description For an archived conversation, the slot it was archived out of */
-      parent_session_id?: string;
-      /**
-       * Format: int32
-       * @description Runs ever recorded for the session, including pruned ones
-       */
-      run_count: number;
-      /** @description The name the agent gave the session; absent until it has one */
-      title?: string;
-    };
-    /** @description A deployed agent. */
-    AgentSummary: {
-      /**
-       * Format: date-time
-       * @description When the newest version was deployed
-       */
-      deployed_at: string;
-      /** @description The agent's name */
-      name: string;
-      /** @description The newest version's SHA-256 */
-      sha256: string;
-    };
-    /** @description A tool as the model reads it. */
-    AgentTool: {
-      /** @description In an offered list: the tool is new or differs from the pinned one */
-      changed?: boolean;
-      /** @description What the server says it does */
-      description?: string;
-      /** @description The tool's name */
-      name: string;
-    };
-    /** @description One version of a deployed agent. */
-    AgentVersion: {
-      /** @description False when the call changed nothing: the version already was the newest. Set by deploy and rollback only. */
-      changed?: boolean;
-      /** @description Whether new sessions open with this version. Set when listing versions. */
-      current?: boolean;
-      /**
-       * Format: date-time
-       * @description When this version became the agent's newest
-       */
-      deployed_at: string;
-      /**
-       * Format: int64
-       * @description How many sessions hold this version. Set when listing versions.
-       */
-      pins?: number;
-      /** @description The SHA-256 of the version's tar, in hex: its name */
-      sha256: string;
-      /**
-       * Format: int64
-       * @description The tar's size in bytes
-       */
-      size: number;
-    };
     /** @description Describes a app. */
     App: {
       /**
@@ -2511,118 +1800,14 @@ export interface components {
        */
       last_used_at?: string;
     };
-    /** @description Events like this, an agent doing that, in this project. */
-    Automation: {
-      /** @description The project the agent runs in */
-      app_id: string;
-      /** @description The install events arrive through */
-      connection_id: string;
-      /**
-       * Format: date-time
-       * @description When it was created
-       */
-      created_at: string;
-      /** @description Whether it fires */
-      enabled: boolean;
-      /** @description The event types it subscribes to */
-      event_types: string[];
-      /** @description The CEL expression it applies, if any */
-      filter?: string;
-      /** @description The automation ID */
-      id: string;
-      /** @description What it is called */
-      name: string;
-      options?: components["schemas"]["AutomationOptions"];
-      /** @description The preset it came from, if any */
-      recipe?: string;
-      /** @description Whether it refuses to run for an unidentified person */
-      require_linked_actor?: boolean;
-      /** @description The connector slug */
-      source: string;
-      /** @description The template for the note the agent receives */
-      task: string;
-      /** @description The tenant it belongs to */
-      tenant_id: string;
-      /**
-       * Format: date-time
-       * @description When it last changed
-       */
-      updated_at?: string;
-    };
-    /** @description What every agent this automation creates gets. */
-    AutomationOptions: {
-      /** @description Let the provider merge this automation's pull requests once everything they are waiting on has happened. Off by default. It changes when a merge happens, not whether: every required review, check and protection rule still has to pass first. */
-      auto_merge?: boolean;
-      /**
-       * @description How auto-merge lands the change. Defaults to squash, which keeps a repository's history readable when the commits were written by an agent.
-       * @enum {string}
-       */
-      auto_merge_method?: "merge" | "squash" | "rebase";
-      /** @description Other repositories an agent started by a GitHub event may also reach, as owner/name. Omit for none: such an agent reaches only the repository the event came from, which is what you want unless a task spans repositories. It adds nothing to a run that was not started by a GitHub event, which already reaches every repository the installation can see. A name that cannot be found is ignored. */
-      grant_repos?: string[];
-      /** @description Provider scopes the agent may act with. Omit for none — most automations only need the note and a reply, and the platform does the replying. GitHub automations get contents and pull_requests by default, because an agent that cannot push cannot deliver. */
-      grant_scopes?: string[];
-      /**
-       * Format: int64
-       * @description Cap on how often this may spawn agents. Defaults to ten.
-       */
-      max_runs_per_hour?: number;
-      /** @description Which model this automation's agents run on. A property of the work rather than of the message asking for it: an automation that triages failing CI wants a fast model every time. Omit for the platform default. */
-      model?: string;
-      /** @description Open pull requests ready for review rather than as drafts. Draft is the default: work opened by something nobody watched is work to be looked at, not work asserted to be finished, and a non-draft notifies every reviewer. */
-      pull_request_ready?: boolean;
-      /**
-       * @description Defaults to on_success. Reporting a failure into a public thread is rarely what you wanted.
-       * @enum {string}
-       */
-      reply?: "on_success" | "always" | "never";
-      /** @description Send this automation's answers somewhere other than the conversation that asked. The provider's own channel identifier. Omit and the answer goes back where the question was asked, which is where the person asking is looking. */
-      reply_channel?: string;
-      /** @description Post what the agent set out to do, before it does it. Off by default — a one-line fix does not want a plan, and an automation that fires often would fill a channel with them. The agent keeps working either way; the Stop button covers 'no, not like that'. */
-      share_plan?: boolean;
-    };
-    /** @description One firing: this event, through this automation, and what became of it. */
-    AutomationRun: {
-      /** @description The agent run it started, if it started one */
-      agent_run_id?: string;
-      /** @description The automation that fired */
-      automation_id: string;
-      /** @description The forked code path the work landed on */
-      branch?: string;
-      /**
-       * Format: date-time
-       * @description When it fired
-       */
-      created_at: string;
-      /** @description The event that fired it */
-      event_id: string;
-      /** @description The firing ID */
-      id: string;
-      /** @description The running preview, if there is one */
-      preview_url?: string;
-      /** @description Why posting the result failed, if it did */
-      reply_error?: string;
-      /**
-       * @description Whether the result reached the source
-       * @enum {string}
-       */
-      reply_state: "none" | "pending" | "posted" | "failed";
-      /**
-       * @description self_authored: our own agent caused the event. depth_exceeded: the chain of agent-caused events ran too deep. rate_limited: the automation used its hourly budget. connection_inactive: the integration needs reconnecting.
-       * @enum {string}
-       */
-      skip_reason?:
-        | "self_authored"
-        | "depth_exceeded"
-        | "rate_limited"
-        | "connection_inactive";
-      /**
-       * @description How the run ended
-       * @enum {string}
-       */
-      status?: "pending" | "running" | "succeeded" | "failed" | "skipped";
-      /** @description The agent's account of what it did */
-      summary?: string;
+    BillingAccount: {
+      card: components["schemas"]["BillingCardGives"];
+      projects: components["schemas"]["BillingCount"];
+      raise?: components["schemas"]["BillingRaise"];
+      sandboxes: components["schemas"]["BillingCount"];
+      /** @description Empty when nothing stops the workspace's sandboxes. */
+      stops: components["schemas"]["BillingStop"][];
+      volumes: components["schemas"]["BillingCount"];
     };
     /** @description Describes the address on a payment method. */
     BillingAddress: {
@@ -2639,6 +1824,46 @@ export interface components {
       /** @description The state */
       state: string;
     };
+    BillingCardGives: {
+      /**
+       * Format: int64
+       * @description Projects with a card. Absent for a workspace in its own cloud, which has no limit on them.
+       */
+      projects?: number;
+      /**
+       * Format: int64
+       * @description Active sandboxes with a card. Absent for a workspace in its own cloud, which has no limit on them.
+       */
+      sandboxes?: number;
+      /**
+       * Format: int64
+       * @description Use is invoiced before the month ends once what is due for it, after credit, reaches this. Billing managers only.
+       */
+      sooner_at_cents?: number;
+      /**
+       * Format: int64
+       * @description Volumes with a card. Absent for a workspace in its own cloud, which has no limit on them.
+       */
+      volumes?: number;
+    };
+    BillingCompany: {
+      /** @description The address, a line each. */
+      address: string[];
+      name: string;
+      tax_id?: string;
+    };
+    BillingCount: {
+      /**
+       * Format: int64
+       * @description The most there may be. Absent when there is no limit: the active sandboxes, projects and volumes of a workspace in its own cloud.
+       */
+      max?: number;
+      /**
+       * Format: int64
+       * @description How many count now.
+       */
+      used: number;
+    };
     /** @description Describes the billing details for a payment method. */
     BillingDetails: {
       address?: components["schemas"]["BillingAddress"];
@@ -2649,6 +1874,33 @@ export interface components {
       /** @description The phone number on the card */
       phone: string;
     };
+    BillingNextInvoice: {
+      /**
+       * Format: int64
+       * @description Credit taken off that use. With nothing used, the credit there is.
+       */
+      credit_cents: number;
+      /**
+       * Format: int64
+       * @description What the next invoice charges so far, in USD cents.
+       */
+      due_cents: number;
+      /**
+       * Format: date-time
+       * @description When the monthly invoice is made. Absent without a subscription.
+       */
+      invoice_at?: string;
+      /**
+       * Format: int64
+       * @description Use is invoiced before then once what is due for it, after credit, reaches this.
+       */
+      sooner_at_cents: number;
+      /**
+       * Format: int64
+       * @description Use on it so far.
+       */
+      used_cents: number;
+    };
     /** @description A Stripe Billing Portal session URL for self-service billing management. */
     BillingPortalSession: {
       /** @description Where Stripe will redirect after the session ends */
@@ -2656,7 +1908,68 @@ export interface components {
       /** @description One-time URL to open in a browser */
       url: string;
     };
-    /** @description One priced breakdown group within a usage summary: a service, a volume, the snapshots, a hosted-agent session, an app or a label value. What else is known of it depends on scope_type, and is absent for a row that is gone. */
+    /** @description The limits after the next payment which raises them, and that payment: one of pay_now_cents and after_paying_cents. */
+    BillingRaise: {
+      /**
+       * Format: int64
+       * @description They rise once this much has been paid in all.
+       */
+      after_paying_cents?: number;
+      /**
+       * Format: int64
+       * @description Paying this much now raises them.
+       */
+      pay_now_cents?: number;
+      /**
+       * Format: int64
+       * @description Projects then.
+       */
+      projects: number;
+      /**
+       * Format: int64
+       * @description Active sandboxes then.
+       */
+      sandboxes: number;
+    };
+    /** @description Something which keeps sandboxes from running, or soon will. */
+    BillingStop: {
+      /**
+       * Format: int64
+       * @description What is still owed on the invoice, the disputed amount, or the first payment, in USD cents. Billing managers only.
+       */
+      amount_cents?: number;
+      /**
+       * Format: date-time
+       * @description Nothing is deleted before this. Absent when nothing will be.
+       */
+      delete_after?: string;
+      /** @description The invoice. Billing managers only. */
+      invoice_id?: string;
+      /**
+       * @description declined: an invoice was tried and not paid, sandboxes still run. stopped: paused for not paying. confirm: the bank wants a payment confirmed. dispute: paused for a disputed payment; it has an amount and delete_after, and no invoice or page. held: paused after a review, for a reason that is not said. review: being checked before its sandboxes can run. pay_first: its sandboxes run after a first payment (`POST /v1/credits` with `{}`); amount_cents is that payment.
+       * @enum {string}
+       */
+      kind:
+        | "declined"
+        | "stopped"
+        | "confirm"
+        | "dispute"
+        | "held"
+        | "review"
+        | "pay_first";
+      /**
+       * Format: date-time
+       * @description Stripe's next attempt to charge it. Absent when it will make none.
+       */
+      retry_at?: string;
+      /** @description Stripe's page for the invoice, to confirm or pay it. Billing managers only. */
+      url?: string;
+    };
+    BillingUpcoming: {
+      company?: components["schemas"]["BillingCompany"];
+      next: components["schemas"]["BillingNextInvoice"];
+    };
+    /** @description One priced breakdown group within a usage summary: a service, a volume, the snapshots, an app or a label value. What else is known of it depends on scope_type, and is absent for a row that is gone. */
     BillingUsageGroup: {
       /** @description The app of the service or volume. */
       app_id?: string;
@@ -2682,9 +1995,14 @@ export interface components {
        * @description When the service was deleted.
        */
       ended_at?: string;
+      /**
+       * Format: int64
+       * @description For snapshots, how many of `count` a fork made: `GET /v1/snapshots` does not list them. Present with `count`.
+       */
+      forks?: number;
       /** @description Whether a live service is never deleted for inactivity (idle_ttl_seconds is null). It still sleeps when idle. */
       idle_deletion_off?: boolean;
-      /** @description Whether a live sandbox has the volume. */
+      /** @description Whether a live sandbox has the volume. Present exactly while the volume exists: absent once it is deleted. */
       in_use?: boolean;
       /** @description Per-SKU line items for this scope */
       line_items: components["schemas"]["BillingUsageLineItem"][];
@@ -2695,19 +2013,15 @@ export interface components {
        * @description For an app or label group, how many sandboxes cost something in the period.
        */
       sandboxes?: number;
-      /** @description The ID of the service, volume, session or app; the workspace's for snapshots; the label's value for a label group, absent in the group of what has no such label. A session's ID is its AI gateway credential's key id. */
+      /** @description The ID of the service, volume or app. Snapshots use the workspace ID. Label groups use the label value and omit this field when the label is absent. */
       scope_id?: string;
       /**
-       * @description Dimension of this group: `service`, `volume` and `snapshot` (all snapshots as one group, its ID the workspace's) under `group_by=service`, `session` (a hosted-agent session's AI model usage) under `group_by=session`, `app` under `group_by=app`, `label` under `group_by=label`
+       * @description Dimension of this group: `service`, `volume` and `snapshot` (all snapshots as one group, its ID the workspace's) under `group_by=service`, `app` under `group_by=app`, `label` under `group_by=label`
        * @enum {string}
        */
-      scope_type:
-        | "service"
-        | "volume"
-        | "snapshot"
-        | "session"
-        | "app"
-        | "label";
+      scope_type: "service" | "volume" | "snapshot" | "app" | "label";
+      /** @description The name of the volume this one was copied from by a fork. Absent when it was not, or when that volume has no name or is gone. */
+      source_name?: string;
       /** @description A live service's status. */
       status?: string;
       /** @description Sum of line totals for this scope (decimal string) */
@@ -2775,6 +2089,7 @@ export interface components {
       rest?: components["schemas"]["BillingUsageRest"];
       /** @description The requested sandbox for metered estimates. Omitted for committed charges. */
       sandbox_id?: string;
+      snapshots?: components["schemas"]["BillingUsageGroup"];
       /** @description Sum of line totals (decimal string) */
       subtotal: string;
       /** @description The tenant this summary applies to */
@@ -2940,40 +2255,6 @@ export interface components {
       /** @description A registry namespace or a registry name */
       selector: string;
     };
-    /** @description One bot speaking for one agent. */
-    Channel: {
-      /** @description The agent that answers */
-      agent: string;
-      /** @description Where and from whom the bot answers; absent for anywhere */
-      allow?: unknown;
-      bot: components["schemas"]["ChannelBot"];
-      /**
-       * Format: date-time
-       * @description When it was connected
-       */
-      created_at: string;
-      /** @description The channel ID */
-      id: string;
-      /** @description What to do next, by name: `invite_url` to open, `webhook_url` to paste */
-      setup?: {
-        [key: string]: string;
-      };
-      /**
-       * @description connecting: saved, not yet connected or heard from. live: connected, or a verified delivery arrived. needs_attention: see status_detail. revoked: the medium revoked the install.
-       * @enum {string}
-       */
-      status: "connecting" | "live" | "needs_attention" | "revoked";
-      /** @description In plain words, what to do about needs_attention */
-      status_detail?: string;
-      /** @description The medium */
-      type: string;
-    };
-    ChannelBot: {
-      /** @description The bot's id on the medium */
-      id: string;
-      /** @description Its display name */
-      name: string;
-    };
     CheckAuthzResult: {
       /** @description Whether the check succeeded */
       ok: boolean;
@@ -2998,11 +2279,11 @@ export interface components {
       /** @description Effective value for this tenant */
       value: number | boolean | string;
     };
-    /** @description What a customer registers in their cloud so a session may assume a role: Beyond's issuer as an identity provider, and a trust policy naming the apps that may. The same shape for every cloud. */
+    /** @description Register the tenant issuer as an identity provider and apply the trust settings for linked sandboxes. */
     CloudTrust: {
       /** @description The client id (AWS) or audience to register it with */
       audience: string;
-      /** @description The trust policy, ready to paste */
+      /** @description The AWS role trust policy or Google workload identity provider settings and IAM members */
       document: unknown;
       /** @description The identity provider to register: your tenant's issuer */
       issuer: string;
@@ -3010,7 +2291,7 @@ export interface components {
       note: string;
       /** @description The federated principal the policy names */
       principal: string;
-      /** @description The sub values the policy trusts, one per linked app (app:* when none is linked) */
+      /** @description The sandbox subject pattern for this tenant. The policy also checks the project when apps are linked. */
       subjects: string[];
     };
     /** @description An organization, team or personal account at a code host. */
@@ -3201,20 +2482,13 @@ export interface components {
       shared: boolean;
       /**
        * Format: int64
-       * @description What the volume has in storage, as last measured while mounted. New writes count once they are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0 before the first measurement. Deleting files does not lower it yet.
+       * @description What the volume has in storage, as last measured while mounted. New writes count once they are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0 before the first measurement. Deleting files lowers it within minutes.
        */
       size_bytes: number;
+      /** @description The name of `source_volume_id`'s volume. Absent when that volume has no name or is gone. */
+      source_name?: string;
       /** @description The volume this one was copied from by a fork. Absent when it was not, or when that volume is gone. */
       source_volume_id?: string;
-    };
-    /** @description Describes a payment intent for adding credits. */
-    CreditPaymentIntent: {
-      /** @description The amount in USD. */
-      amount: string;
-      /** @description The client secret for completing the payment. */
-      client_secret: string;
-      /** @description The Stripe PaymentIntent ID. */
-      payment_intent_id: string;
     };
     /** @description Describes a credit transaction. */
     CreditTransaction: {
@@ -3340,6 +2614,8 @@ export interface components {
     EmailAddress: {
       /** @description The ID of the account that owns the email address */
       account_id: string;
+      /** @description Our mail to this address has bounced since it was last verified, and none has arrived since */
+      bouncing?: boolean;
       /**
        * Format: date-time
        * @description The time the email address was created
@@ -3433,8 +2709,6 @@ export interface components {
       secret?: boolean;
       /** @description The sandbox, when the event is on a sandbox's variable. */
       service_id?: string;
-      /** @description The agent session, when the event is on a session's variable. */
-      session_id?: string;
     };
     /** @description Failure describes an API error. */
     EnvFailure: {
@@ -3471,6 +2745,52 @@ export interface components {
       vars: {
         [key: string]: components["schemas"]["EnvVarMeta"];
       };
+    };
+    /** @description An env group with its app and how many variables it has. */
+    EnvGroupSummary: {
+      /** @description The app this group belongs to */
+      app_id: string;
+      /** @description The app's name */
+      app_name: string;
+      /** @description The group ID */
+      id: string;
+      /** @description The group name */
+      name: string;
+      /**
+       * Format: int64
+       * @description How many variables the group has
+       */
+      variables: number;
+    };
+    /** @description A sandbox that uses an env group, whole (`from`) or in a reference. */
+    EnvGroupUser: {
+      /** @description The sandbox ID */
+      id: string;
+      /** @description The group's variables it uses */
+      keys: string[];
+      /** @description The sandbox name */
+      name: string;
+    };
+    /** @description A sandbox or service of an app and the names of its variables. */
+    EnvHolder: {
+      /** @description The ID */
+      id: string;
+      /** @description The name, as `${{ services.NAME.KEY }}` writes it */
+      name: string;
+      /** @description The git ref; a reference resolves among the same ref */
+      ref: string;
+      /** @description Its variables by name */
+      vars: {
+        [key: string]: components["schemas"]["EnvName"];
+      };
+    };
+    EnvName: {
+      /** @description `groups.NAME.KEY` when it uses a group's variable whole */
+      from?: string;
+      /** @description The variables its value refers to */
+      refs: string[];
+      /** @description Whether the variable is a secret */
+      secret: boolean;
     };
     /** @description What the API shows of an environment variable: never its value. */
     EnvVarMeta: {
@@ -3514,89 +2834,6 @@ export interface components {
       key: string;
       /** @description In words */
       message: string;
-    };
-    /** @description Something that happened in a connected service, normalized. */
-    Event: {
-      actor?: components["schemas"]["EventActor"];
-      /** @description The human text: the comment, the description, the message */
-      body?: string;
-      /** @description The install it arrived through */
-      connection_id?: string;
-      /**
-       * Format: date-time
-       * @description When Beyond received it
-       */
-      created_at: string;
-      /**
-       * Format: int64
-       * @description How many agent runs deep the chain that caused this is
-       */
-      depth?: number;
-      /** @description The provider's own delivery id */
-      external_id?: string;
-      /** @description The event ID */
-      id: string;
-      /** @description Tags on the subject */
-      labels?: string[];
-      /**
-       * Format: date-time
-       * @description When the provider says it happened
-       */
-      occurred_at: string;
-      /** @description The provider's original payload — what a filter addresses as event.raw */
-      raw?: unknown;
-      repo?: components["schemas"]["EventRepo"];
-      /** @description The connector slug */
-      source: string;
-      subject?: components["schemas"]["EventSubject"];
-      /** @description The tenant it belongs to */
-      tenant_id: string;
-      /** @description The normalized event type */
-      type: string;
-    };
-    EventActor: {
-      /** @description Their avatar */
-      avatar_url?: string;
-      /** @description Their human-readable name */
-      display_name?: string;
-      /** @description The provider's id for them */
-      external_id?: string;
-      /** @description Their login or mention name */
-      handle?: string;
-      /** @description Whether the provider reports them as a bot */
-      is_bot?: boolean;
-    };
-    EventRepo: {
-      /** @description The provider's repository id */
-      external_id?: string;
-      /** @description owner/name */
-      full_name?: string;
-      /** @description The branch it concerns */
-      ref?: string;
-      /** @description The commit it concerns */
-      sha?: string;
-    };
-    EventSubject: {
-      /** @description The provider's id for it */
-      id?: string;
-      /**
-       * @description What sort of thing it is
-       * @enum {string}
-       */
-      kind?:
-        | "issue"
-        | "pull_request"
-        | "comment"
-        | "message"
-        | "check"
-        | "commit"
-        | "document"
-        | "alert"
-        | "unknown";
-      /** @description A one-line description */
-      title?: string;
-      /** @description Where a human would go to look at it */
-      url?: string;
     };
     /** @description Failure describes an API error. */
     Failure: {
@@ -3650,15 +2887,26 @@ export interface components {
       /** @description The copy of the source the children start from. A snapshot like any other (billed, counted, read at GET /v1/snapshots/{id}), but not in the list; it is deleted when its last child is. */
       snapshot_id: string;
     };
+    /** @description An account you use to sign in to Beyond through Google, GitHub or Apple. */
     Identity: {
-      /** @description The Beyond account behind the handle */
+      /** @description The ID of the Beyond account that owns the identity. */
       account_id: string;
-      /** @description The install this handle belongs to */
-      connection_id: string;
-      /** @description The provider's stable id for the person */
-      external_user_id: string;
-      /** @description What they are called at the provider, for display */
-      handle?: string;
+      /**
+       * Format: date-time
+       * @description When the identity was linked to the Beyond account.
+       */
+      created_at: string;
+      /** @description The ID of the sign-in identity. */
+      id: string;
+      /** @description The email address or username at the provider, when available. */
+      name?: string;
+      /**
+       * @description The sign-in provider.
+       * @enum {string}
+       */
+      provider: "google" | "github" | "apple";
+      /** @description The provider’s ID for this identity. */
+      provider_id: string;
     };
     /** @description How to finish installing. Exactly one of authorize_url or connection is set. */
     InstallIntegrationResult: {
@@ -3669,10 +2917,6 @@ export interface components {
       endpoint_url?: string;
       /** @description For a private_key_jwt client: the public key to register at your authorization server. Shown whenever Beyond makes a key; the private key never leaves. */
       public_jwk?: unknown;
-      /** @description The shared secret to send with each delivery. Shown once and never again. */
-      secret?: string;
-      /** @description The header to send the secret in */
-      secret_header?: string;
       trust?: components["schemas"]["CloudTrust"];
     };
     /** @description A lifecycle event observed by the runtime. The pair (instance_id, id) identifies one event. */
@@ -3741,49 +2985,18 @@ export interface components {
        * @enum {string}
        */
       auth: "app_installation" | "oauth" | "static" | "none";
-      /** @description Whether it uses an OAuth-style handshake. When false, installing mints a signed URL instead. */
+      /** @description Whether the integration supports an OAuth authorization flow. */
       can_install: boolean;
-      /** @description Whether agents can obtain credentials to call it directly: whether its connector names hosts */
+      /** @description Whether the connector names hosts for credential injection */
       can_mint_token: boolean;
-      /** @description Whether the triggering message gets a run-state reaction */
-      can_react: boolean;
-      /** @description Whether an agent's result can be posted back to the source */
-      can_reply: boolean;
       /** @description This tenant's existing installs of it */
       connections?: components["schemas"]["Connection"][];
       /** @description One sentence on what connecting it gets you */
       description?: string;
-      /** @description What it can emit */
-      event_types?: components["schemas"]["IntegrationEventType"][];
       /** @description Human label */
       name: string;
-      /** @description Ready-made automations, so nobody has to start from a blank filter */
-      recipes?: components["schemas"]["IntegrationRecipe"][];
       /** @description Stable identifier, used in URLs and on every event it produces */
       slug: string;
-    };
-    IntegrationEventType: {
-      /** @description What it means */
-      description?: string;
-      /** @description Human label */
-      name: string;
-      /** @description The normalized event type */
-      type: string;
-    };
-    /** @description A preset automation: the events, filter and task that express one common intent. */
-    IntegrationRecipe: {
-      /** @description When to reach for it */
-      description?: string;
-      /** @description The event types it subscribes to */
-      event_types: string[];
-      /** @description The CEL expression it applies, if any */
-      filter?: string;
-      /** @description Human label */
-      name: string;
-      /** @description Stable identifier */
-      slug: string;
-      /** @description The task template it renders */
-      task: string;
     };
     /** @description Describes an invitee to an org. */
     Invitee: {
@@ -3834,6 +3047,8 @@ export interface components {
        * @description The due date timestamp
        */
       due_date: string;
+      /** @description Stripe's page for the invoice, where it can be paid. Absent on a draft. */
+      hosted_invoice_url?: string;
       /** @description The invoice ID */
       id: string;
       /** @description The invoice PDF URL */
@@ -3850,6 +3065,11 @@ export interface components {
        * @description The period start timestamp
        */
       period_start: string;
+      /**
+       * Format: int64
+       * @description The sales tax in total: 0 where none was collected
+       */
+      tax: number;
       /**
        * Format: int64
        * @description The total amount after discounts and taxes
@@ -3986,6 +3206,20 @@ export interface components {
        */
       retention: string;
     };
+    /** @description An HPKE envelope (RFC 9180, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305). */
+    MachineSealed: {
+      /** @description Ciphertext, base64 */
+      ct: string;
+      /** @description Encapsulated key, base64 */
+      enc: string;
+      /** @description Id of the key it is sealed to */
+      kid: string;
+      /**
+       * Format: int64
+       * @description Envelope version
+       */
+      v: number;
+    };
     /** @description A remote MCP server from a public registry. */
     McpServer: {
       /** @description The SHA-256 of the manifest's canonical form, in hex. Absent when unmapped. */
@@ -4028,6 +3262,38 @@ export interface components {
       tenant_memberships: components["schemas"]["TenantMembership"][];
       /** @description Whether the viewer has two-factor authentication on. A tenant with `two_factor_required` is closed to them while it is false. */
       two_factor: boolean;
+    };
+    /** @description A workspace of the viewer's, with what its console is told of the flags. */
+    MeTenant: {
+      /** @description The avatar of the org */
+      avatar?: string;
+      /**
+       * Format: date-time
+       * @description The time the org was created
+       */
+      created_at: string;
+      /** @description The display name of the org */
+      display_name: string;
+      flags: components["schemas"]["WorkspaceFlags"];
+      /** @description The ID of the org */
+      id: string;
+      /** @description The name of the org */
+      name: string;
+      /**
+       * @description Why the workspace may not create a sandbox now, as the API's code for it; absent when it may.
+       * @enum {string}
+       */
+      new_sandboxes_refusal?:
+        | "new_sandboxes_paused"
+        | "new_sandboxes_need_payment";
+      profile: components["schemas"]["TenantProfile"];
+      /** @description Whether the org is closed to members without two-factor authentication */
+      two_factor_required: boolean;
+      /**
+       * Format: date-time
+       * @description The time the org was last updated
+       */
+      updated_at: string;
     };
     /** @description One service's contribution to a metric's series. */
     MetricPerService: {
@@ -4104,16 +3370,91 @@ export interface components {
     /** @description The public key to seal environment variables to. Only the deployment's nodes hold the private key. */
     NodeKey: {
       /**
-       * @description Whose key it is: node (a Beyond sandbox's, opened by a node) or front (a Docker or E2B session's, opened by the exec front)
+       * @description The node that opens sealed values
        * @enum {string}
        */
-      holder?: "node" | "front";
+      holder?: "node";
       /** @description Id of the key: hex of the first 8 bytes of SHA-256(public_key). Put it in sealed.kid. */
       key_id: string;
       /** @description The X25519 public key, base64 of the raw 32 bytes */
       public_key: string;
-      /** @description The caller's tenant id: what a value is sealed to, whichever key is served */
+      /** @description The tenant ID used to seal values */
       tenant_id?: string;
+    };
+    /** @description One place a workspace is told. */
+    NotificationChannel: {
+      /**
+       * Format: date-time
+       * @description When it was connected
+       */
+      created_at: string;
+      /** @description What it is sent, besides the account's own news */
+      events: string[];
+      /** @description The notification channel ID */
+      id: string;
+      last_delivery?: components["schemas"]["NotificationDelivery"];
+      /**
+       * Format: date-time
+       * @description Muted until then
+       */
+      muted_until?: string;
+      /** @description What you call it */
+      name: string;
+      /**
+       * @description Where it sends
+       * @enum {string}
+       */
+      type: "slack" | "discord" | "webhook" | "email";
+      /** @description Webhook only: where it posts */
+      url?: string;
+      /** @description Email only: who it writes to */
+      user_ids?: string[];
+    };
+    /** @description A notification channel as it was just connected. */
+    NotificationChannelCreated: {
+      /**
+       * Format: date-time
+       * @description When it was connected
+       */
+      created_at: string;
+      /** @description What it is sent, besides the account's own news */
+      events: string[];
+      /** @description The notification channel ID */
+      id: string;
+      last_delivery?: components["schemas"]["NotificationDelivery"];
+      /**
+       * Format: date-time
+       * @description Muted until then
+       */
+      muted_until?: string;
+      /** @description What you call it */
+      name: string;
+      /** @description Webhook only: the `whsec_` secret that signs what we post. Shown only here. */
+      signing_secret?: string;
+      /**
+       * @description Where it sends
+       * @enum {string}
+       */
+      type: "slack" | "discord" | "webhook" | "email";
+      /** @description Webhook only: where it posts */
+      url?: string;
+      /** @description Email only: who it writes to */
+      user_ids?: string[];
+    };
+    /** @description How a message went. */
+    NotificationDelivery: {
+      /**
+       * Format: date-time
+       * @description When
+       */
+      at: string;
+      /** @description Why it failed: the HTTP status, or a few words such as `Could not connect` */
+      reason?: string;
+      /**
+       * @description `delivered` or `failed`
+       * @enum {string}
+       */
+      status: "delivered" | "failed";
     };
     /** @description OAuth 2.0 Device Authorization Response per RFC 8628 Section 3.2 */
     OAuthDeviceAuthorizationResponse: {
@@ -4179,17 +3520,24 @@ export interface components {
     };
     /** @description A credential name and its configured destinations. This entry contains no secret value and gives no assurance that a request will succeed. */
     OutboundBrokered: {
-      /** @description The linked connection ID for a plain sandbox. Omitted for secrets and hosted session grants. */
+      /** @description The linked connection ID. Omitted for secrets. */
       connection_id?: string;
       /** @description Host patterns from the secret or the connection catalog, such as `api.example.com` or `*.example.com`. */
       hosts: string[];
       /** @description The secret's name, or the connection's display name with its connector slug as fallback. */
       name: string;
+      /** @description A short code for refusal or unavailability, such as trust_refused or credential_expired. Omitted when there is no reported reason. */
+      reason?: string;
       /**
        * @description `secret` or `connection`.
        * @enum {string}
        */
       source: "secret" | "connection";
+      /**
+       * @description Installation on the active sandbox instance. A ready connection has an unexpired credential on the compute node. The provider still decides which requests to allow. Omitted for secrets or when unknown.
+       * @enum {string}
+       */
+      status?: "pending" | "ready" | "refused" | "unavailable";
     };
     /** @description Which addresses off the private network a workload may send to. `deny_all` and `allow_list` block DNS through the platform. A resolver you list by address is reachable like any listed address. On E2B, the sandbox can still read its own instance metadata at 169.254.169.254; nothing else is reachable. */
     OutboundPolicy: {
@@ -4205,7 +3553,7 @@ export interface components {
     OutboundState: {
       /** @description The addresses and CIDRs of an `allow_list`, as you set them. Empty otherwise. */
       allow: string[];
-      /** @description Secret names with allowed hosts and connections granted to a hosted session. For a plain sandbox, linked AWS roles include their signing hosts. GitHub appears only while the active source link authorizes the selected repository. See `repo` for the original clone source. A link describes configured access and does not confirm a token was issued. A credential can reach its configured hosts independently of direct traffic policy. An entry does not open those hosts for direct traffic. Create, get, update and fork can include this field. It is omitted on list, when empty or when the inventory cannot be read. */
+      /** @description Secret names with allowed hosts and connections linked to this sandbox. Linked AWS roles include their signing hosts. GitHub appears only while the active source link authorizes the selected repository. See `repo` for the original clone source. A link describes configured access and does not confirm a token was issued. A credential can reach its configured hosts independently of direct traffic policy. An entry does not open those hosts for direct traffic. Create, get, update and fork can include this field. It is omitted on list, when empty or when the inventory cannot be read. */
       brokered?: components["schemas"]["OutboundBrokered"][];
       /**
        * @description `allow_all`, `deny_all` or `allow_list`.
@@ -4243,7 +3591,7 @@ export interface components {
     /** @description Why Beyond paused the sandbox. */
     PauseReason: {
       /**
-       * @description `spending_limit`: the workspace reached the spending limit you set. `workspace_hold`: the workspace is on hold. `bad_address`: the sandbox tried to connect to an address on a public list of addresses used by criminals. `mining`: the sandbox looked like it was mining cryptocurrency.
+       * @description `spending_limit`: the workspace reached the spending limit you set. `workspace_hold`: the workspace is paused. `bad_address`: the sandbox tried to connect to an address on a public list of addresses used by criminals. `mining`: the sandbox looked like it was mining cryptocurrency.
        * @enum {string}
        */
       code: "spending_limit" | "workspace_hold" | "bad_address" | "mining";
@@ -4274,6 +3622,11 @@ export interface components {
     PermissionList: {
       /** @description The permissions, in the list's order */
       data: components["schemas"]["Permission"][];
+    };
+    /** @description The platform's flags. */
+    PlatformFlags: {
+      /** @description Whether new accounts are made. */
+      new_signups: boolean;
     };
     /** @description A short-lived credential for the third-party service itself. */
     ProviderToken: {
@@ -4482,7 +3835,7 @@ export interface components {
     };
     /** @description The abuse case that holds a sandbox. Nothing starts the sandbox until the case is closed. */
     SandboxAbuseCase: {
-      /** @description What saw it: `crypto_miner` (it looked like it was mining cryptocurrency), `spamhaus` or `feodo` (it tried to reach an address on that list). */
+      /** @description What saw it: `crypto_miner` (it looked like it was mining cryptocurrency), or the name of the list with the address it tried to reach, such as `spamhaus`. */
       feed: string;
       /** @description The case. Send it as `acknowledge_case` when you resume the sandbox. */
       id: string;
@@ -4867,6 +4220,8 @@ export interface components {
       restore?: "filesystem" | "memory";
       /** @description The sandbox it was captured from. Absent once that sandbox is deleted: the snapshot outlives it. */
       sandbox_id?: string;
+      /** @description The name the sandbox had when the snapshot was taken. It stays after a rename or a delete. Absent on a snapshot taken before names were kept. */
+      sandbox_name?: string;
       /**
        * Format: int64
        * @description What it stores, in bytes, and what it is billed on. Absent until it is ready.
@@ -5025,7 +4380,9 @@ export interface components {
         | "repo_unreadable"
         | "sandbox_limit"
         | "forbidden"
-        | "conflict";
+        | "conflict"
+        | "new_sandboxes_paused"
+        | "new_sandboxes_need_payment";
       /** @description `error_code` in words. */
       error_message?: string;
       /** @description The followed repository's address. */
@@ -5088,11 +4445,14 @@ export interface components {
       log_integrations: boolean;
       /**
        * Format: int64
-       * @description Apps the person who pays may have over all their workspaces. A deleted app counts until its network is gone.
+       * @description Projects the workspace may have. A deleted project counts until its network is gone. Absent when there is no limit: a workspace that runs in its own cloud.
        */
-      max_apps: number;
-      /** Format: int64 */
-      max_live_sandboxes: number;
+      max_apps?: number;
+      /**
+       * Format: int64
+       * @description Absent when there is no limit: a workspace with a card that runs in its own cloud.
+       */
+      max_live_sandboxes?: number;
       /** Format: int64 */
       max_sandbox_memory_mb: number;
       /** Format: int64 */
@@ -5102,10 +4462,16 @@ export interface components {
        * @description Invite emails the workspace may send in a UTC day
        */
       max_team_member_invites: number;
-      /** Format: int64 */
-      max_volume_gib: number;
-      /** Format: int64 */
-      max_volumes: number;
+      /**
+       * Format: int64
+       * @description What all volumes may store, in GiB. Absent when there is no limit: a workspace with a card that runs in its own cloud.
+       */
+      max_volume_gib?: number;
+      /**
+       * Format: int64
+       * @description Absent when there is no limit: a workspace with a card that runs in its own cloud.
+       */
+      max_volumes?: number;
       notification_integrations: string;
       notification_webhooks: string;
     };
@@ -5115,6 +4481,11 @@ export interface components {
       flags: components["schemas"]["TenantFlagMap"];
       /** @description The ID of the org */
       tenant_id: string;
+      /**
+       * Format: int64
+       * @description The fastest a sandbox may upload to the internet, in Mbps; null when there is no cap. It rises with what the workspace has paid; a sandbox that exists is never slowed.
+       */
+      upload_mbps?: number | null;
       used: components["schemas"]["TenantQuotaUsage"];
     };
     /** @description Describes a member of an org. */
@@ -5229,7 +4600,7 @@ export interface components {
        * @enum {string}
        */
       role: "owner" | "admin" | "member";
-      tenant: components["schemas"]["Tenant"];
+      tenant: components["schemas"]["MeTenant"];
     };
     /** @description Describes the profile of an org. */
     TenantProfile: {
@@ -5261,40 +4632,6 @@ export interface components {
        * @description Named volumes. A fork's unnamed copy is not counted: it is deleted with its sandbox.
        */
       max_volumes: number;
-    };
-    TestAutomationCase: {
-      /** @description Why the filter or template failed on this event, if it did */
-      error?: string;
-      /** @description The event that was replayed */
-      event_id: string;
-      /** @description Its type */
-      event_type: string;
-      /** @description Whether the filter accepted it */
-      matched: boolean;
-      /**
-       * Format: date-time
-       * @description When it happened
-       */
-      occurred_at?: string;
-      /** @description A one-line description of the event, for recognizing it */
-      summary?: string;
-      /** @description The note the agent would have received */
-      task?: string;
-    };
-    /** @description What would have happened, without anything happening. */
-    TestAutomationResult: {
-      /**
-       * Format: int64
-       * @description How many events were replayed
-       */
-      evaluated: number;
-      /**
-       * Format: int64
-       * @description How many of the replayed events would have fired
-       */
-      matched: number;
-      /** @description One entry per replayed event, newest first */
-      results: components["schemas"]["TestAutomationCase"][];
     };
     /** @description Describes the 3D secure usage. */
     ThreeDSecureUsage: {
@@ -5344,9 +4681,11 @@ export interface components {
       shared: boolean;
       /**
        * Format: int64
-       * @description What the volume has in storage, as last measured while mounted. New writes count once they are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0 before the first measurement. Deleting files does not lower it yet.
+       * @description What the volume has in storage, as last measured while mounted. New writes count once they are uploaded: when the sandbox pauses, forks or is deleted, or sooner when there are many. 0 before the first measurement. Deleting files lowers it within minutes.
        */
       size_bytes: number;
+      /** @description The name of `source_volume_id`'s volume. Absent when that volume has no name or is gone. */
+      source_name?: string;
       /** @description The volume this one was copied from by a fork. Absent when it was not, or when that volume is gone. */
       source_volume_id?: string;
     };
@@ -5363,6 +4702,11 @@ export interface components {
       /** @description The volume */
       volume_id: string;
     };
+    /** @description The flags' values for one workspace. */
+    WorkspaceFlags: {
+      /** @description Whether a workspace may start a new sandbox. */
+      new_sandboxes: boolean;
+    };
   };
   responses: never;
   parameters: never;
@@ -5372,2757 +4716,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  "AgentSessions/List": {
-    parameters: {
-      query?: {
-        /** @description Only sessions whose latest run is in this state. */
-        state?: "started" | "succeeded" | "failed" | "aborted";
-        /** @description Only sessions whose sort column is at or after this time. */
-        since?: string;
-        /** @description Only sessions whose sort column is before this time. */
-        until?: string;
-        /** @description A base64 encoded cursor that can be used to paginate results. */
-        after?: string;
-        /** @description The maximum number of results to return. */
-        limit?: number;
-        /** @description Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending). */
-        sort_by?:
-          | "last_run_at"
-          | "-last_run_at"
-          | "+last_run_at"
-          | "created_at"
-          | "-created_at"
-          | "+created_at";
-      };
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            /** @description An array of results. */
-            data: components["schemas"]["AgentSessionSummary"][];
-            /** @description Whether there are more results available. */
-            has_more: boolean;
-            /** @description The cursor for the next page of results as a base64 encoded string. */
-            next_page?: string;
-          };
-        };
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/Open": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional client key (8-64 of letters, digits, `_` and `-`). Opening again with the same key returns the same session and the same first run and never sends the prompt twice, so a request that failed in transit can simply be repeated. */
-        "Idempotency-Key"?: string;
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description The deployed agent to run. Omit for a session with no definition. */
-          agent?: string;
-          /** @description The app the session's spend is reported under. Defaults to the tenant's default app. */
-          app_id?: string;
-          /** @description Start the session as a conversation in one of your channels (api/app/channels/ARCHITECTURE.md): the `opening` is posted at `target` first, which makes the thread, and the session is bound to it, so the answer to `prompt` is posted there and a reply in the thread continues the same session. Needs `agent` (the channel's agent, else 422 `agent_mismatch`). The `Idempotency-Key` fixes the opening's nonce: a repeated call with the same key posts no second opening and opens no second session. Without a key the server makes one for the request, so a client retry is a new request and may post a second opening. A medium dedupes only for a short while (Discord: a few minutes). */
-          channel?: {
-            /** @description The channel's ID, from `/v1/channels`. */
-            id: string;
-            /** @description The first words, posted before the session starts. They name the thread. */
-            opening: string;
-            /** @description Where to open it, in the medium's own words (Discord: a channel ID). */
-            target: string;
-          };
-          /** @description Managed connectors the session uses, by name (at most 8). Each acts as the signed-in user who opens the session, through their own connection; a user who has not connected one yet is asked to with 'connect', and the next 'grant' of the session picks the connection up. Needs a signed-in user, not an API key. */
-          connectors?: string[];
-          /** @description The end user the session is for, as your backend knows them. Only a tenant key may set it (an end user's own token always opens a session for that end user). Absent: a session only the tenant's own key sees. */
-          end_user_id?: string;
-          /** @description Environment variables for the session's sandbox, each sealed by the client to the tenant's node key (GET /v1/node-key): the same entries and rules as a sandbox's `env_vars`. A secret reaches the sandbox as a stand-in and is swapped in on requests to its `allowed_hosts`; a setting is the value. Needs a sandbox. Only a tenant key may set them. A repeat with the same `idempotency_key` and the same entries is the same session; different entries are a 409 `env_differs`. Change them later with `PUT /v1/agent-sessions/{session_id}/env/{key}`. */
-          env_vars?: {
-            [key: string]: components["schemas"]["SealedEnvVar"];
-          };
-          outbound?: components["schemas"]["OutboundPolicy"];
-          prompt?: components["schemas"]["AgentPrompt"];
-          /**
-           * @description Give the session a sandbox. A session with no agent needs one.
-           * @default true
-           */
-          sandbox?: boolean;
-        };
-      };
-    };
-    responses: {
-      /** @description Created response. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentSessionGrant"];
-        };
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/Connect": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description For a catalog server that needs no login: the person's yes to connecting it. There is no consent page for such a server, so this is the approval; without it nothing is created. Ignored for any other connector. */
-          confirm_open?: boolean;
-          /** @description The connector's name. */
-          connector: string;
-        };
-      };
-    };
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentConnectorConsent"];
-        };
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/ConnectionTools": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The connection ID. */
-        connection_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentConnectionTools"];
-        };
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/AcceptConnectionTools": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The connection ID. */
-        connection_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description The `offered_hash` of the list being approved. */
-          offered_hash: string;
-        };
-      };
-    };
-    responses: {
-      /** @description No Content response. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/Search": {
-    parameters: {
-      query: {
-        /** @description Search text. Words are stemmed; quoted phrases, -exclusions and OR are understood. */
-        q: string;
-        /** @description The maximum number of results to return. */
-        limit?: number;
-      };
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentSessionSearchResult"];
-        };
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/Token": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description Your id for the end user: letters, digits and `._:@-`, up to 128. */
-          end_user_id: string;
-          /**
-           * Format: int64
-           * @description How long the token lives, at most an hour.
-           * @default 3600
-           */
-          ttl_seconds?: number;
-        };
-      };
-    };
-    responses: {
-      /** @description Created response. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentEndUserToken"];
-        };
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/Get": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The session ID, '<home_shard>.<opaque>'. */
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentSessionDetail"];
-        };
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/End": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The session ID, '<home_shard>.<opaque>'. */
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No Content response. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/Abort": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The session ID, '<home_shard>.<opaque>'. */
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Accepted response. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/ListEnv": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The session ID, '<home_shard>.<opaque>'. */
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EnvVarsResult"];
-        };
-      };
-      /** @description bad_input */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthorized */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/SetEnv": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The session ID, '<home_shard>.<opaque>'. */
-        session_id: string;
-        /** @description The variable's name. */
-        key: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          value: components["schemas"]["SealedEnvVar"];
-        };
-      };
-    };
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EnvVarsResult"];
-        };
-      };
-      /** @description bad_input, allowed_hosts_invalid, allowed_hosts_required, env_name_reserved, from_with_fields, generation_invalid, generation_required, in_url_invalid, key_changed, refs_invalid, secret_in_setting, value_not_sealed */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SandboxFailure"];
-        };
-      };
-      /** @description unauthenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthorized */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description generation_conflict, host_has_credential, would_expose */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["EnvFailure"];
-        };
-      };
-      /** @description Unsupported media type. Send application/json. */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            message: string;
-            name: string;
-          };
-        };
-      };
-      /** @description internal */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/DeleteEnv": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The session ID, '<home_shard>.<opaque>'. */
-        session_id: string;
-        /** @description The variable's name. */
-        key: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No Content response. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description bad_input */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthorized */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description Unsupported media type. Send application/json. */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            message: string;
-            name: string;
-          };
-        };
-      };
-      /** @description internal */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/Events": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The session ID, '<home_shard>.<opaque>'. */
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentEventStream"];
-        };
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/Grant": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The session ID, '<home_shard>.<opaque>'. */
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentSessionGrant"];
-        };
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/Messages": {
-    parameters: {
-      query?: {
-        /** @description A message id: return only the messages committed after it. */
-        since?: string;
-      };
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The session ID, '<home_shard>.<opaque>'. */
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentMessages"];
-        };
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "AgentSessions/Send": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional client key (8-64 of letters, digits, `_` and `-`). Sending again with the same key, session and words returns the same run and queues nothing new; the same key for anything else is a conflict. */
-        "Idempotency-Key"?: string;
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The session ID, '<home_shard>.<opaque>'. */
-        session_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /**
-           * @description How the message reaches a run that is going: `steer` redirects it at its next step, `follow_up` queues behind it.
-           * @default steer
-           * @enum {string}
-           */
-          mode?: "steer" | "follow_up";
-          prompt: components["schemas"]["AgentPrompt"];
-        };
-      };
-    };
-    responses: {
-      /** @description Accepted response. */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentRunRef"];
-        };
-      };
-      /** @description outbound_mode_invalid: an outbound mode that is not allow_all, deny_all or allow_list */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description outbound_unsupported: a policy this session's provider cannot enforce, a name in allow, or a policy on a session with no sandbox */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The channel's medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Agents/List": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            /** @description The agents */
-            data: components["schemas"]["AgentSummary"][];
-          };
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Agents/Deploy": {
-    parameters: {
-      query?: never;
-      header: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-        /** @description Must be application/x-tar */
-        "Content-Type": "application/x-tar";
-      };
-      path: {
-        /** @description The agent's name */
-        name: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentVersion"];
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Agents/Rollback": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The agent's name */
-        name: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description The version to restore */
-          sha256?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentVersion"];
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Agents/Versions": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The agent's name */
-        name: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            /** @description The versions */
-            data: components["schemas"]["AgentVersion"][];
-          };
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
   "APIKeys/List": {
     parameters: {
       query?: {
@@ -8811,6 +5404,15 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
+      /** @description conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       /** @description Unsupported media type. Send application/json. */
       415: {
         headers: {
@@ -8932,6 +5534,105 @@ export interface operations {
       };
     };
   };
+  "Apps/Delete": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The app ID or name to delete */
+        app_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content response. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description bad_input */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthorized */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description Unsupported media type. Send application/json. */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            message: string;
+            name: string;
+          };
+        };
+      };
+      /** @description internal */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: The request deadline elapsed. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
   "Apps/Update": {
     parameters: {
       query?: never;
@@ -8951,7 +5652,7 @@ export interface operations {
           description?: string;
           /** Format: regexp */
           icon?: string;
-          name: string;
+          name?: string;
         };
       };
     };
@@ -9001,89 +5702,8 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description Unsupported media type. Send application/json. */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            message: string;
-            name: string;
-          };
-        };
-      };
-      /** @description internal */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: The request deadline elapsed. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Apps/Delete": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The app ID or name to delete */
-        app_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No Content response. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description bad_input */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthorized */
-      403: {
+      /** @description conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -9316,6 +5936,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description `*` to only create the group. */
+        "If-None-Match"?: "*";
         /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
         "x-tenant-id"?: string;
       };
@@ -9383,7 +6005,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description generation_conflict, would_expose */
+      /** @description conflict, generation_conflict, would_expose */
       409: {
         headers: {
           [name: string]: unknown;
@@ -9854,6 +6476,107 @@ export interface operations {
             message: string;
             name: string;
           };
+        };
+      };
+      /** @description internal */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "EnvGroups/Names": {
+    parameters: {
+      query?: {
+        /** @description A base64 encoded cursor that can be used to paginate results. */
+        after?: string;
+        /** @description The maximum number of results to return. */
+        limit?: number;
+      };
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The app ID */
+        app_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @description An array of results. */
+            data: components["schemas"]["EnvHolder"][];
+            /** @description Whether there are more results available. */
+            has_more: boolean;
+            /** @description The cursor for the next page of results as a base64 encoded string. */
+            next_page?: string;
+          };
+        };
+      };
+      /** @description bad_input */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthorized */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       /** @description internal */
@@ -10385,892 +7108,6 @@ export interface operations {
       };
     };
   };
-  "Automations/List": {
-    parameters: {
-      query?: {
-        /** @description A base64 encoded cursor that can be used to paginate results. */
-        after?: string;
-        /** @description The maximum number of results to return. */
-        limit?: number;
-        /** @description Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending). */
-        sort_by?: "created_at" | "-created_at" | "+created_at";
-      };
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            /** @description An array of results. */
-            data: components["schemas"]["Automation"][];
-            /** @description Whether there are more results available. */
-            has_more: boolean;
-            /** @description The cursor for the next page of results as a base64 encoded string. */
-            next_page?: string;
-          };
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Automations/Create": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description The project the agent runs in */
-          app_id: string;
-          /** @description The install events must arrive through */
-          connection_id: string;
-          /** @description Whether it fires. Defaults to true. */
-          enabled?: boolean;
-          /** @description The event types to subscribe to. Required unless a recipe is given. */
-          event_types?: string[];
-          /** @description A CEL expression over the event. Omit to fire on every event of these types. */
-          filter?: string;
-          /** @description What to call it */
-          name: string;
-          options?: components["schemas"]["AutomationOptions"];
-          /** @description A connector recipe to use. Supplying this fills in event_types, filter and task. */
-          recipe?: string;
-          /** @description Refuse to run for somebody whose chat handle is not linked to a Beyond account. Off by default: turning it on means an unlinked colleague's mention does nothing until they link, and declines are recorded with skip_reason=unlinked_actor. */
-          require_linked_actor?: boolean;
-          /** @description A template for the note the agent receives. Required unless a recipe is given. */
-          task?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Created response. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Automation"];
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Automations/Get": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The automation ID */
-        automation_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Automation"];
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Automations/Delete": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The automation ID */
-        automation_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No Content response. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Automations/Update": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The automation ID */
-        automation_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description Whether it fires */
-          enabled?: boolean;
-          /** @description The event types to subscribe to */
-          event_types?: string[];
-          /** @description A CEL expression over the event */
-          filter?: string;
-          /** @description What to call it */
-          name?: string;
-          options?: components["schemas"]["AutomationOptions"];
-          /** @description Refuse to run for somebody whose chat handle is not linked to a Beyond account. Off by default: turning it on means an unlinked colleague's mention does nothing until they link, and declines are recorded with skip_reason=unlinked_actor. */
-          require_linked_actor?: boolean;
-          /** @description A template for the note the agent receives */
-          task?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Automation"];
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Automations/ListRuns": {
-    parameters: {
-      query?: {
-        /** @description A base64 encoded cursor that can be used to paginate results. */
-        after?: string;
-        /** @description The maximum number of results to return. */
-        limit?: number;
-      };
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The automation ID */
-        automation_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            /** @description An array of results. */
-            data: components["schemas"]["AutomationRun"][];
-            /** @description Whether there are more results available. */
-            has_more: boolean;
-            /** @description The cursor for the next page of results as a base64 encoded string. */
-            next_page?: string;
-          };
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Automations/Test": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The automation to test */
-        automation_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description A draft filter to try instead of the saved one */
-          filter?: string;
-          /**
-           * Format: int64
-           * @description How many recent events to replay. Defaults to twenty.
-           */
-          limit?: number;
-          /** @description A draft task template to try instead of the saved one */
-          task?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["TestAutomationResult"];
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found: Not Found response. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description conflict: Conflict response. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
   "Builds/List": {
     parameters: {
       query: {
@@ -11430,7 +7267,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description company_sign_in_required: Forbidden response. */
+      /** @description new_sandboxes_need_payment: New sandboxes, a build's included, are only for workspaces that have paid */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11645,7 +7482,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description company_sign_in_required: Forbidden response. */
+      /** @description new_sandboxes_need_payment: New sandboxes, a build's included, are only for workspaces that have paid */
       403: {
         headers: {
           [name: string]: unknown;
@@ -11692,708 +7529,6 @@ export interface operations {
       };
       /** @description not_implemented: Not Implemented response. */
       501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Channels/List": {
-    parameters: {
-      query?: {
-        /** @description Only the channels of this agent */
-        agent?: string;
-        /** @description A base64 encoded cursor that can be used to paginate results. */
-        after?: string;
-        /** @description The maximum number of results to return. */
-        limit?: number;
-      };
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            /** @description An array of results. */
-            data: components["schemas"]["Channel"][];
-            /** @description Whether there are more results available. */
-            has_more: boolean;
-            /** @description The cursor for the next page of results as a base64 encoded string. */
-            next_page?: string;
-          };
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description agent_not_deployed: The tenant has not deployed that agent */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description already_connected: That bot is already connected */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description credentials_rejected: The medium refused the credentials */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Channels/Create": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description The name of the deployed agent that answers */
-          agent: string;
-          /** @description Where and from whom the bot answers, in the medium's own terms, for example `{"channels": ["…"]}` for Discord. Omit or `{}` for anywhere the bot is. */
-          allow?: unknown;
-          /** @description What the medium asked for, for example `{"bot_token": "…"}` for Discord, or `{"url": "https://…", "secret": "whsec_…", "stream": true}` for a webhook (your endpoint, the secret that signs both directions, and whether to send progress). Sealed on receipt; never returned. */
-          credentials: {
-            [key: string]: unknown;
-          };
-          /** @description The medium: `discord`, `github`, `gitlab`, `googlechat`, `linear`, `slack`, `teams`, `telegram`, `twilio`, `webhook` or `whatsapp`. */
-          type: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Created response. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Channel"];
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description agent_not_deployed: The tenant has not deployed that agent */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description already_connected: That bot is already connected */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description credentials_rejected: The medium refused the credentials */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Channels/Get": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The channel ID */
-        channel_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Channel"];
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description agent_not_deployed: The tenant has not deployed that agent */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description already_connected: That bot is already connected */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description credentials_rejected: The medium refused the credentials */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Channels/Delete": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The channel ID */
-        channel_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No Content response. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description agent_not_deployed: The tenant has not deployed that agent */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description already_connected: That bot is already connected */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description credentials_rejected: The medium refused the credentials */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The medium did not answer */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unavailable: Service Unavailable response. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout: Gateway Timeout response. */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Channels/Update": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The channel ID */
-        channel_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description Where and from whom the bot answers. `{}` clears it: anywhere the bot is. */
-          allow?: unknown;
-          /** @description New credentials for the same bot. Sealed on receipt; never returned. */
-          credentials?: {
-            [key: string]: unknown;
-          };
-        };
-      };
-    };
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Channel"];
-        };
-      };
-      /** @description bad_input: Bad Request response. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated: Unauthorized response. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description company_sign_in_required: Forbidden response. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description agent_not_deployed: The tenant has not deployed that agent */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description already_connected: That bot is already connected */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description credentials_rejected: The medium refused the credentials */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description rate: Too Many Requests response. */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal: Internal Server Error response. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented: Not Implemented response. */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description upstream_unavailable: The medium did not answer */
-      502: {
         headers: {
           [name: string]: unknown;
         };
@@ -14451,11 +9586,9 @@ export interface operations {
   "EnvEvents/List": {
     parameters: {
       query?: {
-        /** @description The sandbox. Exactly one of service_id, session_id and group_id. */
+        /** @description The sandbox. Exactly one of service_id and group_id. */
         service_id?: string;
-        /** @description The agent session. Exactly one of service_id, session_id and group_id. */
-        session_id?: string;
-        /** @description The env group. Exactly one of service_id, session_id and group_id. */
+        /** @description The env group. Exactly one of service_id and group_id. */
         group_id?: string;
         /** @description Only events of this kind. */
         action?: "set" | "rotate" | "delete" | "refused" | "used";
@@ -14554,17 +9687,15 @@ export interface operations {
       };
     };
   };
-  "Events/List": {
+  "EnvGroups/ListAll": {
     parameters: {
       query?: {
-        /** @description Only events from this connector */
-        source?: string;
+        /** @description Only this app's groups. */
+        app_id?: string;
         /** @description A base64 encoded cursor that can be used to paginate results. */
         after?: string;
         /** @description The maximum number of results to return. */
         limit?: number;
-        /** @description Sort direction. Bare field name or -/+ prefix (e.g. '+timestamp' for ascending). */
-        sort_by?: "created_at" | "-created_at" | "+created_at";
       };
       header?: {
         /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
@@ -14583,7 +9714,7 @@ export interface operations {
         content: {
           "application/json": {
             /** @description An array of results. */
-            data: components["schemas"]["Event"][];
+            data: components["schemas"]["EnvGroupSummary"][];
             /** @description Whether there are more results available. */
             has_more: boolean;
             /** @description The cursor for the next page of results as a base64 encoded string. */
@@ -14636,7 +9767,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description timeout: The request deadline elapsed. */
+      /** @description timeout */
       504: {
         headers: {
           [name: string]: unknown;
@@ -14647,16 +9778,21 @@ export interface operations {
       };
     };
   };
-  "Events/Get": {
+  "EnvGroups/Users": {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description A base64 encoded cursor that can be used to paginate results. */
+        after?: string;
+        /** @description The maximum number of results to return. */
+        limit?: number;
+      };
       header?: {
         /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
         "x-tenant-id"?: string;
       };
       path: {
-        /** @description The event ID */
-        event_id: string;
+        /** @description The group ID */
+        group_id: string;
       };
       cookie?: never;
     };
@@ -14668,7 +9804,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["Event"];
+          "application/json": {
+            /** @description An array of results. */
+            data: components["schemas"]["EnvGroupUser"][];
+            /** @description Whether there are more results available. */
+            has_more: boolean;
+            /** @description The cursor for the next page of results as a base64 encoded string. */
+            next_page?: string;
+          };
         };
       };
       /** @description bad_input */
@@ -14725,7 +9868,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description timeout: The request deadline elapsed. */
+      /** @description timeout */
       504: {
         headers: {
           [name: string]: unknown;
@@ -15094,177 +10237,6 @@ export interface operations {
       };
     };
   };
-  "Integrations/ListIdentities": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            identities: components["schemas"]["Identity"][];
-          };
-        };
-      };
-      /** @description bad_input */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Integrations/UnlinkIdentity": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The install the handle belongs to */
-        connection_id: string;
-        /** @description The provider's id for the handle */
-        external_user_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description No Content response. */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description bad_input */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description Unsupported media type. Send application/json. */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            message: string;
-            name: string;
-          };
-        };
-      };
-      /** @description internal */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
   "Integrations/Callback": {
     parameters: {
       query?: {
@@ -15368,211 +10340,6 @@ export interface operations {
       };
     };
   };
-  "Integrations/LinkIdentity": {
-    parameters: {
-      query?: never;
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The connector slug */
-        connector: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description The install to link within */
-          connection_id: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Created response. */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            /** @description Send the person here to confirm who they are */
-            authorize_url: string;
-          };
-        };
-      };
-      /** @description bad_input */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description forbidden, unauthorized */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description Unsupported media type. Send application/json. */
-      415: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            message: string;
-            name: string;
-          };
-        };
-      };
-      /** @description internal */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
-  "Integrations/IdentityCallback": {
-    parameters: {
-      query?: {
-        /** @description The authorization code from the provider */
-        code?: string;
-        /** @description The state value issued when the link began */
-        state?: string;
-      };
-      header?: {
-        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
-        "x-tenant-id"?: string;
-      };
-      path: {
-        /** @description The connector slug */
-        connector: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description OK response. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Identity"];
-        };
-      };
-      /** @description bad_input */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description unauthenticated */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description forbidden */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description internal */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description not_implemented */
-      501: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-      /** @description timeout */
-      504: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Failure"];
-        };
-      };
-    };
-  };
   "Integrations/Install": {
     parameters: {
       query?: never;
@@ -15589,7 +10356,7 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
-          /** @description Automations can only fire in linked projects, so a connection with no links does nothing. */
+          /** @description Only linked projects can use this connection. */
           app_ids?: string[];
           /**
            * @description For a `client_credentials` connector: `client_secret` (send the secret in `secret_value`) or `private_key_jwt` (Beyond makes an ES256 key pair, seals the private key and returns the public JWK once; register it, then install again with the same `client_id` to finish).
@@ -15598,7 +10365,7 @@ export interface operations {
           auth_method?: "client_secret" | "private_key_jwt";
           /** @description For a connector registered with auth `client_credentials`. The server's authorization server is the one its own protected-resource metadata names. */
           client_id?: string;
-          /** @description For a connector that is a role in your cloud: aws-role takes role_arn, and optionally region, session_policy (it can only narrow the role), duration_seconds (900 to 3600) and audience. */
+          /** @description aws-role requires role_arn. Optional settings are region, session_policy, duration_seconds (900 to 3600), signed_hosts and audience. gcp-workload requires provider (projects/{number}/locations/global/workloadIdentityPools/{pool}/providers/{provider}). Set service_account to impersonate a service account. Set scopes to request specific Google OAuth scopes. The default scope is cloud-platform. */
           config?: {
             [key: string]: unknown;
           };
@@ -17444,12 +12211,7 @@ export interface operations {
   };
   "NodeKeys/Get": {
     parameters: {
-      query?: {
-        /** @description A session's id: the key its secrets are sealed to is the one of the provider it was opened with (a Beyond sandbox's env is opened by a node, a Docker or E2B sandbox's by the exec front). Not with for_new_session. */
-        session?: string;
-        /** @description The key a session opened now is sealed to: the one of the provider the tenant's policy names first. Not with session. */
-        for_new_session?: boolean;
-      };
+      query?: never;
       header?: {
         /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
         "x-tenant-id"?: string;
@@ -17466,6 +12228,762 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["NodeKey"];
+        };
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description company_sign_in_required: Forbidden response. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description conflict: Conflict response. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "NotificationChannels/List": {
+    parameters: {
+      query?: {
+        /** @description A base64 encoded cursor that can be used to paginate results. */
+        after?: string;
+        /** @description The maximum number of results to return. */
+        limit?: number;
+      };
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @description An array of results. */
+            data: components["schemas"]["NotificationChannel"][];
+            /** @description Whether there are more results available. */
+            has_more: boolean;
+            /** @description The cursor for the next page of results as a base64 encoded string. */
+            next_page?: string;
+          };
+        };
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description company_sign_in_required: Forbidden response. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description conflict: Conflict response. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "NotificationChannels/Create": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @description What to send. Omit for all of them; `[]` for none. */
+          events?: (
+            | "sandbox.failed"
+            | "template_build.failed"
+            | "spending"
+            | "limit.near"
+          )[];
+          /**
+           * Format: date-time
+           * @description Send none of `events` until then
+           */
+          muted_until?: string;
+          /** @description What you call it, up to 80 characters */
+          name: string;
+          /**
+           * @description `slack`, `discord`, `webhook` or `email`
+           * @enum {string}
+           */
+          type: "slack" | "discord" | "webhook" | "email";
+          /** @description Webhook: the https URL to post to */
+          url?: string;
+          /** @description Email: account IDs of people in this workspace, 1 to 50 */
+          user_ids?: string[];
+          /** @description Slack or Discord: the incoming webhook URL. Never returned. */
+          webhook_url?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Created response. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            components["schemas"]["NotificationChannelCreated"];
+        };
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description company_sign_in_required: Forbidden response. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description conflict: Conflict response. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "NotificationChannels/Get": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The notification channel ID */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotificationChannel"];
+        };
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description company_sign_in_required: Forbidden response. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description conflict: Conflict response. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "NotificationChannels/Delete": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The notification channel ID */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description No Content response. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description company_sign_in_required: Forbidden response. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description conflict: Conflict response. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "NotificationChannels/Update": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The notification channel ID */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @description What to send; `[]` for none */
+          events?: (
+            | "sandbox.failed"
+            | "template_build.failed"
+            | "spending"
+            | "limit.near"
+          )[];
+          /**
+           * Format: date-time
+           * @description Send none of `events` until then. A time in the past unmutes.
+           */
+          muted_until?: string;
+          /** @description What you call it */
+          name?: string;
+          /** @description Webhook: a new https URL */
+          url?: string;
+          /** @description Email: who it writes to */
+          user_ids?: string[];
+          /** @description Slack or Discord: a new incoming webhook URL */
+          webhook_url?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotificationChannel"];
+        };
+      };
+      /** @description bad_input: Bad Request response. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated: Unauthorized response. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description company_sign_in_required: Forbidden response. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found: Not Found response. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description conflict: Conflict response. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description rate: Too Many Requests response. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal: Internal Server Error response. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented: Not Implemented response. */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable: Service Unavailable response. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout: Gateway Timeout response. */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  "NotificationChannels/Test": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The notification channel ID */
+        channel_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NotificationDelivery"];
         };
       };
       /** @description bad_input: Bad Request response. */
@@ -17779,6 +13297,8 @@ export interface operations {
         "application/json": {
           /** @description The app to place the sandbox in. Omit to use the tenant's default app. */
           app_id?: string;
+          /** @description Cloud connections required on first boot. Supply at most one AWS role and one Google Cloud workload identity from this workspace. The caller needs permission to link each connection. The create response is asynchronous. Wait for the sandbox to be active and for each requested connection to be ready in `outbound.brokered`. Use `repo` for Git. */
+          connection_ids?: string[];
           /** @description Environment variables to set on the sandbox VM at creation time, each sealed by the client to the node public key (GET /v1/node-key). */
           env_vars?: {
             [key: string]: components["schemas"]["SealedEnvVar"];
@@ -17829,7 +13349,7 @@ export interface operations {
            * @description Virtual CPUs, from 1 to 16. Defaults to the captured size for snapshots and templates, otherwise to 4. Ask for more here: a bigger sandbox is only made on request. Change it later with PATCH; it applies at the next restart (a resume keeps the shape the sandbox was paused at).
            */
           vcpus?: number;
-          /** @description Volumes to mount, up to 8. A volume outlives the sandbox. One sandbox has a volume at a time: one that another sandbox has is 409 `volume_in_use`, with that sandbox's ID, and nothing is made. If that sandbox is being deleted, the create is accepted and starts once it is gone. With `snapshot_id` or `template`, a volume you mount takes the place of the snapshot's at the same path, and the sandbox starts from the snapshot's files, not its memory (`source.restored` is `filesystem`). Making a volume past your number of named volumes or the workspace's `max_volume_gib` is 403 `plan_limit`, and without a card it is 403 `card_required`. An API key also needs `volume.create`. */
+          /** @description Volumes to mount, up to 8. A volume outlives the sandbox. One sandbox has a volume at a time: one that another sandbox has is 409 `volume_in_use`, with that sandbox's ID, and nothing is made. If that sandbox is being deleted, the create is accepted and starts once it is gone. With `snapshot_id` or `template`, a memory snapshot still resumes from memory, with the volumes you mount in place before the sandbox reads `active`. It starts from the snapshot's files instead when a volume is at the path of one of the snapshot's own (yours takes its place), when the create waited for a volume, or when the memory was saved before it could take volumes. `source.restored` says which: `memory` or `filesystem`. Making a volume past the workspace's number of named volumes or its `max_volume_gib` is 403 `plan_limit`, and without a card it is 403 `card_required`. An API key also needs `volume.create`. */
           volumes?: components["schemas"]["SandboxVolumeInput"][];
         };
       };
@@ -17862,7 +13382,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description forbidden, unauthorized, plan_limit */
+      /** @description forbidden, unauthorized, plan_limit, new_sandboxes_paused, new_sandboxes_need_payment */
       403: {
         headers: {
           [name: string]: unknown;
@@ -18247,7 +13767,7 @@ export interface operations {
           public_traffic?: boolean;
           /**
            * Format: int32
-           * @description Omit to keep the deadline. Send `null` to clear it or 1 to 31536000 seconds to replace it. Each successful database write starts a new countdown, including a retry. Check `expires_at` with GET after a lost response. The lifetime applies regardless of activity. Once due, a periodic sweep can begin deletion. A lifetime change returns 409 while the sandbox is draining or deleting.
+           * @description Omit to keep the deadline. Send `null` to clear it or 1 to 31536000 seconds to replace it. Each successful database write starts a new countdown, including a retry. Check `expires_at` with GET after a lost response. The lifetime applies regardless of activity. Once due, a periodic sweep can begin deletion. A lifetime change returns 409 while the sandbox is draining or deleting. A sandbox set to expire within 30 minutes of its creation does not upload its disk in the background: what changed since its last snapshot or deep sleep is lost if its host is lost. A lifetime change that crosses that line switches the running disk.
            */
           ttl_seconds?: number | null;
           /**
@@ -18503,8 +14023,8 @@ export interface operations {
           "application/json": components["schemas"]["SandboxFailure"];
         };
       };
-      /** @description not_found */
-      404: {
+      /** @description unauthorized */
+      403: {
         headers: {
           [name: string]: unknown;
         };
@@ -18512,8 +14032,8 @@ export interface operations {
           "application/json": components["schemas"]["SandboxFailure"];
         };
       };
-      /** @description session_sandbox_env */
-      409: {
+      /** @description not_found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -18619,7 +14139,7 @@ export interface operations {
           "application/json": components["schemas"]["SandboxFailure"];
         };
       };
-      /** @description session_sandbox_env, generation_conflict, would_expose */
+      /** @description generation_conflict, would_expose */
       409: {
         headers: {
           [name: string]: unknown;
@@ -18737,7 +14257,7 @@ export interface operations {
           "application/json": components["schemas"]["SandboxFailure"];
         };
       };
-      /** @description session_sandbox_env, generation_conflict, would_expose */
+      /** @description generation_conflict, would_expose */
       409: {
         headers: {
           [name: string]: unknown;
@@ -18840,15 +14360,6 @@ export interface operations {
       };
       /** @description not_found */
       404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SandboxFailure"];
-        };
-      };
-      /** @description session_sandbox_env */
-      409: {
         headers: {
           [name: string]: unknown;
         };
@@ -19205,7 +14716,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description forbidden, unauthorized, plan_limit */
+      /** @description forbidden, unauthorized, plan_limit, new_sandboxes_paused, new_sandboxes_need_payment */
       403: {
         headers: {
           [name: string]: unknown;
@@ -20131,7 +15642,7 @@ export interface operations {
           "application/json": components["schemas"]["SnapshotFailure"];
         };
       };
-      /** @description unauthorized */
+      /** @description forbidden, unauthorized */
       403: {
         headers: {
           [name: string]: unknown;
@@ -20534,10 +16045,15 @@ export interface operations {
       content: {
         "application/json": {
           /**
-           * @description The limit you want raised, as a refusal names it in `cause.limit`. `volume_gib` is this workspace's; the others are the paying person's. Leave out if this is not about a limit.
+           * @description The limit you want raised, as a refusal names it in `cause.limit`. Every limit is the workspace's own but `workspaces`, which is yours: how many you may have that have not paid. Leave out if this is not about a limit.
            * @enum {string}
            */
-          limit?: "active_sandboxes" | "active_apps" | "volumes" | "volume_gib";
+          limit?:
+            | "active_sandboxes"
+            | "active_apps"
+            | "volumes"
+            | "volume_gib"
+            | "workspaces";
           /** @description What you want to tell us. Plain text. */
           message: string;
           /**
@@ -21431,6 +16947,8 @@ export interface operations {
         app_id?: string;
         /** @description Only volumes with exactly this name. */
         name?: string;
+        /** @description Only volumes whose name starts with this, ignoring case, or whose ID is exactly this. */
+        search?: string;
         /** @description A base64 encoded cursor that can be used to paginate results. */
         after?: string;
         /** @description The maximum number of results to return. */

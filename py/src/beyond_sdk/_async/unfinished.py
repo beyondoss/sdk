@@ -145,7 +145,12 @@ class CancelCleanup(Generic[A]):
             await sandbox.delete(deadline)
         return decision != "unknown"
 
-    async def _clean_up(self, deadline: Deadline) -> None:
+    async def discard_new(self, progress: Progress) -> None:
+        """A caller's key could have returned a sandbox from a previous call."""
+        if not self._repeatable.caller_chose_key:
+            await self._clean_up(Deadline(CANCEL_LIMIT), progress)
+
+    async def _clean_up(self, deadline: Deadline, progress: Progress | None = None) -> None:
         if not self._created:
             await self._recover(deadline)
         done: set[str] = set()
@@ -165,6 +170,9 @@ class CancelCleanup(Generic[A]):
                 for sandbox in self._created
                 if sandbox.id not in done and sandbox.id not in either
             ]
+            if progress is not None and done and not left and not either:
+                progress.sandbox_ids = ()
+                progress.created = False
             if left:
                 warn_left_running(self._call_name, self._repeatable.call, left)
             if either:

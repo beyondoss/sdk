@@ -55,6 +55,7 @@ from beyond_sdk._models.sandbox_options import (
     Outbound,
     Ports,
     RepoSpec,
+    connection_list,
     lifetime,
     outbound_policy,
     port_list,
@@ -219,6 +220,7 @@ class Sandbox(ClientBound, SDKHandle):
         labels: Mapping[str, str] | None = None,
         vcpus: int | None = None,
         memory_mb: int | None = None,
+        connection_ids: list[str] | tuple[str, ...] | None = None,
         env_vars: EnvVars | None = None,
         http_ports: Ports | None = None,
         ttl: Duration | None = None,
@@ -243,6 +245,7 @@ class Sandbox(ClientBound, SDKHandle):
         labels: Mapping[str, str] | None = None,
         vcpus: int | None = None,
         memory_mb: int | None = None,
+        connection_ids: list[str] | tuple[str, ...] | None = None,
         env_vars: EnvVars | None = None,
         http_ports: Ports | None = None,
         ttl: Duration | None = None,
@@ -267,6 +270,7 @@ class Sandbox(ClientBound, SDKHandle):
         labels: Mapping[str, str] | None = None,
         vcpus: int | None = None,
         memory_mb: int | None = None,
+        connection_ids: list[str] | tuple[str, ...] | None = None,
         env_vars: EnvVars | None = None,
         http_ports: Ports | None = None,
         ttl: Duration | None = None,
@@ -291,6 +295,7 @@ class Sandbox(ClientBound, SDKHandle):
         labels: Mapping[str, str] | None = None,
         vcpus: int | None = None,
         memory_mb: int | None = None,
+        connection_ids: list[str] | tuple[str, ...] | None = None,
         env_vars: EnvVars | None = None,
         http_ports: Ports | None = None,
         ttl: Duration | None = None,
@@ -315,6 +320,7 @@ class Sandbox(ClientBound, SDKHandle):
         labels: Mapping[str, str] | None = None,
         vcpus: int | None = None,
         memory_mb: int | None = None,
+        connection_ids: list[str] | tuple[str, ...] | None = None,
         env_vars: EnvVars | None = None,
         http_ports: Ports | None = None,
         ttl: Duration | None = None,
@@ -344,6 +350,9 @@ class Sandbox(ClientBound, SDKHandle):
             labels: Your own keys and values, to find it by with ``list``. Left out, none.
             vcpus: The most CPUs it may use, billed on use. Left out, the API's default.
             memory_mb: The most memory in MiB, billed on use. Left out, the API's default.
+            connection_ids: AWS or Google Cloud connections that must be ready before returning.
+                Installation shares the startup deadline. On failed installation a new sandbox is
+                removed unless you supplied an idempotency key that could be a replay.
             env_vars: Variables by name. ``{"value": v, "allowed_hosts": [...]}`` is a secret, which
                 the sandbox only sees as a placeholder. ``{"value": v, "secret": False}`` is a
                 setting, which programs can read. ``{"from": "groups.NAME.KEY"}`` takes a shared
@@ -423,6 +432,7 @@ class Sandbox(ClientBound, SDKHandle):
             app_id=app_id,
             region=region,
             repo=None if repo is None else repo_input(repo),
+            connection_ids=None if connection_ids is None else connection_list(connection_ids),
             labels=None if labels is None else dict(labels),
             vcpus=vcpus,
             memory_mb=memory_mb,

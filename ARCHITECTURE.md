@@ -31,6 +31,12 @@ folder, regenerates, and reports what coverage and the types now say.
 `sync-api.yml` runs it daily and opens a pull request: one job reads the fetched
 documents and can write nothing, another writes and runs none of them.
 
+The platform contract covers sandbox and environment group history. Hosted
+agent sessions and automations have been retired, including their generated
+operations. Node key reads use the workspace key without a session selector.
+The Python generator hides notification destinations, signing secrets and
+private billing links when printing generated values.
+
 ## Coverage
 
 `specs/coverage.json` says, for every operation in both documents, one of:
@@ -93,6 +99,16 @@ the account and, by `sandbox_id`, one sandbox. An empty `sandboxId` is refused,
 since the API would read it as no filter. A sandbox that is unknown or deleted
 lists nothing, while `link` and `unlink` on it are `not_found`. A second
 connection for a host the sandbox already has is `host_conflict`.
+
+Sandbox creation accepts `connectionIds` (`connection_ids` in Python).
+Choose up to one AWS role and one Google Cloud connection. Private checkout
+uses `repo` as before. An omitted or empty list adds no request. A required
+connection shares the startup deadline. After the active transition the
+client reads detail until every requested ID reports `ready`. Installation
+can change without a sandbox version change. Missing or unknown reports
+keep the wait open. A refusal identifies the connection. After an installation
+failure the SDK attempts bounded cleanup only for its own fresh key. Caller
+keys may replay earlier work. A later `link` still returns before installation.
 
 **Retries** (2 by default, honoring `Retry-After` up to 60 s):
 
