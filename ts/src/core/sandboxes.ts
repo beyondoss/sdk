@@ -38,8 +38,9 @@ import { checkMounts } from "./volume-mounts.js";
 import {
   type Keyed,
   type Known,
+  outlast,
+  poll,
   sendKeyed,
-  settle,
   withDeadline,
 } from "./wait.js";
 import * as wire from "./wire.js";
@@ -185,45 +186,57 @@ function checkConnectionIds(ids: unknown): void {
   }
 }
 
-// Installation may arrive after the active transition without a new sandbox
-// version. Read current details on the same deadline as the rest of create.
+// A plain detail read cannot tell a withdrawn requirement from a later link.
+// Keep the same wait on retries, including a replay that is already active.
 async function waitForConnections(
   sandbox: OwnedSandboxHandle,
   ids: readonly string[],
   known: Known,
   signal: AbortSignal,
 ): Promise<void> {
-  // API IDs are case insensitive. Detail always uses lowercase without
-  // leading zeroes. Keep the original request bytes for a keyed replay.
-  const canonical = ids.map(id => id.toLowerCase().replace(/^0+/, ""));
-  await settle(signal, () => {
-    const { status, outbound } = sandbox.state;
-    let pending: string | undefined;
-    for (const connectionId of canonical) {
-      const entry = outbound?.brokered.find((item) =>
-        item.source === "connection" && item.connectionId === connectionId
-      );
-      if (
-        entry?.status === "refused" || entry?.status === "unavailable"
-        || (status !== "active" && status !== "degraded")
-      ) {
-        throw hinted(
-          failWith(
-            "start_failed",
-            `Connection ${connectionId} did not become ready on sandbox ${sandbox.id} (${
-              entry?.reason ?? entry?.status ?? status
-            }).`,
-            { sandboxId: sandbox.id, connectionId },
-          ),
-          "Check the connection and its cloud trust policy before creating again.",
-        );
-      }
-      if (entry?.status !== "ready") pending ??= connectionId;
+  // Until a reply arrives we can name a single requirement, never guess one
+  // of two. Keep the original request bytes for a keyed replay.
+  const only = ids.length === 1
+    ? ids[0]?.toLowerCase().replace(/^0+/, "")
+    : undefined;
+  if (only !== undefined) known.connectionId = only;
+  await poll(signal, async () => {
+    const { readiness } = await outlast(
+      signal,
+      () => sandbox.read(signal, "ready"),
+    );
+    const state = sandbox.state;
+    const status = readiness?.status ?? "unknown";
+    const connectionId = readiness?.connection_id ?? only;
+    if (status === "pending") {
+      if (connectionId !== undefined) known.connectionId = connectionId;
+      else delete known.connectionId;
+      return undefined;
     }
-    if (pending === undefined) return false;
-    known.connectionId = pending;
-    return true;
-  }, () => sandbox.read(signal));
+    if (
+      status === "ready"
+      && (state.status === "active" || state.status === "degraded")
+    ) {
+      return { value: undefined };
+    }
+    const reason = state.status === "failed" ? state.errorMessage : status;
+    const subject = connectionId === undefined
+      ? "Required access"
+      : `Connection ${connectionId}`;
+    throw hinted(
+      failWith(
+        "start_failed",
+        `${subject} did not become ready on sandbox ${sandbox.id} (${reason}).`,
+        {
+          sandboxId: sandbox.id,
+          ...(connectionId === undefined ? {} : { connectionId }),
+        },
+      ),
+      status === "withdrawn" || status === "unknown"
+        ? "Check the required connections and create again with a new idempotencyKey."
+        : "Check the sandbox and its cloud trust policy before creating again.",
+    );
+  });
 }
 
 async function create(
@@ -315,8 +328,9 @@ async function create(
       // The first command then has its token already.
       sandbox.execAccess.prefetch();
       try {
-        await sandbox.started(signal, true);
-        if (options.connectionIds?.length) {
+        if (!options.connectionIds?.length) {
+          await sandbox.started(signal, true);
+        } else {
           try {
             await waitForConnections(
               sandbox,
