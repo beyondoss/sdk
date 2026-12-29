@@ -12,12 +12,10 @@ if (!stripeKey || !newKey || !openaiKey) {
 }
 const stripe = { allowedHosts: ["api.stripe.com"] } as const;
 
-// A secret your whole project shares.
 await using sandbox = await Sandbox.create({
   envVars: {
     STRIPE_KEY: { value: stripeKey, ...stripe }, // a secret
     NODE_ENV: { value: "test", secret: false }, // a setting
-    OPENAI_KEY: { from: "groups.sdk-example.OPENAI_KEY" }, // shared
   },
 });
 
