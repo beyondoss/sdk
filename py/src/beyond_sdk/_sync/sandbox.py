@@ -21,6 +21,7 @@ from beyond_sdk._checks import (
     check_filter,
     check_mapping,
     drop_tracebacks,
+    reject,
     reject_unknown_arguments,
 )
 from beyond_sdk._command_checks import check_flag, check_script, check_stdin, checked_command
@@ -221,6 +222,7 @@ class Sandbox(ClientBound, SDKHandle):
         vcpus: int | None = None,
         memory_mb: int | None = None,
         connection_ids: list[str] | tuple[str, ...] | None = None,
+        connections: list[str] | tuple[str, ...] | None = None,
         env_vars: EnvVars | None = None,
         http_ports: Ports | None = None,
         ttl: Duration | None = None,
@@ -246,6 +248,7 @@ class Sandbox(ClientBound, SDKHandle):
         vcpus: int | None = None,
         memory_mb: int | None = None,
         connection_ids: list[str] | tuple[str, ...] | None = None,
+        connections: list[str] | tuple[str, ...] | None = None,
         env_vars: EnvVars | None = None,
         http_ports: Ports | None = None,
         ttl: Duration | None = None,
@@ -271,6 +274,7 @@ class Sandbox(ClientBound, SDKHandle):
         vcpus: int | None = None,
         memory_mb: int | None = None,
         connection_ids: list[str] | tuple[str, ...] | None = None,
+        connections: list[str] | tuple[str, ...] | None = None,
         env_vars: EnvVars | None = None,
         http_ports: Ports | None = None,
         ttl: Duration | None = None,
@@ -296,6 +300,7 @@ class Sandbox(ClientBound, SDKHandle):
         vcpus: int | None = None,
         memory_mb: int | None = None,
         connection_ids: list[str] | tuple[str, ...] | None = None,
+        connections: list[str] | tuple[str, ...] | None = None,
         env_vars: EnvVars | None = None,
         http_ports: Ports | None = None,
         ttl: Duration | None = None,
@@ -321,6 +326,7 @@ class Sandbox(ClientBound, SDKHandle):
         vcpus: int | None = None,
         memory_mb: int | None = None,
         connection_ids: list[str] | tuple[str, ...] | None = None,
+        connections: list[str] | tuple[str, ...] | None = None,
         env_vars: EnvVars | None = None,
         http_ports: Ports | None = None,
         ttl: Duration | None = None,
@@ -351,6 +357,8 @@ class Sandbox(ClientBound, SDKHandle):
             vcpus: The most CPUs it may use, billed on use. Left out, the API's default.
             memory_mb: The most memory in MiB, billed on use. Left out, the API's default.
             connection_ids: AWS or Google Cloud connections that must be ready before returning.
+            connections: Workspace names instead of IDs. A retry with the same key keeps the
+                accepted IDs. Choose IDs if new requests must never use a reassigned name.
                 Installation shares the startup deadline. On failed installation a new sandbox is
                 removed unless you supplied an idempotency key that could be a replay.
             env_vars: Variables by name. ``{"value": v, "allowed_hosts": [...]}`` is a secret, which
@@ -409,6 +417,8 @@ class Sandbox(ClientBound, SDKHandle):
         """
         try:
             reject_unknown_arguments("create", unknown)
+            if connection_ids is not None and connections is not None:
+                reject("Choose either connections or connection_ids.")
             plan = None if env_vars is None else plan_vars(env_vars)
         except BaseException as error:
             drop_tracebacks(error)  # theirs held the values
@@ -433,6 +443,7 @@ class Sandbox(ClientBound, SDKHandle):
             region=region,
             repo=None if repo is None else repo_input(repo),
             connection_ids=None if connection_ids is None else connection_list(connection_ids),
+            connections=None if connections is None else connection_list(connections, names=True),
             labels=None if labels is None else dict(labels),
             vcpus=vcpus,
             memory_mb=memory_mb,

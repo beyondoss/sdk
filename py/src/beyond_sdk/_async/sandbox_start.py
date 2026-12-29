@@ -92,7 +92,7 @@ def _explain_missing_source(
 
 async def _wait_for_connections(
     sandbox: AsyncHandle,
-    ids: list[str],
+    ids: list[str] | None,
     cancel: CancelCleanup[SandboxDetail],
     progress: Progress,
     deadline: Deadline,
@@ -100,7 +100,7 @@ async def _wait_for_connections(
     """Keep the accepted requirements on every read, including a replay after unlink."""
     # Preserve keyed request bytes. A timeout before the first answer can only
     # name a specific connection when the create requested just one.
-    only = ids[0].lower().lstrip("0") if len(ids) == 1 else None
+    only = ids[0].lower().lstrip("0") if ids is not None and len(ids) == 1 else None
     progress.connection_id = only
 
     async def done() -> bool:
@@ -194,7 +194,7 @@ async def start_sandbox(
         # The first command then has its token already.
         sandbox._prefetch_token()
         try:
-            if not body.connection_ids:
+            if not body.connection_ids and not body.connections:
                 await sandbox._wait_until_started(deadline)
             else:
                 await _wait_for_connections(

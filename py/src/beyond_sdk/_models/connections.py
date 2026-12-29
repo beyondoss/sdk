@@ -19,6 +19,7 @@ class Connection:
 
     Attributes:
         id: The connection's ID.
+        name: Optional workspace name for sandbox creation. It may be reused after deletion.
         connector: The service it is an account of, such as ``"github"``.
         display_name: A name you will recognize the account by.
         status: Only ``"active"`` works; ``"needs_reauth"`` and ``"revoked"`` need signing in again.
@@ -35,6 +36,7 @@ class Connection:
     scopes: tuple[str, ...]
     sandbox_ids: tuple[str, ...]
     created_at: datetime
+    name: str | None = None
 
 
 def connection_of(wire: ConnectionWithLinks) -> Connection:
@@ -46,6 +48,7 @@ def connection_of(wire: ConnectionWithLinks) -> Connection:
             status = "unknown"
     return Connection(
         id=wire.id,
+        name=wire.name,
         connector=wire.connector,
         display_name=wire.display_name,
         status=status,

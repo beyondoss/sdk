@@ -97,14 +97,19 @@ class RepoSpec(TypedDict):
     connection_id: NotRequired[str]
 
 
-def connection_list(value: object) -> list[str]:
-    """Copy the requested IDs before the first await. The service owns the limits."""
+def connection_list(value: object, *, names: bool = False) -> list[str]:
+    """Copy the requested names or IDs before the first await. The service owns the limits."""
+    message = (
+        "Pass connections as a list of workspace names."
+        if names
+        else "Pass connection_ids as a list of connection IDs."
+    )
     if not is_list(value):
-        reject("Pass connection_ids as a list of connection IDs.")
+        reject(message)
     result: list[str] = []
     for item in value:
         if not isinstance(item, str) or not item:
-            reject("Pass connection_ids as a list of connection IDs.")
+            reject(message)
         result.append(item)
     return result
 
