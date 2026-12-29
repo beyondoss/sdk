@@ -113,7 +113,9 @@ fails closed. A refusal or withdrawal identifies the affected connection
 when known. On refusal, failed installation or expiry the SDK attempts
 bounded cleanup only for its own fresh key and only if the server identified
 the failed connection. A timeout, unreadable inventory or stopped sandbox
-leaves the sandbox ID available for inspection. Caller keys may replay earlier work. A later `link` still returns before installation.
+leaves the sandbox ID available for inspection. A confirmed connection
+failure keeps both IDs even if cleanup runs past the deadline. Caller keys
+may replay earlier work. A later `link` still returns before installation.
 
 **Retries** (2 by default, honoring `Retry-After` up to 60 s):
 

@@ -176,6 +176,13 @@ export async function withDeadline<T>(
       await cancel?.cleanUp(known);
       options.signal.throwIfAborted();
     }
+    // A confirmed installation failure can finish cleanup after the deadline.
+    // Keep the answer, including which sandbox and connection failed.
+    if (
+      isBeyondError(error, "start_failed") && error.connectionId !== undefined
+    ) {
+      throw error;
+    }
     const { lost } = known;
     if (!deadline.signal.aborted) {
       if (lost !== undefined && error instanceof BeyondError) {
