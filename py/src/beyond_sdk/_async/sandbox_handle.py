@@ -5,7 +5,7 @@ A call in a ``sandbox_*`` module takes the handle it works on, so none imports `
 
 from __future__ import annotations
 
-from typing import Never, Protocol, TypeAlias
+from typing import Literal, Never, Protocol, TypeAlias
 
 from beyond_sdk._async.core import AsyncCore
 from beyond_sdk._async.unfinished import CreatedSandbox
@@ -31,7 +31,9 @@ class AsyncHandle(Protocol):
 
     _core: AsyncCore
 
-    async def _read(self, deadline: Deadline, *, hold: bool = False) -> SandboxDetail: ...
+    async def _read(
+        self, deadline: Deadline, *, wait: Literal["active", "ready"] | None = None
+    ) -> SandboxDetail: ...
 
     def _prefetch_token(self) -> None: ...
 

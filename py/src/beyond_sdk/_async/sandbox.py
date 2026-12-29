@@ -580,11 +580,13 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         if wire.public_traffic is True:
             self._traffic = None
 
-    async def _read(self, deadline: Deadline, *, hold: bool = False) -> SandboxDetail:
-        """Reads the sandbox. ``hold`` waits server-side while it is starting."""
+    async def _read(
+        self, deadline: Deadline, *, wait: Literal["active", "ready"] | None = None
+    ) -> SandboxDetail:
+        """Read detail, optionally waiting for startup or the required connections."""
         wire = await read_detail(
             self._core,
-            operations.sandboxes_get(self.id, wait="active" if hold else None),
+            operations.sandboxes_get(self.id, wait=wait),
             deadline,
         )
         self._listed = False
@@ -592,10 +594,13 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
         return wire
 
     async def _wait_while_starting(self, deadline: Deadline) -> None:
+        async def read(*, hold: bool) -> SandboxDetail:
+            return await self._read(deadline, wait="active" if hold else None)
+
         await poll_while(
             deadline,
             lambda: self._state.status == "starting" or self._listed,
-            partial(self._read, deadline),
+            read,
         )
 
     def _prefetch_token(self) -> None:

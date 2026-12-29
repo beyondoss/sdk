@@ -579,11 +579,13 @@ class Sandbox(ClientBound, SDKHandle):
         if wire.public_traffic is True:
             self._traffic = None
 
-    def _read(self, deadline: Deadline, *, hold: bool = False) -> SandboxDetail:
-        """Reads the sandbox. ``hold`` waits server-side while it is starting."""
+    def _read(
+        self, deadline: Deadline, *, wait: Literal["active", "ready"] | None = None
+    ) -> SandboxDetail:
+        """Read detail, optionally waiting for startup or the required connections."""
         wire = read_detail(
             self._core,
-            operations.sandboxes_get(self.id, wait="active" if hold else None),
+            operations.sandboxes_get(self.id, wait=wait),
             deadline,
         )
         self._listed = False
@@ -591,10 +593,13 @@ class Sandbox(ClientBound, SDKHandle):
         return wire
 
     def _wait_while_starting(self, deadline: Deadline) -> None:
+        def read(*, hold: bool) -> SandboxDetail:
+            return self._read(deadline, wait="active" if hold else None)
+
         poll_while(
             deadline,
             lambda: self._state.status == "starting" or self._listed,
-            partial(self._read, deadline),
+            read,
         )
 
     def _prefetch_token(self) -> None:
