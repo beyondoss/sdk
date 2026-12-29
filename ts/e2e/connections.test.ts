@@ -205,6 +205,27 @@ e2e("a denied role names the required connection", async (t) => {
   });
 });
 
+function checkRequiredCreate(
+  seen: readonly { method: string; path: string }[],
+  id: string,
+  minimumReads = 1,
+): void {
+  const detail = `/v1/sandboxes/${id}`;
+  const posts = seen.filter(({ method, path }) =>
+    method === "POST" && path === "/v1/sandboxes"
+  );
+  assert.equal(posts.length, 1);
+  const reads = seen.filter(({ method, path }) =>
+    method === "GET" && path.split("?")[0] === detail
+  );
+  assert.ok(reads.length >= minimumReads);
+  for (const read of reads) assert.equal(read.path, `${detail}?wait=ready`);
+  for (const { method, path } of seen) {
+    assert.notEqual(method, "DELETE");
+    assert.doesNotMatch(path, /^\/v1\/(connections|integrations)\b/);
+  }
+}
+
 e2e(
   "a replay after unlink names the missing installation and keeps the original sandbox",
   async (t) => {
@@ -213,14 +234,17 @@ e2e(
       skip("set BEYOND_E2E_AWS_CONNECTION_ID to a test role for this tenant");
     }
     const request = {
+      ...t.owned,
       name: t.name("replay"),
       idempotencyKey: randomUUID(),
       connectionIds: [id],
     };
-    const sandbox = await t.sandbox(request);
+    const sandbox = await t.beyond.sandboxes.create(request);
     await sandbox.connections.unlink(id);
+    await using watch = await proxy(() => "pass");
+    const replay = t.client({ baseUrl: watch.url });
     await assert.rejects(
-      t.sandbox({ ...request, waitTimeoutMs: 4000 }),
+      replay.sandboxes.create({ ...request, waitTimeoutMs: 4000 }),
       (error) => {
         assert.ok(isBeyondError(error, "start_failed"), String(error));
         assert.equal(error.connectionId, id);
@@ -228,6 +252,7 @@ e2e(
         return true;
       },
     );
+    checkRequiredCreate(watch.seen, sandbox.id);
     await sandbox.refresh();
     assert.equal(sandbox.state.status, "active");
     assert.deepEqual((await sandbox.connections.list().page()).items, []);
@@ -243,11 +268,12 @@ e2e(
       skip("set BEYOND_E2E_AWS_CONNECTION_ID and BEYOND_E2E_GCP_CONNECTION_ID");
     }
     const request = {
+      ...t.owned,
       name: t.name("clouds"),
       idempotencyKey: randomUUID(),
       connectionIds: [google, aws],
     };
-    const sandbox = await t.sandbox(request);
+    const sandbox = await t.beyond.sandboxes.create(request);
     for (const id of request.connectionIds) {
       const route = sandbox.state.outbound?.brokered.find((item) =>
         item.source === "connection" && item.connectionId === id
@@ -260,8 +286,10 @@ e2e(
     );
     assert.equal(files.exitCode, 0);
     await sandbox.connections.unlink(google);
+    await using watch = await proxy(() => "pass");
+    const replay = t.client({ baseUrl: watch.url });
     await assert.rejects(
-      t.sandbox({ ...request, waitTimeoutMs: 4000 }),
+      replay.sandboxes.create({ ...request, waitTimeoutMs: 4000 }),
       (error) => {
         assert.ok(isBeyondError(error, "start_failed"), String(error));
         assert.equal(error.connectionId, google);
@@ -269,6 +297,7 @@ e2e(
         return true;
       },
     );
+    checkRequiredCreate(watch.seen, sandbox.id);
     const linked = await sandbox.connections.list().page();
     assert.deepEqual(linked.items.map((entry) => entry.id), [aws]);
   },
@@ -291,11 +320,7 @@ e2e(
       ...t.owned,
       connectionIds: [id],
     });
-    assert.ok(reads >= 2);
-    const posts = lossy.seen.filter(({ method, path }) =>
-      method === "POST" && path === "/v1/sandboxes"
-    );
-    assert.equal(posts.length, 1);
+    checkRequiredCreate(lossy.seen, sandbox.id, 2);
     assert.equal(
       (await inside(sandbox, "test -s ~/.aws/credentials")).exitCode,
       0,
@@ -320,6 +345,7 @@ e2e(
       path === target ? "cut" : "pass"
     );
     const client = t.client({ baseUrl: down.url, maxRetries: 0 });
+    const start = performance.now();
     await assert.rejects(
       client.sandboxes.create({ ...request, waitTimeoutMs: 3000 }),
       (error) => {
@@ -329,7 +355,9 @@ e2e(
         return true;
       },
     );
-    assert.ok(down.seen.some(({ path }) => path === target));
+    const elapsed = performance.now() - start;
+    assert.ok(elapsed >= 2900 && elapsed < 10000, `elapsed ${elapsed}ms`);
+    checkRequiredCreate(down.seen, sandbox.id, 2);
     await sandbox.refresh();
     assert.equal(sandbox.state.status, "active");
   },
