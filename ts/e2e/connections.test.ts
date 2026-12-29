@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import { installConnection } from "./kit/connection.ts";
-import { e2e, inside, proxy } from "./kit/index.ts";
+import { e2e, inside, proxy, slowReply } from "./kit/index.ts";
+import { PYTHON } from "./kit/mode.ts";
 import { skip } from "./kit/skip.ts";
 
 /** A well-formed ID that names nothing. */
@@ -253,6 +254,24 @@ e2e(
       },
     );
     checkRequiredCreate(watch.seen, sandbox.id);
+    // A custom TypeScript fetch can finish reading the answer, then return
+    // it after the deadline. An answered failure must keep both IDs.
+    if (!PYTHON) {
+      const late = t.client({
+        fetch: slowReply(new RegExp(`^/v1/sandboxes/${sandbox.id}$`), 3100),
+      });
+      const start = performance.now();
+      await assert.rejects(
+        late.sandboxes.create({ ...request, waitTimeoutMs: 3000 }),
+        (error) => {
+          assert.ok(performance.now() - start >= 3000);
+          assert.ok(isBeyondError(error, "start_failed"), String(error));
+          assert.equal(error.connectionId, id);
+          assert.equal(error.sandboxId, sandbox.id);
+          return true;
+        },
+      );
+    }
     await sandbox.refresh();
     assert.equal(sandbox.state.status, "active");
     assert.deepEqual((await sandbox.connections.list().page()).items, []);
