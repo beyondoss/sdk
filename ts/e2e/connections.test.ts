@@ -164,10 +164,23 @@ e2e("a required AWS connection is ready on first use", async (t) => {
   }
   // The API accepts uppercase and leading zeroes, but always reports the canonical ID.
   const alias = id.toUpperCase().padStart(13, "0");
-  const sandbox = await t.sandbox({
+  const urls: URL[] = [];
+  const watched = t.client({
+    onRequest: ({ url }) => urls.push(new URL(url)),
+  });
+  const sandbox = await watched.sandboxes.create({
+    ...t.owned,
     connectionIds: [alias],
     waitTimeoutMs: 15000,
   });
+  const reads = urls.filter((url) =>
+    url.pathname === `/v1/sandboxes/${sandbox.id}`
+  );
+  assert.ok(reads.length > 0);
+  for (const read of reads) {
+    assert.equal(read.searchParams.get("wait"), "ready");
+  }
+  assert.ok(!urls.some((url) => url.pathname.startsWith("/v1/connections")));
   const installed = sandbox.state.outbound?.brokered.find((item) =>
     item.source === "connection" && item.connectionId === id
   );
@@ -209,9 +222,9 @@ e2e(
     await assert.rejects(
       t.sandbox({ ...request, waitTimeoutMs: 4000 }),
       (error) => {
-        assert.ok(isBeyondError(error, "wait_timeout"), String(error));
+        assert.ok(isBeyondError(error, "start_failed"), String(error));
         assert.equal(error.connectionId, id);
-        assert.deepEqual(error.sandboxIds, [sandbox.id]);
+        assert.equal(error.sandboxId, sandbox.id);
         return true;
       },
     );
