@@ -592,6 +592,8 @@ class ConnectionWithLinks(Struct, frozen=True, kw_only=True):
     """The provider's id for the installed-into entity."""
     id: str
     """The connection ID."""
+    name: str | None = None
+    """Workspace name for sandbox creation, when assigned. A deleted name can be reused."""
     sandbox_ids: list[str]
     """Linked live sandboxes in ascending ID order. Empty when no sandbox is linked. A link does not
     guarantee credentials are available.
@@ -970,6 +972,8 @@ class Connection(Struct, frozen=True, kw_only=True):
     """The provider's id for the installed-into entity."""
     id: str
     """The connection ID."""
+    name: str | None = None
+    """Workspace name for sandbox creation, when assigned. A deleted name can be reused."""
     scopes: list[str] | None = None
     """What it is authorized to do."""
     status: str
@@ -1004,8 +1008,8 @@ class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=
     """
     create_only: bool | None = None
     """For aws-role and gcp-workload only. When true, requires at least one project in app_ids and
-    returns 409 without changing an existing installation. Omit to allow updates to the same
-    target.
+    returns 409 without changing an existing installation. Omit both name and create_only to
+    allow updates to the same target.
     """
     display_name: str | None = None
     """What to call this install."""
@@ -1018,6 +1022,11 @@ class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=
     are sent only to an authorization server whose metadata names exactly this issuer (RFC 8414),
     however the MCP server's own metadata points; a server that names another is refused and
     nothing is sent. Use your realm's issuer URL.
+    """
+    name: str | None = None
+    """Use this name in connections when creating a sandbox. A name requires app_ids and implies
+    create_only. It cannot be changed. A workspace admin can explicitly reuse it after deletion.
+    Use a connection ID for a permanent reference.
     """
     rotate: bool | None = None
     """For a `private_key_jwt` client that already has a key: replace it. Without this, installing
@@ -1845,10 +1854,17 @@ class SandboxesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
     app_id: str | None = None
     """The app to place the sandbox in. Omit to use the tenant's default app."""
     connection_ids: list[str] | None = None
-    """Cloud connections required on first boot. Supply at most one AWS role and one Google Cloud
-    workload identity from this workspace. The caller needs permission to link each connection.
-    The create response is asynchronous. Wait for the sandbox to be active and for each requested
-    connection to be ready in `outbound.brokered`. Use `repo` for Git.
+    """Cloud connections required on first boot by ID. Do not combine with connections. Supply at
+    most one AWS role and one Google Cloud workload identity from this workspace. The caller
+    needs permission to link each connection. The create response is asynchronous. Wait for the
+    sandbox to be active and for each requested connection to be ready in `outbound.brokered`.
+    Use `repo` for Git.
+    """
+    connections: list[str] | None = None
+    """Cloud connections required on first boot, selected by workspace name. Use either connections
+    or connection_ids. Supply at most one AWS role and one Google Cloud workload identity. New
+    requests resolve names when accepted. A retry with the same Idempotency-Key keeps the
+    original IDs. Use wait=ready to check installation.
     """
     env_vars: dict[str, SealedEnvVar] | None = None
     """Environment variables to set on the sandbox VM at creation time, each sealed by the client to

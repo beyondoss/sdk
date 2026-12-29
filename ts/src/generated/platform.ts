@@ -2411,6 +2411,8 @@ export interface components {
       external_id?: string;
       /** @description The connection ID */
       id: string;
+      /** @description Workspace name for sandbox creation, when assigned. A deleted name can be reused. */
+      name?: string;
       /** @description What it is authorized to do */
       scopes?: string[];
       /**
@@ -2438,6 +2440,8 @@ export interface components {
       external_id?: string;
       /** @description The connection ID */
       id: string;
+      /** @description Workspace name for sandbox creation, when assigned. A deleted name can be reused. */
+      name?: string;
       /** @description Linked live sandboxes in ascending ID order. Empty when no sandbox is linked. A link does not guarantee credentials are available. */
       sandbox_ids: string[];
       /** @description What it is authorized to do */
@@ -10506,7 +10510,7 @@ export interface operations {
           config?: {
             [key: string]: unknown;
           };
-          /** @description For aws-role and gcp-workload only. When true, requires at least one project in app_ids and returns 409 without changing an existing installation. Omit to allow updates to the same target. */
+          /** @description For aws-role and gcp-workload only. When true, requires at least one project in app_ids and returns 409 without changing an existing installation. Omit both name and create_only to allow updates to the same target. */
           create_only?: boolean;
           /** @description What to call this install */
           display_name?: string;
@@ -10514,6 +10518,8 @@ export interface operations {
           installation_id?: string;
           /** @description For a connector registered with auth `client_credentials`: required. The client's credentials are sent only to an authorization server whose metadata names exactly this issuer (RFC 8414), however the MCP server's own metadata points; a server that names another is refused and nothing is sent. Use your realm's issuer URL. */
           issuer?: string;
+          /** @description Use this name in connections when creating a sandbox. A name requires app_ids and implies create_only. It cannot be changed. A workspace admin can explicitly reuse it after deletion. Use a connection ID for a permanent reference. */
+          name?: string;
           /** @description For a `private_key_jwt` client that already has a key: replace it. Without this, installing again reuses the key. */
           rotate?: boolean;
           /** @description For a `client_credentials` connector: the ceiling. Empty is every scope the connector declares. A token never carries a scope outside it, and a step-up request outside it is refused. */
@@ -13436,8 +13442,10 @@ export interface operations {
         "application/json": {
           /** @description The app to place the sandbox in. Omit to use the tenant's default app. */
           app_id?: string;
-          /** @description Cloud connections required on first boot. Supply at most one AWS role and one Google Cloud workload identity from this workspace. The caller needs permission to link each connection. The create response is asynchronous. Wait for the sandbox to be active and for each requested connection to be ready in `outbound.brokered`. Use `repo` for Git. */
+          /** @description Cloud connections required on first boot by ID. Do not combine with connections. Supply at most one AWS role and one Google Cloud workload identity from this workspace. The caller needs permission to link each connection. The create response is asynchronous. Wait for the sandbox to be active and for each requested connection to be ready in `outbound.brokered`. Use `repo` for Git. */
           connection_ids?: string[];
+          /** @description Cloud connections required on first boot, selected by workspace name. Use either connections or connection_ids. Supply at most one AWS role and one Google Cloud workload identity. New requests resolve names when accepted. A retry with the same Idempotency-Key keeps the original IDs. Use wait=ready to check installation. */
+          connections?: string[];
           /** @description Environment variables to set on the sandbox VM at creation time, each sealed by the client to the node public key (GET /v1/node-key). */
           env_vars?: {
             [key: string]: components["schemas"]["SealedEnvVar"];
