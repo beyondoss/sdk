@@ -10,19 +10,21 @@ openai_key = os.environ["OPENAI_KEY"]
 
 beyond = Beyond()
 
-# A secret your whole project shares.
-beyond.env_groups.replace(
-    "sdk-example",
-    {"OPENAI_KEY": {"value": openai_key, "allowed_hosts": ["api.openai.com"]}},
-)
-
 with Sandbox.create(
     env_vars={
         "STRIPE_KEY": {"value": stripe_key, "allowed_hosts": ["api.stripe.com"]},  # a secret
         "NODE_ENV": {"value": "test", "secret": False},  # a setting
-        "OPENAI_KEY": {"from": "groups.sdk-example.OPENAI_KEY"},  # shared
     }
 ) as sandbox:
+    # The first sandbox creates the default project. Share a secret there.
+    beyond.env_groups.set(
+        "sdk-example",
+        key="OPENAI_KEY",
+        variable={"value": openai_key, "allowed_hosts": ["api.openai.com"]},
+        app_id=sandbox.state.app_id,
+    )
+    sandbox.env.set("OPENAI_KEY", {"from": "groups.sdk-example.OPENAI_KEY"})
+
     # The program sees a placeholder. Stripe sees the key.
     sandbox.shell(
         'curl -sf https://api.stripe.com/v1/balance -H "Authorization: Bearer $STRIPE_KEY"',

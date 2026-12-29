@@ -13,10 +13,6 @@ if (!stripeKey || !newKey || !openaiKey) {
 const stripe = { allowedHosts: ["api.stripe.com"] } as const;
 
 // A secret your whole project shares.
-await beyond.envGroups.replace("sdk-example", {
-  OPENAI_KEY: { value: openaiKey, allowedHosts: ["api.openai.com"] },
-});
-
 await using sandbox = await Sandbox.create({
   envVars: {
     STRIPE_KEY: { value: stripeKey, ...stripe }, // a secret
@@ -24,6 +20,15 @@ await using sandbox = await Sandbox.create({
     OPENAI_KEY: { from: "groups.sdk-example.OPENAI_KEY" }, // shared
   },
 });
+
+// The first sandbox creates the default project. Share a secret there.
+await beyond.envGroups.set(
+  "sdk-example",
+  "OPENAI_KEY",
+  { value: openaiKey, allowedHosts: ["api.openai.com"] },
+  { appId: sandbox.state.appId },
+);
+await sandbox.env.set("OPENAI_KEY", { from: "groups.sdk-example.OPENAI_KEY" });
 
 // The program sees a placeholder. Stripe sees the key.
 const balance =
