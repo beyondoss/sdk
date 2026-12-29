@@ -26,6 +26,7 @@ from beyond_sdk._generated.platform import (
     BuildsListResponse,
     CatalogRuleRecord,
     CheckFlagResult,
+    CloudTrust,
     Connection,
     ConnectionsListResponse,
     ConnectionsSetWebhookSecretBody,
@@ -1000,6 +1001,24 @@ class ConnectionsApi(ApiGroup):
                 connection_id, sandbox_id, x_tenant_id=x_tenant_id
             )
         )
+
+    def trust(self, connection_id: str, *, x_tenant_id: str | None = None) -> CloudTrust:
+        """Get cloud trust settings.
+
+        Read the current trust instructions for an active AWS role or Google Cloud workload identity
+        connection. Requires permission to read the connection. This does not change the connection
+        or test provider access.
+
+        Args:
+            connection_id: The connection ID.
+            x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
+                resource owner. Selecting a workspace does not grant permissions. Left out, it is
+                not sent.
+
+        Returns:
+            The answer's body, ``CloudTrust``.
+        """
+        return self._http.send(operations.connections_trust(connection_id, x_tenant_id=x_tenant_id))
 
     def set_webhook_secret(
         self,
@@ -2394,7 +2413,7 @@ class SandboxesApi(ApiGroup):
         self,
         sandbox_id: str,
         *,
-        wait: Literal["active"] | None = None,
+        wait: Literal["active", "ready"] | None = None,
         x_tenant_id: str | None = None,
     ) -> SandboxDetail:
         """Get a sandbox.
@@ -2402,17 +2421,18 @@ class SandboxesApi(ApiGroup):
         Get a sandbox by its ID, with the URLs it is reached at. With `wait=active`, a sandbox that
         is still starting (`created`) is held open until it is no longer starting, for at most 25
         seconds, and answered the moment its status changes: `active` when it came up, `failed`
-        (with `error_message`) when it did not, or whatever it became. A sandbox that is already
-        past `created` is answered at once, whatever its status: a failed, paused, deleting or
-        stopped sandbox is never waited on. When the 25 seconds run out the answer is the sandbox as
-        it is (still `created`): send the same request again. One request replaces polling. A server
-        holding as many waiting requests as it allows answers 503 `unavailable`, and a tenant
-        holding its share answers 429 `rate`: retry in a moment, or poll without `wait`.
+        (with `error_message`) when it did not, or whatever it became. With `wait=ready`, wait up to
+        25 seconds for startup and installation of the cloud connections required at creation. Later
+        links do not affect the wait. Only `readiness.status=ready` confirms installation. This does
+        not test cloud permissions. Both waits return a snapshot, including on failure or timeout.
+        Repeat the request for a pending result. One request replaces polling. A server holding as
+        many waiting requests as it allows answers 503 `unavailable`, and a tenant holding its share
+        answers 429 `rate`: retry in a moment, or poll without `wait`.
 
         Args:
             sandbox_id: The sandbox ID.
-            wait: Hold the request until the sandbox is no longer starting. The only value is
-                `active`; any other is 400. Left out, it is not sent.
+            wait: Wait for startup (`active`) or startup and required credentials (`ready`). Other
+                values return 400. Left out, it is not sent.
             x_tenant_id: Optional workspace ID. Must agree with the credential scope and the
                 resource owner. Selecting a workspace does not grant permissions. Left out, it is
                 not sent.

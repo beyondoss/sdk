@@ -85,6 +85,12 @@ export const sandbox: Check<WireSandbox> = object<Detail>({
       restored: optional(str),
     }),
   ),
+  readiness: optional(
+    object<NonNullable<Detail["readiness"]>>({
+      status: str,
+      connection_id: optional(str),
+    }),
+  ),
   outbound: optional(
     object<Outbound>({
       mode: str,

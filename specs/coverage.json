@@ -25,6 +25,8 @@
       "outbound.brokered.source=secret|connection",
       "outbound.brokered.status=pending|ready|refused|unavailable",
       "outbound.brokered.reason",
+      "readiness.connection_id",
+      "readiness.status=ready|pending|inactive|unknown|refused|unavailable|expired|withdrawn",
       "outbound.mode=allow_all|deny_all|allow_list outbound.pending",
       "outbound.wake_pending pending_action=pause|resume|restart|resize",
       "port_urls.* preview_url private_networking public_traffic region",
@@ -277,6 +279,7 @@
         "tenant_id": "the client already chose the workspace"
       }
     },
+    "GET /v1/connections/{connection_id}/trust": "api",
     "DELETE /v1/connections/{connection_id}/apps/{app_id}": "api",
     "POST /v1/connections/{connection_id}/apps/{app_id}": "api",
     "DELETE /v1/connections/{connection_id}/sandboxes/{sandbox_id}": {
@@ -523,7 +526,7 @@
     },
     "GET /v1/sandboxes/{sandbox_id}": {
       "name": "GetSandbox",
-      "in": "query:wait=active path:sandbox_id",
+      "in": "query:wait=active|ready path:sandbox_id",
       "out": "@Sandbox"
     },
     "PATCH /v1/sandboxes/{sandbox_id}": {

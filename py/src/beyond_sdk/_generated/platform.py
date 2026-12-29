@@ -604,6 +604,27 @@ class ConnectionWithLinks(Struct, frozen=True, kw_only=True):
     """The tenant it belongs to."""
 
 
+class CloudTrust(Struct, frozen=True, kw_only=True):
+    """Register the tenant issuer as an identity provider and apply the trust settings for linked
+    sandboxes.
+    """
+
+    audience: str
+    """The client id (AWS) or audience to register it with."""
+    document: object
+    """The AWS role trust policy or Google workload identity provider settings and IAM members."""
+    issuer: str
+    """The identity provider to register: your tenant's issuer."""
+    note: str
+    """What to know about the policy."""
+    principal: str
+    """The federated principal the policy names."""
+    subjects: list[str]
+    """The sandbox subject pattern for this tenant. The policy also checks the project when apps are
+    linked.
+    """
+
+
 class ConnectionsSetWebhookSecretBody(_Hiding, frozen=True, kw_only=True, omit_defaults=True):
     """``ConnectionsSetWebhookSecretBody``, as you send it."""
 
@@ -961,7 +982,10 @@ class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=
     """``IntegrationsInstallBody``, as you send it."""
 
     app_ids: list[str] | None = None
-    """Only linked projects can use this connection."""
+    """Only linked projects can use this connection. A cloud installation with no links grants the
+    whole workspace. Set create_only to require explicit projects and refuse an existing role or
+    provider.
+    """
     auth_method: Literal["client_secret", "private_key_jwt"] | None = None
     """For a `client_credentials` connector: `client_secret` (send the secret in `secret_value`) or
     `private_key_jwt` (Beyond makes an ES256 key pair, seals the private key and returns the
@@ -977,6 +1001,11 @@ class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=
     (projects/{number}/locations/global/workloadIdentityPools/{pool}/providers/{provider}). Set
     service_account to impersonate a service account. Set scopes to request specific Google OAuth
     scopes. The default scope is cloud-platform.
+    """
+    create_only: bool | None = None
+    """For aws-role and gcp-workload only. When true, requires at least one project in app_ids and
+    returns 409 without changing an existing installation. Omit to allow updates to the same
+    target.
     """
     display_name: str | None = None
     """What to call this install."""
@@ -1023,27 +1052,6 @@ class InstallIntegrationResult(_Hiding, frozen=True, kw_only=True):
         "authorize_url",
         "endpoint_url",
     )
-
-
-class CloudTrust(Struct, frozen=True, kw_only=True):
-    """Register the tenant issuer as an identity provider and apply the trust settings for linked
-    sandboxes.
-    """
-
-    audience: str
-    """The client id (AWS) or audience to register it with."""
-    document: object
-    """The AWS role trust policy or Google workload identity provider settings and IAM members."""
-    issuer: str
-    """The identity provider to register: your tenant's issuer."""
-    note: str
-    """What to know about the policy."""
-    principal: str
-    """The federated principal the policy names."""
-    subjects: list[str]
-    """The sandbox subject pattern for this tenant. The policy also checks the project when apps are
-    linked.
-    """
 
 
 class LogSearchResult(Struct, frozen=True, kw_only=True):
@@ -2046,6 +2054,7 @@ class SandboxDetail(_Hiding, frozen=True, kw_only=True):
     """
     public_traffic: bool | None = None
     """Whether anyone can reach the sandbox's ports without its traffic access token."""
+    readiness: SandboxReadiness | None = None
     region: str
     """The region the sandbox was created in. Its disk, snapshots, forks and volumes are there, and
     it never moves.
@@ -2082,6 +2091,20 @@ class SandboxDetail(_Hiding, frozen=True, kw_only=True):
     read: get the sandbox again.
     """
     _hidden: ClassVar[tuple[str, ...]] = ("traffic_access_token",)
+
+
+class SandboxReadiness(Struct, frozen=True, kw_only=True):
+    """Startup and installation of the cloud connections required when this sandbox was created."""
+
+    connection_id: str | None = None
+    """The required connection that is pending or blocked, when known."""
+    status: str
+    """Ready means the sandbox is running and every required credential is installed. Pending means
+    startup or installation is in progress. Inactive means the sandbox cannot currently run.
+    Unknown means the original requirements were not recorded. Refused, unavailable, expired and
+    withdrawn identify a trust refusal, an installation or inventory failure, an expired
+    credential or a missing grant.
+    """
 
 
 class SandboxVolume(Struct, frozen=True, kw_only=True):
@@ -3990,6 +4013,10 @@ KnownSandboxStatus: TypeAlias = Literal[
 """The values this version knows of ``SandboxStatus``."""
 KnownSandboxDetailPendingAction: TypeAlias = Literal["pause", "resume", "restart", "resize"]
 """The values this version knows of ``SandboxDetailPendingAction``."""
+KnownSandboxReadinessStatus: TypeAlias = Literal[
+    "ready", "pending", "inactive", "unknown", "refused", "unavailable", "expired", "withdrawn"
+]
+"""The values this version knows of ``SandboxReadinessStatus``."""
 KnownSandboxDetailStatus: TypeAlias = Literal[
     "created",
     "active",
@@ -4144,6 +4171,7 @@ _BUILDS_LIST_RESPONSE: Final = msgspec.json.Decoder(BuildsListResponse)
 _BUILD: Final = msgspec.json.Decoder(Build)
 _CONNECTIONS_LIST_RESPONSE: Final = msgspec.json.Decoder(ConnectionsListResponse)
 _CONNECTION_WITH_LINKS: Final = msgspec.json.Decoder(ConnectionWithLinks)
+_CLOUD_TRUST: Final = msgspec.json.Decoder(CloudTrust)
 _CONNECTORS_LIST_RESPONSE: Final = msgspec.json.Decoder(ConnectorsListResponse)
 _CONNECTOR_RECORD: Final = msgspec.json.Decoder(ConnectorRecord)
 _CONNECTORS_VERSIONS_RESPONSE: Final = msgspec.json.Decoder(ConnectorsVersionsResponse)
@@ -4867,6 +4895,24 @@ def connections_unlink_sandbox(
         path=f"/v1/connections/{_segment('connection_id', connection_id)}/sandboxes/{_segment('sandbox_id', sandbox_id)}",
         headers=_pairs(("x-tenant-id", x_tenant_id)),
         answer=_nothing,
+        frame=_no_frames,
+    )
+
+
+def connections_trust(
+    connection_id: str, *, x_tenant_id: str | None = None
+) -> Operation[CloudTrust, Never]:
+    """Get cloud trust settings.
+
+    Read the current trust instructions for an active AWS role or Google Cloud workload identity
+    connection. Requires permission to read the connection. This does not change the connection or
+    test provider access.
+    """
+    return Operation(
+        method="GET",
+        path=f"/v1/connections/{_segment('connection_id', connection_id)}/trust",
+        headers=_pairs(("x-tenant-id", x_tenant_id)),
+        answer=_CLOUD_TRUST.decode,
         frame=_no_frames,
     )
 
@@ -5949,19 +5995,23 @@ def sandboxes_create(
 
 
 def sandboxes_get(
-    sandbox_id: str, *, wait: Literal["active"] | None = None, x_tenant_id: str | None = None
+    sandbox_id: str,
+    *,
+    wait: Literal["active", "ready"] | None = None,
+    x_tenant_id: str | None = None,
 ) -> Operation[SandboxDetail, Never]:
     """Get a sandbox.
 
     Get a sandbox by its ID, with the URLs it is reached at. With `wait=active`, a sandbox that is
     still starting (`created`) is held open until it is no longer starting, for at most 25 seconds,
     and answered the moment its status changes: `active` when it came up, `failed` (with
-    `error_message`) when it did not, or whatever it became. A sandbox that is already past
-    `created` is answered at once, whatever its status: a failed, paused, deleting or stopped
-    sandbox is never waited on. When the 25 seconds run out the answer is the sandbox as it is
-    (still `created`): send the same request again. One request replaces polling. A server holding
-    as many waiting requests as it allows answers 503 `unavailable`, and a tenant holding its share
-    answers 429 `rate`: retry in a moment, or poll without `wait`.
+    `error_message`) when it did not, or whatever it became. With `wait=ready`, wait up to 25
+    seconds for startup and installation of the cloud connections required at creation. Later links
+    do not affect the wait. Only `readiness.status=ready` confirms installation. This does not test
+    cloud permissions. Both waits return a snapshot, including on failure or timeout. Repeat the
+    request for a pending result. One request replaces polling. A server holding as many waiting
+    requests as it allows answers 503 `unavailable`, and a tenant holding its share answers 429
+    `rate`: retry in a moment, or poll without `wait`.
     """
     return Operation(
         method="GET",
