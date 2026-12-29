@@ -152,6 +152,23 @@ export class Cancel {
     if (unknown.length > 0) warnEither(this.#keyed.call, unknown);
   }
 
+  /** A caller-supplied key may identify earlier work. Leave that to its owner. */
+  async discardNew(sandbox: OwnedSandbox): Promise<boolean> {
+    if (this.#keyed.given) return false;
+    const limit = new AbortController();
+    const stop = after(CANCEL_LIMIT_MS, () => limit.abort());
+    try {
+      await sandbox.delete({ signal: limit.signal });
+      this.#made = [];
+      return true;
+    } catch (error) {
+      warnLeft(this.#keyed.call, [{ id: sandbox.id, error }]);
+      return false;
+    } finally {
+      stop();
+    }
+  }
+
   /** Lets go of the caller's signal and the timer. */
   close(): void {
     this.#closed.abort();

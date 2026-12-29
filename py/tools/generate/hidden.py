@@ -72,6 +72,7 @@ FIELDS: dict[str, bool] = {
     "IntegrationsInstallBody.secret_value": True,
     "NodeKey.key_id": False,
     "NodeKey.public_key": False,
+    "OutboundBrokered.status": False,  # Installation outcome only.
     "NotificationChannel.url": True,
     "NotificationChannelCreated.signing_secret": True,
     "NotificationChannelCreated.url": True,

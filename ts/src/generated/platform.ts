@@ -3526,11 +3526,18 @@ export interface components {
       hosts: string[];
       /** @description The secret's name, or the connection's display name with its connector slug as fallback. */
       name: string;
+      /** @description A short code for refusal or unavailability, such as trust_refused or credential_expired. Omitted when there is no reported reason. */
+      reason?: string;
       /**
        * @description `secret` or `connection`.
        * @enum {string}
        */
       source: "secret" | "connection";
+      /**
+       * @description Installation on the active sandbox instance. A ready connection has an unexpired credential on the compute node. The provider still decides which requests to allow. Omitted for secrets or when unknown.
+       * @enum {string}
+       */
+      status?: "pending" | "ready" | "refused" | "unavailable";
     };
     /** @description Which addresses off the private network a workload may send to. `deny_all` and `allow_list` block DNS through the platform. A resolver you list by address is reachable like any listed address. On E2B, the sandbox can still read its own instance metadata at 169.254.169.254; nothing else is reachable. */
     OutboundPolicy: {
@@ -13290,6 +13297,8 @@ export interface operations {
         "application/json": {
           /** @description The app to place the sandbox in. Omit to use the tenant's default app. */
           app_id?: string;
+          /** @description Cloud connections required on first boot. Supply at most one AWS role and one Google Cloud workload identity from this workspace. The caller needs permission to link each connection. The create response is asynchronous. Wait for the sandbox to be active and for each requested connection to be ready in `outbound.brokered`. Use `repo` for Git. */
+          connection_ids?: string[];
           /** @description Environment variables to set on the sandbox VM at creation time, each sealed by the client to the node public key (GET /v1/node-key). */
           env_vars?: {
             [key: string]: components["schemas"]["SealedEnvVar"];

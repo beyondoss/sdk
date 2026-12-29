@@ -1769,8 +1769,17 @@ class OutboundBrokered(Struct, frozen=True, kw_only=True):
     """
     name: str
     """The secret's name, or the connection's display name with its connector slug as fallback."""
+    reason: str | None = None
+    """A short code for refusal or unavailability, such as trust_refused or credential_expired.
+    Omitted when there is no reported reason.
+    """
     source: str
     """`secret` or `connection`."""
+    status: str | None = None
+    """Installation on the active sandbox instance. A ready connection has an unexpired credential
+    on the compute node. The provider still decides which requests to allow. Omitted for secrets
+    or when unknown.
+    """
 
 
 class PauseReason(Struct, frozen=True, kw_only=True):
@@ -1827,6 +1836,12 @@ class SandboxesCreateBody(Struct, frozen=True, kw_only=True, omit_defaults=True)
 
     app_id: str | None = None
     """The app to place the sandbox in. Omit to use the tenant's default app."""
+    connection_ids: list[str] | None = None
+    """Cloud connections required on first boot. Supply at most one AWS role and one Google Cloud
+    workload identity from this workspace. The caller needs permission to link each connection.
+    The create response is asynchronous. Wait for the sandbox to be active and for each requested
+    connection to be ready in `outbound.brokered`. Use `repo` for Git.
+    """
     env_vars: dict[str, SealedEnvVar] | None = None
     """Environment variables to set on the sandbox VM at creation time, each sealed by the client to
     the node public key (GET /v1/node-key).
@@ -3948,6 +3963,8 @@ KnownLastFailureOperation: TypeAlias = Literal[
 """The values this version knows of ``LastFailureOperation``."""
 KnownOutboundBrokeredSource: TypeAlias = Literal["secret", "connection"]
 """The values this version knows of ``OutboundBrokeredSource``."""
+KnownOutboundBrokeredStatus: TypeAlias = Literal["pending", "ready", "refused", "unavailable"]
+"""The values this version knows of ``OutboundBrokeredStatus``."""
 KnownOutboundStateMode: TypeAlias = Literal["allow_all", "deny_all", "allow_list"]
 """The values this version knows of ``OutboundStateMode``."""
 KnownPauseReasonCode: TypeAlias = Literal[

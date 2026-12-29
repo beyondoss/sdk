@@ -100,6 +100,16 @@ since the API would read it as no filter. A sandbox that is unknown or deleted
 lists nothing, while `link` and `unlink` on it are `not_found`. A second
 connection for a host the sandbox already has is `host_conflict`.
 
+Sandbox creation accepts `connectionIds` (`connection_ids` in Python).
+Choose up to one AWS role and one Google Cloud connection. Private checkout
+uses `repo` as before. An omitted or empty list adds no request. A required
+connection shares the startup deadline. After the active transition the
+client reads detail until every requested ID reports `ready`. Installation
+can change without a sandbox version change. Missing or unknown reports
+keep the wait open. A refusal identifies the connection. After an installation
+failure the SDK attempts bounded cleanup only for its own fresh key. Caller
+keys may replay earlier work. A later `link` still returns before installation.
+
 **Retries** (2 by default, honoring `Retry-After` up to 60 s):
 
 | Request                                                                     | Sent again                                |

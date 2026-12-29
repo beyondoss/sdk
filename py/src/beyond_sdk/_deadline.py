@@ -82,6 +82,7 @@ class Progress:
     build_id: str | None = None
     #: The call made it, so the caller may have no other way to learn of it.
     created: bool = False
+    connection_id: str | None = None
     #: A request that may have made something, and whose answer never came.
     lost: RepeatableRequest | None = None
     #: A request with an idempotency key that was answered.
@@ -173,8 +174,13 @@ def add_what_is_left(error: BeyondError, progress: Progress) -> None:
 
 
 def wait_timeout_error(what: str, progress: Progress, deadline: Deadline) -> WaitTimeoutError:
+    connection = (
+        f" Still waiting for connection {progress.connection_id}." if progress.connection_id else ""
+    )
     error = WaitTimeoutError(
-        f"Gave up waiting for the {what}.{_left_advice(progress)}{_repeat_advice(progress.lost)}",
+        f"Gave up waiting for the {what}.{connection}{_left_advice(progress)}"
+        f"{_repeat_advice(progress.lost)}",
+        connection_id=progress.connection_id,
         waited=time.monotonic() - deadline.started,
     )
     _name_what_exists(error, progress)

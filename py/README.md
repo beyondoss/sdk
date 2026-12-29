@@ -301,6 +301,28 @@ for volume in Volume.list():
   seconds, for that delete to finish.
 - Mount `{"volume_id": ..., "path": ...}` for a volume that must exist already.
 
+## Require cloud access at startup
+
+Choose a workspace connection to an AWS role or Google Cloud workload identity.
+Pass its ID in `connection_ids`. You can require one of each. The sandbox uses
+short-lived credentials through the compute node. Your cloud policies still
+decide which operations succeed.
+
+```python
+import os
+
+from beyond_sdk import Sandbox
+
+with Sandbox.create(connection_ids=[os.environ["AWS_CONNECTION_ID"]]) as sandbox:
+    print(sandbox.id)
+```
+
+Creation waits for the sandbox to start and for each required connection to
+report `ready`. Both share the startup deadline. Check `connection_id` on a
+refusal or installation timeout. With your own idempotency key, an earlier
+sandbox can still exist after a failed wait. A later `link` is asynchronous.
+Use `repo` for private checkout. Forks need their own cloud connections.
+
 ## Use a secret the sandbox never sees
 
 The value is encrypted on your machine. The program sees a placeholder; the real

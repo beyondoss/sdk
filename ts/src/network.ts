@@ -24,6 +24,10 @@ export interface Brokered {
   readonly name: string;
   readonly hosts: readonly string[];
   readonly connectionId?: string;
+  /** A driver's last confirmation. Absent on secrets and older servers. */
+  readonly status?: "pending" | "ready" | "refused" | "unavailable" | "unknown";
+  /** Why installation was refused or became unavailable. */
+  readonly reason?: string;
 }
 
 /**

@@ -266,8 +266,12 @@ CODES: tuple[Code, ...] = (
     ),
     Code(
         "start_failed",
-        "Delete that sandbox with delete(), fix the cause, then create another.",
-        fields=(Field("sandbox_id", "str", '""'),),
+        "Check whether the sandbox remains before deleting it. "
+        "Fix the cause before creating another.",
+        fields=(
+            Field("connection_id", "str | None", "None"),
+            Field("sandbox_id", "str", '""'),
+        ),
     ),
     Code(
         "fork_failed",
@@ -291,15 +295,22 @@ CODES: tuple[Code, ...] = (
     ),
     Code(
         "wait_timeout",
-        "Wait again with a longer limit, or check the state later: the work carries on.",
-        fields=(Field("waited", "float", "0.0"),),
+        "Check the IDs left after the wait before retrying. "
+        "Failed installation may remove a new sandbox.",
+        fields=(
+            Field("connection_id", "str | None", "None"),
+            Field("waited", "float", "0.0"),
+        ),
         also="TimeoutError",
         named="WaitTimeoutError",
     ),
     Code(
         "conflict",
         "Read the current state, then decide whether to try again.",
-        fields=(Field("volume_id", "str | None", "None"),),
+        fields=(
+            Field("connection_id", "str | None", "None"),
+            Field("volume_id", "str | None", "None"),
+        ),
     ),
     Code(
         "volume_in_use",
@@ -563,12 +574,12 @@ MEANINGS: dict[str, str] = {
     "search_busy": "Too many searches are running in the sandbox.",
     "retiring": "The sandbox's service is being replaced.",
     "plan_limit": "Your plan's limit is reached.",
-    "start_failed": "A sandbox was made and did not start. It exists until deleted.",
+    "start_failed": "A sandbox failed to start or install a required credential.",
     "fork_failed": "A copy did not start, so the fork failed.",
     "action_refused": "A change was accepted and the sandbox then refused it.",
     "action_timed_out": "A change got no confirmation in time.",
     "change_not_applied": "A change was saved and is not in force yet.",
-    "wait_timeout": "The time given to wait ran out. The work goes on.",
+    "wait_timeout": "The time given to wait ran out.",
     "conflict": "The call clashes with the current state.",
     "volume_in_use": "A sandbox has the volume.",
     "snapshot_in_use": "Sandboxes made from the snapshot still exist.",
@@ -605,12 +616,13 @@ FIELDS: dict[str, str] = {
     "used": "How many you have, without this request, or ``None``.",
     "pay_cents": "This much more paid, in US cents, raises ``max`` to ``next_max``. Else ``None``.",
     "next_max": "The ``max`` that paying ``pay_cents`` reaches, or ``None``.",
-    "sandbox_id": "The sandbox that failed, which still exists.",
+    "sandbox_id": "The affected sandbox. A failed installation may already have removed it.",
     "fork_failed.sandbox_id": "The sandbox or copy that failed.",
     "volume_in_use.sandbox_id": "The sandbox that has the volume.",
     "operation": "Which change.",
     "saved": "The names of the arguments that were saved.",
     "waited": "How many seconds the call waited.",
+    "connection_id": "The cloud connection that blocked startup, or ``None``.",
     "conflict.volume_id": "The volume that already has the name, or ``None``.",
     "volume_id": "The volume.",
     "sandboxes": "How many sandboxes use it.",

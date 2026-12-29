@@ -97,6 +97,8 @@ export const sandbox: Check<WireSandbox> = object<Detail>({
           source: str,
           hosts: list(str),
           connection_id: optional(str),
+          status: optional(str),
+          reason: optional(str),
         }),
       )),
     }),

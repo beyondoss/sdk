@@ -97,6 +97,18 @@ class RepoSpec(TypedDict):
     connection_id: NotRequired[str]
 
 
+def connection_list(value: object) -> list[str]:
+    """Copy the requested IDs before the first await. The service owns the limits."""
+    if not is_list(value):
+        reject("Pass connection_ids as a list of connection IDs.")
+    result: list[str] = []
+    for item in value:
+        if not isinstance(item, str) or not item:
+            reject("Pass connection_ids as a list of connection IDs.")
+        result.append(item)
+    return result
+
+
 def port_list(name: str, value: object) -> list[int]:
     if is_list(value):
         found = [item for item in value if isinstance(item, int) and not isinstance(item, bool)]

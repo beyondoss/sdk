@@ -338,6 +338,28 @@ for await (const volume of Volume.list()) {
   the place of the snapshot's at the same path, and the sandbox starts from the
   snapshot's files, not its memory.
 
+## Require cloud access at startup
+
+Choose a workspace connection to an AWS role or Google Cloud workload identity.
+Pass its ID in `connectionIds`. You can require one of each. The sandbox uses
+short-lived credentials through the compute node. Your cloud policies still
+decide which operations succeed.
+
+```ts
+import { Sandbox } from "@beyond.dev/sdk";
+
+const role = process.env["AWS_CONNECTION_ID"];
+if (!role) throw new Error("Set AWS_CONNECTION_ID");
+await using sandbox = await Sandbox.create({ connectionIds: [role] });
+console.log(sandbox.id);
+```
+
+Creation waits for the sandbox to start and for each required connection to
+report `ready`. Both share the startup deadline. Check `connectionId` on a
+refusal or installation timeout. With your own idempotency key, an earlier
+sandbox can still exist after a failed wait. A later `link` is asynchronous.
+Use `repo` for private checkout. Forks need their own cloud connections.
+
 ## Use a secret the sandbox never sees
 
 The value is encrypted on your machine. The program sees a placeholder; the real

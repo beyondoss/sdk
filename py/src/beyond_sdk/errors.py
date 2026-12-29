@@ -1126,24 +1126,30 @@ class PlanLimitError(BeyondError):
 
 
 class StartFailedError(BeyondError):
-    """``start_failed``: A sandbox was made and did not start. It exists until deleted.
+    """``start_failed``: A sandbox failed to start or install a required credential.
 
     Attributes:
-        sandbox_id: The sandbox that failed, which still exists.
+        connection_id: The cloud connection that blocked startup, or ``None``.
+        sandbox_id: The affected sandbox. A failed installation may already have removed it.
     """
 
     code = "start_failed"
-    default_hint = "Delete that sandbox with delete(), fix the cause, then create another."
+    default_hint = (
+        "Check whether the sandbox remains before deleting it. Fix the cause before creating "
+        "another."
+    )
 
     def __init__(
         self,
         message: str,
         *,
+        connection_id: str | None = None,
         sandbox_id: str = "",
         status: int | None = None,
         request_id: str | None = None,
     ) -> None:
         super().__init__(message, status=status, request_id=request_id)
+        self.connection_id: str | None = connection_id
         self.sandbox_id: str = sandbox_id
 
 
@@ -1236,24 +1242,30 @@ class ChangeNotAppliedError(BeyondError):
 
 
 class WaitTimeoutError(BeyondError, TimeoutError):
-    """``wait_timeout``: The time given to wait ran out. The work goes on.
+    """``wait_timeout``: The time given to wait ran out.
 
     Attributes:
+        connection_id: The cloud connection that blocked startup, or ``None``.
         waited: How many seconds the call waited.
     """
 
     code = "wait_timeout"
-    default_hint = "Wait again with a longer limit, or check the state later: the work carries on."
+    default_hint = (
+        "Check the IDs left after the wait before retrying. Failed installation may remove a new "
+        "sandbox."
+    )
 
     def __init__(
         self,
         message: str,
         *,
+        connection_id: str | None = None,
         waited: float = 0.0,
         status: int | None = None,
         request_id: str | None = None,
     ) -> None:
         super().__init__(message, status=status, request_id=request_id)
+        self.connection_id: str | None = connection_id
         self.waited: float = waited
 
 
@@ -1261,6 +1273,7 @@ class ConflictError(BeyondError):
     """``conflict``: The call clashes with the current state.
 
     Attributes:
+        connection_id: The cloud connection that blocked startup, or ``None``.
         volume_id: The volume that already has the name, or ``None``.
     """
 
@@ -1271,11 +1284,13 @@ class ConflictError(BeyondError):
         self,
         message: str,
         *,
+        connection_id: str | None = None,
         volume_id: str | None = None,
         status: int | None = None,
         request_id: str | None = None,
     ) -> None:
         super().__init__(message, status=status, request_id=request_id)
+        self.connection_id: str | None = connection_id
         self.volume_id: str | None = volume_id
 
 
