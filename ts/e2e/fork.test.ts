@@ -94,6 +94,9 @@ e2e(
       baseUrl: cutting.url,
       // Remove the child outside the Python bridge while its fork is waiting
       // for the answer. A retry would run the fixture a second time.
+      // The deliberate hold includes the child's entire startup and delete.
+      // The scenario still has its original five-minute deadline.
+      requestTimeoutMs: 180_000,
       maxRetries: 0,
       fetch: losingAChild(new Beyond(), made),
     });
