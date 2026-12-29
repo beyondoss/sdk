@@ -238,7 +238,7 @@ e2e(
     const original = mounted(source).volumeId;
     await write(source, "/data/file", "before");
     await write(source, "/dev/shm/ram", "ram");
-    // With memory, which a mount of your own gives up.
+    // Replacing a captured mount needs a filesystem boot.
     const snapshot = await source.snapshot();
     await write(source, "/data/file", "after");
 
@@ -264,13 +264,14 @@ e2e(
     assert.equal(mounted(other).name, mine);
     assert.notEqual((await inside(other, "cat /data/file")).exitCode, 0);
 
-    // At another path it is one more, beside the snapshot's own.
+    // A new path takes a spare drive and preserves the captured memory.
     const own = await make(t, "beside");
     const both = await t.sandbox({
       snapshotId: snapshot.id,
       volumes: [{ volumeId: own.id, path: "/mine" }],
     });
-    assert.equal(both.state.source?.restored, "filesystem");
+    assert.equal(both.state.source?.restored, "memory");
+    assert.equal(await read(both, "/dev/shm/ram"), "ram");
     assert.equal(await read(both, "/data/file"), "before");
     await write(both, "/mine/file", "mine");
     const at = Object.fromEntries(
