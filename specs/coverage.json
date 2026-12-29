@@ -9,7 +9,7 @@
   ],
   "shapes": {
     "Connection": [
-      "connector created_at display_name id sandbox_ids scopes",
+      "connector created_at display_name id name sandbox_ids scopes",
       "status=active|needs_reauth|revoked"
     ],
     "Sandbox": [
@@ -506,7 +506,7 @@
     "POST /v1/sandboxes": {
       "name": "CreateSandbox",
       "in": [
-        "connection_ids",
+        "connection_ids connections",
         "header:Idempotency-Key app_id env_vars.*.allowed_hosts env_vars.*.from",
         "env_vars.*.generation env_vars.*.in_url env_vars.*.key_id",
         "env_vars.*.refs env_vars.*.sealed.ct env_vars.*.sealed.enc",

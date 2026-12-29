@@ -116,6 +116,7 @@ type Connection = Loose<
     api.GetConnectionResponse,
     | "id"
     | "connector"
+    | "name"
     | "display_name"
     | "status"
     | "scopes"
@@ -128,6 +129,7 @@ export type WireConnection = Connection;
 export const connection: Check<Connection> = object<Connection>({
   id: str,
   connector: str,
+  name: optional(str),
   display_name: str,
   status: str,
   scopes: optional(list(str)),

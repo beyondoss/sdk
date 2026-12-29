@@ -32,6 +32,7 @@ function connectionOf(wire: answers.WireConnection): Connection {
   return {
     id: wire.id,
     connector: wire.connector,
+    name: wire.name,
     displayName: wire.display_name,
     status: oneOf(statuses, wire.status),
     scopes: wire.scopes ?? [],

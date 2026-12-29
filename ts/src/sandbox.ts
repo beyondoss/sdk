@@ -118,6 +118,26 @@ export interface SandboxVolume {
 export type CreateSandboxOptions =
   & WaitingOptions
   & SandboxSourceOptions
+  & (
+    | {
+      /**
+       * Require these AWS or Google Cloud connections before create returns.
+       * Uses the same startup deadline. A failed installation removes a new
+       * sandbox unless you supplied an idempotencyKey, which may be a replay.
+       * Put a private Git connection in repo.connectionId.
+       */
+      connectionIds?: readonly string[] | undefined;
+      connections?: never;
+    }
+    | {
+      /** Workspace names of required AWS or Google Cloud connections.
+       * Resolved together on the server. A retry keeps the accepted IDs.
+       * Pass connectionIds instead if a deleted name must never be reused.
+       */
+      connections: readonly string[];
+      connectionIds?: never;
+    }
+  )
   & {
     /** Lower-case letters, digits and dashes. Generated when omitted. */
     name?: string | undefined;
@@ -136,13 +156,6 @@ export type CreateSandboxOptions =
      */
     memoryMb?: number | undefined;
     envVars?: EnvVars | undefined;
-    /**
-     * Require these AWS or Google Cloud connections before create returns.
-     * Uses the same startup deadline. A failed installation removes a new
-     * sandbox unless you supplied an idempotencyKey, which may be a replay.
-     * Put a private Git connection in repo.connectionId.
-     */
-    connectionIds?: readonly string[] | undefined;
     /** The first serves `sandbox.url()`. `[]` publishes none. Left out, see
      * `sandbox.httpPorts`. */
     httpPorts?: readonly number[] | undefined;

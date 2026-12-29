@@ -55,6 +55,7 @@ const createKeys: Keys<CreateSandboxOptions> = {
   memoryMb: true,
   envVars: true,
   connectionIds: true,
+  connections: true,
   httpPorts: true,
   ttlSeconds: true,
   idleTtlSeconds: true,
@@ -91,14 +92,15 @@ function bodyOf(
   options: CreateSandboxOptions,
   name: string,
   envVars: WireVars | undefined,
+  ids: string[] | undefined,
+  names: string[] | undefined,
 ) {
   const { repo, outbound } = options;
   return defined({
     name,
     env_vars: envVars,
-    connection_ids: options.connectionIds === undefined
-      ? undefined
-      : [...options.connectionIds],
+    connection_ids: ids,
+    connections: names,
     app_id: options.appId,
     region: options.region,
     snapshot_id: options.snapshotId,
@@ -174,30 +176,39 @@ function noSource(
   );
 }
 
-function checkConnectionIds(ids: unknown): void {
-  if (
-    !Array.isArray(ids)
-    || ids.some((id: unknown) => typeof id !== "string" || id.length === 0)
-  ) {
-    throw new BeyondError(
+function connectionList(
+  value: unknown,
+  field: "connections" | "connectionIds",
+): string[] | undefined {
+  if (value === undefined) return undefined;
+  const invalid = () =>
+    new BeyondError(
       "bad_input",
-      "Pass connectionIds as a list of connection IDs.",
+      field === "connectionIds"
+        ? "Pass connectionIds as a list of connection IDs."
+        : "Pass connections as a list of workspace names.",
     );
+  if (!Array.isArray(value)) throw invalid();
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !item) throw invalid();
+    result.push(item);
   }
+  return result;
 }
 
 // A plain detail read cannot tell a withdrawn requirement from a later link.
 // Keep the same wait on retries, including a replay that is already active.
 async function waitForConnections(
   sandbox: OwnedSandboxHandle,
-  ids: readonly string[],
+  ids: readonly string[] | undefined,
   cancel: Cancel,
   known: Known,
   signal: AbortSignal,
 ): Promise<void> {
   // Until a reply arrives we can name a single requirement, never guess one
   // of two. Keep the original request bytes for a keyed replay.
-  const only = ids.length === 1
+  const only = ids?.length === 1
     ? ids[0]?.toLowerCase().replace(/^0+/, "")
     : undefined;
   if (only !== undefined) known.connectionId = only;
@@ -266,11 +277,16 @@ async function create(
 ): Promise<OwnedSandbox> {
   // Checked before anything is sent; sealed once, so a retry repeats the bytes.
   checkOptions("create()", options, createKeys);
-  const connectionIds = options.connectionIds;
-  if (connectionIds !== undefined) {
-    checkConnectionIds(connectionIds);
-    options = { ...options, connectionIds: [...connectionIds] };
+  if (
+    options.connectionIds !== undefined && options.connections !== undefined
+  ) {
+    throw new BeyondError(
+      "bad_input",
+      "Choose either connections or connectionIds.",
+    );
   }
+  const ids = connectionList(options.connectionIds, "connectionIds");
+  const names = connectionList(options.connections, "connections");
   if (options.repo !== undefined) {
     checkOptions("repo", options.repo, repoKeys);
   }
@@ -318,7 +334,7 @@ async function create(
           () =>
             core.api.POST("/v1/sandboxes", {
               params: { header: { "Idempotency-Key": key } },
-              body: bodyOf({ ...options, appId }, name, envVars),
+              body: bodyOf({ ...options, appId }, name, envVars, ids, names),
               signal: request,
             }),
           wire.sandbox,
@@ -349,12 +365,12 @@ async function create(
       // The first command then has its token already.
       sandbox.execAccess.prefetch();
       try {
-        if (!options.connectionIds?.length) {
+        if (!ids?.length && !names?.length) {
           await sandbox.started(signal, true);
         } else {
           await waitForConnections(
             sandbox,
-            options.connectionIds,
+            ids,
             cancel,
             known,
             signal,

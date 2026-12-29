@@ -441,3 +441,13 @@ export const taken = beyond.envGroups.setAll("a", {
 export const own = beyond.envGroups.setAll("a", {
   KEY: { value: "1", secret: false },
 });
+
+// mistake: mixed-cloud-selectors
+// expect: TS2322 is not assignable to type
+export const mixedCloud = Sandbox.create({
+  connections: ["staging"],
+  connectionIds: ["1"],
+});
+// The fix compiles:
+export const namedCloud = Sandbox.create({ connections: ["staging"] });
+export const explicitCloud = Sandbox.create({ connectionIds: ["1"] });

@@ -100,9 +100,15 @@ since the API would read it as no filter. A sandbox that is unknown or deleted
 lists nothing, while `link` and `unlink` on it are `not_found`. A second
 connection for a host the sandbox already has is `host_conflict`.
 
-Sandbox creation accepts `connectionIds` (`connection_ids` in Python).
+Sandbox creation accepts `connectionIds` (`connection_ids` in Python) or
+`connections` for workspace names. A caller cannot mix them. Both clients copy
+the supplied list before the first await. Only the server resolves names,
+pinning the IDs at admission. A keyed retry sends the same selector without
+reading the connection list. A name may be deliberately reassigned after
+deletion. Only a new request can pick up its new ID. The optional `name`
+on an account in the connection list is separate from its display label.
 Choose up to one AWS role and one Google Cloud connection. Private checkout
-uses `repo` as before. An omitted or empty list adds no request. A required
+uses `repo` as before. Omitting both fields or supplying an empty ID list adds no request. A required
 create waits for startup and installation together on the original deadline.
 It reads `GET /v1/sandboxes/{id}?wait=ready` even on a keyed replay. The
 server remembers which connections the create required. A later link cannot
