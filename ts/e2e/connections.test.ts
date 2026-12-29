@@ -362,3 +362,62 @@ e2e(
     assert.equal(sandbox.state.status, "active");
   },
 );
+
+e2e(
+  "a timed out required create with an automatic key keeps the sandbox",
+  async (t) => {
+    const id = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    if (!id) skip("set BEYOND_E2E_AWS_CONNECTION_ID to a trusted role");
+    await using down = await proxy(({ path }) =>
+      path.endsWith("?wait=ready") ? "cut" : "pass"
+    );
+    const client = t.client({ baseUrl: down.url, maxRetries: 0 });
+    let kept: string | undefined;
+    const start = performance.now();
+    await assert.rejects(
+      client.sandboxes.create({
+        ...t.owned,
+        connectionIds: [id],
+        waitTimeoutMs: 6000,
+      }),
+      (error) => {
+        assert.ok(isBeyondError(error, "wait_timeout"), String(error));
+        assert.equal(error.connectionId, id);
+        assert.equal(error.sandboxIds.length, 1);
+        [kept] = error.sandboxIds;
+        return true;
+      },
+    );
+    const elapsed = performance.now() - start;
+    assert.ok(elapsed >= 5900 && elapsed < 13000, `elapsed ${elapsed}ms`);
+    assert.ok(kept);
+    checkRequiredCreate(down.seen, kept, 2);
+    const found = await t.beyond.sandboxes.connect(kept);
+    assert.equal(found.state.status, "active");
+  },
+);
+
+e2e(
+  "a paused replay is a lifecycle failure and names no cloud connection",
+  async (t) => {
+    const id = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    if (!id) skip("set BEYOND_E2E_AWS_CONNECTION_ID to a trusted role");
+    const request = {
+      ...t.owned,
+      name: t.name("paused"),
+      idempotencyKey: randomUUID(),
+      connectionIds: [id],
+    };
+    const sandbox = await t.beyond.sandboxes.create(request);
+    await sandbox.pause();
+    await assert.rejects(t.beyond.sandboxes.create(request), (error) => {
+      assert.ok(isBeyondError(error, "start_failed"), String(error));
+      assert.equal(error.sandboxId, sandbox.id);
+      assert.equal(error.connectionId, undefined);
+      assert.match(error.message, /paused/i);
+      return true;
+    });
+    await sandbox.refresh();
+    assert.equal(sandbox.state.status, "paused");
+  },
+);
