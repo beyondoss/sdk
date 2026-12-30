@@ -85,6 +85,16 @@ beyond_sdk.api.BuildsListResponse
 beyond_sdk.api.Card.three_d_secure_usage
 beyond_sdk.api.CheckAuthzResult
 beyond_sdk.api.CheckFlagResult
+beyond_sdk.api.Cloud.machines
+beyond_sdk.api.CloudApprove
+beyond_sdk.api.CloudMachine
+beyond_sdk.api.CloudOffer
+beyond_sdk.api.CloudOffer.kind
+beyond_sdk.api.CloudOffer.places
+beyond_sdk.api.CloudRoom
+beyond_sdk.api.CloudRoom.at
+beyond_sdk.api.CloudRoom.total_mb
+beyond_sdk.api.CloudRoom.used_mb
 beyond_sdk.api.CodeHostSyncResult
 beyond_sdk.api.ConnectionsApi.set_webhook_secret(body)
 beyond_sdk.api.ConnectionsListResponse

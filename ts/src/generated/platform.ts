@@ -1132,7 +1132,7 @@ export interface paths {
     put?: never;
     /**
      * Create a sandbox
-     * @description Create a new sandbox. Runs asynchronously; returns 202 Accepted. If app_id is omitted the sandbox is placed in the tenant's default app. When the platform is starting as many sandboxes as it can, the request is refused before it does anything: 503 `overloaded`, or 429 `create_rate` when your tenant already holds its share of what can be started now. The same 503 answers when the platform has accepted more sandboxes than it has started. Both carry `Retry-After` (seconds). The request made no sandbox, so send the same request again after it, with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours did make the sandbox, the retry returns it. A workspace with no card gets 403 `card_required`. So does one that must make a first payment, or that we are checking: the message names the next step. A workspace has a number of active sandboxes: asleep counts, paused does not. Past it, create, fork and resume get 403 `plan_limit` with `cause`: `limit` is `active_sandboxes`, `max` and `used` are measured at admission, and `pay_cents` with `next_max` come when paying that much more raises the number. Pause or delete a sandbox to free a place. A workspace in its own cloud has no such number: it is never refused for it. A size over the plan gets 403 `plan_limit` without `cause`. We can pause new sandboxes: create and fork then answer 403 `new_sandboxes_paused`, or `new_sandboxes_need_payment` when only workspaces that have paid may. Existing sandboxes keep running, resume and restart. Starting a sandbox (create, fork, resume) does not count against the API's calls a minute. An accepted sandbox ends running or failed: one that has not reached running within its deadline (five minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its start is cancelled. Delete it and create again.
+     * @description Create a new sandbox. Runs asynchronously; returns 202 Accepted. If app_id is omitted the sandbox is placed in the tenant's default app. When the platform is starting as many sandboxes as it can, the request is refused before it does anything: 503 `overloaded`, or 429 `create_rate` when your tenant already holds its share of what can be started now. The same 503 answers when the platform has accepted more sandboxes than it has started. Both carry `Retry-After` (seconds). The request made no sandbox, so send the same request again after it, with the same `Idempotency-Key` if you sent one: if an earlier attempt of yours did make the sandbox, the retry returns it. A workspace with no card gets 403 `card_required`. So does one that must make a first payment, or that we are checking: the message names the next step. A workspace has a number of active sandboxes: asleep counts, paused does not. Past it, create, fork and resume get 403 `plan_limit` with `cause`: `limit` is `active_sandboxes`, `max` and `used` are measured at admission, and `pay_cents` with `next_max` come when paying that much more raises the number. Pause or delete a sandbox to free a place. A workspace in its own cloud has no such number: it is never refused for it. A size over the plan gets 403 `plan_limit` without `cause`. We can pause new sandboxes: create and fork then answer 403 `new_sandboxes_paused`, or `new_sandboxes_need_payment` when only workspaces that have paid may. Existing sandboxes keep running, resume and restart. A workspace in its own cloud gets 403 `cloud_cut_off` while we have cut it off. Starting a sandbox (create, fork, resume) does not count against the API's calls a minute. An accepted sandbox ends running or failed: one that has not reached running within its deadline (five minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its start is cancelled. Delete it and create again.
      */
     post: operations["Sandboxes/Create"];
     delete?: never;
@@ -2299,6 +2299,139 @@ export interface components {
       /** @description Effective value for this tenant */
       value: number | boolean | string;
     };
+    /** @description The workspace's own cloud. With state none only state, the empty lists, the defaults and offers are set. */
+    Cloud: {
+      /** @description AWS account number or Google project; absent until known */
+      account?: string;
+      /**
+       * Format: int64
+       * @description List price of a day of what runs now, US cents
+       */
+      cost_cents: number;
+      /** @description While leaving: the bucket was asked to be kept */
+      keep_bucket: boolean;
+      /**
+       * @description hand: they run the machines themselves
+       * @enum {string}
+       */
+      kind?: "aws" | "google" | "hand";
+      /**
+       * Format: int64
+       * @description Most the running machines may cost in a day, at list price, US cents
+       */
+      limit_cents: number;
+      /** @description Types that can be ticked for this cloud */
+      machine_type_choices: string[];
+      /** @description Types that may be started; empty is automatic */
+      machine_types: string[];
+      machines: components["schemas"]["CloudMachine"][];
+      /** @description The stack or project in their cloud's console */
+      manage_url?: string;
+      /**
+       * Format: int64
+       * @description Machines always running
+       */
+      min: number;
+      /** @description Only with state none */
+      offers?: components["schemas"]["CloudOffer"][];
+      /** @description Their cloud's region */
+      place?: string;
+      /** @description What people call that region */
+      place_name?: string;
+      /**
+       * @description What is wrong, if anything
+       * @enum {string}
+       */
+      problem?:
+        | "limit"
+        | "quota"
+        | "capacity"
+        | "access"
+        | "cut_off"
+        | "full"
+        | "not_joining"
+        | "unpriced"
+        | "paused"
+        | "stuck"
+        | "left_behind";
+      /** @description The cloud's own words */
+      problem_detail?: string;
+      /** @description Where in their console to look */
+      problem_url?: string;
+      /** @description The workspace's region name here */
+      region?: string;
+      /** @description Memory of all machines over the last 48 hours, one point per 20 minutes */
+      room: components["schemas"]["CloudRoom"][];
+      /**
+       * Format: int64
+       * @description Sandboxes and services of the workspace
+       */
+      sandboxes: number;
+      /**
+       * @description waiting: asked for, not yet approved. connected. lost: our access was refused; machines keep running. leaving: being removed.
+       * @enum {string}
+       */
+      state: "none" | "waiting" | "connected" | "lost" | "leaving";
+      /** @description While leaving: our part is done, and only what they delete in their cloud is left */
+      torn_down: boolean;
+    };
+    CloudApprove: {
+      /** @description Send the browser here: AWS's filled-in stack page, or Google's Allow screen */
+      approve_url: string;
+    };
+    CloudMachine: {
+      /** @description Their cloud's id of it; empty for a machine set up by hand */
+      id: string;
+      /** @description The machine's name */
+      node: string;
+      /**
+       * Format: int64
+       * @description Sandboxes on it
+       */
+      sandboxes: number;
+      /**
+       * @description starting: asked for, not yet joined. ready: takes sandboxes. draining: being emptied. silent: stopped answering. stopping: being deleted.
+       * @enum {string}
+       */
+      state: "starting" | "ready" | "draining" | "silent" | "stopping";
+      /**
+       * Format: int64
+       * @description Memory it has; 0 when the machine has not said
+       */
+      total_mb: number;
+      /** @description Machine type; empty for a machine set up by hand */
+      type: string;
+      /**
+       * Format: int64
+       * @description Memory in use; 0 when the machine has not said
+       */
+      used_mb: number;
+    };
+    CloudOffer: {
+      /**
+       * Format: int64
+       * @description List price of one day of the first machine, US cents
+       */
+      first_machine_cents: number;
+      /** @enum {string} */
+      kind: "aws" | "google";
+      places: components["schemas"]["CloudPlace"][];
+    };
+    /** @description A region of their cloud that can be picked. */
+    CloudPlace: {
+      /** @description The cloud's own name of it */
+      id: string;
+      /** @description What people call it */
+      name: string;
+    };
+    CloudRoom: {
+      /** Format: date-time */
+      at: string;
+      /** Format: int64 */
+      total_mb: number;
+      /** Format: int64 */
+      used_mb: number;
+    };
     /** @description Register the tenant issuer as an identity provider and apply the trust settings for linked sandboxes. */
     CloudTrust: {
       /** @description The client id (AWS) or audience to register it with */
@@ -2880,6 +3013,7 @@ export interface components {
         | "rate"
         | "unavailable"
         | "proof_required"
+        | "workspace_not_empty"
         | "two_factor_required"
         | "company_sign_in_required";
       /** @description The message of the error */
@@ -3309,7 +3443,8 @@ export interface components {
        */
       new_sandboxes_refusal?:
         | "new_sandboxes_paused"
-        | "new_sandboxes_need_payment";
+        | "new_sandboxes_need_payment"
+        | "cloud_cut_off";
       profile: components["schemas"]["TenantProfile"];
       /** @description Whether the org is closed to members without two-factor authentication */
       two_factor_required: boolean;
@@ -13529,7 +13664,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description forbidden, unauthorized, plan_limit, new_sandboxes_paused, new_sandboxes_need_payment */
+      /** @description forbidden, unauthorized, plan_limit, new_sandboxes_paused, new_sandboxes_need_payment, cloud_cut_off */
       403: {
         headers: {
           [name: string]: unknown;
@@ -14863,7 +14998,7 @@ export interface operations {
           "application/json": components["schemas"]["Failure"];
         };
       };
-      /** @description forbidden, unauthorized, plan_limit, new_sandboxes_paused, new_sandboxes_need_payment */
+      /** @description forbidden, unauthorized, plan_limit, new_sandboxes_paused, new_sandboxes_need_payment, cloud_cut_off */
       403: {
         headers: {
           [name: string]: unknown;
