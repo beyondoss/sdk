@@ -2423,12 +2423,13 @@ class AsyncSandboxesApi(ApiGroup):
         free a place. A workspace in its own cloud has no such number: it is never refused for it. A
         size over the plan gets 403 `plan_limit` without `cause`. We can pause new sandboxes: create
         and fork then answer 403 `new_sandboxes_paused`, or `new_sandboxes_need_payment` when only
-        workspaces that have paid may. Existing sandboxes keep running, resume and restart. Starting
-        a sandbox (create, fork, resume) does not count against the API's calls a minute. An
-        accepted sandbox ends running or failed: one that has not reached running within its
-        deadline (five minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never
-        under three) reads `failed` with an `error_message`, and its start is cancelled. Delete it
-        and create again.
+        workspaces that have paid may. Existing sandboxes keep running, resume and restart. A
+        workspace in its own cloud gets 403 `cloud_cut_off` while we have cut it off. Starting a
+        sandbox (create, fork, resume) does not count against the API's calls a minute. An accepted
+        sandbox ends running or failed: one that has not reached running within its deadline (five
+        minutes by default, set by the operator with `SANDBOX_CREATE_DEADLINE`, never under three)
+        reads `failed` with an `error_message`, and its start is cancelled. Delete it and create
+        again.
 
         Args:
             body: The body of the request, a ``SandboxesCreateBody``.

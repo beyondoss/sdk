@@ -3092,6 +3092,111 @@ class CheckAuthzResult(Struct, frozen=True, kw_only=True):
     """Whether the check succeeded."""
 
 
+class Cloud(Struct, frozen=True, kw_only=True):
+    """The workspace's own cloud. With state none only state, the empty lists, the defaults and
+    offers are set.
+    """
+
+    account: str | None = None
+    """AWS account number or Google project; absent until known."""
+    cost_cents: int
+    """List price of a day of what runs now, US cents."""
+    keep_bucket: bool
+    """While leaving: the bucket was asked to be kept."""
+    kind: str | None = None
+    """hand: they run the machines themselves."""
+    limit_cents: int
+    """Most the running machines may cost in a day, at list price, US cents."""
+    machine_type_choices: list[str]
+    """Types that can be ticked for this cloud."""
+    machine_types: list[str]
+    """Types that may be started; empty is automatic."""
+    machines: list[CloudMachine]
+    manage_url: str | None = None
+    """The stack or project in their cloud's console."""
+    min: int
+    """Machines always running."""
+    offers: list[CloudOffer] | None = None
+    """Only with state none."""
+    place: str | None = None
+    """Their cloud's region."""
+    place_name: str | None = None
+    """What people call that region."""
+    problem: str | None = None
+    """What is wrong, if anything."""
+    problem_detail: str | None = None
+    """The cloud's own words."""
+    problem_url: str | None = None
+    """Where in their console to look."""
+    region: str | None = None
+    """The workspace's region name here."""
+    room: list[CloudRoom]
+    """Memory of all machines over the last 48 hours, one point per 20 minutes."""
+    sandboxes: int
+    """Sandboxes and services of the workspace."""
+    state: str
+    """waiting: asked for, not yet approved. connected. lost: our access was refused; machines keep
+    running. leaving: being removed.
+    """
+    torn_down: bool
+    """While leaving: our part is done, and only what they delete in their cloud is left."""
+
+
+class CloudMachine(Struct, frozen=True, kw_only=True):
+    """``CloudMachine``, as the API sends it."""
+
+    id: str
+    """Their cloud's id of it; empty for a machine set up by hand."""
+    node: str
+    """The machine's name."""
+    sandboxes: int
+    """Sandboxes on it."""
+    state: str
+    """starting: asked for, not yet joined. ready: takes sandboxes. draining: being emptied. silent:
+    stopped answering. stopping: being deleted.
+    """
+    total_mb: int
+    """Memory it has; 0 when the machine has not said."""
+    type: str
+    """Machine type; empty for a machine set up by hand."""
+    used_mb: int
+    """Memory in use; 0 when the machine has not said."""
+
+
+class CloudOffer(Struct, frozen=True, kw_only=True):
+    """``CloudOffer``, as the API sends it."""
+
+    first_machine_cents: int
+    """List price of one day of the first machine, US cents."""
+    kind: str
+    places: list[CloudPlace]
+
+
+class CloudPlace(Struct, frozen=True, kw_only=True):
+    """A region of their cloud that can be picked."""
+
+    id: str
+    """The cloud's own name of it."""
+    name: str
+    """What people call it."""
+
+
+class CloudRoom(Struct, frozen=True, kw_only=True):
+    """``CloudRoom``, as the API sends it."""
+
+    at: str
+    total_mb: int
+    used_mb: int
+
+
+class CloudApprove(_Hiding, frozen=True, kw_only=True):
+    """``CloudApprove``, as the API sends it."""
+
+    approve_url: str
+    """Send the browser here: AWS's filled-in stack page, or Google's Allow screen."""
+    _hidden: ClassVar[tuple[str, ...]] = ("approve_url",)
+
+
 class CodeHostNamespace(Struct, frozen=True, kw_only=True):
     """An organization, team or personal account at a code host."""
 
@@ -4089,6 +4194,28 @@ KnownCardBrand: TypeAlias = Literal[
 """The values this version knows of ``CardBrand``."""
 KnownCardFunding: TypeAlias = Literal["credit", "debit", "prepaid", "unknown"]
 """The values this version knows of ``CardFunding``."""
+KnownCloudKind: TypeAlias = Literal["aws", "google", "hand"]
+"""The values this version knows of ``CloudKind``."""
+KnownCloudMachineState: TypeAlias = Literal["starting", "ready", "draining", "silent", "stopping"]
+"""The values this version knows of ``CloudMachineState``."""
+KnownCloudOfferKind: TypeAlias = Literal["aws", "google"]
+"""The values this version knows of ``CloudOfferKind``."""
+KnownCloudProblem: TypeAlias = Literal[
+    "limit",
+    "quota",
+    "capacity",
+    "access",
+    "cut_off",
+    "full",
+    "not_joining",
+    "unpriced",
+    "paused",
+    "stuck",
+    "left_behind",
+]
+"""The values this version knows of ``CloudProblem``."""
+KnownCloudState: TypeAlias = Literal["none", "waiting", "connected", "lost", "leaving"]
+"""The values this version knows of ``CloudState``."""
 KnownCodeHostNamespaceKind: TypeAlias = Literal["organization", "user", "bot"]
 """The values this version knows of ``CodeHostNamespaceKind``."""
 KnownCodeHostProviderAuth: TypeAlias = Literal["app_installation", "token", "oauth2"]
@@ -4116,6 +4243,7 @@ KnownFailureCode: TypeAlias = Literal[
     "rate",
     "unavailable",
     "proof_required",
+    "workspace_not_empty",
     "two_factor_required",
     "company_sign_in_required",
 ]
@@ -4125,7 +4253,7 @@ KnownIdentityProvider: TypeAlias = Literal["google", "github", "apple"]
 KnownTenantMembershipRole: TypeAlias = Literal["owner", "admin", "member"]
 """The values this version knows of ``TenantMembershipRole``."""
 KnownMeTenantNewSandboxesRefusal: TypeAlias = Literal[
-    "new_sandboxes_paused", "new_sandboxes_need_payment"
+    "new_sandboxes_paused", "new_sandboxes_need_payment", "cloud_cut_off"
 ]
 """The values this version knows of ``MeTenantNewSandboxesRefusal``."""
 KnownOAuthRegistrationErrorErrorCode: TypeAlias = Literal[
@@ -5993,11 +6121,12 @@ def sandboxes_create(
     has no such number: it is never refused for it. A size over the plan gets 403 `plan_limit`
     without `cause`. We can pause new sandboxes: create and fork then answer 403
     `new_sandboxes_paused`, or `new_sandboxes_need_payment` when only workspaces that have paid may.
-    Existing sandboxes keep running, resume and restart. Starting a sandbox (create, fork, resume)
-    does not count against the API's calls a minute. An accepted sandbox ends running or failed: one
-    that has not reached running within its deadline (five minutes by default, set by the operator
-    with `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and
-    its start is cancelled. Delete it and create again.
+    Existing sandboxes keep running, resume and restart. A workspace in its own cloud gets 403
+    `cloud_cut_off` while we have cut it off. Starting a sandbox (create, fork, resume) does not
+    count against the API's calls a minute. An accepted sandbox ends running or failed: one that has
+    not reached running within its deadline (five minutes by default, set by the operator with
+    `SANDBOX_CREATE_DEADLINE`, never under three) reads `failed` with an `error_message`, and its
+    start is cancelled. Delete it and create again.
     """
     return Operation(
         method="POST",
