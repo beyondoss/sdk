@@ -10497,7 +10497,7 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
-          /** @description Only linked projects can use this connection. A cloud installation with no links grants the whole workspace. Set create_only to require explicit projects and refuse an existing role or provider. */
+          /** @description For a new AWS or Google Cloud connection, supply a nonempty list to restrict access to those projects. Omit for workspace access. Updating a connection keeps its previous project links. */
           app_ids?: string[];
           /**
            * @description For a `client_credentials` connector: `client_secret` (send the secret in `secret_value`) or `private_key_jwt` (Beyond makes an ES256 key pair, seals the private key and returns the public JWK once; register it, then install again with the same `client_id` to finish).
@@ -10510,7 +10510,7 @@ export interface operations {
           config?: {
             [key: string]: unknown;
           };
-          /** @description For aws-role and gcp-workload only. When true, requires at least one project in app_ids and returns 409 without changing an existing installation. Omit both name and create_only to allow updates to the same target. */
+          /** @description For aws-role and gcp-workload only. When true, returns 409 without changing an existing installation. Omit app_ids for workspace access. Omit both name and create_only to allow updates to the same target. */
           create_only?: boolean;
           /** @description What to call this install */
           display_name?: string;
@@ -10518,7 +10518,7 @@ export interface operations {
           installation_id?: string;
           /** @description For a connector registered with auth `client_credentials`: required. The client's credentials are sent only to an authorization server whose metadata names exactly this issuer (RFC 8414), however the MCP server's own metadata points; a server that names another is refused and nothing is sent. Use your realm's issuer URL. */
           issuer?: string;
-          /** @description Use this name in connections when creating a sandbox. A name requires app_ids and implies create_only. It cannot be changed. A workspace admin can explicitly reuse it after deletion. Use a connection ID for a permanent reference. */
+          /** @description Use this name in connections when creating a sandbox. A name implies create_only. Omit app_ids for workspace access. It cannot be changed. A workspace admin can explicitly reuse it after deletion. Use a connection ID for a permanent reference. */
           name?: string;
           /** @description For a `private_key_jwt` client that already has a key: replace it. Without this, installing again reuses the key. */
           rotate?: boolean;

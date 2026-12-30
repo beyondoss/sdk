@@ -986,9 +986,8 @@ class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=
     """``IntegrationsInstallBody``, as you send it."""
 
     app_ids: list[str] | None = None
-    """Only linked projects can use this connection. A cloud installation with no links grants the
-    whole workspace. Set create_only to require explicit projects and refuse an existing role or
-    provider.
+    """For a new AWS or Google Cloud connection, supply a nonempty list to restrict access to those
+    projects. Omit for workspace access. Updating a connection keeps its previous project links.
     """
     auth_method: Literal["client_secret", "private_key_jwt"] | None = None
     """For a `client_credentials` connector: `client_secret` (send the secret in `secret_value`) or
@@ -1007,9 +1006,9 @@ class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=
     scopes. The default scope is cloud-platform.
     """
     create_only: bool | None = None
-    """For aws-role and gcp-workload only. When true, requires at least one project in app_ids and
-    returns 409 without changing an existing installation. Omit both name and create_only to
-    allow updates to the same target.
+    """For aws-role and gcp-workload only. When true, returns 409 without changing an existing
+    installation. Omit app_ids for workspace access. Omit both name and create_only to allow
+    updates to the same target.
     """
     display_name: str | None = None
     """What to call this install."""
@@ -1024,9 +1023,9 @@ class IntegrationsInstallBody(_Hiding, frozen=True, kw_only=True, omit_defaults=
     nothing is sent. Use your realm's issuer URL.
     """
     name: str | None = None
-    """Use this name in connections when creating a sandbox. A name requires app_ids and implies
-    create_only. It cannot be changed. A workspace admin can explicitly reuse it after deletion.
-    Use a connection ID for a permanent reference.
+    """Use this name in connections when creating a sandbox. A name implies create_only. Omit
+    app_ids for workspace access. It cannot be changed. A workspace admin can explicitly reuse it
+    after deletion. Use a connection ID for a permanent reference.
     """
     rotate: bool | None = None
     """For a `private_key_jwt` client that already has a key: replace it. Without this, installing
