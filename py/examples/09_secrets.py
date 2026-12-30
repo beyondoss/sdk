@@ -16,7 +16,7 @@ with Sandbox.create(
         "NODE_ENV": {"value": "test", "secret": False},  # a setting
     }
 ) as sandbox:
-    # The first sandbox creates the default project. Share a secret there.
+    # Share a secret in the sandbox's project.
     # Use a dedicated group. replace writes its entire contents.
     beyond.env_groups.replace(
         "sdk-example",
