@@ -382,7 +382,7 @@ class AsyncSandbox(AsyncClientBound, SDKHandle):
                 encrypts them once. Left out, a new key.
             wait_timeout: How long to wait for it to start, in seconds or as a ``timedelta``.
                 ``math.inf`` is no limit. Left out, 10 minutes. Running out keeps the sandbox.
-            repo: A GitHub repository to clone before this returns. Left out, none.
+            repo: A repository to clone before this returns. Left out, none.
             snapshot_id: The snapshot to start from. Left out, none. ``None`` is refused.
             template: The template to start from: ``name`` for its newest ready build, ``name:tag``
                 for the tagged one. Left out, none. ``None`` is refused.
