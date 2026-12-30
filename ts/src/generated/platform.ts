@@ -404,6 +404,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/connections/{connection_id}/trust": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get cloud trust settings
+     * @description Read the current trust instructions for an active AWS role or Google Cloud workload identity connection. Requires permission to read the connection. This does not change the connection or test provider access.
+     */
+    get: operations["Connections/Trust"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/connections/{connection_id}/webhook-secret": {
     parameters: {
       query?: never;
@@ -1130,7 +1150,7 @@ export interface paths {
     };
     /**
      * Get a sandbox
-     * @description Get a sandbox by its ID, with the URLs it is reached at. With `wait=active`, a sandbox that is still starting (`created`) is held open until it is no longer starting, for at most 25 seconds, and answered the moment its status changes: `active` when it came up, `failed` (with `error_message`) when it did not, or whatever it became. A sandbox that is already past `created` is answered at once, whatever its status: a failed, paused, deleting or stopped sandbox is never waited on. When the 25 seconds run out the answer is the sandbox as it is (still `created`): send the same request again. One request replaces polling. A server holding as many waiting requests as it allows answers 503 `unavailable`, and a tenant holding its share answers 429 `rate`: retry in a moment, or poll without `wait`.
+     * @description Get a sandbox by its ID, with the URLs it is reached at. With `wait=active`, a sandbox that is still starting (`created`) is held open until it is no longer starting, for at most 25 seconds, and answered the moment its status changes: `active` when it came up, `failed` (with `error_message`) when it did not, or whatever it became. With `wait=ready`, wait up to 25 seconds for startup and installation of the cloud connections required at creation. Later links do not affect the wait. Only `readiness.status=ready` confirms installation. This does not test cloud permissions. Both waits return a snapshot, including on failure or timeout. Repeat the request for a pending result. One request replaces polling. A server holding as many waiting requests as it allows answers 503 `unavailable`, and a tenant holding its share answers 429 `rate`: retry in a moment, or poll without `wait`.
      */
     get: operations["Sandboxes/Get"];
     put?: never;
@@ -2391,6 +2411,8 @@ export interface components {
       external_id?: string;
       /** @description The connection ID */
       id: string;
+      /** @description Workspace name for sandbox creation, when assigned. A deleted name can be reused. */
+      name?: string;
       /** @description What it is authorized to do */
       scopes?: string[];
       /**
@@ -2418,6 +2440,8 @@ export interface components {
       external_id?: string;
       /** @description The connection ID */
       id: string;
+      /** @description Workspace name for sandbox creation, when assigned. A deleted name can be reused. */
+      name?: string;
       /** @description Linked live sandboxes in ascending ID order. Empty when no sandbox is linked. A link does not guarantee credentials are available. */
       sandbox_ids: string[];
       /** @description What it is authorized to do */
@@ -3938,6 +3962,7 @@ export interface components {
       private_networking?: boolean;
       /** @description Whether anyone can reach the sandbox's ports without its traffic access token. */
       public_traffic?: boolean;
+      readiness?: components["schemas"]["SandboxReadiness"];
       /** @description The region the sandbox was created in. Its disk, snapshots, forks and volumes are there, and it never moves. */
       region: string;
       repo?: components["schemas"]["SandboxRepo"];
@@ -4041,6 +4066,24 @@ export interface components {
       expires_at?: string;
       /** @description Private browser link. Treat it as a temporary password. */
       url: string;
+    };
+    /** @description Startup and installation of the cloud connections required when this sandbox was created. */
+    SandboxReadiness: {
+      /** @description The required connection that is pending or blocked, when known. */
+      connection_id?: string;
+      /**
+       * @description Ready means the sandbox is running and every required credential is installed. Pending means startup or installation is in progress. Inactive means the sandbox cannot currently run. Unknown means the original requirements were not recorded. Refused, unavailable, expired and withdrawn identify a trust refusal, an installation or inventory failure, an expired credential or a missing grant.
+       * @enum {string}
+       */
+      status:
+        | "ready"
+        | "pending"
+        | "inactive"
+        | "unknown"
+        | "refused"
+        | "unavailable"
+        | "expired"
+        | "withdrawn";
     };
     /** @description The GitHub repository selected for clone at creation. `connection_id` identifies the connection used for this repository. It contains no token and grants no general network access. A repository can appear here even when its connection is absent from `outbound.brokered`. */
     SandboxRepo: {
@@ -8241,6 +8284,104 @@ export interface operations {
       };
     };
   };
+  "Connections/Trust": {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */
+        "x-tenant-id"?: string;
+      };
+      path: {
+        /** @description The connection ID */
+        connection_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK response. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CloudTrust"];
+        };
+      };
+      /** @description bad_input */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthenticated */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unauthorized */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description internal */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description not_implemented */
+      501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      /** @description timeout */
+      504: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
   "Connections/SetWebhookSecret": {
     parameters: {
       query?: never;
@@ -10356,7 +10497,7 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
-          /** @description Only linked projects can use this connection. */
+          /** @description For a new AWS or Google Cloud connection, supply a nonempty list to restrict access to those projects. Omit for workspace access. Updating a connection keeps its previous project links. */
           app_ids?: string[];
           /**
            * @description For a `client_credentials` connector: `client_secret` (send the secret in `secret_value`) or `private_key_jwt` (Beyond makes an ES256 key pair, seals the private key and returns the public JWK once; register it, then install again with the same `client_id` to finish).
@@ -10369,12 +10510,16 @@ export interface operations {
           config?: {
             [key: string]: unknown;
           };
+          /** @description For aws-role and gcp-workload only. When true, returns 409 without changing an existing installation. Omit app_ids for workspace access. Omit both name and create_only to allow updates to the same target. */
+          create_only?: boolean;
           /** @description What to call this install */
           display_name?: string;
           /** @description For connectors whose app is installed at the provider. The calling account must manage the installation: for GitHub, an owner of the organization. */
           installation_id?: string;
           /** @description For a connector registered with auth `client_credentials`: required. The client's credentials are sent only to an authorization server whose metadata names exactly this issuer (RFC 8414), however the MCP server's own metadata points; a server that names another is refused and nothing is sent. Use your realm's issuer URL. */
           issuer?: string;
+          /** @description Use this name in connections when creating a sandbox. A name implies create_only. Omit app_ids for workspace access. It cannot be changed. A workspace admin can explicitly reuse it after deletion. Use a connection ID for a permanent reference. */
+          name?: string;
           /** @description For a `private_key_jwt` client that already has a key: replace it. Without this, installing again reuses the key. */
           rotate?: boolean;
           /** @description For a `client_credentials` connector: the ceiling. Empty is every scope the connector declares. A token never carries a scope outside it, and a step-up request outside it is refused. */
@@ -13297,8 +13442,10 @@ export interface operations {
         "application/json": {
           /** @description The app to place the sandbox in. Omit to use the tenant's default app. */
           app_id?: string;
-          /** @description Cloud connections required on first boot. Supply at most one AWS role and one Google Cloud workload identity from this workspace. The caller needs permission to link each connection. The create response is asynchronous. Wait for the sandbox to be active and for each requested connection to be ready in `outbound.brokered`. Use `repo` for Git. */
+          /** @description Cloud connections required on first boot by ID. Do not combine with connections. Supply at most one AWS role and one Google Cloud workload identity from this workspace. The caller needs permission to link each connection. The create response is asynchronous. Wait for the sandbox to be active and for each requested connection to be ready in `outbound.brokered`. Use `repo` for Git. */
           connection_ids?: string[];
+          /** @description Cloud connections required on first boot, selected by workspace name. Use either connections or connection_ids. Supply at most one AWS role and one Google Cloud workload identity. New requests resolve names when accepted. A retry with the same Idempotency-Key keeps the original IDs. Use wait=ready to check installation. */
+          connections?: string[];
           /** @description Environment variables to set on the sandbox VM at creation time, each sealed by the client to the node public key (GET /v1/node-key). */
           env_vars?: {
             [key: string]: components["schemas"]["SealedEnvVar"];
@@ -13484,8 +13631,8 @@ export interface operations {
   "Sandboxes/Get": {
     parameters: {
       query?: {
-        /** @description Hold the request until the sandbox is no longer starting. The only value is `active`; any other is 400. */
-        wait?: "active";
+        /** @description Wait for startup (`active`) or startup and required credentials (`ready`). Other values return 400. */
+        wait?: "active" | "ready";
       };
       header?: {
         /** @description Optional workspace ID. Must agree with the credential scope and the resource owner. Selecting a workspace does not grant permissions. */

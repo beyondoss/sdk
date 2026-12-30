@@ -17,7 +17,7 @@ from beyond_sdk._models.times import Duration
 from beyond_sdk._sealing.env_vars import Plan, PlannedFrom, PlannedSetting
 from beyond_sdk._sealing.seal import first_generation
 from beyond_sdk._sync.core import Core
-from beyond_sdk._sync.polling import poll_while
+from beyond_sdk._sync.polling import poll, read_until_answered
 from beyond_sdk._sync.sandbox_handle import Handle, read_detail
 from beyond_sdk._sync.sealing import check_references, retry_on_key_change, seal_for_key
 from beyond_sdk._sync.unfinished import (
@@ -90,45 +90,57 @@ def _explain_missing_source(
 
 
 def _wait_for_connections(
-    sandbox: Handle, ids: list[str], progress: Progress, deadline: Deadline
+    sandbox: Handle,
+    ids: list[str] | None,
+    cancel: CancelCleanup[SandboxDetail],
+    progress: Progress,
+    deadline: Deadline,
 ) -> None:
-    """Installation changes independently of the sandbox version."""
-    # Match the spelling returned by detail without changing a keyed request.
-    canonical = [value.lower().lstrip("0") for value in ids]
+    """Keep the accepted requirements on every read, including a replay after unlink."""
+    # Preserve keyed request bytes. A timeout before the first answer can only
+    # name a specific connection when the create requested just one.
+    only = ids[0].lower().lstrip("0") if ids is not None and len(ids) == 1 else None
+    progress.connection_id = only
 
-    def waiting() -> bool:
+    def done() -> bool:
+        detail = read_until_answered(deadline, partial(sandbox._read, deadline, wait="ready"))
         state = sandbox.state
-        entries = state.outbound.brokered if state.outbound is not None else ()
-        pending = None
-        for connection_id in canonical:
-            entry = next(
-                (
-                    item
-                    for item in entries
-                    if item.source == "connection" and item.connection_id == connection_id
-                ),
-                None,
+        readiness = detail.readiness
+        status = readiness.status if readiness is not None else "unknown"
+        connection_id = readiness.connection_id if readiness is not None else None
+        if status == "pending":
+            progress.connection_id = connection_id or only
+            return False
+        if status == "ready" and state.status in ("active", "degraded"):
+            return True
+        if status == "inactive":
+            # Keep the normal startup error for a failed or departing sandbox.
+            sandbox._wait_until_started(deadline)
+            message = (
+                f"Sandbox {sandbox.id} is {state.status}. Check its status before trying again."
             )
-            status = entry.status if entry is not None else None
-            if status in ("refused", "unavailable") or state.status not in ("active", "degraded"):
-                reason = (entry.reason if entry is not None else None) or status or state.status
-                message = (
-                    f"Connection {connection_id} did not become ready on sandbox "
-                    f"{sandbox.id} ({reason})."
-                )
-                error = StartFailedError(
-                    message, sandbox_id=sandbox.id, connection_id=connection_id
-                )
-                error.hint = (
-                    "Check the connection and its cloud trust policy before creating again."
-                )
-                raise error
-            if status != "ready" and pending is None:
-                pending = connection_id
-        progress.connection_id = pending
-        return pending is not None
+            raise StartFailedError(message, sandbox_id=sandbox.id)
+        # A missing answer or inventory is not an installation failure.
+        if (
+            connection_id is not None
+            and status in ("refused", "unavailable", "expired")
+            and not deadline.passed
+        ):
+            cancel.discard_new(progress)
+        subject = f"Connection {connection_id}" if connection_id else "Required access"
+        error = StartFailedError(
+            f"{subject} did not become ready on sandbox {sandbox.id} ({status}).",
+            sandbox_id=sandbox.id,
+            connection_id=connection_id,
+        )
+        error.hint = (
+            "Check the required connections and create again with a new idempotency_key."
+            if status in ("withdrawn", "unknown")
+            else "Check the sandbox and its cloud trust policy before creating again."
+        )
+        raise error
 
-    poll_while(deadline, waiting, partial(sandbox._read, deadline))
+    poll(deadline, done)
 
 
 def start_sandbox(
@@ -179,13 +191,10 @@ def start_sandbox(
         # The first command then has its token already.
         sandbox._prefetch_token()
         try:
-            sandbox._wait_until_started(deadline)
-            if body.connection_ids:
-                try:
-                    _wait_for_connections(sandbox, body.connection_ids, progress, deadline)
-                except Exception:
-                    cancel.discard_new(progress)
-                    raise
+            if not body.connection_ids and not body.connections:
+                sandbox._wait_until_started(deadline)
+            else:
+                _wait_for_connections(sandbox, body.connection_ids, cancel, progress, deadline)
         except BaseException:
             sandbox._forget_token()
             raise

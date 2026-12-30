@@ -157,6 +157,7 @@ beyond_sdk.api.SandboxDetail.abuse_case
 beyond_sdk.api.SandboxDetail.last_failure
 beyond_sdk.api.SandboxDetail.outbound
 beyond_sdk.api.SandboxDetail.pause_reason
+beyond_sdk.api.SandboxDetail.readiness
 beyond_sdk.api.SandboxDetail.repo
 beyond_sdk.api.SandboxDetail.source
 beyond_sdk.api.SandboxPreviewToken

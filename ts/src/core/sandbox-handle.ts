@@ -262,16 +262,16 @@ export class SandboxHandle implements Sandbox {
     return { sandbox_id: this.id };
   }
 
-  /** Read the sandbox. `hold` waits server-side while it is starting. */
+  /** Read detail, optionally waiting for startup or the required connections. */
   async read(
     signal: AbortSignal | undefined,
-    hold = false,
+    wait?: "active" | "ready",
   ): Promise<WireSandbox> {
     const wire = answers.sandbox(
       await this.#core.api.GET("/v1/sandboxes/{sandbox_id}", {
         params: {
           path: this.#path(),
-          ...(hold ? { query: { wait: "active" as const } } : {}),
+          ...(wait === undefined ? {} : { query: { wait } }),
         },
         signal,
       }),
@@ -293,7 +293,7 @@ export class SandboxHandle implements Sandbox {
     await settle(
       signal,
       () => this.#state.status === "starting" || this.#listed,
-      (hold) => this.read(signal, hold),
+      (hold) => this.read(signal, hold ? "active" : undefined),
     );
     if (!orThrow) return;
     const state = this.#state;

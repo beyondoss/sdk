@@ -130,7 +130,7 @@ class EnvGroups(SDKHandle):
         """Change several variables of a group and keep the rest.
 
         Args:
-            name: The group's name. It is made if it is not there.
+            name: An existing group. Call ``replace`` to create one.
             variables: The variables to set, by name, each as for ``sandbox.env.set``.
             app_id: Its project. Left out, the workspace's default project.
 
@@ -161,7 +161,7 @@ class EnvGroups(SDKHandle):
         """Change one variable of a group.
 
         Args:
-            name: The group's name. It is made if it is not there.
+            name: An existing group. Call ``replace`` to create one.
             key: The variable's name.
             variable: The variable, as for ``sandbox.env.set``.
             app_id: The group's project. Left out, the workspace's default project.

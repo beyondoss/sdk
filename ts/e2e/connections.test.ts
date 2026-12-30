@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import { installConnection } from "./kit/connection.ts";
-import { e2e, inside, proxy } from "./kit/index.ts";
+import { all, e2e, inside, proxy, slowReply } from "./kit/index.ts";
+import { PYTHON } from "./kit/mode.ts";
 import { skip } from "./kit/skip.ts";
 
 /** A well-formed ID that names nothing. */
@@ -164,10 +165,23 @@ e2e("a required AWS connection is ready on first use", async (t) => {
   }
   // The API accepts uppercase and leading zeroes, but always reports the canonical ID.
   const alias = id.toUpperCase().padStart(13, "0");
-  const sandbox = await t.sandbox({
+  const urls: URL[] = [];
+  const watched = t.client({
+    onRequest: ({ url }) => urls.push(new URL(url)),
+  });
+  const sandbox = await watched.sandboxes.create({
+    ...t.owned,
     connectionIds: [alias],
     waitTimeoutMs: 15000,
   });
+  const reads = urls.filter((url) =>
+    url.pathname === `/v1/sandboxes/${sandbox.id}`
+  );
+  assert.ok(reads.length > 0);
+  for (const read of reads) {
+    assert.equal(read.searchParams.get("wait"), "ready");
+  }
+  assert.ok(!urls.some((url) => url.pathname.startsWith("/v1/connections")));
   const installed = sandbox.state.outbound?.brokered.find((item) =>
     item.source === "connection" && item.connectionId === id
   );
@@ -192,6 +206,27 @@ e2e("a denied role names the required connection", async (t) => {
   });
 });
 
+function checkRequiredCreate(
+  seen: readonly { method: string; path: string }[],
+  id: string,
+  minimumReads = 1,
+): void {
+  const detail = `/v1/sandboxes/${id}`;
+  const posts = seen.filter(({ method, path }) =>
+    method === "POST" && path === "/v1/sandboxes"
+  );
+  assert.equal(posts.length, 1);
+  const reads = seen.filter(({ method, path }) =>
+    method === "GET" && path.split("?")[0] === detail
+  );
+  assert.ok(reads.length >= minimumReads);
+  for (const read of reads) assert.equal(read.path, `${detail}?wait=ready`);
+  for (const { method, path } of seen) {
+    assert.notEqual(method, "DELETE");
+    assert.doesNotMatch(path, /^\/v1\/(connections|integrations)\b/);
+  }
+}
+
 e2e(
   "a replay after unlink names the missing installation and keeps the original sandbox",
   async (t) => {
@@ -200,14 +235,253 @@ e2e(
       skip("set BEYOND_E2E_AWS_CONNECTION_ID to a test role for this tenant");
     }
     const request = {
+      ...t.owned,
       name: t.name("replay"),
       idempotencyKey: randomUUID(),
       connectionIds: [id],
     };
-    const sandbox = await t.sandbox(request);
+    const sandbox = await t.beyond.sandboxes.create(request);
     await sandbox.connections.unlink(id);
+    await using watch = await proxy(() => "pass");
+    const replay = t.client({ baseUrl: watch.url });
     await assert.rejects(
-      t.sandbox({ ...request, waitTimeoutMs: 4000 }),
+      replay.sandboxes.create({ ...request, waitTimeoutMs: 4000 }),
+      (error) => {
+        assert.ok(isBeyondError(error, "start_failed"), String(error));
+        assert.equal(error.connectionId, id);
+        assert.equal(error.sandboxId, sandbox.id);
+        return true;
+      },
+    );
+    checkRequiredCreate(watch.seen, sandbox.id);
+    // A custom TypeScript fetch can finish reading the answer, then return
+    // it after the deadline. An answered failure must keep both IDs.
+    if (!PYTHON) {
+      const late = t.client({
+        fetch: slowReply(new RegExp(`^/v1/sandboxes/${sandbox.id}$`), 3100),
+      });
+      const start = performance.now();
+      await assert.rejects(
+        late.sandboxes.create({ ...request, waitTimeoutMs: 3000 }),
+        (error) => {
+          assert.ok(performance.now() - start >= 3000);
+          assert.ok(isBeyondError(error, "start_failed"), String(error));
+          assert.equal(error.connectionId, id);
+          assert.equal(error.sandboxId, sandbox.id);
+          return true;
+        },
+      );
+    }
+    await sandbox.refresh();
+    assert.equal(sandbox.state.status, "active");
+    assert.deepEqual((await sandbox.connections.list().page()).items, []);
+  },
+);
+
+e2e(
+  "both clouds are installed before use and losing one stops a keyed replay",
+  async (t) => {
+    const aws = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    const google = process.env["BEYOND_E2E_GCP_CONNECTION_ID"];
+    if (!aws || !google) {
+      skip("set BEYOND_E2E_AWS_CONNECTION_ID and BEYOND_E2E_GCP_CONNECTION_ID");
+    }
+    const trust = (id: string) =>
+      t.beyond.api.GET("/v1/connections/{connection_id}/trust", {
+        params: { path: { connection_id: id } },
+      });
+    const role = await trust(aws);
+    const provider = await trust(google);
+    assert.ok(role.issuer.length > 0);
+    assert.equal(provider.issuer, role.issuer);
+    assert.match(role.principal, /^arn:[^:]+:iam::/);
+    assert.ok(
+      provider.audience.startsWith("https://iam.googleapis.com/projects/"),
+    );
+    const request = {
+      ...t.owned,
+      name: t.name("clouds"),
+      idempotencyKey: randomUUID(),
+      connectionIds: [google, aws],
+    };
+    const sandbox = await t.beyond.sandboxes.create(request);
+    for (const id of request.connectionIds) {
+      const route = sandbox.state.outbound?.brokered.find((item) =>
+        item.source === "connection" && item.connectionId === id
+      );
+      assert.equal(route?.status, "ready");
+    }
+    const files = await inside(
+      sandbox,
+      "test -s ~/.aws/credentials && test -s ~/.config/beyond/gcp-access-token",
+    );
+    assert.equal(files.exitCode, 0);
+    await sandbox.connections.unlink(google);
+    await using watch = await proxy(() => "pass");
+    const replay = t.client({ baseUrl: watch.url });
+    await assert.rejects(
+      replay.sandboxes.create({ ...request, waitTimeoutMs: 4000 }),
+      (error) => {
+        assert.ok(isBeyondError(error, "start_failed"), String(error));
+        assert.equal(error.connectionId, google);
+        assert.equal(error.sandboxId, sandbox.id);
+        return true;
+      },
+    );
+    checkRequiredCreate(watch.seen, sandbox.id);
+    const linked = await sandbox.connections.list().page();
+    assert.deepEqual(linked.items.map((entry) => entry.id), [aws]);
+  },
+);
+
+e2e("an unknown cloud name cannot start a sandbox", async (t) => {
+  const request = { ...t.owned, connections: [`missing-${randomUUID()}`] };
+  await using watch = await proxy(() => "pass");
+  const client = t.client({ baseUrl: watch.url });
+  await assert.rejects(client.sandboxes.create(request), notFound);
+  assert.deepEqual(
+    watch.seen.filter(({ path }) =>
+      /^\/v1\/(sandboxes|connections|integrations)\b/.test(path)
+    )
+      .map(({ method, path }) => `${method} ${path}`),
+    ["POST /v1/sandboxes"],
+  );
+});
+
+e2e(
+  "a mixed cloud selector is refused before a request",
+  { sandboxes: 0 },
+  async (t) => {
+    const before = t.requests.length;
+    for (const ids of [[], [UNKNOWN]]) {
+      // Dynamic input exercises the runtime check as well as typed callers.
+      const selectors: Record<string, readonly string[]> = {
+        connectionIds: ids,
+        connections: ["staging"],
+      };
+      await assert.rejects(
+        async () =>
+          await t.beyond.sandboxes.create({ ...t.owned, ...selectors }),
+        (error) => isBeyondError(error, "bad_input"),
+      );
+    }
+    assert.equal(t.requests.length, before);
+  },
+);
+
+e2e(
+  "named cloud connections wait for both pinned IDs without a lookup",
+  async (t) => {
+    const aws = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    const google = process.env["BEYOND_E2E_GCP_CONNECTION_ID"];
+    if (!aws || !google) {
+      skip(
+        "set BEYOND_E2E_AWS_CONNECTION_ID and BEYOND_E2E_GCP_CONNECTION_ID to named connections",
+      );
+    }
+    const names: string[] = [];
+    const listing = await all(t.beyond.connections.list());
+    for (const id of [aws, google]) {
+      const connection = await t.beyond.connections.get(id);
+      assert.ok("name" in connection && typeof connection.name === "string");
+      names.push(connection.name);
+      const item = listing.find((entry) => entry.id === id);
+      assert.ok(item && "name" in item);
+      assert.equal(item.name, connection.name);
+    }
+    const request = {
+      ...t.owned,
+      name: t.name("named"),
+      idempotencyKey: randomUUID(),
+      connections: names,
+    };
+    await using watch = await proxy(() => "pass");
+    const sandbox = await t.client({ baseUrl: watch.url }).sandboxes.create(
+      request,
+    );
+    checkRequiredCreate(watch.seen, sandbox.id);
+    for (const id of [aws, google]) {
+      assert.equal(
+        sandbox.state.outbound?.brokered.find((entry) =>
+          entry.source === "connection" && entry.connectionId === id
+        )?.status,
+        "ready",
+      );
+    }
+    assert.equal(
+      (await inside(
+        sandbox,
+        "test -s ~/.aws/credentials && test -s ~/.config/beyond/gcp-access-token",
+      )).exitCode,
+      0,
+    );
+    await sandbox.connections.unlink(aws);
+    await using replay = await proxy(() => "pass");
+    await assert.rejects(
+      t.client({ baseUrl: replay.url }).sandboxes.create({
+        ...request,
+        connections: names.toReversed(),
+      }),
+      (error) => {
+        assert.ok(isBeyondError(error, "start_failed"));
+        assert.equal(error.sandboxId, sandbox.id);
+        assert.equal(error.connectionId, aws);
+        return true;
+      },
+    );
+    checkRequiredCreate(replay.seen, sandbox.id);
+    await sandbox.refresh();
+    assert.equal(sandbox.state.status, "active");
+    const linked = await sandbox.connections.list().page();
+    assert.deepEqual(linked.items.map((entry) => entry.id), [google]);
+  },
+);
+
+e2e(
+  "losing a readiness reply retries the read without creating again",
+  async (t) => {
+    const id = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    if (!id) skip("set BEYOND_E2E_AWS_CONNECTION_ID to a trusted role");
+    let reads = 0;
+    await using lossy = await proxy(({ method, path }) => {
+      if (method === "GET" && path.endsWith("?wait=ready") && ++reads === 1) {
+        return "lose-reply";
+      }
+      return "pass";
+    });
+    const client = t.client({ baseUrl: lossy.url, maxRetries: 0 });
+    const sandbox = await client.sandboxes.create({
+      ...t.owned,
+      connectionIds: [id],
+    });
+    checkRequiredCreate(lossy.seen, sandbox.id, 2);
+    assert.equal(
+      (await inside(sandbox, "test -s ~/.aws/credentials")).exitCode,
+      0,
+    );
+  },
+);
+
+e2e(
+  "a readiness timeout names the connection and preserves an earlier create",
+  async (t) => {
+    const id = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    if (!id) skip("set BEYOND_E2E_AWS_CONNECTION_ID to a trusted role");
+    const request = {
+      ...t.owned,
+      name: t.name("deadline"),
+      idempotencyKey: randomUUID(),
+      connectionIds: [id],
+    };
+    const sandbox = await t.beyond.sandboxes.create(request);
+    const target = `/v1/sandboxes/${sandbox.id}?wait=ready`;
+    await using down = await proxy(({ path }) =>
+      path === target ? "cut" : "pass"
+    );
+    const client = t.client({ baseUrl: down.url, maxRetries: 0 });
+    const start = performance.now();
+    await assert.rejects(
+      client.sandboxes.create({ ...request, waitTimeoutMs: 3000 }),
       (error) => {
         assert.ok(isBeyondError(error, "wait_timeout"), String(error));
         assert.equal(error.connectionId, id);
@@ -215,8 +489,69 @@ e2e(
         return true;
       },
     );
+    const elapsed = performance.now() - start;
+    assert.ok(elapsed >= 2900 && elapsed < 10000, `elapsed ${elapsed}ms`);
+    checkRequiredCreate(down.seen, sandbox.id, 2);
     await sandbox.refresh();
     assert.equal(sandbox.state.status, "active");
-    assert.deepEqual((await sandbox.connections.list().page()).items, []);
+  },
+);
+
+e2e(
+  "a timed out required create with an automatic key keeps the sandbox",
+  async (t) => {
+    const id = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    if (!id) skip("set BEYOND_E2E_AWS_CONNECTION_ID to a trusted role");
+    await using down = await proxy(({ path }) =>
+      path.endsWith("?wait=ready") ? "cut" : "pass"
+    );
+    const client = t.client({ baseUrl: down.url, maxRetries: 0 });
+    let kept: string | undefined;
+    const start = performance.now();
+    await assert.rejects(
+      client.sandboxes.create({
+        ...t.owned,
+        connectionIds: [id],
+        waitTimeoutMs: 6000,
+      }),
+      (error) => {
+        assert.ok(isBeyondError(error, "wait_timeout"), String(error));
+        assert.equal(error.connectionId, id);
+        assert.equal(error.sandboxIds.length, 1);
+        [kept] = error.sandboxIds;
+        return true;
+      },
+    );
+    const elapsed = performance.now() - start;
+    assert.ok(elapsed >= 5900 && elapsed < 13000, `elapsed ${elapsed}ms`);
+    assert.ok(kept);
+    checkRequiredCreate(down.seen, kept, 2);
+    const found = await t.beyond.sandboxes.connect(kept);
+    assert.equal(found.state.status, "active");
+  },
+);
+
+e2e(
+  "a paused replay is a lifecycle failure and names no cloud connection",
+  async (t) => {
+    const id = process.env["BEYOND_E2E_AWS_CONNECTION_ID"];
+    if (!id) skip("set BEYOND_E2E_AWS_CONNECTION_ID to a trusted role");
+    const request = {
+      ...t.owned,
+      name: t.name("paused"),
+      idempotencyKey: randomUUID(),
+      connectionIds: [id],
+    };
+    const sandbox = await t.beyond.sandboxes.create(request);
+    await sandbox.pause();
+    await assert.rejects(t.beyond.sandboxes.create(request), (error) => {
+      assert.ok(isBeyondError(error, "start_failed"), String(error));
+      assert.equal(error.sandboxId, sandbox.id);
+      assert.equal(error.connectionId, undefined);
+      assert.match(error.message, /paused/i);
+      return true;
+    });
+    await sandbox.refresh();
+    assert.equal(sandbox.state.status, "paused");
   },
 );

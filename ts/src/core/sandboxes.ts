@@ -38,8 +38,9 @@ import { checkMounts } from "./volume-mounts.js";
 import {
   type Keyed,
   type Known,
+  outlast,
+  poll,
   sendKeyed,
-  settle,
   withDeadline,
 } from "./wait.js";
 import * as wire from "./wire.js";
@@ -54,6 +55,7 @@ const createKeys: Keys<CreateSandboxOptions> = {
   memoryMb: true,
   envVars: true,
   connectionIds: true,
+  connections: true,
   httpPorts: true,
   ttlSeconds: true,
   idleTtlSeconds: true,
@@ -90,14 +92,15 @@ function bodyOf(
   options: CreateSandboxOptions,
   name: string,
   envVars: WireVars | undefined,
+  ids: string[] | undefined,
+  names: string[] | undefined,
 ) {
   const { repo, outbound } = options;
   return defined({
     name,
     env_vars: envVars,
-    connection_ids: options.connectionIds === undefined
-      ? undefined
-      : [...options.connectionIds],
+    connection_ids: ids,
+    connections: names,
     app_id: options.appId,
     region: options.region,
     snapshot_id: options.snapshotId,
@@ -173,57 +176,99 @@ function noSource(
   );
 }
 
-function checkConnectionIds(ids: unknown): void {
-  if (
-    !Array.isArray(ids)
-    || ids.some((id: unknown) => typeof id !== "string" || id.length === 0)
-  ) {
-    throw new BeyondError(
+function connectionList(
+  value: unknown,
+  field: "connections" | "connectionIds",
+): string[] | undefined {
+  if (value === undefined) return undefined;
+  const invalid = () =>
+    new BeyondError(
       "bad_input",
-      "Pass connectionIds as a list of connection IDs.",
+      field === "connectionIds"
+        ? "Pass connectionIds as a list of connection IDs."
+        : "Pass connections as a list of workspace names.",
     );
+  if (!Array.isArray(value)) throw invalid();
+  const result: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !item) throw invalid();
+    result.push(item);
   }
+  return result;
 }
 
-// Installation may arrive after the active transition without a new sandbox
-// version. Read current details on the same deadline as the rest of create.
+// A plain detail read cannot tell a withdrawn requirement from a later link.
+// Keep the same wait on retries, including a replay that is already active.
 async function waitForConnections(
   sandbox: OwnedSandboxHandle,
-  ids: readonly string[],
+  ids: readonly string[] | undefined,
+  cancel: Cancel,
   known: Known,
   signal: AbortSignal,
 ): Promise<void> {
-  // API IDs are case insensitive. Detail always uses lowercase without
-  // leading zeroes. Keep the original request bytes for a keyed replay.
-  const canonical = ids.map(id => id.toLowerCase().replace(/^0+/, ""));
-  await settle(signal, () => {
-    const { status, outbound } = sandbox.state;
-    let pending: string | undefined;
-    for (const connectionId of canonical) {
-      const entry = outbound?.brokered.find((item) =>
-        item.source === "connection" && item.connectionId === connectionId
-      );
-      if (
-        entry?.status === "refused" || entry?.status === "unavailable"
-        || (status !== "active" && status !== "degraded")
-      ) {
-        throw hinted(
-          failWith(
-            "start_failed",
-            `Connection ${connectionId} did not become ready on sandbox ${sandbox.id} (${
-              entry?.reason ?? entry?.status ?? status
-            }).`,
-            { sandboxId: sandbox.id, connectionId },
-          ),
-          "Check the connection and its cloud trust policy before creating again.",
-        );
-      }
-      if (entry?.status !== "ready") pending ??= connectionId;
+  // Until a reply arrives we can name a single requirement, never guess one
+  // of two. Keep the original request bytes for a keyed replay.
+  const only = ids?.length === 1
+    ? ids[0]?.toLowerCase().replace(/^0+/, "")
+    : undefined;
+  if (only !== undefined) known.connectionId = only;
+  await poll(signal, async () => {
+    const { readiness } = await outlast(
+      signal,
+      () => sandbox.read(signal, "ready"),
+    );
+    const state = sandbox.state;
+    const status = readiness?.status ?? "unknown";
+    const connectionId = readiness?.connection_id;
+    if (status === "pending") {
+      const pending = connectionId ?? only;
+      if (pending !== undefined) known.connectionId = pending;
+      else delete known.connectionId;
+      return undefined;
     }
-    if (pending === undefined) return false;
-    known.connectionId = pending;
-    return true;
-  }, () => sandbox.read(signal));
+    if (
+      status === "ready"
+      && (state.status === "active" || state.status === "degraded")
+    ) {
+      return { value: undefined };
+    }
+    if (status === "inactive") {
+      // Reuse the startup error for a failed or departing sandbox.
+      await sandbox.started(signal, true);
+      throw failWith(
+        "start_failed",
+        `Sandbox ${sandbox.id} is ${state.status}. Check its status before trying again.`,
+        { sandboxId: sandbox.id },
+      );
+    }
+    // Only a confirmed failure of a specific installation permits cleanup.
+    // A deadline, a lost reply or missing inventory must leave the ID usable.
+    if (
+      connectionId !== undefined
+      && (status === "refused" || status === "unavailable"
+        || status === "expired")
+      && !signal.aborted && await cancel.discardNew(sandbox)
+    ) {
+      known.sandboxIds = [];
+      known.made = false;
+    }
+    const subject = connectionId === undefined
+      ? "Required access"
+      : `Connection ${connectionId}`;
+    throw hinted(
+      failWith(
+        "start_failed",
+        `${subject} did not become ready on sandbox ${sandbox.id} (${status}).`,
+        {
+          sandboxId: sandbox.id,
+          ...(connectionId === undefined ? {} : { connectionId }),
+        },
+      ),
+      status === "withdrawn" || status === "unknown"
+        ? "Check the required connections and create again with a new idempotencyKey."
+        : "Check the sandbox and its cloud trust policy before creating again.",
+    );
+  });
 }
 
 async function create(
@@ -232,11 +277,16 @@ async function create(
 ): Promise<OwnedSandbox> {
   // Checked before anything is sent; sealed once, so a retry repeats the bytes.
   checkOptions("create()", options, createKeys);
-  const connectionIds = options.connectionIds;
-  if (connectionIds !== undefined) {
-    checkConnectionIds(connectionIds);
-    options = { ...options, connectionIds: [...connectionIds] };
+  if (
+    options.connectionIds !== undefined && options.connections !== undefined
+  ) {
+    throw new BeyondError(
+      "bad_input",
+      "Choose either connections or connectionIds.",
+    );
   }
+  const ids = connectionList(options.connectionIds, "connectionIds");
+  const names = connectionList(options.connections, "connections");
   if (options.repo !== undefined) {
     checkOptions("repo", options.repo, repoKeys);
   }
@@ -284,7 +334,7 @@ async function create(
           () =>
             core.api.POST("/v1/sandboxes", {
               params: { header: { "Idempotency-Key": key } },
-              body: bodyOf({ ...options, appId }, name, envVars),
+              body: bodyOf({ ...options, appId }, name, envVars, ids, names),
               signal: request,
             }),
           wire.sandbox,
@@ -315,22 +365,16 @@ async function create(
       // The first command then has its token already.
       sandbox.execAccess.prefetch();
       try {
-        await sandbox.started(signal, true);
-        if (options.connectionIds?.length) {
-          try {
-            await waitForConnections(
-              sandbox,
-              options.connectionIds,
-              known,
-              signal,
-            );
-          } catch (error) {
-            if (!options.signal?.aborted && await cancel.discardNew(sandbox)) {
-              known.sandboxIds = [];
-              known.made = false;
-            }
-            throw error;
-          }
+        if (!ids?.length && !names?.length) {
+          await sandbox.started(signal, true);
+        } else {
+          await waitForConnections(
+            sandbox,
+            ids,
+            cancel,
+            known,
+            signal,
+          );
         }
       } catch (error) {
         sandbox.execAccess.forget();

@@ -78,11 +78,14 @@ hints spell another way is one entry in `WORDS` of `words.ts`. The adapter
 translates: never change the Python API to make a test pass, and never loosen a
 test.
 
-The shared `connections` scenarios include live AWS checks. In a disposable
+The shared `connections` scenarios include live AWS and Google Cloud checks. In a disposable
 workspace set `BEYOND_E2E_AWS_CONNECTION_ID` to an AWS connection trusted by
 its test sandboxes. Set `BEYOND_E2E_DENIED_AWS_CONNECTION_ID` to a second
-connection whose role refuses them. Each scenario reports a skip if its
-fixture is absent. Pass connection IDs only. The tests never need AWS keys.
+connection whose role refuses them. Set `BEYOND_E2E_GCP_CONNECTION_ID` to
+a Google Cloud connection trusted by the same sandboxes. Give each trusted
+connection a distinct workspace name when installing it. Each scenario
+reports a skip if its fixture is absent. Pass only connection IDs. The
+tests never need cloud keys.
 
 ## Writing tests
 

@@ -114,12 +114,12 @@ export async function proxy(
   return { ...server, seen };
 }
 
-/** A `fetch` that holds the reply to a POST matching `path` for `ms`. */
+/** A `fetch` that holds the completed reply to a matching GET for `ms`. */
 export function slowReply(path: RegExp, ms: number): typeof fetch {
   return async (input, init) => {
     const response = await fetch(input, init);
     const url = new URL(input instanceof Request ? input.url : input);
-    if (init?.method !== "POST" || !path.test(url.pathname)) return response;
+    if (init?.method !== "GET" || !path.test(url.pathname)) return response;
     // Read before waiting: the request's time limit must not cut the body.
     const body = await response.text();
     await sleep(ms);

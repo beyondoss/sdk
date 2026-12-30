@@ -70,8 +70,7 @@ export class Ledger {
   /** Cleanup's own door: not watched, so it counts for nothing. */
   readonly #janitor: Beyond;
   readonly #groups = new Set<string>();
-  /** A snapshot was asked for, and its answer never came. */
-  #lostSnapshot = false;
+  /** Own sandboxes with a snapshot whose answer never came. */
   readonly #sources = new Set<string>();
   /** Names a build or a snapshot was asked to go under, and templates seen. */
   readonly #named = new Set<string>();
@@ -126,10 +125,21 @@ export class Ledger {
     };
   }
 
-  #maybeLost({ method, path }: Call): void {
-    if (method === "POST" && path.endsWith("/v1/snapshots")) {
-      this.#lostSnapshot = true;
+  #maybeLost({ method, path, body }: Call): void {
+    if (method !== "POST" || !path.endsWith("/v1/snapshots")) return;
+    const sandboxId = textField(body, "sandbox_id");
+    if (this.#sources.has(sandboxId)) return;
+    if (![...this.#claims.values()].some((c) => c.ids.includes(sandboxId))) {
+      return;
     }
+    this.#sources.add(sandboxId);
+    // The API looks up the source for this filter. Do this before the
+    // earlier cleanup deletes it, even if the SDK recovered the answer.
+    this.defer(async () => {
+      for await (const s of this.#janitor.snapshots.list({ sandboxId })) {
+        await deleteSnapshot(this.#janitor, s.id);
+      }
+    });
   }
 
   #refuse(why: string): never {
@@ -177,7 +187,6 @@ export class Ledger {
       // it by ID; only a run killed before that leaves it.
       const template = field(body, "template");
       if (template !== undefined) this.#ownName(template, "A template");
-      this.#sources.add(textField(body, "sandbox_id"));
     }
     if (method === "PATCH" && /\/v1\/snapshots\/[^/]+$/.test(path)) {
       const template = field(body, "template");
@@ -307,7 +316,7 @@ export class Ledger {
     await deleteSnapshot(this.#janitor, id);
   }
 
-  /** A create or snapshot whose answer never arrived is found by its marks. */
+  /** A create whose answer never arrived is found by its marks. */
   async #sweepOwn(): Promise<void> {
     if (this.#claims.size > 0) {
       const labels = { [TEST_LABEL]: this.#test };
@@ -325,13 +334,6 @@ export class Ledger {
     for (const name of this.#volumes) {
       for await (const v of this.#janitor.volumes.list({ name })) {
         await deleteVolume(this.#janitor, v.id);
-      }
-    }
-    if (!this.#lostSnapshot) return;
-    for (const sandboxId of this.#sources) {
-      for await (const s of this.#janitor.snapshots.list({ sandboxId })) {
-        // The source is this test's own sandbox, so its snapshots are too.
-        await deleteSnapshot(this.#janitor, s.id);
       }
     }
   }

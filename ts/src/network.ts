@@ -80,6 +80,8 @@ export interface PreviewOptions extends CallOptions {
  * for await (const c of beyond.connections.list()) console.log(c.displayName, c.status);
  */
 export interface Connection {
+  /** Optional workspace name for creation. An administrator may reuse it after deletion. */
+  readonly name?: string | undefined;
   readonly id: string;
   readonly connector: string;
   readonly displayName: string;

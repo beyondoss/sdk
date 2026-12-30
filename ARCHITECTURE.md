@@ -100,15 +100,28 @@ since the API would read it as no filter. A sandbox that is unknown or deleted
 lists nothing, while `link` and `unlink` on it are `not_found`. A second
 connection for a host the sandbox already has is `host_conflict`.
 
-Sandbox creation accepts `connectionIds` (`connection_ids` in Python).
+Sandbox creation accepts `connectionIds` (`connection_ids` in Python) or
+`connections` for workspace names. A caller cannot mix them. Both clients copy
+the supplied list before the first await. Only the server resolves names,
+pinning the IDs at admission. A keyed retry sends the same selector without
+reading the connection list. A name may be deliberately reassigned after
+deletion. Only a new request can pick up its new ID. The optional `name`
+on an account in the connection list is separate from its display label.
 Choose up to one AWS role and one Google Cloud connection. Private checkout
-uses `repo` as before. An omitted or empty list adds no request. A required
-connection shares the startup deadline. After the active transition the
-client reads detail until every requested ID reports `ready`. Installation
-can change without a sandbox version change. Missing or unknown reports
-keep the wait open. A refusal identifies the connection. After an installation
-failure the SDK attempts bounded cleanup only for its own fresh key. Caller
-keys may replay earlier work. A later `link` still returns before installation.
+uses `repo` as before. Omitting both fields or supplying an empty ID list adds no request. A required
+create waits for startup and installation together on the original deadline.
+It reads `GET /v1/sandboxes/{id}?wait=ready` even on a keyed replay. The
+server remembers which connections the create required. A later link cannot
+satisfy a withdrawn grant. Only a running sandbox with a `ready` result
+succeeds. A pending result keeps the wait open. A lost reply repeats the
+same read. A plain GET cannot report the accepted set. Unknown history
+fails closed. A refusal or withdrawal identifies the affected connection
+when known. On refusal, failed installation or expiry the SDK attempts
+bounded cleanup only for its own fresh key and only if the server identified
+the failed connection. A timeout, unreadable inventory or stopped sandbox
+leaves the sandbox ID available for inspection. A confirmed connection
+failure keeps both IDs even if cleanup runs past the deadline. Caller keys
+may replay earlier work. A later `link` still returns before installation.
 
 **Retries** (2 by default, honoring `Retry-After` up to 60 s):
 

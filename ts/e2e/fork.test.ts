@@ -1,4 +1,4 @@
-import { type Beyond, isBeyondError } from "@beyond.dev/sdk";
+import { Beyond, isBeyondError } from "@beyond.dev/sdk";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import {
@@ -92,7 +92,13 @@ e2e(
     const made: string[] = [];
     const through = t.client({
       baseUrl: cutting.url,
-      fetch: losingAChild(t.beyond, made),
+      // Remove the child outside the Python bridge while its fork is waiting
+      // for the answer. A retry would run the fixture a second time.
+      // The deliberate hold includes the child's entire startup and delete.
+      // The scenario still has its original five-minute deadline.
+      requestTimeoutMs: 180_000,
+      maxRetries: 0,
+      fetch: losingAChild(new Beyond(), made),
     });
     const here = await through.sandboxes.connect(source.id);
     await assert.rejects(
@@ -224,7 +230,10 @@ async function forkOfDeleted(
     assert.ok(isBeyondError(error, "fork_failed"), String(error));
     assert.equal(error.sandboxId, children[0]);
     // The platform's reason, which depends on how far the delete had come.
-    assert.match(error.message, /^The fork failed: The sandbox \w.*\.$/);
+    assert.match(
+      error.message,
+      /^The fork failed: The sandbox(?:'s node)? \w.*\.$/,
+    );
     assert.deepEqual(error.sandboxIds, []);
   }
   assert.equal(children.length, 1);

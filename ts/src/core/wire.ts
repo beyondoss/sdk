@@ -85,6 +85,12 @@ export const sandbox: Check<WireSandbox> = object<Detail>({
       restored: optional(str),
     }),
   ),
+  readiness: optional(
+    object<NonNullable<Detail["readiness"]>>({
+      status: str,
+      connection_id: optional(str),
+    }),
+  ),
   outbound: optional(
     object<Outbound>({
       mode: str,
@@ -110,6 +116,7 @@ type Connection = Loose<
     api.GetConnectionResponse,
     | "id"
     | "connector"
+    | "name"
     | "display_name"
     | "status"
     | "scopes"
@@ -122,6 +129,7 @@ export type WireConnection = Connection;
 export const connection: Check<Connection> = object<Connection>({
   id: str,
   connector: str,
+  name: optional(str),
   display_name: str,
   status: str,
   scopes: optional(list(str)),

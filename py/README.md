@@ -304,7 +304,11 @@ for volume in Volume.list():
 ## Require cloud access at startup
 
 Choose a workspace connection to an AWS role or Google Cloud workload identity.
-Pass its ID in `connection_ids`. You can require one of each. The sandbox uses
+Pass its ID in `connection_ids` or its workspace name in `connections`,
+for example `Sandbox.create(connections=["staging"])`. Use one selector
+per request. You can require one of each provider. Use `app_id` for a project
+other than the default. A new create can use a reassigned name after deletion.
+Use IDs to keep the same target across new requests. The sandbox uses
 short-lived credentials through the compute node. Your cloud policies still
 decide which operations succeed.
 

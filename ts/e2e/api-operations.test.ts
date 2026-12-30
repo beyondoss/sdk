@@ -273,6 +273,8 @@ async function connections(t: TestContext): Promise<void> {
   const link = {
     path: { connection_id: made.id, app_id: project.made.id },
   };
+  // A static connector has no cloud trust document.
+  await notFound(api.GET("/v1/connections/{connection_id}/trust", { params }));
   const read = () => api.GET("/v1/connections/{connection_id}", { params });
   await api.POST("/v1/connections/{connection_id}/apps/{app_id}", {
     params: link,
@@ -289,7 +291,9 @@ async function connections(t: TestContext): Promise<void> {
 }
 
 async function missing(t: TestContext): Promise<void> {
-  const { api } = t.beyond;
+  // Check the first refusal. A 404 after a lost DELETE answer counts as
+  // success, since the previous attempt may have removed the link.
+  const { api } = t.client({ maxRetries: 0 });
   const connection = { path: { connection_id: none, app_id: none } };
   await notFound(
     api.POST("/v1/connections/{connection_id}/apps/{app_id}", {
@@ -537,11 +541,14 @@ e2e(
       workspace,
     ];
     const results = await Promise.allSettled(areas.map((area) => area(t)));
-    const failures = results.flatMap((result, index) =>
-      result.status === "rejected"
-        ? [new Error(areas[index]?.name, { cause: result.reason })]
-        : []
-    );
+    const failures = results.flatMap((result, index) => {
+      if (result.status === "fulfilled") return [];
+      const cause: unknown = result.reason;
+      const detail = isBeyondError(cause)
+        ? ` (${cause.code}, ${cause.status ?? "no response"})`
+        : "";
+      return [new Error(`${areas[index]?.name}${detail}`, { cause })];
+    });
     if (failures.length > 0) throw new AggregateError(failures);
     const called = new Set(operationsCalled(t.requests));
     assert.deepEqual(
