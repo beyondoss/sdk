@@ -113,6 +113,14 @@ const { url } = await sandbox.previewUrl();
 console.log(url); // open it, or send it to someone
 ```
 
+### Give a sandbox cloud access
+
+Connect an AWS role or Google Cloud workload identity in **Settings →
+Connections**. Pass its workspace name or ID when you create the sandbox.
+The [TypeScript guide](ts/README.md#require-cloud-access-at-startup) and
+[Python guide](py/README.md#require-cloud-access-at-startup) show how to
+set up trust and test access.
+
 ### Let it use a key it can't read
 
 The program sees a placeholder. Stripe sees the key.

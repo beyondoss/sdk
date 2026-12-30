@@ -31,6 +31,7 @@ error. Without it, a sandbox lasts until its `expiresAt`, which you set with
 - [Servers, long builds, terminals, logs](#run-a-server-or-a-long-build)
 - [Prepared state: fork, snapshot, template](#start-from-prepared-state)
 - [Files that outlive a sandbox](#keep-files-between-sandboxes)
+- [AWS and Google Cloud](#require-cloud-access-at-startup)
 - [Secrets](#use-a-secret-the-sandbox-never-sees)
 - [Build a template from a repository or setup commands](#build-a-template-from-code)
 - [Come back later](#come-back-later) · [Stop paying](#stop-paying-while-idle)
@@ -340,14 +341,23 @@ for await (const volume of Volume.list()) {
 
 ## Require cloud access at startup
 
-Choose a workspace connection to an AWS role or Google Cloud workload identity.
-Pass its ID in `connectionIds` or its workspace name in `connections`,
-for example `Sandbox.create({ connections: ["staging"] })`. Use one selector
-per request. You can require one of each provider. Use `appId` for a project
-other than the default. A new create can use a reassigned name after deletion.
-Use IDs to keep the same target across new requests. The sandbox uses
-short-lived credentials through the compute node. Your cloud policies still
-decide which operations succeed.
+In **Settings → Connections → Cloud access**, choose AWS or Google Cloud.
+You can set this up for the workspace before creating a Beyond project.
+
+1. Enter the AWS role ARN or Google Cloud provider resource name. To use a
+   name, enter `staging` in **Connection name**. Choose **Save and show trust settings**.
+2. Choose **Copy instructions**. Send them to your agent or cloud admin along
+   with the resources and actions the sandbox needs. Saving the connection
+   alone grants no cloud permissions.
+3. Choose **Test access**, then **Start billable test**. A temporary sandbox
+   checks the AWS role identity or reads Google Cloud project details. Check
+   **Cleanup** to confirm deletion. Test your workload's permissions separately.
+
+Use the name with `Sandbox.create({ connections: ["staging"] })`. To pin the same
+target across new requests, open **Manual setup and details**, copy the
+**Connection ID** and pass it in `connectionIds`. A deleted name can be assigned
+to a different connection. Use one selector per request, with at most one
+connection per provider. Pass `appId` to target a specific Beyond project.
 
 ```ts
 import { Sandbox } from "@beyond.dev/sdk";
@@ -358,44 +368,60 @@ await using sandbox = await Sandbox.create({ connectionIds: [role] });
 console.log(sandbox.id);
 ```
 
-Creation waits for the sandbox to start and for each required connection to
-report `ready`. Both share the startup deadline. Check `connectionId` on a
+Creation waits for startup and installation of all required connections
+under one deadline. The compute node supplies short-lived credentials.
+Your cloud provider decides which requests are allowed. Check `connectionId` on a
 refusal or installation timeout. With your own idempotency key, an earlier
 sandbox can still exist after a failed wait. A later `link` is asynchronous.
 Use `repo` for private checkout. Forks need their own cloud connections.
 
 ## Use a secret the sandbox never sees
 
-The value is encrypted on your machine. The program sees a placeholder; the real
-value is put into HTTPS request headers to `allowedHosts` only. Plain HTTP and gRPC do not work to those hosts, from any program in the sandbox: use the host's HTTPS API.
+The SDK encrypts the value on your machine. The program sees a placeholder.
+The compute node puts the value into HTTPS request headers only for hosts in
+`allowedHosts`. Plain HTTP and gRPC to those hosts are blocked.
+
+Start the sandbox first. This creates the default project if needed. The
+example uses that project's ID to share a secret. Run it in a disposable
+workspace with test keys. It replaces the entire `sdk-example` group.
 
 ```ts
+// Use a key without exposing it.
+// Needs STRIPE_KEY, NEW_STRIPE_KEY and OPENAI_KEY.
 import { beyond, Sandbox } from "@beyond.dev/sdk";
 
-const stripeKey = process.env["STRIPE_KEY"] ?? "";
-const newKey = process.env["NEW_STRIPE_KEY"] ?? "";
-const openaiKey = process.env["OPENAI_KEY"] ?? "";
+const {
+  STRIPE_KEY: stripeKey = "",
+  NEW_STRIPE_KEY: newKey = "",
+  OPENAI_KEY: openaiKey = "",
+} = process.env;
+if (!stripeKey || !newKey || !openaiKey) {
+  throw new Error("set the three variables above");
+}
 const stripe = { allowedHosts: ["api.stripe.com"] } as const;
-
-// Shared by the sandboxes of a project.
-await beyond.envGroups.replace("demo", {
-  OPENAI_KEY: { value: openaiKey, allowedHosts: ["api.openai.com"] },
-});
 
 await using sandbox = await Sandbox.create({
   envVars: {
-    STRIPE_KEY: { value: stripeKey, ...stripe }, // a secret, the default
-    NODE_ENV: { value: "test", secret: false }, // a setting: readable inside
-    OPENAI_KEY: { from: "groups.demo.OPENAI_KEY" }, // from the group
+    STRIPE_KEY: { value: stripeKey, ...stripe }, // a secret
+    NODE_ENV: { value: "test", secret: false }, // a setting
   },
 });
 
-const { stdout } = await sandbox.shell(
-  `curl -s https://api.stripe.com/v1/balance -H "Authorization: Bearer $STRIPE_KEY"`,
+// The first sandbox creates the default project. Share a secret there.
+// Use a dedicated group. replace writes its entire contents.
+await beyond.envGroups.replace(
+  "sdk-example",
+  { OPENAI_KEY: { value: openaiKey, allowedHosts: ["api.openai.com"] } },
+  { appId: sandbox.state.appId },
 );
-console.log(stdout);
+await sandbox.env.set("OPENAI_KEY", { from: "groups.sdk-example.OPENAI_KEY" });
 
-// Rotate: the running program's next request uses the new value.
+// The program sees a placeholder. Stripe sees the key.
+const balance =
+  `curl -sf https://api.stripe.com/v1/balance -H "Authorization: Bearer $STRIPE_KEY"`;
+await sandbox.shell(balance, { check: true });
+
+// Rotate it: a running program's next request uses the new value.
 await sandbox.env.set("STRIPE_KEY", { value: newKey, ...stripe });
 ```
 
@@ -406,7 +432,7 @@ compressed answer cannot be checked, so it is refused: status 502,
 `beyond.envEvents.list({ sandboxId })`. `curl -u "user:$KEY"` works too: the
 value is found inside Basic authentication.
 
-The group stays until `beyond.envGroups.delete("demo")`, which throws `conflict`
+The group stays until `beyond.envGroups.delete("sdk-example")`, which throws `conflict`
 while a sandbox uses it, and for a few seconds after that sandbox's delete.
 
 A program that computes with a key, such as request signing, needs
@@ -452,7 +478,12 @@ console.log(await sandbox.files.read("/etc/marker"));
 console.log(built.templateId);
 ```
 
-A repository is read through a GitHub account connected to your workspace:
+In **Settings → Connections → Code hosts**, connect GitHub, Cursor Origin or
+code.storage. For GitHub, grant the app repository access after signing in.
+
+If one authorized connection can read the repository, pass just the URL and
+an optional ref. If several match, `repo_connection_ambiguous` lists the
+choices. Pass the ID you want in `repo.connectionId`.
 
 ```ts
 import { Sandbox, Template } from "@beyond.dev/sdk";

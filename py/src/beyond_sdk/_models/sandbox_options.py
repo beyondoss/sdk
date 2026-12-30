@@ -82,7 +82,7 @@ A secret's requests to its ``allowed_hosts`` work whatever it says.
 
 
 class RepoSpec(TypedDict):
-    """A GitHub repository cloned into a new sandbox.
+    """A repository cloned from GitHub, Cursor Origin or code.storage into a new sandbox.
 
     Attributes:
         url: ``https://<host>/<owner>/<name>``.

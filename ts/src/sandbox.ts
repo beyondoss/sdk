@@ -39,7 +39,7 @@ import type {
 } from "./usage.js";
 
 /**
- * A GitHub repository cloned before `create` returns.
+ * A repository cloned from GitHub, Cursor Origin or code.storage before `create` returns.
  *
  * @example
  * await Sandbox.create({ repo: { url: "https://github.com/acme/app", ref: "v2" } });
