@@ -418,10 +418,11 @@ no way to encrypt or decrypt by hand.
 | `core/env-groups.ts`  | `beyond.envGroups`                                   |
 | `core/default-app.ts` | The default project's ID                             |
 
-- **The default project** is the app the API names `default`, a name only it
-  may give. It is looked up once per client, when a `beyond.envGroups` call
-  that needs it has no `appId`, or a create without one names a group: the API looks groups up
-  only in a project the create names.
+- **The default project** is the reserved app named `default`. The API creates
+  it with each new workspace. Older workspaces may first get it when creating
+  a sandbox or volume without an explicit project. The client looks up its ID
+  once for builds, env groups and sandbox creates that reference a group when
+  the caller omits `appId`. A plain sandbox create needs no client lookup.
 - **Refused first.** A call with a mistake sends nothing. No message repeats a
   value, or a field or host that could be one.
 - **A setting that looks like a key** is refused only for a recognised format

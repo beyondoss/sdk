@@ -19,7 +19,7 @@ await using sandbox = await Sandbox.create({
   },
 });
 
-// The first sandbox creates the default project. Share a secret there.
+// Share a secret in the sandbox's project.
 // Use a dedicated group. replace writes its entire contents.
 await beyond.envGroups.replace(
   "sdk-example",

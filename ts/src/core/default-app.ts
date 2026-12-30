@@ -3,10 +3,7 @@ import type { ApiClient } from "../api.js";
 import { BeyondError, isBeyondError } from "../errors.js";
 import { record, text } from "./json.js";
 
-/**
- * The API's own rule: the app named `default`, a name only it may give. It
- * makes that app with the first thing that needs one, and marks it no other way.
- */
+/** The API reserves this name and creates the project with the workspace. */
 const NAME = "default";
 
 /** A missing app is answered 403 `unauthorized`, not 404. */
@@ -25,7 +22,7 @@ async function find(api: ApiClient): Promise<string> {
     ) throw error;
     throw new BeyondError(
       "not_found",
-      "The default project was not found, or this key may not read it. A workspace has one once it has made a sandbox without an appId; or pass appId.",
+      "The default project was not found, or this key may not read it. Check project access or pass an explicit appId.",
       { status: error.status, cause: error },
     );
   }

@@ -381,9 +381,10 @@ The SDK encrypts the value on your machine. The program sees a placeholder.
 The compute node puts the value into HTTPS request headers only for hosts in
 `allowedHosts`. Plain HTTP and gRPC to those hosts are blocked.
 
-Start the sandbox first. This creates the default project if needed. The
-example uses that project's ID to share a secret. Run it in a disposable
-workspace with test keys. It replaces the entire `sdk-example` group.
+New workspaces have a default project, so you can create a secret group
+before your first sandbox. This example uses the sandbox's project ID so it
+also works in older workspaces. Use a disposable workspace and test keys.
+The example replaces the entire `sdk-example` group.
 
 ```ts
 // Use a key without exposing it.
@@ -407,7 +408,7 @@ await using sandbox = await Sandbox.create({
   },
 });
 
-// The first sandbox creates the default project. Share a secret there.
+// Share a secret in the sandbox's project.
 // Use a dedicated group. replace writes its entire contents.
 await beyond.envGroups.replace(
   "sdk-example",
