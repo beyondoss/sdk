@@ -110,14 +110,15 @@ async function write(
     if (!isBeyondError(error, "generation_conflict") || single === undefined) {
       throw error;
     }
-    // A deleted name is not listed, yet keeps its generation: the API says
-    // which comes next. A name that is listed now was written by someone else.
-    if (
-      error.nextGeneration === undefined
-      || own(current.vars, single) !== undefined
-    ) throw conflictOver(single, error);
+    // A deleted name is not listed, or listed as revoked, yet keeps its
+    // generation: the API says which comes next. A name that has a value now was
+    // written by someone else.
+    const hasValue = () => own(current.vars, single)?.revoked === false;
+    if (error.nextGeneration === undefined || hasValue()) {
+      throw conflictOver(single, error);
+    }
     current = await listEnv(core, owner.id, signal);
-    if (own(current.vars, single) !== undefined) {
+    if (hasValue()) {
       throw conflictOver(single, error);
     }
     const again = send(error.nextGeneration).catch((later: unknown) => {

@@ -353,6 +353,12 @@ def next_generation(stored: Mapping[str, EnvEntry], name: str) -> int:
     return 1 if entry is None else entry.generation + 1
 
 
+def has_value(stored: Mapping[str, EnvEntry], name: str) -> bool:
+    """Whether ``name`` is stored and was not deleted."""
+    entry = stored.get(name)
+    return entry is not None and not entry.revoked
+
+
 def is_secret(stored: Mapping[str, EnvEntry], name: str) -> bool:
     entry = stored.get(name)
     return entry is not None and entry.secret

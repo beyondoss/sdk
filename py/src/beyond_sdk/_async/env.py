@@ -21,6 +21,7 @@ from beyond_sdk._models.env import (
     EnvVars,
     SecretEntry,
     env_list,
+    has_value,
     is_secret,
     next_generation,
 )
@@ -182,14 +183,14 @@ class AsyncSandboxEnv(SDKHandle):
         except GenerationConflictError as error:
             if single is None:
                 raise
-            # A deleted name is not listed, yet keeps its generation: the API says which comes
-            # next. A name that is listed now was written by someone else.
+            # A deleted name is not listed, or listed as revoked, yet keeps its generation: the API
+            # says which comes next. A name that has a value now was written by someone else.
             error.key = single
             following = error.next_generation
-            if following is None or single in current.vars:
+            if following is None or has_value(current.vars, single):
                 raise
             current = await list_env(self._core, self._id)
-            if single in current.vars:
+            if has_value(current.vars, single):
                 raise
             try:
                 answer = await self._send(plan, single, current, following)
