@@ -3,6 +3,13 @@
 Both packages, `@beyond.dev/sdk` and `beyond-sdk`. Python names are in
 `snake_case`.
 
+## Unreleased
+
+### Fixed
+
+- `sandbox.env.set()` right after a delete of the same name no longer fails with
+  `generation_conflict` when the sandbox had already been given the old secret.
+
 ## 0.1.2
 
 ### Breaking
